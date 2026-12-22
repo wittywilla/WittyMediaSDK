@@ -17,7 +17,7 @@
         {
           "id": "online",
           "component": "Form",
-          "props": {"cancelLabel": "Cancel", "op": "wittyplay.online.set", "submitLabel": "Save", "title": "Friends and what you play"},
+          "props": {"cancelLabel": "Cancel", "op": "wittyplay:online.set", "submitLabel": "Save", "title": "Friends and what you play"},
           "children": [{"id": "rows", "component": "List", "source": {"type": "wittyplay.privacy"}}]
         },
         {"id": "kids", "component": "List", "props": {"title": "Approved friends"}, "source": {"type": "wittyplay.kidsFriends", "user": "$item"}},
@@ -28,7 +28,7 @@
             "confirm": "Delete this memory?",
             "item": "$item",
             "label": "Delete this memory",
-            "op": "wittyplay.memory.delete",
+            "op": "wittyplay:memory.delete",
             "params": {"name": "$name"},
             "variant": "ghost"
           }
@@ -83,7 +83,7 @@
               "kind": "view",
               "title": "Robin",
               "icon": "user",
-              "action": {"type": "command", "item": "7", "op": "wittyplay.kids.friends", "params": {"friends": [2]}},
+              "action": {"type": "command", "item": "7", "op": "wittyplay:kids.friends", "params": {"friends": [2]}},
               "trailing": "Approved",
               "control": {"type": "switch", "value": true}
             },
@@ -92,7 +92,7 @@
               "kind": "view",
               "title": "Sam",
               "icon": "user",
-              "action": {"type": "command", "item": "7", "op": "wittyplay.kids.friends", "params": {"friends": [1]}},
+              "action": {"type": "command", "item": "7", "op": "wittyplay:kids.friends", "params": {"friends": [1]}},
               "trailing": "Approved",
               "control": {"type": "switch", "value": true}
             },
@@ -101,7 +101,7 @@
               "kind": "view",
               "title": "Gran",
               "icon": "user",
-              "action": {"type": "command", "item": "7", "op": "wittyplay.kids.friends", "params": {"friends": [1, 2, 3]}},
+              "action": {"type": "command", "item": "7", "op": "wittyplay:kids.friends", "params": {"friends": [1, 2, 3]}},
               "trailing": "Not approved",
               "control": {"type": "switch", "value": false}
             }
@@ -536,7 +536,7 @@
                       {
                         "id": "filters",
                         "component": "FilterBar",
-                        "props": {"fields": ["genre", "minRating"], "sorts": ["title", "added", "rating", "oldest"], "target": "all-games"}
+                        "props": {"fields": ["genre", "minRating"], "sorts": ["title", "added", "rating", "released"], "target": "all-games"}
                       },
                       {
                         "id": "all-games",
@@ -1006,7 +1006,7 @@
                       "confirm": "Delete this memory?",
                       "icon": "warning",
                       "item": "$item",
-                      "op": "wittyplay.memory.delete",
+                      "op": "wittyplay:memory.delete",
                       "params": {"name": "$name"},
                       "title": "Delete this memory"
                     }
@@ -1034,7 +1034,7 @@
                     "props": {
                       "icon": "check",
                       "item": "$item",
-                      "op": "wittyplay.screenshot.keep",
+                      "op": "wittyplay:screenshot.keep",
                       "subtitle": "Saved to Memories with the game and the time.",
                       "title": "Keep"
                     }
@@ -1056,7 +1056,7 @@
               {
                 "id": "privacy",
                 "component": "Form",
-                "props": {"op": "wittyplay.online.set", "submitLabel": "Save", "title": "Privacy"},
+                "props": {"op": "wittyplay:online.set", "submitLabel": "Save", "title": "Privacy"},
                 "children": [
                   {"id": "rows", "component": "List", "props": {"title": ""}, "source": {"type": "wittyplay.privacy"}},
                   {
@@ -1347,66 +1347,92 @@
         ],
         "commands": [
           {
-            "op": "wittyplay.core.install",
+            "op": "wittyplay:core.install",
             "label": "Install the core",
             "method": "POST",
-            "path": "/api/modules/wittyplay/gaming/cores/{item}/install",
+            "path": "/api/v2/modules/wittyplay/gaming/cores/{item}/install",
             "description": "Cores & emulators, administrators: downloads a console's core (item: its ID) from the libretro build server, or downloads it again to update it."
           },
           {
-            "op": "wittyplay.core.remove",
+            "op": "wittyplay:core.remove",
             "label": "Remove the core",
             "method": "DELETE",
-            "path": "/api/modules/wittyplay/gaming/cores/{item}",
+            "path": "/api/v2/modules/wittyplay/gaming/cores/{item}",
             "description": "Cores & emulators, administrators: removes a core this server installed (item: its ID)."
           },
           {
-            "op": "wittyplay.console.core",
+            "op": "wittyplay:console.core",
             "label": "Choose the console's core",
             "method": "PUT",
-            "path": "/api/modules/wittyplay/gaming/consoles/{item}/core",
+            "path": "/api/v2/modules/wittyplay/gaming/consoles/{item}/core",
             "description": "Cores & emulators, administrators: the core a console (item: its ID) plays on unless a game has its own; params.value is an installed core's ID, empty for automatic. A select row adds value.",
             "body": "{\"core\":\"{value}\"}",
             "params": [{"name": "value", "type": "string", "label": "Core"}]
           },
           {
-            "op": "wittyplay.emulator.install",
+            "op": "wittyplay:emulator.install",
             "label": "Accept the licence and install",
             "method": "POST",
-            "path": "/api/modules/wittyplay/docker/emulators/{item}/install",
+            "path": "/api/v2/modules/wittyplay/docker/emulators/{item}/install",
             "description": "Cores & emulators, administrators: installs or updates a standalone emulator (item: its ID) in the background; params.license is the licence the row named, which must be the emulator's.",
             "body": "{\"license\":\"{license}\"}",
             "params": [{"name": "license", "type": "string", "label": "Licence accepted", "required": true}]
           },
           {
-            "op": "wittyplay.emulator.cancel",
+            "op": "wittyplay:emulator.cancel",
             "label": "Stop installing",
             "method": "DELETE",
-            "path": "/api/modules/wittyplay/docker/emulators/{item}/install",
+            "path": "/api/v2/modules/wittyplay/docker/emulators/{item}/install",
             "description": "Cores & emulators, administrators: stops a standalone emulator's download (item: its ID)."
           },
           {
-            "op": "wittyplay.emulator.remove",
+            "op": "wittyplay:emulator.remove",
             "label": "Remove the emulator",
             "method": "DELETE",
-            "path": "/api/modules/wittyplay/docker/emulators/{item}",
+            "path": "/api/v2/modules/wittyplay/docker/emulators/{item}",
             "description": "Cores & emulators, administrators: uninstalls a standalone emulator (item: its ID). Saves stay."
           },
           {
-            "op": "wittyplay.setup.done",
+            "op": "wittyplay:setup.done",
             "label": "Finish setting up",
             "method": "POST",
-            "path": "/api/modules/wittyplay/setup/games",
+            "path": "/api/v2/modules/wittyplay/setup/games",
             "description": "Administrators: WittyPlay's first-run step is done, so the server stops showing \"Finish setting up WittyPlay\".",
             "body": "{\"skip\":false}"
           },
           {
-            "op": "wittyplay.setup.later",
+            "op": "wittyplay:setup.later",
             "label": "Do this later",
             "method": "POST",
-            "path": "/api/modules/wittyplay/setup/games",
+            "path": "/api/v2/modules/wittyplay/setup/games",
             "description": "Administrators: WittyPlay's first-run step is put off; everything in it is in WittyPlay's Settings.",
             "body": "{\"skip\":true}"
+          },
+          {
+            "op": "wittyplay:kids.friends",
+            "label": "Choose a Kids profile's friends",
+            "description": "WittyPlay Online, administrators: replaces the profiles a Kids profile (item: its ID) sees and is seen by with params.friends.",
+            "params": [{"name": "friends", "type": "ints", "label": "Profiles", "required": true}]
+          },
+          {
+            "op": "wittyplay:memory.delete",
+            "label": "Delete this memory",
+            "description": "WittyPlay: deletes one of the profile's kept screenshots (item: the game's ID, params.name its name).",
+            "params": [{"name": "name", "type": "string", "label": "Screenshot", "required": true}]
+          },
+          {
+            "op": "wittyplay:online.set",
+            "label": "Save friends and privacy",
+            "description": "WittyPlay Online: what this profile lets friends know. params.sharePlaying (friends see the game) and params.appearOnline (appears online at all).",
+            "params": [
+              {"name": "sharePlaying", "type": "bool", "label": "Show friends what I play", "required": true},
+              {"name": "appearOnline", "type": "bool", "label": "Appear online", "required": true}
+            ]
+          },
+          {
+            "op": "wittyplay:screenshot.keep",
+            "label": "Keep the screenshot",
+            "description": "WittyPlay: keeps a screenshot of the game being played (item: its session) in the profile's Memories."
           }
         ],
         "navigation": [
@@ -1518,7 +1544,7 @@
                 ]
               }
             ],
-            "action": {"type": "command", "op": "wittyplay.online.set"}
+            "action": {"type": "command", "op": "wittyplay:online.set"}
           },
           {
             "type": "List",
@@ -1536,7 +1562,7 @@
                   "trailing": "Approved",
                   "control": {"type": "switch", "value": true}
                 },
-                "action": {"type": "command", "item": "7", "op": "wittyplay.kids.friends", "params": {"friends": [2]}},
+                "action": {"type": "command", "item": "7", "op": "wittyplay:kids.friends", "params": {"friends": [2]}},
                 "focus": {"order": 2, "group": "kids"}
               },
               {
@@ -1550,7 +1576,7 @@
                   "trailing": "Approved",
                   "control": {"type": "switch", "value": true}
                 },
-                "action": {"type": "command", "item": "7", "op": "wittyplay.kids.friends", "params": {"friends": [1]}},
+                "action": {"type": "command", "item": "7", "op": "wittyplay:kids.friends", "params": {"friends": [1]}},
                 "focus": {"order": 3, "group": "kids"}
               },
               {
@@ -1564,7 +1590,7 @@
                   "trailing": "Not approved",
                   "control": {"type": "switch", "value": false}
                 },
-                "action": {"type": "command", "item": "7", "op": "wittyplay.kids.friends", "params": {"friends": [1, 2, 3]}},
+                "action": {"type": "command", "item": "7", "op": "wittyplay:kids.friends", "params": {"friends": [1, 2, 3]}},
                 "focus": {"order": 4, "group": "kids"}
               }
             ]
@@ -1576,7 +1602,7 @@
             "action": {
               "type": "command",
               "item": "7",
-              "op": "wittyplay.memory.delete",
+              "op": "wittyplay:memory.delete",
               "params": {"name": "1731.png"},
               "confirm": "Delete this memory?"
             },
@@ -1641,11 +1667,11 @@
           {"id": "kids", "title": "Approved friends"},
           {"id": "memory", "title": "Button"}
         ],
-        "url": "/api/v1/sdui/pages/games-privacy/personal"
+        "url": "/api/v2/screens/games-privacy/personal"
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-6d433425b5431cf3f18ccc503abb7ea4\"",
+        "etag": "W/\"sha256-20411e5f134b50caee042907ef894750\"",
         "source": "builtin",
         "ttlSeconds": 300
       }
@@ -1671,57 +1697,62 @@
           "text": {"title": "Friends and what you play"},
           "cards": 1,
           "buttons": ["*Save", "Cancel"],
-          "action": "command wittyplay.online.set"
+          "action": "command wittyplay:online.set"
         },
         {"id": "rows", "type": "List", "depth": 2, "role": "list", "label": "Games-privacy", "cards": 2},
         {
           "id": "rows:sharePlaying",
           "type": "ListItem",
           "depth": 3,
-          "role": "text",
+          "role": "switch",
           "label": "Show friends what I’m playing, Friends see “Playing Star Tide”.",
           "text": {"subtitle": "Friends see “Playing Star Tide”.", "title": "Show friends what I’m playing"},
-          "lines": {"subtitle": 1, "title": 1}
+          "lines": {"subtitle": 1, "title": 1},
+          "control": "switch on"
         },
         {
           "id": "rows:appearOnline",
           "type": "ListItem",
           "depth": 3,
-          "role": "text",
+          "role": "switch",
           "label": "Appear online",
           "text": {"title": "Appear online"},
-          "lines": {"title": 1}
+          "lines": {"title": 1},
+          "control": "switch off disabled"
         },
         {"id": "kids", "type": "List", "depth": 1, "role": "list", "label": "Approved friends", "text": {"title": "Approved friends"}, "cards": 3},
         {
           "id": "kids:profile-1",
           "type": "ListItem",
           "depth": 2,
-          "role": "button",
+          "role": "switch",
           "label": "Robin, Approved",
           "text": {"title": "Robin", "trailing": "Approved"},
           "lines": {"title": 1},
-          "action": "command wittyplay.kids.friends 7"
+          "control": "switch on",
+          "action": "command wittyplay:kids.friends 7"
         },
         {
           "id": "kids:profile-2",
           "type": "ListItem",
           "depth": 2,
-          "role": "button",
+          "role": "switch",
           "label": "Sam, Approved",
           "text": {"title": "Sam", "trailing": "Approved"},
           "lines": {"title": 1},
-          "action": "command wittyplay.kids.friends 7"
+          "control": "switch on",
+          "action": "command wittyplay:kids.friends 7"
         },
         {
           "id": "kids:profile-3",
           "type": "ListItem",
           "depth": 2,
-          "role": "button",
+          "role": "switch",
           "label": "Gran, Not approved",
           "text": {"title": "Gran", "trailing": "Not approved"},
           "lines": {"title": 1},
-          "action": "command wittyplay.kids.friends 7"
+          "control": "switch off",
+          "action": "command wittyplay:kids.friends 7"
         },
         {
           "id": "memory",
@@ -1731,7 +1762,7 @@
           "label": "Delete this memory",
           "text": {"title": "Delete this memory"},
           "lines": {"title": 1},
-          "action": "command wittyplay.memory.delete 7"
+          "action": "command wittyplay:memory.delete 7"
         }
       ],
       "focus": {

@@ -1059,7 +1059,7 @@
               "cardStyle": "circle",
               "cardSize": "m",
               "card": {"width": 200, "shape": "circle", "height": 200, "aspect": "1/1"},
-              "more": {"url": "/api/v1/sdui/pages/styles/sections/row-circle/items?cursor=0"}
+              "more": {"url": "/api/v2/screens/styles/sections/row-circle/items?cursor=0"}
             },
             "state": "deferred"
           },
@@ -1071,7 +1071,7 @@
               "cardStyle": "person",
               "cardSize": "m",
               "card": {"width": 200, "shape": "circle", "height": 200, "aspect": "1/1"},
-              "more": {"url": "/api/v1/sdui/pages/styles/sections/row-person/items?cursor=0"}
+              "more": {"url": "/api/v2/screens/styles/sections/row-person/items?cursor=0"}
             },
             "state": "deferred"
           },
@@ -1083,7 +1083,7 @@
               "cardStyle": "book",
               "cardSize": "m",
               "card": {"width": 250, "shape": "poster", "height": 375, "aspect": "2/3"},
-              "more": {"url": "/api/v1/sdui/pages/styles/sections/row-book/items?cursor=0"}
+              "more": {"url": "/api/v2/screens/styles/sections/row-book/items?cursor=0"}
             },
             "state": "deferred"
           },
@@ -1095,7 +1095,7 @@
               "cardStyle": "game",
               "cardSize": "m",
               "card": {"width": 250, "shape": "poster", "height": 333, "aspect": "3/4"},
-              "more": {"url": "/api/v1/sdui/pages/styles/sections/row-game/items?cursor=0"}
+              "more": {"url": "/api/v2/screens/styles/sections/row-game/items?cursor=0"}
             },
             "state": "deferred"
           },
@@ -1107,7 +1107,7 @@
               "cardStyle": "photo",
               "cardSize": "m",
               "card": {"width": 300, "shape": "square", "height": 300, "aspect": "1/1"},
-              "more": {"url": "/api/v1/sdui/pages/styles/sections/row-photo/items?cursor=0"}
+              "more": {"url": "/api/v2/screens/styles/sections/row-photo/items?cursor=0"}
             },
             "state": "deferred"
           },
@@ -1119,7 +1119,7 @@
               "cardStyle": "channel",
               "cardSize": "m",
               "card": {"width": 420, "shape": "landscape", "height": 236, "aspect": "16/9"},
-              "more": {"url": "/api/v1/sdui/pages/styles/sections/row-channel/items?cursor=0"}
+              "more": {"url": "/api/v2/screens/styles/sections/row-channel/items?cursor=0"}
             },
             "state": "deferred"
           },
@@ -1131,7 +1131,7 @@
               "cardStyle": "tile",
               "cardSize": "m",
               "card": {"width": 420, "shape": "landscape", "height": 236, "aspect": "16/9"},
-              "more": {"url": "/api/v1/sdui/pages/styles/sections/row-tile/items?cursor=0"}
+              "more": {"url": "/api/v2/screens/styles/sections/row-tile/items?cursor=0"}
             },
             "state": "deferred"
           },
@@ -1143,7 +1143,7 @@
               "cardStyle": "plate",
               "cardSize": "m",
               "card": {"width": 250, "shape": "poster", "height": 375, "aspect": "2/3"},
-              "more": {"url": "/api/v1/sdui/pages/styles/sections/row-plate/items?cursor=0"}
+              "more": {"url": "/api/v2/screens/styles/sections/row-plate/items?cursor=0"}
             },
             "state": "deferred"
           },
@@ -1155,7 +1155,7 @@
               "cardStyle": "block",
               "cardSize": "m",
               "card": {"width": 420, "shape": "landscape", "height": 236, "aspect": "16/9"},
-              "more": {"url": "/api/v1/sdui/pages/styles/sections/row-block/items?cursor=0"}
+              "more": {"url": "/api/v2/screens/styles/sections/row-block/items?cursor=0"}
             },
             "state": "deferred"
           },
@@ -1167,7 +1167,7 @@
               "cardStyle": "logo",
               "cardSize": "m",
               "card": {"width": 420, "shape": "landscape", "height": 236, "aspect": "16/9"},
-              "more": {"url": "/api/v1/sdui/pages/styles/sections/row-logo/items?cursor=0"}
+              "more": {"url": "/api/v2/screens/styles/sections/row-logo/items?cursor=0"}
             },
             "state": "deferred"
           },
@@ -1179,7 +1179,7 @@
               "cardStyle": "chip",
               "cardSize": "m",
               "card": {"width": 0, "shape": "chip"},
-              "more": {"url": "/api/v1/sdui/pages/styles/sections/row-chip/items?cursor=0"}
+              "more": {"url": "/api/v2/screens/styles/sections/row-chip/items?cursor=0"}
             },
             "state": "deferred"
           },
@@ -1271,11 +1271,11 @@
           {"id": "row-logo", "title": "Logo tile"},
           {"id": "row-chip", "title": "Chip"}
         ],
-        "url": "/api/v1/sdui/pages/styles/personal"
+        "url": "/api/v2/screens/styles/personal"
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-4c174f50e38558d1823822d586105dc3\"",
+        "etag": "W/\"sha256-fafc13ffeac5f304c51689998505a685\"",
         "source": "builtin",
         "ttlSeconds": 300
       }

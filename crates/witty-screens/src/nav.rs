@@ -4,6 +4,7 @@
 //! The main menu, rendered for one profile on one device.
 
 use crate::catalogue::{catalogue, page_kind};
+use crate::words;
 use crate::{
     EnumOption, NavItem, Navigation, Page, Personal, PersonalInfo, PersonalSection, RenderContext, RequiredPart, Shell, VERSION, evaluate,
 };
@@ -153,22 +154,22 @@ fn bar_holds(form_factor: &str) -> usize {
 }
 
 /// What a kind of library's page shows by its own parameters.
-fn views(l: &MenuLibrary) -> Vec<MenuView> {
+fn views(loc: &str, l: &MenuLibrary) -> Vec<MenuView> {
     let list: &[(&str, &str, &str, &str, &str)] = match l.kind.as_str() {
         "music" | "audiobooks" | "podcasts" => &[
-            ("recent", "Recently added", "plus", "sort", "added"),
-            ("albums", "Albums", "album", "tab", "albums"),
-            ("artists", "Artists", "artist", "tab", "artists"),
-            ("all", "All", "list", "", ""),
+            ("recent", "libraryRecent", "plus", "sort", "added"),
+            ("albums", "libraryAlbums", "album", "tab", "albums"),
+            ("artists", "libraryArtists", "artist", "tab", "artists"),
+            ("all", "libraryAll", "list", "", ""),
         ],
         "photos" | "books" | "games" | "channels" => {
-            &[("recent", "Recently added", "plus", "sort", "added"), ("all", "All", "list", "", "")]
+            &[("recent", "libraryRecent", "plus", "sort", "added"), ("all", "libraryAll", "list", "", "")]
         }
         _ => &[
-            ("recent", "Recently added", "plus", "sort", "added"),
-            ("rating", "Top rated", "star", "sort", "rating"),
-            ("newest", "Newest releases", "calendar", "sort", "newest"),
-            ("all", "All", "list", "sort", "title"),
+            ("recent", "libraryRecent", "plus", "sort", "added"),
+            ("rating", "libraryTopRated", "star", "sort", "rating"),
+            ("newest", "libraryNewest", "calendar", "sort", "released"),
+            ("all", "libraryAll", "list", "sort", "title"),
         ],
     };
     let view = |(id, label, icon, key, value): &(&str, &str, &str, &str, &str)| {
@@ -178,7 +179,7 @@ fn views(l: &MenuLibrary) -> Vec<MenuView> {
             params.insert((*key).into(), (*value).into());
             route += &format!("?{key}={value}");
         }
-        MenuView { id: (*id).into(), label: (*label).into(), icon: (*icon).into(), route, params }
+        MenuView { id: (*id).into(), label: words::word(loc, label).into(), icon: (*icon).into(), route, params }
     };
     list.iter().map(view).collect()
 }
@@ -211,12 +212,17 @@ pub fn render_navigation<'p>(
         params: BTreeMap::from([("library".into(), l.id.to_string())]),
         route: format!("/library/{}", l.id),
         placement,
-        drawer: drawer.then(|| MenuDrawer { title: l.name.clone(), icon: library_icon(&l.kind).into(), count: l.count, views: views(l) }),
+        drawer: drawer.then(|| MenuDrawer {
+            title: l.name.clone(),
+            icon: library_icon(&l.kind).into(),
+            count: l.count,
+            views: views(&ctx.locale, l),
+        }),
         ..MenuEntry::default()
     };
     // Entries that fold a kind of library into themselves, while they are shown: those libraries
     // have no entries of their own.
-    let hidden = |it: &NavItem| ctx.can_personalise && ctx.personal.as_ref().is_some_and(|p| p.hidden.contains(&it.id));
+    let hidden = |it: &NavItem| ctx.personal.as_ref().is_some_and(|p| p.hidden.contains(&it.id));
     let shown = |it: &NavItem| place(it, "primary") != "hidden" && it.when.as_ref().is_none_or(|c| evaluate(c, ctx)) && !hidden(it);
     let folded: Vec<&str> = nav.items.iter().filter(|it| shown(it)).flat_map(|it| it.folds.iter().map(String::as_str)).collect();
     let libraries: Vec<MenuLibrary> = libraries.iter().filter(|l| !folded.contains(&l.kind.as_str())).cloned().collect();
@@ -262,7 +268,7 @@ pub fn render_navigation<'p>(
     if !items.iter().any(|e| e.screen == "settings") {
         items.push(MenuEntry {
             id: "settings".into(),
-            label: "Settings".into(),
+            label: words::word(&ctx.locale, "settings").into(),
             icon: "settings".into(),
             kind: "native".into(),
             route: "/settings".into(),
@@ -271,7 +277,7 @@ pub fn render_navigation<'p>(
             ..MenuEntry::default()
         });
     }
-    let own = ctx.personal.as_ref().filter(|_| ctx.can_personalise);
+    let own = ctx.personal.as_ref();
     // A television's own libraries come after the menu's: those the profile can see, once each.
     if ff == "tv" {
         for l in own.into_iter().flat_map(|p| &p.top).filter_map(|id| libraries.iter().find(|l| l.id.to_string() == *id)) {
@@ -281,7 +287,8 @@ pub fn render_navigation<'p>(
             }
         }
     }
-    let personal = ctx.can_personalise.then(|| arrange(&mut items, own, ff));
+    let arranged = arrange(&mut items, own, ff, &ctx.base_path);
+    let personal = ctx.can_personalise.then_some(arranged);
     let overflow = own.map_or("", |p| p.overflow.as_str());
     let overflow = if overflow == "scroll" { "scroll" } else { "more" };
     if overflow == "more" {
@@ -298,7 +305,7 @@ pub fn render_navigation<'p>(
 
 /// Puts the entries in the profile's order and takes out those it hid. Answers the list to
 /// arrange, hidden ones marked.
-fn arrange(items: &mut Vec<MenuEntry>, own: Option<&Personal>, form_factor: &str) -> PersonalInfo {
+fn arrange(items: &mut Vec<MenuEntry>, own: Option<&Personal>, form_factor: &str, base: &str) -> PersonalInfo {
     let nothing = Personal::default();
     let own = own.unwrap_or(&nothing);
     items.sort_by_key(|e| own.order.iter().position(|id| *id == e.id).unwrap_or(usize::MAX));
@@ -314,7 +321,7 @@ fn arrange(items: &mut Vec<MenuEntry>, own: Option<&Personal>, form_factor: &str
             .map(String::from)
             .collect(),
         sections,
-        url: "/api/v1/sdui/navigation/personal".into(),
+        url: format!("{base}/menu/personal"),
         ..PersonalInfo::default()
     }
 }

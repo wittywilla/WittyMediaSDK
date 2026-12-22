@@ -1,0 +1,11 @@
+# Made by witty new and witty workflows. Change it as you like: it is not written over.
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

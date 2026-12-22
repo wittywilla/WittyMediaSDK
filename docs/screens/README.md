@@ -36,7 +36,7 @@ Put a `sdui.mock.json` beside the file to preview with your own sample data.
 A module's button calls the module by naming an operation from its routes document:
 
 ```json
-"commands": [{ "op": "tonight.pick", "label": "Pick for me", "call": "pickOne" }]
+"commands": [{ "op": "tonight:pick", "label": "Pick for me", "call": "pickOne" }]
 ```
 
 ## Check it
@@ -100,12 +100,23 @@ let scene = stage.scene(&view, &mut measure);
    jump there instead of gliding: the person asked for less motion.
    Cards that load later (`render_section`) come with their section's focus group and order 0: put
    them after the cards the group has already.
+   A press goes to `scene.stop_at(x, y, &view)`, which puts a row's own parts (a track's tick box, a
+   button) before the row, so a press lands on the same stop in every app. Enter, a click and Space
+   select a stop; F2 on a keyboard runs the stop's entry in `scene.renames`, when it has one.
 6. Give `scene.access` to the platform's accessibility API. Row titles are `heading 2` and an item's
    title `heading 1`; what holds cards is a `list`, and each card a `listitem` with its `place`, which
-   counts the whole list, also the part not yet in the scene. Read the person's system settings into the
+   counts the whole list, also the part not yet in the scene. A tick box is a `checkbox` that says
+   whether it is `checked`, and the track that is playing is `selected`. Every state is a field, never
+   words in the label: `selected` (a chosen tab, season or filter, the open menu entry), `checked`,
+   `expanded`, `disabled` (a control that can't be changed now) and `range` (a slider's `min`, `max`,
+   `now` and `text`). A control row's control is its own entry, part `control`, whose role is
+   `switch`, `checkbox`, `radio`, `combobox`, `slider` or `textbox`. Read the person's system settings into the
    `Window` you lay out in: `text_scale`, `bold_text`, `high_contrast` and `reduce_motion`. The layout
    measures and draws with them, so no app changes weights, colours or rings in its own painting.
 7. Draw a module's own view in the rectangle of its `View` piece. Never run its code in your process.
+8. Controls, actions and what a command answers are in [admin-screens.md](admin-screens.md). An app
+   works out conditions with `witty_screens::shown` and `enabled` (the stage already draws by them),
+   sends a Form's values from `form_values`, and does what an `Answer` says, in its order.
 
 `Stage::dock` is the bar at the bottom, or the sheet that takes its place.
 
@@ -157,8 +168,9 @@ let over = frame.scene(&state, Some(&document), &mut measure);
    stop that way (`Scene::towards`). Moving back out goes to the page's stop nearest the frame's
    (`Scene::towards` on the page's scene). When `frame.back_to_menu()` (a television), Back on a page
    goes to the menu before it goes back.
-7. `frame.dock_at(doc, height)` is where the page's dock (`Stage::dock`) goes: at the foot, above a bar
-   there, or under the bar at the top.
+7. `frame.dock_at(doc, width, height)` is where the page's dock (`Stage::dock`, as wide and high as its
+   `DockScene` says) goes: at the foot, above a bar there; under the bar at the top; or, when the look puts
+   it at the side, a column at the end edge that the page's window leaves room for.
 8. A language read from the right mirrors the frame: a side menu is on the right, a bar's tabs run from
    the right. Text scale grows the bars; the window's insets (a notch, a system bar) are kept clear.
 
@@ -181,9 +193,17 @@ const ctx = new OffscreenCanvas(1, 1).getContext('2d');
 const measure = (text, size, weight) => { ctx.font = `${weight} ${size}px Inter`; return ctx.measureText(text).width; };
 const frame = new Frame(menu, shell, window, theme, server, measure); // each as JSON text
 const scene = JSON.parse(frame.scene(state, doc)); // paint its pieces, wire its stops and access
+const corner = JSON.parse(frame.cornerAt(state, doc)); // {card, view} or null: draw the view in view
+// The page's dock: a bar the window's width, or a column sideDockWidth(doc) wide when the shell's
+// placements.dock.position is "side"; dockAt says where it goes.
+const dock = JSON.parse(frame.dockAt(doc, width, height)); // {x, y, w, h} or null
 ```
 
-Load `crates/witty-screens-text/fonts/Inter.woff2` as the web font before the first frame, with
+A guide's looks have typefaces of their own: `measure` gets the family last (`body`, `display`, `narrow`,
+`mono` or `serif`), and `Witty Narrow`, `Witty Mono` and `Witty Serif` are the fonts for the last three,
+in the same folder. `guideLook(look, theme)` gives a TimeGrid's layout and colours, all worked out.
+
+Load `crates/witty-screens-assets/fonts/Inter.woff2` as the web font before the first frame, with
 `font-weight: 100 900` in its `@font-face`: the same Inter the apps embed, one file for every weight, its
 optical size held at 14 so the browser can't change it with the text's size. Serve it, not another
 Inter. Measured that way, every golden

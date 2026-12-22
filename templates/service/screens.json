@@ -17,12 +17,12 @@
         {
           "id": "say",
           "component": "Button",
-          "props": { "label": "Say hello", "variant": "primary", "op": "{{id}}.hello" }
+          "props": { "label": "Say hello", "variant": "primary", "op": "{{id}}:hello" }
         }
       ]
     }
   ],
   "commands": [
-    { "op": "{{id}}.hello", "label": "Say hello", "description": "Counts one more hello.", "call": "sayHello" }
+    { "op": "{{id}}:hello", "label": "Say hello", "description": "Counts one more hello.", "call": "sayHello" }
   ]
 }

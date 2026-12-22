@@ -22,6 +22,8 @@ pub struct Entry {
     pub sha256: String,
     pub os: String,
     pub arch: String,
+    /// `program` or `library`: only a program is made runnable, which a Unix file mode says.
+    #[cfg_attr(not(unix), expect(dead_code, reason = "Windows runs a file by its name, not its mode"))]
     pub kind: String,
     pub size: u64,
 }

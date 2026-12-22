@@ -238,26 +238,34 @@ wire! {
 wire! {
     /// One command and the request that carries it out.
     CommandSpec {
-        /// Its name: watched.set, or `<module>.<name>`.
+        /// Its name: watched.set, or `<module>:<name>` for a module's. An app posts it to
+        /// `/api/v2/commands/{op}`.
         op: String,
         /// What a button for it says.
         label: String,
         ;
         /// In a module's file: the operationId of the module's own route it calls, in place of a
-        /// method and a path. A server fills those in from the module's routes document.
+        /// method and a path. A server fills those in from the module's routes document. With no
+        /// call or path: the module's uiCommand (`POST /v1/ui/commands/{name}`), given
+        /// `{screen, section?, item?, params?}` and answering an Answer. The catalogue's own
+        /// commands have none of call, method, path or body: the server runs each with a handler
+        /// of its own.
         call: String,
-        /// The request's method.
+        /// In a module's file: the request's method.
         method: String,
-        /// The request's path, with {item} and {param} placeholders.
+        /// In a module's file: the request's path, with {item} and {param} placeholders.
         path: String,
         /// What it does.
         description: String,
-        /// The request's body, with the same placeholders inside strings.
+        /// In a module's file: the request's body, with the same placeholders inside strings.
         body: String,
         /// Its parameters.
         params: Vec<CommandParam>,
         /// The module it belongs to.
         module: String,
+        /// The server doesn't carry it out yet: the shape is agreed, and posting it answers 501
+        /// until it does.
+        pending: bool,
     }
 }
 
@@ -401,83 +409,208 @@ pub struct Catalogue {
     /// The version of SDUI: [`crate::VERSION`].
     pub sdui: u32,
     /// The components.
-    pub components: Vec<ComponentSpec>,
+    pub components: Part<Vec<ComponentSpec>>,
     /// The card styles.
-    pub card_styles: Vec<CardStyleSpec>,
+    pub card_styles: Part<Vec<CardStyleSpec>>,
     /// The data sources.
-    pub sources: Vec<SourceSpec>,
+    pub sources: Part<Vec<SourceSpec>>,
     /// What conditions can ask.
-    pub conditions: Vec<ConditionSpec>,
+    pub conditions: Part<Vec<ConditionSpec>>,
     /// The kinds of page.
-    pub page_kinds: Vec<PageKindSpec>,
+    pub page_kinds: Part<Vec<PageKindSpec>>,
     /// The app's routes and what each opens.
-    pub routes: Vec<crate::RouteSpec>,
+    pub routes: Part<Vec<crate::RouteSpec>>,
     /// The commands.
-    pub commands: Vec<CommandSpec>,
+    pub commands: Part<Vec<CommandSpec>>,
     /// The screens every app draws itself.
-    pub native_screens: Vec<NativeScreenSpec>,
+    pub native_screens: Part<Vec<NativeScreenSpec>>,
     /// The kinds of action.
-    pub actions: Vec<ActionSpec>,
+    pub actions: Part<Vec<ActionSpec>>,
     /// The shapes of objects in rendered properties.
-    pub shapes: Vec<ShapeSpec>,
+    pub shapes: Part<Vec<ShapeSpec>>,
     /// The looks.
-    pub experiences: Vec<Experience>,
+    pub experiences: Part<Vec<Experience>>,
     /// The device profiles, by form factor; "tv-4k" is a television of that class.
-    pub profiles: BTreeMap<String, Layout>,
+    pub profiles: Part<BTreeMap<String, Layout>>,
     /// What the theme tokens of components mean.
-    pub theme: Value,
+    pub theme: Part<Value>,
+    /// The built-in themes and the design tables every theme shares.
+    pub themes: Part<crate::themes::ThemeSet>,
     /// The looks of live TV.
-    pub tv_themes: Value,
+    pub tv_themes: Part<Value>,
     /// The keys of the remote.
-    pub remote: Value,
+    pub remote: Part<Value>,
     /// How much of each screen a television offers.
-    pub tv_levels: Value,
+    pub tv_levels: Part<crate::TvLevels>,
     /// The settings menu.
-    pub settings_menu: Value,
+    pub settings_menu: Part<crate::SettingsMenu>,
     /// The built-in pages.
-    pub stock_pages: Vec<Page>,
+    pub stock_pages: Part<Vec<Page>>,
     /// The built-in menu.
-    pub stock_navigation: Navigation,
+    pub stock_navigation: Part<Navigation>,
     /// The presets.
-    pub presets: Vec<Preset>,
+    pub presets: Part<Vec<Preset>>,
     /// The icons and their shapes.
-    pub icons: IconSet,
+    pub icons: Part<IconSet>,
+    /// The words the renderer writes itself, in every language it ships.
+    pub words: Part<crate::words::Words>,
     /// The short lists.
     #[serde(flatten)]
-    pub lists: Lists,
+    pub lists: Part<Lists>,
 }
 
+/// A part of the catalogue: the built-in one, read when it is first used, or one of its own (a
+/// copy with what the modules add). It reads as what it holds.
+#[derive(Debug)]
+pub enum Part<T: 'static> {
+    /// The built-in part.
+    Packed(&'static LazyLock<T>),
+    /// A part of its own.
+    Own(T),
+}
+
+impl<T> std::ops::Deref for Part<T> {
+    type Target = T;
+    fn deref(&self) -> &T {
+        match self {
+            Self::Packed(p) => p,
+            Self::Own(t) => t,
+        }
+    }
+}
+
+/// Changing a built-in part makes a copy of it first.
+impl<T: Clone> std::ops::DerefMut for Part<T> {
+    fn deref_mut(&mut self) -> &mut T {
+        if let Self::Packed(p) = self {
+            *self = Self::Own(T::clone(p));
+        }
+        match self {
+            Self::Own(t) => t,
+            Self::Packed(_) => unreachable!("it was copied"),
+        }
+    }
+}
+
+impl<T: Clone> Clone for Part<T> {
+    /// A built-in part stays shared; one of its own is copied.
+    fn clone(&self) -> Self {
+        match self {
+            Self::Packed(p) => Self::Packed(p),
+            Self::Own(t) => Self::Own(t.clone()),
+        }
+    }
+}
+
+impl<T: PartialEq> PartialEq for Part<T> {
+    fn eq(&self, other: &Self) -> bool {
+        **self == **other
+    }
+}
+
+impl<T: Serialize> Serialize for Part<T> {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        (**self).serialize(s)
+    }
+}
+
+impl<'a, T> IntoIterator for &'a Part<T>
+where
+    &'a T: IntoIterator,
+{
+    type Item = <&'a T as IntoIterator>::Item;
+    type IntoIter = <&'a T as IntoIterator>::IntoIter;
+    fn into_iter(self) -> Self::IntoIter {
+        (**self).into_iter()
+    }
+}
+
+#[cfg(feature = "schema")]
+impl<T: schemars::JsonSchema> schemars::JsonSchema for Part<T> {
+    fn inline_schema() -> bool {
+        T::inline_schema()
+    }
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        T::schema_name()
+    }
+    fn schema_id() -> std::borrow::Cow<'static, str> {
+        T::schema_id()
+    }
+    fn json_schema(g: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        T::json_schema(g)
+    }
+}
+
+/// A part of the catalogue, as the build packed it (`build.rs`): unpacked and read once.
 macro_rules! part {
     ($name:literal) => {
-        serde_json::from_str(include_str!(concat!("../../../schemas/sdui/9/catalogue/", $name, ".json")))
+        serde_json::from_slice(&unpack(include_bytes!(concat!(env!("OUT_DIR"), "/", $name, ".json.z"))))
             .unwrap_or_else(|e| panic!(concat!("catalogue/", $name, ".json: {}"), e))
     };
 }
 
+/// A deflated part of the catalogue, unpacked.
+fn unpack(packed: &[u8]) -> Vec<u8> {
+    use std::io::Read;
+    let mut out = Vec::with_capacity(packed.len() * 8);
+    flate2::read::DeflateDecoder::new(packed).read_to_end(&mut out).expect("the build packed the catalogue");
+    out
+}
+
+static COMPONENTS_PART: LazyLock<Vec<ComponentSpec>> = LazyLock::new(|| part!("components"));
+static CARD_STYLES_PART: LazyLock<Vec<CardStyleSpec>> = LazyLock::new(|| part!("cardStyles"));
+static SOURCES_PART: LazyLock<Vec<SourceSpec>> = LazyLock::new(|| part!("sources"));
+static CONDITIONS_PART: LazyLock<Vec<ConditionSpec>> = LazyLock::new(|| part!("conditions"));
+static PAGE_KINDS_PART: LazyLock<Vec<PageKindSpec>> = LazyLock::new(|| part!("pageKinds"));
+static ROUTES_PART: LazyLock<Vec<crate::RouteSpec>> = LazyLock::new(|| part!("routes"));
+static COMMANDS_PART: LazyLock<Vec<CommandSpec>> = LazyLock::new(|| part!("commands"));
+static NATIVE_SCREENS_PART: LazyLock<Vec<NativeScreenSpec>> = LazyLock::new(|| part!("nativeScreens"));
+static ACTIONS_PART: LazyLock<Vec<ActionSpec>> = LazyLock::new(|| part!("actions"));
+static SHAPES_PART: LazyLock<Vec<ShapeSpec>> = LazyLock::new(|| part!("shapes"));
+static EXPERIENCES_PART: LazyLock<Vec<Experience>> = LazyLock::new(|| part!("experiences"));
+static PROFILES_PART: LazyLock<BTreeMap<String, Layout>> = LazyLock::new(|| part!("profiles"));
+static THEME_PART: LazyLock<Value> = LazyLock::new(|| part!("theme"));
+static THEMES_PART: LazyLock<crate::themes::ThemeSet> = LazyLock::new(|| part!("themes"));
+static TV_THEMES_PART: LazyLock<Value> = LazyLock::new(|| part!("tvThemes"));
+static REMOTE_PART: LazyLock<Value> = LazyLock::new(|| part!("remote"));
+static TV_LEVELS_PART: LazyLock<crate::TvLevels> = LazyLock::new(|| part!("tvLevels"));
+static SETTINGS_MENU_PART: LazyLock<crate::SettingsMenu> = LazyLock::new(|| part!("settingsMenu"));
+static STOCK_PAGES_PART: LazyLock<Vec<Page>> =
+    LazyLock::new(|| stock_page_ids().map(|id| stock_page(id).expect("each stock page reads").clone()).collect());
+static STOCK_NAVIGATION_PART: LazyLock<Navigation> = LazyLock::new(|| part!("stockNavigation"));
+static PRESETS_PART: LazyLock<Vec<Preset>> = LazyLock::new(|| part!("presets"));
+static ICONS_PART: LazyLock<IconSet> = LazyLock::new(|| part!("icons"));
+static WORDS_PART: LazyLock<crate::words::Words> = LazyLock::new(|| part!("words"));
+static LISTS_PART: LazyLock<Lists> = LazyLock::new(|| part!("lists"));
+
+/// The catalogue: each part read when it is first used, so that a server keeps only what it
+/// renders with.
 static CATALOGUE: LazyLock<Catalogue> = LazyLock::new(|| Catalogue {
     sdui: crate::VERSION,
-    components: part!("components"),
-    card_styles: part!("cardStyles"),
-    sources: part!("sources"),
-    conditions: part!("conditions"),
-    page_kinds: part!("pageKinds"),
-    routes: part!("routes"),
-    commands: part!("commands"),
-    native_screens: part!("nativeScreens"),
-    actions: part!("actions"),
-    shapes: part!("shapes"),
-    experiences: part!("experiences"),
-    profiles: part!("profiles"),
-    theme: part!("theme"),
-    tv_themes: part!("tvThemes"),
-    remote: part!("remote"),
-    tv_levels: part!("tvLevels"),
-    settings_menu: part!("settingsMenu"),
-    stock_pages: part!("stockPages"),
-    stock_navigation: part!("stockNavigation"),
-    presets: part!("presets"),
-    icons: part!("icons"),
-    lists: part!("lists"),
+    components: Part::Packed(&COMPONENTS_PART),
+    card_styles: Part::Packed(&CARD_STYLES_PART),
+    sources: Part::Packed(&SOURCES_PART),
+    conditions: Part::Packed(&CONDITIONS_PART),
+    page_kinds: Part::Packed(&PAGE_KINDS_PART),
+    routes: Part::Packed(&ROUTES_PART),
+    commands: Part::Packed(&COMMANDS_PART),
+    native_screens: Part::Packed(&NATIVE_SCREENS_PART),
+    actions: Part::Packed(&ACTIONS_PART),
+    shapes: Part::Packed(&SHAPES_PART),
+    experiences: Part::Packed(&EXPERIENCES_PART),
+    profiles: Part::Packed(&PROFILES_PART),
+    theme: Part::Packed(&THEME_PART),
+    themes: Part::Packed(&THEMES_PART),
+    tv_themes: Part::Packed(&TV_THEMES_PART),
+    remote: Part::Packed(&REMOTE_PART),
+    tv_levels: Part::Packed(&TV_LEVELS_PART),
+    settings_menu: Part::Packed(&SETTINGS_MENU_PART),
+    stock_pages: Part::Packed(&STOCK_PAGES_PART),
+    stock_navigation: Part::Packed(&STOCK_NAVIGATION_PART),
+    presets: Part::Packed(&PRESETS_PART),
+    icons: Part::Packed(&ICONS_PART),
+    words: Part::Packed(&WORDS_PART),
+    lists: Part::Packed(&LISTS_PART),
 });
 
 static ICONS: LazyLock<HashMap<&str, &Icon>> = LazyLock::new(|| catalogue().icons.icons.iter().map(|i| (i.name.as_str(), i)).collect());
@@ -486,6 +619,14 @@ static COMPONENTS: LazyLock<HashMap<&str, &ComponentSpec>> =
 static SOURCES: LazyLock<HashMap<&str, &SourceSpec>> = LazyLock::new(|| catalogue().sources.iter().map(|s| (s.kind.as_str(), s)).collect());
 static STYLES: LazyLock<HashMap<&str, &CardStyleSpec>> =
     LazyLock::new(|| catalogue().card_styles.iter().map(|s| (s.style.as_str(), s)).collect());
+
+// The first of a name wins, as a scan finds it.
+static PAGE_KINDS: LazyLock<HashMap<&str, &PageKindSpec>> =
+    LazyLock::new(|| catalogue().page_kinds.iter().rev().map(|k| (k.kind.as_str(), k)).collect());
+static COMMANDS: LazyLock<HashMap<&str, &CommandSpec>> =
+    LazyLock::new(|| catalogue().commands.iter().rev().map(|c| (c.op.as_str(), c)).collect());
+static EXPERIENCES: LazyLock<HashMap<&str, &Experience>> =
+    LazyLock::new(|| catalogue().experiences.iter().rev().map(|e| (e.id.as_str(), e)).collect());
 
 /// The catalogue, without any module's additions (see [`crate::ModuleSet::catalogue`]).
 pub fn catalogue() -> &'static Catalogue {
@@ -514,22 +655,70 @@ pub fn card_style(name: &str) -> Option<&'static CardStyleSpec> {
 
 /// A kind of page by its name.
 pub fn page_kind(name: &str) -> Option<&'static PageKindSpec> {
-    catalogue().page_kinds.iter().find(|k| k.kind == name)
+    PAGE_KINDS.get(name).copied()
 }
 
-/// A command of the server's by its name.
+impl CommandSpec {
+    /// A module's command with no call and no route of its own: its uiCommand runs it.
+    pub fn ui_command(&self) -> bool {
+        self.call.is_empty() && self.method.is_empty() && self.path.is_empty()
+    }
+}
+
+/// A command of the server's, by its name.
 pub fn command(op: &str) -> Option<&'static CommandSpec> {
-    catalogue().commands.iter().find(|c| c.op == op)
+    COMMANDS.get(op).copied()
 }
 
-/// A built-in page by its ID.
+include!(concat!(env!("OUT_DIR"), "/stock_pages.rs"));
+
+/// The built-in pages, each read when it is first asked for.
+static STOCK_READ: LazyLock<Box<[std::sync::OnceLock<Page>]>> =
+    LazyLock::new(|| STOCK_PAGES.iter().map(|_| std::sync::OnceLock::new()).collect());
+
+/// The choices of a command property (Button's op, Notice's dismissOp): the catalogue's commands,
+/// pending ones too. The components don't hold them, so that what renders stays small; the
+/// validator, the schemas and an editor's catalogue ([`crate::ModuleSet::catalogue`]) ask here.
+pub fn command_choices() -> Vec<EnumOption> {
+    catalogue().commands.iter().map(|c| EnumOption { value: c.op.clone(), label: c.label.clone(), ..EnumOption::default() }).collect()
+}
+
+/// Whether a property of a component takes a command.
+pub fn takes_command(p: &PropSpec) -> bool {
+    matches!(p.name.as_str(), "op" | "dismissOp") && p.kind == "enum"
+}
+
+/// A built-in page by its ID. Only that page is read.
 pub fn stock_page(id: &str) -> Option<&'static Page> {
-    catalogue().stock_pages.iter().find(|p| p.id == id)
+    let i = STOCK_PAGES.iter().position(|(page, _)| *page == id)?;
+    Some(
+        STOCK_READ[i]
+            .get_or_init(|| serde_json::from_slice(&unpack(STOCK_PAGES[i].1)).unwrap_or_else(|e| panic!("the stock page {id}: {e}"))),
+    )
+}
+
+/// Reads every part of the catalogue and every built-in page now, rather than when each is first
+/// used: for what would rather pay once at start (an editor), and for measuring what comes after.
+pub fn read_all() {
+    let c = catalogue();
+    let _ = (&*c.components, &*c.card_styles, &*c.sources, &*c.conditions, &*c.page_kinds, &*c.routes, &*c.commands);
+    let _ = (&*c.native_screens, &*c.actions, &*c.shapes, &*c.experiences, &*c.profiles, &*c.theme, &*c.themes, &*c.tv_themes);
+    let _ =
+        (&*c.remote, &*c.tv_levels, &*c.settings_menu, &*c.stock_pages, &*c.stock_navigation, &*c.presets, &*c.icons, &*c.lists, &*c.words);
+    stock_page_ids().for_each(|id| {
+        let _ = stock_page(id);
+    });
+    let _ = (icon(""), component(""), source(""), card_style(""), page_kind(""), command(""), experience(""));
+}
+
+/// The IDs of the built-in pages, in the catalogue's order, without reading any of them.
+pub fn stock_page_ids() -> impl Iterator<Item = &'static str> {
+    STOCK_PAGES.iter().map(|(id, _)| *id)
 }
 
 /// A look by its ID.
 pub fn experience(id: &str) -> Option<&'static Experience> {
-    catalogue().experiences.iter().find(|e| e.id == id)
+    EXPERIENCES.get(id).copied()
 }
 
 impl ComponentSpec {

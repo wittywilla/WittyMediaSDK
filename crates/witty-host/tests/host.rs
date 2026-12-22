@@ -37,7 +37,26 @@ async fn child() {
         };
         Ok(Json(match what.as_str() {
             "grants" => json!(h.grants().await?),
+            "device" => json!(cx.device()),
+            "who" => json!([cx.kind(), cx.away(), cx.sign_in(), cx.confirmed()]),
             "native-dir" => json!(std::env::var(witty::env::NATIVE).ok()),
+            "bundled-env" => json!([std::env::var(witty::env::BUNDLED).ok(), std::env::var(witty::env::USER_LIBRARY).ok()]),
+            // upload-<id>, or upload-<id>-<from>-<to>: what the module reads of an upload.
+            w if w.starts_with("upload-") => {
+                let p: Vec<&str> = w[7..].split('~').collect();
+                let mut u = match p.as_slice() {
+                    [id, from, to] => h.upload_part(id, from.parse().unwrap(), to.parse().ok()).await?,
+                    _ => h.upload(p[0]).await?,
+                };
+                let mut bytes = vec![];
+                while let Some(piece) = u.next().await {
+                    bytes.extend_from_slice(&piece?);
+                }
+                json!({"name": u.name, "type": u.content_type, "length": u.length, "bytes": bytes})
+            }
+            "tools" => json!(h.list_tools().await?),
+            "folders" => json!([witty::data(), witty::cache()]),
+            "module-id" => json!([cx.module_id(), witty::module_id(), witty::routes_base(), std::env::var(witty::env::MODULE).ok()]),
             w if w.starts_with("native-verify-") => json!(h.verify_native(&NativeFile { file: hex(&w[14..]) }).await?),
             w if w.starts_with("native-remove-") => json!(h.remove_native(&hex(&w[14..])).await?),
             w if w.starts_with("ids=") => {
@@ -72,8 +91,8 @@ async fn child() {
             "hello" => json!(h.hello().await?),
             "items" => json!(h.list_items(&ListItemsParams { limit: Some(2), ..Default::default() }).await?),
             "users" => json!(h.list_users().await?),
-            "change" => json!(h.update_item("item-1", &patch).await?),
-            "change-as-module" => json!(cx.host_as_module().update_item("item-1", &patch).await?),
+            "change" => json!(h.update_item("1", &patch).await?),
+            "change-as-module" => json!(cx.host_as_module().update_item("1", &patch).await?),
             "settings" => json!(h.get_settings().await?),
             "mine-set" => json!(h.put_my_settings(&mine(json!({"volume": 9}))).await?),
             "mine-clear" => json!(h.put_my_settings(&mine(json!({"volume": null}))).await?),
@@ -119,6 +138,15 @@ async fn child() {
             .body(Body::from(all[from..=to].to_vec()))
             .unwrap()
     }
+    /// Says whether the password came with the request, and whether a header of it did.
+    async fn sure(cx: Cx, h: axum::http::HeaderMap) -> Json<Value> {
+        Json(json!([cx.confirmed(), h.contains_key("x-wms-confirm-password")]))
+    }
+    /// Takes `?ms=` to answer, and answers `?bytes=` of them.
+    async fn slow(witty::web::Query(q): witty::web::Query<BTreeMap<String, u64>>) -> Vec<u8> {
+        tokio::time::sleep(Duration::from_millis(q.get("ms").copied().unwrap_or(0))).await;
+        vec![b'x'; usize::try_from(q.get("bytes").copied().unwrap_or(0)).unwrap()]
+    }
     /// Counts the bytes of a request body and the pieces they came in, as they arrive.
     async fn upload(body: Body) -> Result<Json<Value>, Problem> {
         use futures_util::StreamExt;
@@ -129,11 +157,24 @@ async fn child() {
         }
         Ok(Json(json!({"bytes": bytes, "pieces": pieces})))
     }
+    /// Counts a body of any length, read piece by piece.
+    async fn big(mut body: witty::web::BodyStream) -> Result<Json<Value>, Problem> {
+        let (mut bytes, mut pieces) = (0_u64, 0_u64);
+        while let Some(piece) = body.next().await {
+            bytes += piece?.len() as u64;
+            pieces += 1;
+        }
+        Ok(Json(json!({"bytes": bytes, "pieces": pieces})))
+    }
     let m = Module::new()
         .routes(
             Router::new()
                 .route("/upload", post(upload))
+                .route("/big", post(big))
+                .route("/export", get(export))
                 .route("/clip", get(clip))
+                .route("/sure", post(sure))
+                .route("/slow", get(slow))
                 .route("/ask/{what}", get(ask))
                 .route("/admin", post(|| async {}))
                 .route("/file", get(|| async { "bytes" })),
@@ -155,8 +196,52 @@ async fn child() {
             s.send(format!("{who} id={:?} x={:?}", s.path("id"), s.query("x"))).await?;
             Ok(())
         })
+        .socket("peer", |cx, mut s| async move {
+            let me = std::env::var(witty::env::PROCESS).unwrap_or_default();
+            while let Some(Message::Text(t)) = s.recv().await {
+                if t == "settings" {
+                    let got = cx.host_as_module().get_settings().await;
+                    s.send(got.map_or_else(|p| p.to_string(), |v| v.values["colour"].to_string())).await?;
+                    continue;
+                }
+                s.send(format!("{me} heard {t} id={:?} x={:?}", s.path("id"), s.query("x"))).await?;
+            }
+            Ok(())
+        })
         .socket("flood", |_, s| async move { s.send(vec![7_u8; 5000]).await })
         .job("tidy", |cx, run| async move { cx.progress(&run, 0.5, "half").await })
+        .diagnose(|cx, r| async move {
+            use witty::host::{DiagnoseCheck, DiagnoseCheckStatus as S, DiagnoseReport};
+            let check = |id: &str, status| DiagnoseCheck { id: id.into(), title: id.to_uppercase(), status, detail: None };
+            match r.kind.as_str() {
+                "dvd" => {
+                    cx.task_progress(&r.task, 0.5, "Looking for VIDEO_TS").await?;
+                    let has = std::path::Path::new(&r.path).join("VIDEO_TS").is_dir();
+                    let summary = format!("{} {}", if has { "fine" } else { "no VIDEO_TS" }, serde_json::to_string(&r.options).unwrap());
+                    Ok(DiagnoseReport { summary, checks: vec![check("video-ts", if has { S::Ok } else { S::Fail })] })
+                }
+                // Says how it goes until it is stopped.
+                "slow" => loop {
+                    cx.task_progress(&r.task, 0.1, "Slow").await?;
+                    tokio::time::sleep(Duration::from_millis(100)).await;
+                },
+                // Says nothing, ever.
+                "quiet" => std::future::pending::<Result<DiagnoseReport, Problem>>().await,
+                "big" => {
+                    Ok(DiagnoseReport { summary: "Many".into(), checks: (0..501).map(|i| check(&format!("c{i}"), S::Warn)).collect() })
+                }
+                _ => Err(Problem::new(500, "WM3004", "It broke", "on purpose")),
+            }
+        })
+        .command("take", |cx, r| async move {
+            // A file a person uploaded for the page's action, read as it comes.
+            let mut u = cx.upload(&r).await?;
+            let mut n = 0;
+            while let Some(piece) = u.next().await {
+                n += piece?.len();
+            }
+            Ok(witty::Answer::message(format!("{} {} {n}", u.name, u.content_type), "success"))
+        })
         .check("up", |_| async {
             Ok(witty::module::CheckResult { ok: false, detail: Some("nothing answered".into()), fix: Some("Start it.".into()) })
         })
@@ -165,8 +250,53 @@ async fn child() {
         })
         .event("library.removed", |cx: Cx, e| async move {
             cx.host().put_store("removed", &Default::default(), &StorePut { value: e.data }).await.map(drop)
-        });
+        })
+        .event("library.item.added", |_, _| async { Ok(()) })
+        .event("library.items.changed", |_, _| async { Ok(()) });
     let _ = m.run().await;
+}
+
+/// What byte `i` of an export is: a pattern a test can check anywhere without keeping it.
+fn byte_at(i: u64) -> u8 {
+    (i % 251) as u8
+}
+
+/// The pattern from byte 0, a little over 1 MiB, so any piece of up to 1 MiB is a slice of it.
+fn pattern() -> &'static [u8] {
+    static P: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
+    P.get_or_init(|| (0..(1 << 20) + 251).map(byte_at).collect())
+}
+
+/// An export of `size` bytes, made a piece at a time as it is sent and never held whole, that
+/// answers a Range as a file does.
+async fn export(witty::web::Query(q): witty::web::Query<BTreeMap<String, u64>>, h: axum::http::HeaderMap) -> axum::response::Response {
+    use axum::http::{StatusCode, header};
+    let size = q.get("size").copied().unwrap_or(0);
+    let asked = h.get(header::RANGE).and_then(|r| r.to_str().ok()).and_then(|r| r.strip_prefix("bytes=")).and_then(|r| {
+        let (a, b) = r.split_once('-')?;
+        Some((a.parse::<u64>().ok()?, b.parse::<u64>().ok().unwrap_or(u64::MAX)))
+    });
+    let mut r =
+        axum::response::Response::builder().header(header::ACCEPT_RANGES, "bytes").header(header::CONTENT_TYPE, "application/octet-stream");
+    let (from, to) = match asked {
+        Some((a, _)) if a >= size => {
+            return r.status(416).header(header::CONTENT_RANGE, format!("bytes */{size}")).body(Body::empty()).unwrap();
+        }
+        Some((a, b)) => {
+            let b = b.min(size - 1);
+            r = r.status(StatusCode::PARTIAL_CONTENT).header(header::CONTENT_RANGE, format!("bytes {a}-{b}/{size}"));
+            (a, b + 1)
+        }
+        None => (0, size),
+    };
+    let pieces = futures_util::stream::unfold(from, move |at| async move {
+        (at < to).then(|| {
+            let n = (to - at).min(1 << 20);
+            let start = (at % 251) as usize;
+            (Ok::<_, std::io::Error>(axum::body::Bytes::copy_from_slice(&pattern()[start..start + n as usize])), at + n)
+        })
+    });
+    r.header(header::CONTENT_LENGTH, to - from).body(Body::from_stream(pieces)).unwrap()
 }
 
 fn mine(values: Value) -> PersonSettings {
@@ -184,19 +314,32 @@ fn start_with(more: Value, files: &[(&str, String)], change: impl FnOnce(&mut Op
         |id: &str, auth: &str, more: &str| format!(r#"{{"operationId":"{id}","x-witty-auth":"{auth}",{more}"responses":{{"204":{{}}}}}}"#);
     let param = r#""parameters":[{"name":"what","in":"path","required":true,"schema":{"type":"string"}}],"#;
     let routes = format!(
-        r#"{{"openapi":"3.1.0","info":{{"title":"T","version":"1"}},"paths":{{"/ask/{{what}}":{{"get":{}}},"/admin":{{"post":{}}},"/file":{{"get":{}}},"/echo":{{"get":{}}},"/room/{{id}}":{{"get":{}}},"/flood":{{"get":{}}},"/clip":{{"get":{}}},"/upload":{{"post":{}}}}}}}"#,
+        r#"{{"openapi":"3.1.0","info":{{"title":"T","version":"1"}},"paths":{{"/ask/{{what}}":{{"get":{}}},"/admin":{{"post":{}}},"/file":{{"get":{}}},"/echo":{{"get":{}}},"/room/{{id}}":{{"get":{}}},"/flood":{{"get":{}}},"/peer/{{id}}":{{"get":{}}},"/clip":{{"get":{}}},"/sure":{{"post":{}}},"/slow":{{"get":{}}},"/upload":{{"post":{}}},"/big":{{"post":{}}},"/export":{{"get":{}}}}}}}"#,
         op("ask", "user", param),
         op("admin", "admin", ""),
         op("file", "ticket", ""),
         op("echo", "user", r#""x-witty-socket":true,"#),
         op("room", "user", r#""x-witty-socket":true,"parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"string"}}],"#),
         op("flood", "ticket", r#""x-witty-socket":true,"#),
+        op(
+            "peer",
+            "user",
+            r#""x-witty-socket":true,"x-witty-process":"bdj","parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"string"}}],"#
+        ),
         op("clip", "user", ""),
+        op("sure", "user", r#""x-witty-confirm":true,"#),
+        op("slow", "user", r#""x-witty-timeout":"1s","x-witty-max-answer":"1KB","#),
         op(
             "upload",
             "user",
             r#""requestBody":{"content":{"application/octet-stream":{"schema":{"type":"string","format":"binary"}}}},"x-witty-max-body":1000,"#
-        )
+        ),
+        op(
+            "big",
+            "user",
+            r#""requestBody":{"content":{"application/octet-stream":{"schema":{"type":"string","format":"binary"}}}},"x-witty-body":"stream","#
+        ),
+        op("export", "user", r#""parameters":[{"name":"size","in":"query","required":true,"schema":{"type":"integer"}}],"#)
     );
     let ask = |c: &str| json!({"capability": c, "why": "The test needs it.", "optional": c == "secrets"});
     let all =
@@ -204,12 +347,29 @@ fn start_with(more: Value, files: &[(&str, String)], change: impl FnOnce(&mut Op
     let native = files.iter().any(|(n, _)| *n == "native.json");
     let mut m = json!({"id":"test","name":"Test","version":"1.0.0-alpha","publisher":"someone","license":"MIT","status":"stable",
         "api":"7","server":">=0.10.0-alpha","routes":"api.json","settings":"settings.json","views":{"home":{"root":"web","fallback":false}},
-        "processes":{"main":{"limits":{"memory":"100MB","cpu":1}}},
+        "processes":{"main":{"limits":{"memory":"100MB","cpu":1}},
+            "bdj":{"run":"on-demand","limits":{"memory":"400MB","cpu":0.5},"permissions":[]}},
         "permissions": all.map(ask),
         "extends":{"jobs":[{"id":"tidy","label":"Tidy","process":"main","byHand":true}],
             "checks":[{"id":"up","label":"Is it up","process":"main"}]},
         "events":{"subscribe":["user.deleted"],"emit":[{"type":"done","schema":"done.json"}]}});
-    m.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+    // "+permissions" are added to the test's own; anything else replaces what is there.
+    let mut more = more.as_object().unwrap().clone();
+    if let Some(Value::Array(extra)) = more.remove("+permissions") {
+        m["permissions"].as_array_mut().unwrap().extend(extra);
+    }
+    m.as_object_mut().unwrap().extend(more);
+    // A helper process answers the socket nat, and may be given the library an administrator supplies.
+    let helper = m["processes"].get("helper").is_some();
+    let mut routes: Value = serde_json::from_str(&routes).unwrap();
+    if helper {
+        m["permissions"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"capability": "native.userLibrary", "why": "The test needs it.", "optional": true}));
+        routes["paths"]["/nat"] = json!({"get": {"operationId": "nat", "x-witty-auth": "user", "x-witty-socket": true, "x-witty-process": "helper", "responses": {"204": {}}}});
+    }
+    let routes = routes.to_string();
     if native {
         m["native"] = json!("native.json");
         m["permissions"].as_array_mut().unwrap().push(ask("native.run"));
@@ -235,7 +395,10 @@ fn start_with(more: Value, files: &[(&str, String)], change: impl FnOnce(&mut Op
     let c = witty_manifest::check(dir.path(), None);
     assert!(c.found.is_empty(), "{}", c.found.iter().map(Diagnostic::to_string).collect::<String>());
     let exe = std::env::current_exe().unwrap().to_string_lossy().into_owned();
-    let commands = BTreeMap::from([("main".to_owned(), [&exe, "--exact", "child", "--nocapture"].map(Into::into).into())]);
+    let commands = ["main", "bdj"]
+        .map(|n| (n.to_owned(), [&exe, "--exact", "child", "--nocapture"].map(Into::into).into()))
+        .into_iter()
+        .collect::<BTreeMap<String, Vec<String>>>();
     let mut o = Options::new(dir.path(), c.manifest.unwrap(), c.routes, commands);
     change(&mut o);
     (dir, WittyHost::start(o).unwrap())
@@ -245,7 +408,8 @@ async fn ask(h: &WittyHost, person: usize, what: &str) -> (u16, Value) {
     let r = Request::get(format!("/ask/{what}")).header("cookie", "secret=1").body(Body::empty()).unwrap();
     let a = h.request(people().get(person), r).await.unwrap();
     let status = a.status().as_u16();
-    (status, serde_json::from_slice(&to_bytes(a.into_body(), 1 << 20).await.unwrap()).unwrap())
+    // An upload read back is a list of numbers, a few times its size.
+    (status, serde_json::from_slice(&to_bytes(a.into_body(), 4 << 20).await.unwrap()).unwrap())
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -253,6 +417,8 @@ async fn the_host_api() {
     let (_d, h) = start(json!({}), |o| o.refuse = vec!["secrets".into(), "store".into()]);
     let (admin, sam) = (0, 1);
     assert_eq!(ask(&h, sam, "hello").await.1["module"], "test");
+    // The process knows its module's id, and where the server serves its routes.
+    assert_eq!(ask(&h, sam, "module-id").await.1, json!(["test", "test", "/api/v2/modules/test", "test"]));
     let (_, items) = ask(&h, sam, "items").await;
     assert_eq!((items["items"].as_array().unwrap().len(), &items["next"]), (2, &json!("2")));
     assert_eq!(ask(&h, admin, "users").await.1["users"].as_array().unwrap().len(), 3);
@@ -271,6 +437,9 @@ async fn the_host_api() {
     assert!(h.set_settings([("colour".to_owned(), json!(1))].into()).is_err());
     h.set_settings([("colour".to_owned(), json!("blue"))].into()).unwrap();
     assert_eq!(ask(&h, sam, "settings").await.1["values"]["colour"], "blue");
+    // The key an administrator set is in set, and only it: the defaults aren't.
+    assert_eq!(ask(&h, sam, "settings").await.1["set"], json!(["colour"]));
+    assert_eq!(h.person_settings("2")["volume"], 5, "a person's default");
 
     ask(&h, sam, "notify").await;
     assert_eq!(ask(&h, sam, "emit").await.0, 200);
@@ -310,8 +479,55 @@ async fn jobs_and_events() {
     assert_eq!(states, ["started", "not ok"]);
     assert_eq!(h.run_check("other").await.unwrap_err().status, 404);
 
-    h.delete_person(2);
+    h.delete_person("2");
     wait(&h, "deleted").await;
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_module_finds_its_own_programs_and_its_cache_folder() {
+    let programs = json!({"+permissions": [
+        {"capability": "programs", "why": "Starts its workers.", "programs": ["main", "runner", "gone", "tool:no-such-tool"]},
+        {"capability": "data", "why": "Keeps its files."}]});
+    let me = std::env::current_exe().unwrap();
+    let (_d, h) = start(programs, |o| drop(o.programs.insert("runner".into(), me.clone())));
+    let (_, v) = ask(&h, 1, "tools").await;
+    let found: Vec<_> = v["tools"].as_array().unwrap().iter().map(|t| (t["name"].as_str().unwrap(), t["path"].as_str().unwrap())).collect();
+    let me = me.to_str().unwrap();
+    assert_eq!(found, [("main", me), ("runner", me)], "one that isn't there isn't listed");
+    let (_, v) = ask(&h, 1, "folders").await;
+    assert_eq!(v, json!([h.data(), h.cache()]));
+    assert!(h.cache().is_dir() && !h.cache().starts_with(h.data()), "a copy of the data folder has none of it");
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn changes_of_items_come_together_and_only_of_the_kinds_asked_for() {
+    let subscribe = json!({"events": {"subscribe": [
+        {"type": "library.items.changed", "wake": true, "kinds": ["comic"]}, {"type": "library.item.added", "wake": true, "kinds": ["comic"]}]}});
+    let gather = Duration::from_millis(300);
+    let (_d, h) = start(subscribe, |o| o.durations = witty_host::Durations { gather, ..Default::default() });
+    let heard = || -> Vec<Value> {
+        h.record().since(0).into_iter().filter(|e| e.kind == Kind::Event).map(|e| json!([e.data["type"], e.data["data"]])).collect()
+    };
+    for i in 0..3 {
+        h.send("library.item.added", json!({"item": format!("song-{i}"), "library": "2", "kind": "song"}));
+    }
+    tokio::time::sleep(gather * 3).await;
+    assert!(heard().is_empty() && h.record().since(0).iter().all(|e| e.kind != Kind::State), "songs don't start it: {:?}", heard());
+    h.send("library.item.removed", json!({"item": "old", "library": "1", "kind": "comic"}));
+    for i in ["a", "b"] {
+        h.send("library.item.added", json!({"item": i, "library": "1", "kind": "comic"}));
+    }
+    for _ in 0..250 {
+        if heard().len() >= 3 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let one = |i: &str| json!(["library.item.added", {"item": i, "library": "1", "kind": "comic"}]);
+    let all = json!(["library.items.changed", {"library": "1", "kind": "comic", "added": ["a", "b"], "changed": [], "removed": ["old"]}]);
+    assert_eq!(heard(), [one("a"), one("b"), all]);
     h.stop().await;
 }
 
@@ -330,11 +546,16 @@ async fn a_person_has_settings_of_their_own() {
     assert_eq!(ask(&h, sam, "settings").await.1["person"]["volume"], 9);
     assert_eq!(ask(&h, admin, "settings").await.1["person"]["volume"], 5);
     assert_eq!(ask(&h, sam, "settings").await.1["values"]["volume"], 5, "the server's values keep the default");
-    assert_eq!(h.person_settings(people().get(sam).unwrap().id)["volume"], 9);
+    assert_eq!(h.person_settings(&people().get(sam).unwrap().id)["volume"], 9);
+    // Which keys were really set: Sam's own volume is, the default colour and the admin's volume are not.
+    assert_eq!(ask(&h, sam, "settings").await.1["personSet"], json!(["volume"]));
+    assert!(ask(&h, admin, "settings").await.1.get("personSet").is_none(), "the admin set none of their own");
+    assert_eq!(ask(&h, sam, "settings").await.1["set"], json!([]), "no administrator set anything yet");
 
     // Null takes it away, so the default applies again.
     assert_eq!(ask(&h, sam, "mine-clear").await.0, 200);
     assert_eq!(ask(&h, sam, "settings").await.1["person"]["volume"], 5);
+    assert!(ask(&h, sam, "settings").await.1.get("personSet").is_none(), "null puts the default back, so it is no longer set");
 
     // What isn't allowed, and what it says.
     let wrong = ask(&h, sam, "mine-wrong").await;
@@ -350,6 +571,38 @@ async fn a_person_has_settings_of_their_own() {
     // An admin changes the server's, not a person's.
     let by_admin = h.set_settings([("volume".to_owned(), json!(1))].into()).unwrap_err();
     assert!(by_admin.detail.starts_with("volume "), "{by_admin:?}");
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_host_has_the_made_up_people_or_the_ones_a_test_gives() {
+    use witty::module::{Person, PersonKindsOff};
+    // The made-up ones have string ids, an age ceiling and the kinds that are off.
+    let [alex, sam, robin] = people();
+    assert_eq!((alex.id.as_str(), alex.admin, alex.limited, alex.max_age, alex.kinds_off.is_empty()), ("1", true, false, None, true));
+    assert_eq!((sam.id.as_str(), sam.limited, sam.max_age, sam.kinds_off.is_empty()), ("2", true, Some(12), true));
+    assert_eq!((robin.id.as_str(), robin.limited, robin.max_age, robin.kinds_off), ("3", true, Some(15), vec![PersonKindsOff::Game]));
+
+    // A test may give others, each with settings of their own.
+    let adult = Person { id: "adult".into(), name: "Adult".into(), ..Default::default() };
+    let kid = Person {
+        id: "kid".into(),
+        name: "Kid".into(),
+        max_age: Some(12),
+        kinds_off: vec![PersonKindsOff::Game, PersonKindsOff::Music],
+        ..Default::default()
+    };
+    let (_d, h) = start(json!({}), |o| o.people = vec![adult.clone(), kid.clone()]);
+    let got = h.people();
+    assert_eq!(got.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(), ["adult", "kid"]);
+    assert_eq!((got[0].limited, got[1].limited), (false, true), "a kid is limited by the ceiling and the kinds");
+    assert_eq!((got[1].max_age, got[1].kinds_off.clone()), (Some(12), vec![PersonKindsOff::Game, PersonKindsOff::Music]));
+    h.set_person_settings("kid", [("volume".to_owned(), json!(2))].into()).unwrap();
+    assert_eq!((h.person_settings("kid")["volume"].clone(), h.person_settings("adult")["volume"].clone()), (json!(2), json!(5)));
+    // The module sees the person as the host knows them, even when the test passed a bare one.
+    let bare = Person { id: "kid".into(), ..Default::default() };
+    let told = h.asked(Some(&bare), "main", Duration::from_secs(1)).context.person.unwrap();
+    assert_eq!((told.max_age, told.kinds_off.len(), told.limited), (Some(12), 2, true));
     h.stop().await;
 }
 
@@ -387,7 +640,7 @@ async fn an_event_waits_for_a_module_that_sleeps_and_outlives_the_host() {
     let keep = tempfile::tempdir().unwrap();
     let k = keep.path().to_owned();
     let (_d, h) = start(json!({}), |o| o.keep = Some(k.clone()));
-    h.delete_person(2);
+    h.delete_person("2");
     tokio::time::sleep(Duration::from_millis(100)).await;
     assert!(h.record().since(0).iter().all(|e| e.kind != Kind::State), "the event doesn't ask to start the module");
     h.stop().await;
@@ -399,7 +652,7 @@ async fn an_event_waits_for_a_module_that_sleeps_and_outlives_the_host() {
 
     // One that says so does start it.
     let (_d, h) = start(json!({"events":{"subscribe":[{"type":"user.deleted","wake":true}]}}), |_| {});
-    h.delete_person(2);
+    h.delete_person("2");
     wait(&h, "deleted").await;
     h.stop().await;
 }
@@ -428,6 +681,15 @@ async fn only_a_module_with_the_network_gets_a_way_out() {
     let (_d, h) = start(json!({ "permissions": network, "events": {}, "extends": {} }), |o| o.refuse = vec!["network".into()]);
     assert_eq!(ask(&h, 1, "way-out").await.1, json!(null), "and not when it is refused");
     h.stop().await;
+    // The internet alone is a way out too, to public addresses only (the proxy's own tests hold it to that).
+    let internet = json!([{"capability":"network.internet","why":"The test needs it.","optional":true}]);
+    let (_d, h) = start(json!({ "permissions": internet, "events": {}, "extends": {} }), |_| {});
+    let url = ask(&h, 1, "way-out").await.1.as_str().unwrap().to_owned();
+    assert!(tokio::net::TcpStream::connect(url.rsplit('@').next().unwrap()).await.is_ok());
+    h.stop().await;
+    let (_d, h) = start(json!({ "permissions": internet, "events": {}, "extends": {} }), |o| o.refuse = vec!["network.internet".into()]);
+    assert_eq!(ask(&h, 1, "way-out").await.1, json!(null), "and not when it is refused");
+    h.stop().await;
 }
 
 fn hex(s: &str) -> String {
@@ -446,17 +708,13 @@ fn names(v: &Value) -> Vec<&str> {
 async fn items_can_be_asked_for_by_id() {
     let (_d, h) = start(json!({}), |_| {});
     let ids = |v: &Value| v["items"].as_array().unwrap().iter().map(|i| i["id"].as_str().unwrap().to_owned()).collect::<Vec<_>>();
-    let (status, v) = ask(&h, 1, "ids=item-3,item-1,nope,item-5").await;
-    assert_eq!(
-        (status, ids(&v)),
-        (200, ["item-3", "item-1", "item-5"].map(String::from).to_vec()),
-        "in the order asked, unknown ones left out"
-    );
+    let (status, v) = ask(&h, 1, "ids=3,1,nope,5").await;
+    assert_eq!((status, ids(&v)), (200, ["3", "1", "5"].map(String::from).to_vec()), "in the order asked, unknown ones left out");
     assert_eq!(ids(&ask(&h, 1, "ids=nope").await.1), Vec::<String>::new());
-    assert_eq!(ids(&ask(&h, 1, "ids=item-1,item-1").await.1).len(), 2, "what is asked twice comes twice");
-    let many = (0..501).map(|i| format!("item-{i}")).collect::<Vec<_>>().join(",");
+    assert_eq!(ids(&ask(&h, 1, "ids=1,1").await.1).len(), 2, "what is asked twice comes twice");
+    let many = (0..501).map(|i| format!("{i}")).collect::<Vec<_>>().join(",");
     assert_eq!(ask(&h, 1, &format!("ids={many}")).await.0, 400, "at most 500");
-    let ok = (0..500).map(|i| format!("item-{i}")).collect::<Vec<_>>().join(",");
+    let ok = (0..500).map(|i| format!("{i}")).collect::<Vec<_>>().join(",");
     assert_eq!(ask(&h, 1, &format!("ids={ok}")).await.0, 200);
     h.stop().await;
 }
@@ -467,13 +725,21 @@ async fn a_subscribed_module_hears_that_a_library_was_removed() {
     let (_d, h) = start(json!({"events": subscribe["events"]}), |_| {});
     ask(&h, 1, "hello").await;
     assert_eq!(ask(&h, 1, "libraries").await.1["libraries"].as_array().unwrap().len(), 7);
-    h.remove_library("films").unwrap();
+    h.remove_library("101").unwrap();
     wait(&h, "removed").await;
-    let heard = h.record().since(0).into_iter().find(|e| e.kind == Kind::Event && e.data["type"] == "library.removed").unwrap();
-    assert_eq!(heard.data["data"], json!({"library": "films", "kind": "movies"}));
+    // The record of a delivery is made just after the module answers.
+    let find = || h.record().since(0).into_iter().find(|e| e.kind == Kind::Event && e.data["type"] == "library.removed");
+    for _ in 0..250 {
+        if find().is_some() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    let heard = find().unwrap();
+    assert_eq!(heard.data["data"], json!({"library": "101", "kind": "movies"}));
     assert_eq!(ask(&h, 1, "libraries").await.1["libraries"].as_array().unwrap().len(), 6);
-    assert_eq!(ask(&h, 1, "ids=item-1,item-4").await.1["items"].as_array().unwrap().len(), 1, "its items went with it");
-    assert_eq!(h.remove_library("films").unwrap_err().status, 404);
+    assert_eq!(ask(&h, 1, "ids=1,4").await.1["items"].as_array().unwrap().len(), 1, "its items went with it");
+    assert_eq!(h.remove_library("101").unwrap_err().status, 404);
     h.stop().await;
 }
 
@@ -481,22 +747,23 @@ async fn a_subscribed_module_hears_that_a_library_was_removed() {
 async fn a_picture_address_serves_one_item_for_ten_minutes() {
     let (_d, h) = start(json!({}), |_| {});
     let sam = people()[1].clone();
-    let url = h.image_url("http://127.0.0.1:1", &sam, "item-1", "primary", Some(300)).unwrap();
+    let url = h.image_url("http://127.0.0.1:1", &sam, "1", "poster", Some(300)).unwrap();
     let ticket = url.split("ticket=").nth(1).unwrap();
-    assert!(url.starts_with("http://127.0.0.1:1/api/items/item-1/image?ticket="));
-    let (kind, bytes) = h.picture("item-1", ticket).unwrap();
+    assert!(url.starts_with("http://127.0.0.1:1/api/items/1/image?ticket="));
+    let (kind, bytes) = h.picture("1", ticket).unwrap();
     let svg = String::from_utf8(bytes).unwrap();
     assert!(
         kind == "image/svg+xml" && svg.contains("Sample film one") && svg.contains("for Sam") && svg.contains("width=\"300\""),
         "{svg}"
     );
-    assert!(h.picture("item-2", ticket).is_err(), "another item");
-    assert!(h.picture("item-1", &format!("{ticket}x")).is_err(), "a ticket that was changed");
-    let gone = h.image_url_lasting("http://h", &sam, "item-1", "thumb", None, Duration::ZERO).unwrap();
-    assert!(h.picture("item-1", gone.split("ticket=").nth(1).unwrap()).is_err(), "after it ran out");
-    assert_eq!(h.image_url("http://h", &sam, "nope", "primary", None).unwrap_err().status, 404);
-    assert_eq!(h.image_url("http://h", &sam, "item-1", "huge", None).unwrap_err().status, 400);
-    assert_eq!(h.image_url("http://h", &sam, "item-1", "primary", Some(4097)).unwrap_err().status, 400);
+    assert!(h.picture("2", ticket).is_err(), "another item");
+    assert!(h.picture("1", &format!("{ticket}x")).is_err(), "a ticket that was changed");
+    let gone = h.image_url_lasting("http://h", &sam, "1", "thumbnail", None, Duration::ZERO).unwrap();
+    assert!(h.picture("1", gone.split("ticket=").nth(1).unwrap()).is_err(), "after it ran out");
+    assert!(h.image_url("http://h", &sam, "1", "logo", Some(400)).is_ok(), "the bridge's image takes logo");
+    assert_eq!(h.image_url("http://h", &sam, "nope", "poster", None).unwrap_err().status, 404);
+    assert_eq!(h.image_url("http://h", &sam, "1", "huge", None).unwrap_err().status, 400);
+    assert_eq!(h.image_url("http://h", &sam, "1", "poster", Some(4097)).unwrap_err().status, 400);
     h.stop().await;
 }
 
@@ -504,20 +771,20 @@ async fn a_picture_address_serves_one_item_for_ten_minutes() {
 async fn a_motion_address_serves_the_clip_of_one_item_for_ten_minutes() {
     let (_d, h) = start(json!({}), |_| {});
     let sam = people()[1].clone();
-    let url = h.motion_url("http://127.0.0.1:1", &sam, "item-5").unwrap();
+    let url = h.motion_url("http://127.0.0.1:1", &sam, "5").unwrap();
     let ticket = url.split("ticket=").nth(1).unwrap();
-    assert!(url.starts_with("http://127.0.0.1:1/api/items/item-5/motion?ticket="));
-    let (kind, bytes) = h.motion("item-5", ticket).unwrap();
+    assert!(url.starts_with("http://127.0.0.1:1/api/items/5/motion?ticket="));
+    let (kind, bytes) = h.motion("5", ticket).unwrap();
     assert_eq!(kind, "video/mp4");
     assert_eq!(&bytes[4..8], b"ftyp", "an MP4");
-    assert!(h.motion("item-1", ticket).is_err(), "another item");
-    assert!(h.motion("item-5", &format!("{ticket}x")).is_err(), "a ticket that was changed");
-    let picture = h.image_url("http://h", &sam, "item-5", "primary", None).unwrap();
-    assert!(h.motion("item-5", picture.split("ticket=").nth(1).unwrap()).is_err(), "a picture's address isn't a clip's");
-    assert!(h.picture("item-5", ticket).is_err(), "nor the other way round");
-    let gone = h.motion_url_lasting("http://h", &sam, "item-5", Duration::ZERO).unwrap();
-    assert!(h.motion("item-5", gone.split("ticket=").nth(1).unwrap()).is_err(), "after it ran out");
-    let none = h.motion_url("http://h", &sam, "item-1").unwrap_err();
+    assert!(h.motion("1", ticket).is_err(), "another item");
+    assert!(h.motion("5", &format!("{ticket}x")).is_err(), "a ticket that was changed");
+    let picture = h.image_url("http://h", &sam, "5", "poster", None).unwrap();
+    assert!(h.motion("5", picture.split("ticket=").nth(1).unwrap()).is_err(), "a picture's address isn't a clip's");
+    assert!(h.picture("5", ticket).is_err(), "nor the other way round");
+    let gone = h.motion_url_lasting("http://h", &sam, "5", Duration::ZERO).unwrap();
+    assert!(h.motion("5", gone.split("ticket=").nth(1).unwrap()).is_err(), "after it ran out");
+    let none = h.motion_url("http://h", &sam, "1").unwrap_err();
     assert_eq!((none.status, none.code.as_str()), (404, "WM4008"), "an item with no clip");
     assert_eq!(h.motion_url("http://h", &sam, "nope").unwrap_err().status, 404);
     h.stop().await;
@@ -706,17 +973,15 @@ type Client = tokio_tungstenite::WebSocketStream<tokio::net::TcpStream>;
 
 /// What a host's own web server does for a socket: the address is `/api/socket/{operation}`.
 async fn web(h: &WittyHost) -> String {
-    use axum::{
-        extract::{Query, ws::WebSocketUpgrade},
-        response::Response,
-    };
+    use axum::{extract::ws::WebSocketUpgrade, response::Response};
+    use witty::web::Query;
     let h = h.clone();
     let app = Router::new().route(
         "/api/socket/{op}",
         get(move |Path(op): Path<String>, Query(q): Query<BTreeMap<String, String>>, ws: WebSocketUpgrade| {
             let h = h.clone();
             async move {
-                let from = q.get("as").and_then(|a| a.parse().ok());
+                let from = q.get("as").map(String::as_str);
                 let r: Response = h.accept_socket(ws, &op, q.get("ticket").map_or("", String::as_str), from).await;
                 r
             }
@@ -927,6 +1192,198 @@ async fn a_socket_that_goes_quiet_is_closed() {
     h.stop().await;
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn a_process_opens_a_socket_to_another_process_of_the_module() {
+    use witty::HostSockets;
+    let (_d, h) = start(json!({}), |o| o.adjust = |p| p.idle = Some(Duration::from_millis(300)));
+    let c = h.client(None);
+    assert_eq!(h.processes()["bdj"].state(), witty_hostkit::process::State::Stopped);
+    let mut s = c.socket("peer", &[("id", "a b")], &[("x", "1")]).await.unwrap();
+    assert_eq!((s.operation(), s.path("id"), s.query("x")), ("peer", Some("a b"), Some("1")));
+    s.send("hi").await.unwrap();
+    assert_eq!(s.recv().await, Some(Message::Text("bdj heard hi id=Some(\"a b\") x=Some(\"1\")".into())));
+    s.send("again").await.unwrap();
+    assert!(matches!(s.recv().await, Some(Message::Text(t)) if t.starts_with("bdj heard again")), "both ways, more than once");
+    assert_eq!(h.open_sockets(), 1);
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    assert_eq!(h.processes()["bdj"].state(), witty_hostkit::process::State::Running, "an open socket keeps it from an idle stop");
+    s.send("still").await.unwrap();
+    assert!(s.recv().await.is_some());
+    drop(s);
+    for _ in 0..100 {
+        if h.processes()["bdj"].state() == witty_hostkit::process::State::Stopped {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert_eq!(h.processes()["bdj"].state(), witty_hostkit::process::State::Stopped, "closed, it is idle like any other");
+    assert_eq!(h.open_sockets(), 0);
+
+    // Refusals: the caller's own process, a route that isn't a socket, one nobody has, a missing path name.
+    let code = |r: Result<witty::Socket, Problem>| {
+        let p = r.unwrap_err();
+        (p.status, p.code)
+    };
+    assert_eq!(code(c.socket("echo", &[], &[]).await), (400, "WM3002".into()), "main to main");
+    assert_eq!(code(c.socket("ask", &[("what", "x")], &[]).await), (400, "WM3002".into()), "not a socket");
+    assert_eq!(code(c.socket("nope", &[], &[]).await).0, 404);
+    assert_eq!(code(c.socket("peer", &[], &[]).await), (400, "WM3002".into()), "id is missing");
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_process_that_runs_on_an_opt_in_is_never_started_without_it() {
+    use witty::HostSockets;
+    let processes = json!({"processes": {"main": {"limits": {"memory": "100MB", "cpu": 1}},
+        "bdj": {"optIn": "secrets", "permissions": ["secrets"], "limits": {"memory": "400MB", "cpu": 0.5}}}});
+    // Refused: the socket and any other call to it answer 403, and the process never starts.
+    let (_d, h) = start(processes.clone(), |o| o.refuse = vec!["secrets".into()]);
+    let p = h.client(None).socket("peer", &[("id", "a")], &[]).await.unwrap_err();
+    assert_eq!((p.status, p.code.as_str()), (403, "WM2003"));
+    let p = h.process("bdj").unwrap().acquire().await.unwrap_err();
+    assert_eq!((p.status, p.code.as_str()), (403, "WM2003"));
+    assert_eq!(h.processes()["bdj"].state(), witty_hostkit::process::State::Stopped);
+    h.stop().await;
+    // Granted: it runs as any process does.
+    let (_d, h) = start(processes, |_| {});
+    let mut s = h.client(None).socket("peer", &[("id", "a")], &[]).await.unwrap();
+    s.send("hi").await.unwrap();
+    assert!(s.recv().await.is_some());
+    drop(s);
+    h.stop().await;
+}
+
+// ---- helpers and bundled native code
+
+/// The helper program `cargo test` built from examples/test_helper.rs.
+fn test_helper() -> std::path::PathBuf {
+    let deps = std::env::current_exe().unwrap().parent().unwrap().to_path_buf();
+    let examples = deps.parent().unwrap().join("examples");
+    let exe = examples.join(if cfg!(windows) { "test_helper.exe" } else { "test_helper" });
+    assert!(
+        exe.is_file(),
+        "{} isn't built: cargo test --workspace builds it, or cargo build -p witty-host --example test_helper",
+        exe.display()
+    );
+    exe
+}
+
+/// Puts the helper program in a folder, as `helper`.
+fn put_helper(dir: &std::path::Path) {
+    std::fs::create_dir_all(dir).unwrap();
+    std::fs::copy(test_helper(), dir.join(if cfg!(windows) { "helper.exe" } else { "helper" })).unwrap();
+}
+
+async fn ask_helper(h: &WittyHost, name: &str) -> Value {
+    use witty::HostSockets;
+    let mut s = h.client(None).socket("nat", &[], &[]).await.unwrap();
+    s.send(name).await.unwrap();
+    let Some(Message::Text(t)) = s.recv().await else { panic!("the helper said nothing") };
+    serde_json::from_str(&t).unwrap()
+}
+
+fn with_helper(user_library_capability: bool) -> Value {
+    let permissions = if user_library_capability { json!(["native.userLibrary"]) } else { json!([]) };
+    json!({"processes": {"main": {"limits": {"memory": "100MB", "cpu": 1}},
+        "bdj": {"limits": {"memory": "400MB", "cpu": 0.5}, "permissions": []},
+        "helper": {"helper": true, "limits": {"memory": "100MB", "cpu": 0.5}, "permissions": permissions}}})
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_helper_starts_from_the_bundled_folder_and_alone_gets_it() {
+    let lib_dir = tempfile::tempdir().unwrap();
+    let lib = lib_dir.path().join(if cfg!(windows) { "theirs.dll" } else { "libtheirs.so" });
+    std::fs::write(&lib, b"a library").unwrap();
+    let platform = witty_hostkit::process::platform();
+    let mut bundled = std::path::PathBuf::new();
+    let (_d, h) = start(with_helper(true), |o| {
+        bundled = o.dir.join("bundled").join(&platform);
+        put_helper(&bundled);
+        std::fs::write(bundled.join("libpart.so.2"), b"part").unwrap();
+        o.user_library = Some(lib.clone());
+    });
+    let said = ask_helper(&h, "libpart.so.2").await;
+    let dir = bundled.to_string_lossy().into_owned();
+    assert_eq!(said["process"], "helper");
+    assert_eq!(said["bundled"], dir.as_str());
+    assert_eq!(said["userLibrary"], lib.to_string_lossy().as_ref());
+    assert_eq!(said["path"], bundled.join("libpart.so.2").to_string_lossy().as_ref());
+    let ld = if cfg!(target_os = "linux") { json!(dir) } else { json!(null) };
+    assert_eq!(said["ldLibraryPath"], ld, "on Linux the bundled folder, and nothing else");
+    for outside in ["../witty.json", "libnone.so", "..", "sub/libpart.so.2"] {
+        assert_eq!(ask_helper(&h, outside).await["path"], json!(null), "{outside}");
+    }
+    // The module's other processes get none of it.
+    assert_eq!(ask(&h, 1, "bundled-env").await.1, json!([null, null]));
+    h.stop().await;
+
+    // Refused, or not the helper's to have: no user library.
+    let (_d, h) = start(with_helper(true), |o| {
+        put_helper(&o.dir.join("bundled").join(&platform));
+        o.user_library = Some(lib.clone());
+        o.refuse = vec!["native.userLibrary".into()];
+    });
+    assert_eq!(ask_helper(&h, "x").await["userLibrary"], json!(null), "refused");
+    h.stop().await;
+    let (_d, h) = start(with_helper(false), |o| {
+        put_helper(&o.dir.join("bundled").join(&platform));
+        o.user_library = Some(lib.clone());
+    });
+    assert_eq!(ask_helper(&h, "x").await["userLibrary"], json!(null), "the helper doesn't list it");
+    h.stop().await;
+
+    // A library that isn't there is never given.
+    let (_d, h) = start(with_helper(true), |o| {
+        put_helper(&o.dir.join("bundled").join(&platform));
+        o.user_library = Some(lib_dir.path().join("gone.so"));
+    });
+    assert_eq!(ask_helper(&h, "x").await["userLibrary"], json!(null), "not there");
+    h.stop().await;
+
+    // Options::bundled_dir puts the folder elsewhere, and the helper is started from there.
+    let elsewhere = tempfile::tempdir().unwrap();
+    put_helper(elsewhere.path());
+    let (_d, h) = start(with_helper(true), |o| o.bundled_dir = Some(elsewhere.path().into()));
+    assert_eq!(ask_helper(&h, "x").await["bundled"], elsewhere.path().to_string_lossy().as_ref());
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_helper_runs_from_a_path_in_the_bundled_folder_with_its_args() {
+    let platform = witty_hostkit::process::platform();
+    let more = json!({"processes": {"main": {"limits": {"memory": "100MB", "cpu": 1}},
+        "bdj": {"limits": {"memory": "400MB", "cpu": 0.5}, "permissions": []},
+        "helper": {"helper": true, "entry": "jre/bin/helper", "permissions": [],
+            "args": ["-x", "--home=$WITTY_BUNDLED/jre", "$WITTY_DATA", "$WITTY_BUNDLEDX", "${WITTY_BUNDLED}", "a$WITTY_BUNDLED:b"],
+            "limits": {"memory": "100MB", "cpu": 0.5}}}});
+    let mut bundled = std::path::PathBuf::new();
+    let (_d, h) = start(more, |o| {
+        bundled = o.dir.join("bundled").join(&platform);
+        put_helper(&bundled.join("jre/bin"));
+    });
+    let said = ask_helper(&h, "x").await;
+    let dir = bundled.to_string_lossy().into_owned();
+    assert_eq!(said["bundled"], dir.as_str());
+    assert_eq!(
+        said["args"],
+        json!(["-x", format!("--home={dir}/jre"), "$WITTY_DATA", "$WITTY_BUNDLEDX", "${WITTY_BUNDLED}", format!("a{dir}:b")]),
+        "the exact tokens only, and no data folder for a process without the capability"
+    );
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_route_handler_sees_the_device_of_the_app_behind_the_call() {
+    use witty_api::module::{DeviceKind, DevicePlatform};
+    let (_d, h) = start(json!({}), |_| {});
+    assert_eq!(ask(&h, 1, "device").await.1, json!(null), "no app, no device");
+    h.stop().await;
+    let (_d, h) =
+        start(json!({}), |o| o.device = Some(witty_api::module::Device { kind: DeviceKind::Tv, platform: DevicePlatform::Androidtv }));
+    assert_eq!(ask(&h, 1, "device").await.1, json!({"kind": "tv", "platform": "androidtv"}));
+    h.stop().await;
+}
+
 // ---- ports and native code
 
 #[tokio::test(flavor = "multi_thread")]
@@ -1050,6 +1507,7 @@ async fn only_a_plain_file_of_the_data_folder_can_be_verified() {
         std::os::unix::fs::symlink(outside.path().join("core"), h.data().join("link")).unwrap();
         std::os::unix::fs::symlink(outside.path(), h.data().join("folder")).unwrap();
     }
+    #[cfg_attr(not(unix), allow(unused_mut))]
     let mut bad = vec![
         "../core".to_owned(),
         "dir/../../core".into(),
@@ -1090,7 +1548,7 @@ async fn media(
     h: &WittyHost,
     ticket: &str,
     op: &str,
-    from: Option<i64>,
+    from: Option<&str>,
     range: Option<&str>,
 ) -> Result<(u16, axum::http::HeaderMap, Vec<u8>), Problem> {
     let mut m = axum::http::HeaderMap::new();
@@ -1115,11 +1573,11 @@ async fn a_view_plays_a_route_with_ranges_from_a_signed_address() {
     let t = ticket_of(&url);
     let want: Vec<u8> = (0..1000_u32).map(|i| (i % 251) as u8).collect();
 
-    let (status, head, body) = media(&h, &t, "clip", Some(sam.id), None).await.unwrap();
+    let (status, head, body) = media(&h, &t, "clip", Some(&sam.id), None).await.unwrap();
     assert_eq!((status, body.len(), head["accept-ranges"].to_str().unwrap()), (200, 1000, "bytes"));
     assert_eq!(head["content-type"], "video/mp4");
     // A range goes through to the module, and its 206 and Content-Range come back.
-    let (status, head, body) = media(&h, &t, "clip", Some(sam.id), Some("bytes=100-199")).await.unwrap();
+    let (status, head, body) = media(&h, &t, "clip", Some(&sam.id), Some("bytes=100-199")).await.unwrap();
     assert_eq!((status, head["content-range"].to_str().unwrap(), &body[..]), (206, "bytes 100-199/1000", &want[100..200]));
     let (status, head, body) = media(&h, &t, "clip", None, Some("bytes=990-")).await.unwrap();
     assert_eq!((status, head["content-range"].to_str().unwrap(), &body[..]), (206, "bytes 990-999/1000", &want[990..]));
@@ -1139,7 +1597,7 @@ async fn a_media_address_is_for_one_route_one_person_and_ten_minutes() {
     let code = |r: Result<_, Problem>| r.map(|_: (u16, _, Vec<u8>)| ()).unwrap_err().code;
     // Another route, another person, a socket's address, and nonsense are all turned away.
     assert_eq!(code(media(&h, &t, "ask", None, None).await), "WM2009");
-    assert_eq!(code(media(&h, &t, "clip", Some(admin.id), None).await), "WM2009");
+    assert_eq!(code(media(&h, &t, "clip", Some(&admin.id), None).await), "WM2009");
     assert!(media(&h, "nonsense", "clip", None, None).await.is_err());
     let socket = ticket_of(&h.socket_url("http://x", &sam, &wanted("echo", &[], &[])).unwrap());
     assert_eq!(code(media(&h, &socket, "echo", None, None).await), "WM2009");
@@ -1198,6 +1656,196 @@ async fn a_binary_body_is_streamed_to_the_module_up_to_the_routes_limit() {
     h.stop().await;
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn a_streamed_body_has_no_cap() {
+    let (_d, h) = start(json!({}), |_| {});
+    // 3 GiB, made in 1 MiB pieces as they are sent, and never held whole, by the test or the host.
+    static PIECE: [u8; 1 << 20] = [9; 1 << 20];
+    const PIECES: u64 = 3 << 10;
+    let pieces = futures_util::stream::iter((0..PIECES).map(|_| Ok::<_, std::io::Error>(axum::body::Bytes::from_static(&PIECE))));
+    let r = Request::post("/big").header("content-type", "application/octet-stream").body(Body::from_stream(pieces)).unwrap();
+    let a = h.request(people().get(1), r).await.unwrap();
+    assert_eq!(a.status(), 200);
+    let v: Value = serde_json::from_slice(&to_bytes(a.into_body(), 1 << 16).await.unwrap()).unwrap();
+    assert_eq!(v["bytes"].as_u64(), Some(PIECES << 20), "{v}");
+    assert!(v["pieces"].as_u64().unwrap() > 1, "it came in pieces: {v}");
+    // One that says its length is never refused for it: there is no cap to refuse it by.
+    let said = Request::post("/big").header("content-length", 5_000_000_000_u64).body(Body::empty()).unwrap();
+    assert!(witty_hostkit::routes::limit(h.routes().unwrap().named("big").unwrap(), said).is_ok());
+    assert!(h.routes().unwrap().named("big").unwrap().stream_body);
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_route_answer_is_streamed_with_its_range() {
+    let (_d, h) = start(json!({}), |_| {});
+    // 64 MiB through the host, a range in the middle of it.
+    let size: u64 = 64 << 20;
+    let (from, to) = (size / 2 - 1000, size / 2 + 3_000_000);
+    let r = Request::get(format!("/export?size={size}")).header("range", format!("bytes={from}-{to}")).body(Body::empty()).unwrap();
+    let a = h.request(people().get(1), r).await.unwrap();
+    assert_eq!(a.status(), 206);
+    assert_eq!(a.headers()["content-range"], format!("bytes {from}-{to}/{size}"));
+    assert_eq!(a.headers()["content-length"], (to - from + 1).to_string());
+    assert_eq!(a.headers()["content-type"], "application/octet-stream");
+    let got = to_bytes(a.into_body(), 4 << 20).await.unwrap();
+    assert!(got.iter().enumerate().all(|(i, b)| *b == byte_at(from + i as u64)), "the bytes of the range");
+    // The whole, as it comes, with its length.
+    let r = Request::get(format!("/export?size={size}")).body(Body::empty()).unwrap();
+    let a = h.request(people().get(1), r).await.unwrap();
+    assert_eq!((a.status().as_u16(), a.headers()["content-length"].to_str().unwrap()), (200, size.to_string().as_str()));
+    assert_eq!(to_bytes(a.into_body(), usize::MAX).await.unwrap().len() as u64, size);
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_save_streams_a_route_to_disk_with_no_cap_and_resumes() {
+    use std::io::{Read, Seek, SeekFrom};
+    let (d, h) = start(json!({}), |_| {});
+    let sam = people()[1].clone();
+    let none = BTreeMap::new();
+    // 3 GiB, written as it comes.
+    let size: u64 = 3 << 30;
+    let to = d.path().join("saved.bin");
+    let query = BTreeMap::from([("size".to_owned(), size.to_string())]);
+    assert_eq!(h.save(Some(&sam), "export", &none, &query, &to).await.unwrap(), size);
+    assert_eq!(std::fs::metadata(&to).unwrap().len(), size);
+    let mut f = std::fs::File::open(&to).unwrap();
+    for at in [0, 1 << 20, size / 2 + 7, size - 3] {
+        let mut b = [0; 3];
+        f.seek(SeekFrom::Start(at)).unwrap();
+        f.read_exact(&mut b).unwrap();
+        assert_eq!(b, [byte_at(at), byte_at(at + 1), byte_at(at + 2)], "at {at}");
+    }
+    drop(f);
+    std::fs::remove_file(&to).unwrap();
+    // A save that stopped goes on where it was, with a Range.
+    let small = BTreeMap::from([("size".to_owned(), "5000000".to_owned())]);
+    let part: Vec<u8> = (0..1_234_567).map(byte_at).collect();
+    std::fs::write(&to, &part).unwrap();
+    assert_eq!(h.save(Some(&sam), "export", &none, &small, &to).await.unwrap(), 5_000_000);
+    let all = std::fs::read(&to).unwrap();
+    assert!(all.len() == 5_000_000 && all.iter().enumerate().all(|(i, b)| *b == byte_at(i as u64)));
+    // One that is whole already stays as it is.
+    assert_eq!(h.save(Some(&sam), "export", &none, &small, &to).await.unwrap(), 5_000_000);
+    // Only from a GET route, for someone who may call it.
+    assert_eq!(h.save(Some(&sam), "big", &none, &none, &to).await.unwrap_err().status, 400);
+    assert_eq!(h.save(Some(&sam), "nope", &none, &none, &to).await.unwrap_err().status, 404);
+    assert_eq!(h.save(None, "export", &none, &small, &to).await.unwrap_err().status, 401);
+    h.stop().await;
+}
+
+// ---- Diagnose
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_diagnose_reports_stops_when_cancelled_and_fails_when_it_goes_quiet() {
+    use witty::host::{DiagnoseCheckStatus, TaskPatch, TaskPatchState};
+    use witty_host::{Durations, TaskState};
+    let why = "The test needs it.";
+    let kinds: Vec<Value> = ["slow", "quiet", "bad", "big"].iter().map(|k| json!({"name": k, "title": k})).collect();
+    let mut all = vec![json!({"name": "dvd", "title": "DVD folder", "markers": ["VIDEO_TS"]})];
+    all.extend(kinds);
+    let more = json!({"+permissions": [{"capability": "diagnose", "why": why}],
+        "events": {"subscribe": ["user.deleted", "task.cancelled"], "emit": [{"type": "done", "schema": "done.json"}]},
+        "extends": {"diagnose": {"kinds": all}}});
+    let (d, h) = start(more, |o| o.durations = Durations { diagnose_stall: Duration::from_secs(2), ..Durations::default() });
+    let _running = h.process("").unwrap().acquire().await.unwrap();
+
+    // A report, with the path and options the module was given.
+    let disc = d.path().join("disc");
+    std::fs::create_dir_all(disc.join("VIDEO_TS")).unwrap();
+    let r = h.diagnose("dvd", &disc, json!({"deep": true})).await.unwrap();
+    assert_eq!(r.summary, r#"fine {"deep":true}"#);
+    assert_eq!((r.checks.len(), r.checks[0].status), (1, DiagnoseCheckStatus::Ok));
+    let t = h.tasks().into_iter().last().unwrap();
+    assert_eq!((t.state, t.diagnose, t.progress, t.title.as_str()), (TaskState::Done, true, Some(0.5), "Diagnose: DVD folder"));
+    let r = h.diagnose("dvd", d.path(), Value::Null).await.unwrap();
+    assert_eq!((r.summary.as_str(), r.checks[0].status), ("no VIDEO_TS {}", DiagnoseCheckStatus::Fail));
+    // A failure, a report with more than 500 checks, and a kind the manifest doesn't have.
+    let p = h.diagnose("bad", d.path(), Value::Null).await.unwrap_err();
+    assert!(p.status == 502 && p.detail.contains("on purpose"), "{p:?}");
+    let p = h.diagnose("big", d.path(), Value::Null).await.unwrap_err();
+    assert!(p.status == 502 && p.detail.contains("500"), "{p:?}");
+    assert_eq!(h.diagnose("nope", d.path(), Value::Null).await.unwrap_err().status, 404);
+
+    // Cancelled: the module stops, and ends the task as cancelled within 10 seconds.
+    let slow = h.start_diagnose("slow", d.path(), Value::Null).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    // A diagnose ends done only with its report.
+    let done = TaskPatch { state: Some(TaskPatchState::Done), ..Default::default() };
+    assert_eq!(h.client(None).patch_task(&slow, &done).await.unwrap_err().status, 400);
+    h.cancel_task(&slow).unwrap();
+    let t = h.wait_task(&slow, Duration::from_secs(10)).await.unwrap();
+    assert_eq!(t.state, TaskState::Cancelled, "{t:?}");
+    assert!(!t.stalled);
+
+    // Quiet for longer than the host waits: failed with WM4060, and a later patch is 409.
+    let quiet = h.start_diagnose("quiet", d.path(), Value::Null).await.unwrap();
+    let t = h.wait_task(&quiet, Duration::from_secs(10)).await.unwrap();
+    assert!(t.state == TaskState::Failed && t.stalled && t.result.as_deref().is_some_and(|r| r.contains("WM4060")), "{t:?}");
+    let late = TaskPatch { progress: Some(0.9), ..Default::default() };
+    let p = h.client(None).patch_task(&quiet, &late).await.unwrap_err();
+    assert_eq!((p.status, p.code.as_str()), (409, "WM4060"));
+    let p = h.diagnose("quiet", d.path(), Value::Null).await.unwrap_err();
+    assert_eq!((p.status, p.code.as_str()), (504, "WM4060"));
+    h.stop().await;
+}
+
+// ---- Uploads
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_upload_is_read_only_by_the_module_its_command_got_it_and_only_for_a_while() {
+    use witty_host::Durations;
+    let (_d, h) = start(json!({}), |o| {
+        o.durations = Durations { upload_after_answer: Duration::from_secs(2), upload_most: Duration::from_secs(8), ..Durations::default() }
+    });
+    let sam = 1;
+    let bytes: Vec<u8> = (0..300_000_u32).map(|i| (i % 253) as u8).collect();
+    let id = h.upload(bytes.clone(), "C:\\Users\\sam/clips/Bóat\u{7}trip.mp4", "video/mp4");
+    // Not before a command of the module got it.
+    assert_eq!(ask(&h, sam, &format!("upload-{id}")).await.1["code"], "WM4001");
+    // The command reads it as it comes, with its sanitised name and its type.
+    let a = h.upload_command(people().get(sam), "take", "clips", &id).await.unwrap();
+    assert_eq!(serde_json::to_value(&a).unwrap()["message"], "Bóattrip.mp4 video/mp4 300000");
+    // And the module may read it after the command answered: the whole, with its length,
+    let (status, v) = ask(&h, sam, &format!("upload-{id}")).await;
+    assert_eq!(
+        (status, v["name"].as_str(), v["type"].as_str(), v["length"].as_u64()),
+        (200, Some("Bóattrip.mp4"), Some("video/mp4"), Some(300_000))
+    );
+    assert_eq!(serde_json::from_value::<Vec<u8>>(v["bytes"].clone()).unwrap(), bytes);
+    // or a range of it.
+    let v = ask(&h, sam, &format!("upload-{id}~1000~1999")).await.1;
+    assert_eq!(
+        (v["length"].as_u64(), serde_json::from_value::<Vec<u8>>(v["bytes"].clone()).unwrap()),
+        (Some(1000), bytes[1000..2000].to_vec())
+    );
+    let v = ask(&h, sam, &format!("upload-{id}~299990~x")).await.1;
+    assert_eq!(serde_json::from_value::<Vec<u8>>(v["bytes"].clone()).unwrap(), bytes[299_990..].to_vec());
+    assert_eq!(ask(&h, sam, &format!("upload-{id}~400000~x")).await.0, 416);
+    // The name header, as the module gets it from the host itself.
+    let r = h.client(None).read_upload(&id, Default::default()).await.unwrap();
+    assert_eq!(r.headers()["witty-upload-name"], "B%C3%B3attrip.mp4");
+    assert_eq!(r.headers()["content-type"], "video/mp4");
+    // Another module may not, and it looks the same as one that isn't there.
+    let other = h.client_as_module("other", &[]);
+    assert_eq!(other.upload(&id).await.unwrap_err().code, "WM4001");
+    assert_eq!(other.upload(&id).await.unwrap_err().status, 404);
+    assert_eq!(h.client(None).upload("upload-nope").await.unwrap_err().code, "WM4001");
+    // A while after the command answered, it is gone.
+    tokio::time::sleep(Duration::from_millis(2500)).await;
+    assert_eq!(ask(&h, sam, &format!("upload-{id}")).await.1["code"], "WM4001");
+    // And never more than its most after it came, however lately a command answered. (The host's
+    // clock is moved on for the wait before the command.)
+    let late = h.upload(b"late".to_vec(), "late.txt", "text/plain");
+    h.advance(Duration::from_secs(7));
+    h.upload_command(people().get(sam), "take", "clips", &late).await.unwrap();
+    assert_eq!(ask(&h, sam, &format!("upload-{late}")).await.0, 200);
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    assert_eq!(ask(&h, sam, &format!("upload-{late}")).await.1["code"], "WM4001", "8 s after it came, 1.5 s after the answer");
+    h.stop().await;
+}
+
 // ---- Readers
 
 /// A module that has two views, and reads `formats` with the first. The second is no reader.
@@ -1238,94 +1886,72 @@ async fn every_reader_call_works_for_the_item_the_view_was_opened_with() {
     };
 
     // What the view is given when it opens.
-    for (item, format) in [("item-9", "cbz"), ("item-10", "pdf"), ("item-11", "epub")] {
+    for (item, format) in [("9", "cbz"), ("10", "pdf"), ("11", "epub")] {
         let params = h.reader_open(&sam, "read", item).unwrap();
         assert_eq!(witty_schemas::check_reader_params(&params), [], "{params}");
         assert_eq!((params["item"].as_str(), params["format"].as_str(), params["start"].as_f64()), (Some(item), Some(format), Some(0.0)));
         assert!(params["book"]["title"].as_str().unwrap().starts_with("Sample"), "{params}");
     }
-    assert_eq!(h.reader_open(&sam, "read", "item-9").unwrap()["reading"], "ltr");
-    assert!(h.reader_open(&sam, "read", "item-11").unwrap().get("reading").is_none(), "only comics have a way of reading");
+    assert_eq!(h.reader_open(&sam, "read", "9").unwrap()["reading"], "ltr");
+    assert!(h.reader_open(&sam, "read", "11").unwrap().get("reading").is_none(), "only comics have a way of reading");
 
     // A comic: five pages drawn by code, each its own address.
-    assert_eq!(ok("item-9", "reader.info", json!({})), json!({"pages": 5}));
-    let url = ok("item-9", "reader.page", json!({"n": 2}))["url"].as_str().unwrap().to_owned();
-    assert!(url.starts_with("http://127.0.0.1:1/api/reader/item-9/page/2?ticket="), "{url}");
-    let (kind, bytes) = h.reader_page("item-9", 2, ticket(&url)).unwrap();
+    assert_eq!(ok("9", "reader.info", json!({})), json!({"pages": 5}));
+    let url = ok("9", "reader.page", json!({"n": 2}))["url"].as_str().unwrap().to_owned();
+    assert!(url.starts_with("http://127.0.0.1:1/api/reader/9/page/2?ticket="), "{url}");
+    let (kind, bytes) = h.reader_page("9", 2, ticket(&url)).await.unwrap();
     assert!(kind == "image/svg+xml" && String::from_utf8(bytes).unwrap().contains("<title>Page 3</title>"));
-    assert!(h.reader_page("item-9", 3, ticket(&url)).is_err(), "the address is for page 2 only");
-    assert_eq!(call(&h, 1, "read", Some("item-9"), "reader.page", json!({"n": 5})).unwrap_err().code, "WM4001");
+    assert!(h.reader_page("9", 3, ticket(&url)).await.is_err(), "the address is for page 2 only");
+    assert_eq!(call(&h, 1, "read", Some("9"), "reader.page", json!({"n": 5})).unwrap_err().code, "WM4001");
 
     // A PDF: the bytes of a small, valid file.
-    let file = ok("item-10", "reader.file", json!({}));
+    let file = ok("10", "reader.file", json!({}));
     assert_eq!(file["size"], 605, "its size");
-    let (kind, bytes) = h.reader_file("item-10", ticket(file["url"].as_str().unwrap())).unwrap();
+    let (kind, bytes) = h.reader_file("10", ticket(file["url"].as_str().unwrap())).unwrap();
     assert!(kind == "application/pdf" && bytes.starts_with(b"%PDF-") && bytes.len() == 605 && bytes.ends_with(b"%%EOF\n"));
-    assert!(h.reader_file("item-9", ticket(file["url"].as_str().unwrap())).is_err(), "another item");
+    assert!(h.reader_file("9", ticket(file["url"].as_str().unwrap())).is_err(), "another item");
 
     // An EPUB: a spine, a chapter without what runs code, and a search.
-    let info = ok("item-11", "reader.info", json!({}));
+    let info = ok("11", "reader.info", json!({}));
     assert_eq!(info["spine"], json!(["text/one.xhtml", "text/two.xhtml"]));
     assert_eq!(info["toc"][1], json!({"title": "The long way home", "href": "text/two.xhtml"}));
     assert!(info["words"].as_array().unwrap().iter().all(|w| w.as_u64().unwrap() > 10), "{info}");
-    let url = ok("item-11", "reader.chapter", json!({"path": "text/one.xhtml"}))["url"].as_str().unwrap().to_owned();
-    assert!(url.starts_with("http://127.0.0.1:1/api/reader/item-11/chapter?path=text%2Fone.xhtml&ticket="), "{url}");
-    let (kind, bytes) = h.reader_chapter("item-11", "text/one.xhtml", ticket(&url)).unwrap();
+    let url = ok("11", "reader.chapter", json!({"path": "text/one.xhtml"}))["url"].as_str().unwrap().to_owned();
+    assert!(url.starts_with("http://127.0.0.1:1/api/reader/11/chapter?path=text%2Fone.xhtml&ticket="), "{url}");
+    let (kind, bytes) = h.reader_chapter("11", "text/one.xhtml", ticket(&url)).await.unwrap();
     let html = String::from_utf8(bytes).unwrap();
     assert_eq!(kind, "text/html; charset=utf-8");
     assert!(html.contains("The keeper lit the lantern"), "{html}");
     for gone in ["script", "steal", "onclick", "onload", "iframe", "javascript:", "example.com"] {
         assert!(!html.contains(gone), "{gone} in {html}");
     }
-    assert!(h.reader_chapter("item-11", "text/two.xhtml", ticket(&url)).is_err(), "the address is for one chapter");
-    assert_eq!(call(&h, 1, "read", Some("item-11"), "reader.chapter", json!({"path": "../etc/passwd"})).unwrap_err().code, "WM4001");
-    let hits = ok("item-11", "reader.search", json!({"q": "LANTERN"}))["hits"].as_array().unwrap().clone();
+    assert!(h.reader_chapter("11", "text/two.xhtml", ticket(&url)).await.is_err(), "the address is for one chapter");
+    assert_eq!(call(&h, 1, "read", Some("11"), "reader.chapter", json!({"path": "../etc/passwd"})).unwrap_err().code, "WM4001");
+    let hits = ok("11", "reader.search", json!({"q": "LANTERN"}))["hits"].as_array().unwrap().clone();
     assert_eq!(hits.iter().map(|x| x["chapter"].as_u64().unwrap()).collect::<Vec<_>>(), [0, 0, 0, 1], "{hits:?}");
     assert_eq!(hits[0]["quote"], "lantern");
     assert!(hits[1]["snippet"].as_str().unwrap().contains("lit the lantern at dusk"), "{hits:?}");
     assert!(hits.iter().all(|x| !x["snippet"].as_str().unwrap().contains("margin")), "a style isn't text: {hits:?}");
-    assert_eq!(ok("item-11", "reader.search", json!({"q": "zebra"}))["hits"], json!([]));
-    let ran_out = h.reader_url_lasting(BASE, &sam, "item-11", &Asset::File, Duration::ZERO);
-    assert!(h.reader_file("item-11", ticket(&ran_out)).is_err(), "an address that ran out");
+    assert_eq!(ok("11", "reader.search", json!({"q": "zebra"}))["hits"], json!([]));
+    let ran_out = h.reader_url_lasting(BASE, &sam, "11", &Asset::File, Duration::ZERO);
+    assert!(h.reader_file("11", ticket(&ran_out)).is_err(), "an address that ran out");
 
     // Pictures of one format aren't there for another.
     for (item, method, params) in [
-        ("item-10", "reader.page", json!({"n": 0})),
-        ("item-11", "reader.page", json!({"n": 0})),
-        ("item-9", "reader.file", json!({})),
-        ("item-9", "reader.chapter", json!({"path": "a"})),
-        ("item-10", "reader.search", json!({"q": "a"})),
+        ("10", "reader.page", json!({"n": 0})),
+        ("11", "reader.page", json!({"n": 0})),
+        ("9", "reader.file", json!({})),
+        ("9", "reader.chapter", json!({"path": "a"})),
+        ("10", "reader.search", json!({"q": "a"})),
     ] {
         assert_eq!(call(&h, 1, "read", Some(item), method, params).unwrap_err().code, "WM4016", "{item} {method}");
     }
 
-    // The rest: progress, annotations, settings, the dictionary, a report.
-    ok("item-11", "reader.progress", json!({"position": 1.5, "total": 2}));
-    assert_eq!(h.reader_open(&sam, "read", "item-11").unwrap()["start"], 1.5, "it starts where the person stopped");
-    assert_eq!(h.readers().progress(2, "item-11"), Some((1.5, 2.0)));
-    let a = ok(
-        "item-11",
-        "reader.annotations.add",
-        json!({"annotation": {"kind": "highlight", "chapter": 1, "pos": 0.3, "quote": "the fog", "color": "yellow"}}),
-    );
-    let id = a["annotation"]["id"].as_i64().unwrap();
-    assert_eq!((a["annotation"]["note"].as_str(), a["annotation"]["prefix"].as_str()), (Some(""), Some("")), "what is left out is empty");
-    ok("item-11", "reader.annotations.update", json!({"id": id, "patch": {"note": "mine", "color": "green"}}));
-    let list = ok("item-11", "reader.annotations.list", json!({}))["annotations"].clone();
-    assert_eq!(
-        (list[0]["note"].as_str(), list[0]["color"].as_str(), list[0]["quote"].as_str()),
-        (Some("mine"), Some("green"), Some("the fog"))
-    );
-    ok("item-11", "reader.annotations.remove", json!({"id": id}));
-    assert_eq!(ok("item-11", "reader.annotations.list", json!({}))["annotations"], json!([]));
-    assert_eq!(call(&h, 1, "read", Some("item-11"), "reader.annotations.remove", json!({"id": id})).unwrap_err().status, 404);
-    assert_eq!(ok("item-11", "reader.settings.get", json!({})), json!({"values": {}}));
-    ok("item-11", "reader.settings.save", json!({"values": {"font": "serif", "size": 18}}));
-    assert_eq!(ok("item-11", "reader.settings.get", json!({}))["values"]["size"], 18);
-    let d = ok("item-11", "reader.define", json!({"word": "Lantern"}));
-    assert!(d["definitions"][0]["meanings"][0]["definitions"][0]["definition"].as_str().unwrap().contains("light"), "{d}");
-    assert_eq!(ok("item-11", "reader.define", json!({"word": "zebra"})), json!({"definitions": []}));
-    ok("item-11", "reader.report", json!({"level": "warn", "message": "a chapter could not be loaded", "detail": {"page": "2"}}));
+    // The rest: progress and a report.
+    ok("11", "reader.progress", json!({"position": 1.5, "total": 2}));
+    assert_eq!(h.reader_open(&sam, "read", "11").unwrap()["start"], 1.5, "it starts where the person stopped");
+    assert_eq!(h.readers().progress("2", "11"), Some((1.5, 2.0)));
+    ok("11", "reader.report", json!({"level": "warn", "message": "a chapter could not be loaded", "detail": {"page": "2"}}));
     let reports = h.readers().reports();
     assert_eq!(
         (reports[0].level.as_str(), reports[0].message.as_str(), &reports[0].detail),
@@ -1347,156 +1973,175 @@ async fn a_reader_call_is_only_for_a_reader_view_and_its_own_book() {
         "reader.page" => json!({"n": 0}),
         "reader.chapter" => json!({"path": "text/one.xhtml"}),
         "reader.search" => json!({"q": "a"}),
-        "reader.annotations.add" => json!({"annotation": {"kind": "bookmark"}}),
-        "reader.annotations.update" => json!({"id": 1, "patch": {}}),
-        "reader.annotations.remove" => json!({"id": 1}),
         "reader.progress" => json!({"position": 0, "total": 1}),
-        "reader.define" => json!({"word": "a"}),
-        "reader.settings.save" => json!({"values": {}}),
         "reader.report" => json!({"level": "info", "message": "a"}),
         _ => json!({}),
     };
     for m in witty_schemas::READER_METHODS {
         // A view that no extends.readers names, however it was opened.
-        let e = call(&h, 1, "plain", Some("item-9"), m, params(m)).unwrap_err();
+        let e = call(&h, 1, "plain", Some("9"), m, params(m)).unwrap_err();
         assert_eq!((e.status, e.code.as_str()), (403, "WM4015"), "{m} in a view that isn't a reader");
-        let e = call(&h, 1, "nope", Some("item-9"), m, params(m)).unwrap_err();
+        let e = call(&h, 1, "nope", Some("9"), m, params(m)).unwrap_err();
         assert_eq!(e.code, "WM4015", "{m} in a view the module doesn't have");
         // A reader view that wasn't opened for an item.
         let e = call(&h, 1, "read", None, m, params(m)).unwrap_err();
         assert_eq!(e.code, "WM4015", "{m} with no item");
         // An item the view doesn't read, an item that isn't a book and one that isn't there.
-        assert_eq!(
-            call(&h, 1, "read", Some("item-11"), m, params(m)).unwrap_err().code,
-            "WM4019",
-            "{m} for an EPUB the view doesn't claim"
-        );
-        assert_eq!(call(&h, 1, "read", Some("item-6"), m, params(m)).unwrap_err().code, "WM4019", "{m} for an item that isn't a book");
+        assert_eq!(call(&h, 1, "read", Some("11"), m, params(m)).unwrap_err().code, "WM4019", "{m} for an EPUB the view doesn't claim");
+        assert_eq!(call(&h, 1, "read", Some("6"), m, params(m)).unwrap_err().code, "WM4019", "{m} for an item that isn't a book");
         assert_eq!(call(&h, 1, "read", Some("nope"), m, params(m)).unwrap_err().code, "WM4001", "{m} for no item");
     }
-    assert_eq!(h.reader_open(&sam, "plain", "item-9").unwrap_err().code, "WM4015");
-    assert_eq!(h.reader_open(&sam, "read", "item-11").unwrap_err().code, "WM4019");
-    assert!(call(&h, 1, "read", Some("item-9"), "reader.thing", json!({})).is_err());
+    assert_eq!(h.reader_open(&sam, "plain", "9").unwrap_err().code, "WM4015");
+    assert_eq!(h.reader_open(&sam, "read", "11").unwrap_err().code, "WM4019");
+    assert!(call(&h, 1, "read", Some("9"), "reader.thing", json!({})).is_err());
 
     // Not even with a good method and bad parameters.
     for (m, bad) in
-        [("reader.page", json!({"n": -1})), ("reader.progress", json!({"position": "a", "total": 1})), ("reader.define", json!({}))]
+        [("reader.page", json!({"n": -1})), ("reader.progress", json!({"position": "a", "total": 1})), ("reader.search", json!({}))]
     {
-        assert_eq!(call(&h, 1, "read", Some("item-9"), m, bad).unwrap_err().status, 400, "{m}");
+        assert_eq!(call(&h, 1, "read", Some("9"), m, bad).unwrap_err().status, 400, "{m}");
     }
 
     // An address made for one book doesn't serve another, however it is asked for.
-    let page = h.reader_url_lasting(BASE, &sam, "item-9", &Asset::Page(0), std::time::Duration::from_secs(60));
-    let file = h.reader_url_lasting(BASE, &sam, "item-10", &Asset::File, std::time::Duration::from_secs(60));
-    assert!(h.reader_page("item-9", 0, ticket(&page)).is_ok());
-    assert!(h.reader_page("item-10", 0, ticket(&page)).is_err());
-    assert!(h.reader_file("item-10", ticket(&page)).is_err(), "a page's address isn't a file's");
-    assert!(h.reader_file("item-9", ticket(&file)).is_err());
-    assert!(h.reader_file("item-10", ticket(&file)).is_ok());
-    assert!(h.reader_file("item-10", &format!("{}x", ticket(&file))).is_err(), "a ticket that was changed");
-    let image = h.image_url(BASE, &sam, "item-10", "primary", None).unwrap();
-    assert!(h.reader_file("item-10", ticket(&image)).is_err(), "a picture's address isn't a file's");
+    let page = h.reader_url_lasting(BASE, &sam, "9", &Asset::Page(0), std::time::Duration::from_secs(60));
+    let file = h.reader_url_lasting(BASE, &sam, "10", &Asset::File, std::time::Duration::from_secs(60));
+    assert!(h.reader_page("9", 0, ticket(&page)).await.is_ok());
+    assert!(h.reader_page("10", 0, ticket(&page)).await.is_err());
+    assert!(h.reader_file("10", ticket(&page)).is_err(), "a page's address isn't a file's");
+    assert!(h.reader_file("9", ticket(&file)).is_err());
+    assert!(h.reader_file("10", ticket(&file)).is_ok());
+    assert!(h.reader_file("10", &format!("{}x", ticket(&file))).is_err(), "a ticket that was changed");
+    let image = h.image_url(BASE, &sam, "10", "poster", None).unwrap();
+    assert!(h.reader_file("10", ticket(&image)).is_err(), "a picture's address isn't a file's");
     h.stop().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn annotations_have_limits_and_belong_to_one_person_and_book() {
+async fn progress_belongs_to_one_person_and_book() {
     let (_d, h) = reader_module("reader", &["cbz", "pdf", "epub"], &Readers::default());
-    let add = |person, item, a: Value| call(&h, person, "read", Some(item), "reader.annotations.add", json!({"annotation": a}));
-    let list = |person, item| {
-        call(&h, person, "read", Some(item), "reader.annotations.list", json!({})).unwrap()["annotations"].as_array().unwrap().len()
-    };
-
-    // Ink is at most 256 KB.
-    let ink = |n: usize| json!({"kind": "ink", "data": "x".repeat(n)});
-    assert!(add(1, "item-10", ink(256 * 1024 - 2)).is_ok(), "the ink and its quotes are 256 KB");
-    assert_eq!(add(1, "item-10", ink(256 * 1024 - 1)).unwrap_err().status, 400);
-    let id = call(&h, 1, "read", Some("item-10"), "reader.annotations.list", json!({})).unwrap()["annotations"][0]["id"].clone();
-    let patch = json!({"id": id, "patch": {"data": "x".repeat(256 * 1024 + 1)}});
-    assert_eq!(call(&h, 1, "read", Some("item-10"), "reader.annotations.update", patch).unwrap_err().status, 400);
-    assert_eq!(list(1, "item-10"), 1, "a refused call changes nothing");
-
-    // 10,000 in a book, for one person; other people and books have their own.
-    for _ in 1..10_000 {
-        add(1, "item-10", json!({"kind": "bookmark"})).unwrap();
-    }
-    assert_eq!(list(1, "item-10"), 10_000);
-    let over = add(1, "item-10", json!({"kind": "bookmark"})).unwrap_err();
-    assert_eq!((over.status, over.code.as_str()), (413, "WM4018"));
-    assert_eq!(list(1, "item-10"), 10_000);
-    assert!(add(1, "item-11", json!({"kind": "bookmark"})).is_ok(), "another book");
-    assert!(add(2, "item-10", json!({"kind": "bookmark"})).is_ok(), "another person");
-    let first = call(&h, 1, "read", Some("item-10"), "reader.annotations.list", json!({})).unwrap()["annotations"][0]["id"].clone();
-    call(&h, 1, "read", Some("item-10"), "reader.annotations.remove", json!({"id": first})).unwrap();
-    assert!(add(1, "item-10", json!({"kind": "bookmark"})).is_ok(), "room again");
-
-    // What one person keeps, another can't see, change or remove.
-    assert_eq!((list(1, "item-11"), list(2, "item-11"), list(2, "item-10")), (1, 0, 1));
-    let mine = call(&h, 1, "read", Some("item-11"), "reader.annotations.list", json!({})).unwrap()["annotations"][0]["id"].clone();
-    for (m, p) in
-        [("reader.annotations.remove", json!({"id": mine})), ("reader.annotations.update", json!({"id": mine, "patch": {"note": "x"}}))]
-    {
-        assert_eq!(call(&h, 2, "read", Some("item-11"), m, p).unwrap_err().status, 404, "{m}");
-    }
-    assert_eq!(list(1, "item-11"), 1);
-    let id_in_other_book =
-        call(&h, 1, "read", Some("item-10"), "reader.annotations.list", json!({})).unwrap()["annotations"][1]["id"].clone();
-    assert_eq!(call(&h, 1, "read", Some("item-11"), "reader.annotations.remove", json!({"id": id_in_other_book})).unwrap_err().status, 404);
-
     // Where each person stopped is theirs, and a book's.
-    call(&h, 1, "read", Some("item-10"), "reader.progress", json!({"position": 0, "total": 1})).unwrap();
-    call(&h, 1, "read", Some("item-11"), "reader.progress", json!({"position": 1.25, "total": 2})).unwrap();
-    call(&h, 2, "read", Some("item-11"), "reader.progress", json!({"position": 0.5, "total": 2})).unwrap();
+    call(&h, 1, "read", Some("10"), "reader.progress", json!({"position": 0, "total": 1})).unwrap();
+    call(&h, 1, "read", Some("11"), "reader.progress", json!({"position": 1.25, "total": 2})).unwrap();
+    call(&h, 2, "read", Some("11"), "reader.progress", json!({"position": 0.5, "total": 2})).unwrap();
     let r = h.readers();
     assert_eq!(
-        (r.progress(2, "item-11"), r.progress(3, "item-11"), r.progress(4, "item-11"), r.progress(2, "item-10")),
+        (r.progress("2", "11"), r.progress("3", "11"), r.progress("4", "11"), r.progress("2", "10")),
         (Some((1.25, 2.0)), Some((0.5, 2.0)), None, Some((0.0, 1.0)))
     );
-    let start = |p: usize| h.reader_open(&people()[p], "read", "item-11").unwrap()["start"].clone();
+    let start = |p: usize| h.reader_open(&people()[p], "read", "11").unwrap()["start"].clone();
     assert_eq!((start(1), start(2), start(0)), (json!(1.25), json!(0.5), json!(0.0)));
     h.stop().await;
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn reader_settings_are_shared_by_every_reader_module() {
-    let shared = Readers::default();
-    let (_a, one) = reader_module("one", &["cbz"], &shared);
-    let (_b, two) = reader_module("two", &["pdf"], &shared);
-    let (_c, alone) = reader_module("alone", &["pdf"], &Readers::default());
-    let get =
-        |h: &WittyHost, person, item| call(h, person, "read", Some(item), "reader.settings.get", json!({})).unwrap()["values"].clone();
-    call(&one, 1, "read", Some("item-9"), "reader.settings.save", json!({"values": {"font": "serif", "theme": "dark"}})).unwrap();
-    assert_eq!(get(&two, 1, "item-10"), json!({"font": "serif", "theme": "dark"}), "the other reader module sees it");
-    assert_eq!(get(&two, 2, "item-10"), json!({}), "it is the person's");
-    call(&two, 1, "read", Some("item-10"), "reader.settings.save", json!({"values": {"font": "sans"}})).unwrap();
-    assert_eq!(get(&one, 1, "item-9"), json!({"font": "sans"}));
-    assert_eq!(get(&alone, 1, "item-10"), json!({}), "a host that doesn't share has its own");
-
-    // At most 16 KB, and a refused save keeps what was there.
-    let big = json!({"values": {"x": "y".repeat(16 * 1024)}});
-    assert_eq!(call(&one, 1, "read", Some("item-9"), "reader.settings.save", big).unwrap_err().status, 400);
-    assert_eq!(get(&one, 1, "item-9"), json!({"font": "sans"}));
-    let edge = json!({"values": {"x": "y".repeat(16 * 1024 - 8)}});
-    assert!(call(&one, 1, "read", Some("item-9"), "reader.settings.save", edge).is_ok());
-
-    // Annotations and where people stopped are shared too: one server, one set.
-    call(&one, 1, "read", Some("item-9"), "reader.annotations.add", json!({"annotation": {"kind": "bookmark", "chapter": 3}})).unwrap();
-    assert_eq!(shared.annotations(2, "item-9"), 1);
-    one.stop().await;
-    two.stop().await;
-    alone.stop().await;
+/// The first call of a process started on demand is answered at once, with several hosts starting
+/// at the same time on a busy computer and few threads: measuring what a module uses and starting
+/// it must never hold up the runtime that answers the calls.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn first_call_of_a_started_process() {
+    use std::sync::{
+        Arc,
+        atomic::{AtomicBool, AtomicU64, Ordering},
+    };
+    use witty::HostSockets;
+    let stop = Arc::new(AtomicBool::new(false));
+    for _ in 0..8 {
+        let stop = stop.clone();
+        std::thread::spawn(move || {
+            let mut x = 0_u64;
+            while !stop.load(Ordering::Relaxed) {
+                x = std::hint::black_box(x.wrapping_mul(31).wrapping_add(7));
+            }
+        });
+    }
+    // The longest this runtime went without running a timer.
+    let worst = Arc::new(AtomicU64::new(0));
+    let ticker = {
+        let worst = worst.clone();
+        tokio::spawn(async move {
+            let mut last = std::time::Instant::now();
+            loop {
+                tokio::time::sleep(Duration::from_millis(50)).await;
+                worst.fetch_max(last.elapsed().as_millis() as u64, Ordering::Relaxed);
+                last = std::time::Instant::now();
+            }
+        })
+    };
+    for round in 0..2 {
+        let mut all = vec![];
+        for _ in 0..3 {
+            all.push(tokio::spawn(async move {
+                let (_d, h) = start(json!({}), |_| {});
+                let first = tokio::time::timeout(Duration::from_secs(5), async {
+                    let mut s = h.client(None).socket("peer", &[("id", "a")], &[]).await.map_err(|p| p.to_string())?;
+                    s.send("settings").await.map_err(|p| p.to_string())?;
+                    Ok::<_, String>(s.recv().await)
+                })
+                .await;
+                h.stop().await;
+                first
+            }));
+        }
+        for a in all {
+            let first = a.await.unwrap();
+            assert!(matches!(first, Ok(Ok(Some(_)))), "round {round}: the first call of a started process: {first:?}");
+        }
+    }
+    ticker.abort();
+    stop.store(true, Ordering::Relaxed);
+    let worst = worst.load(Ordering::Relaxed);
+    assert!(worst < 3000, "the runtime stood still for {worst} ms");
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn the_dictionary_is_missing_when_a_host_has_none() {
-    let (_a, with) = reader_module("with", &["epub"], &Readers::default());
-    let (_b, without) = reader_module("without", &["epub"], &Readers::without_dictionary());
-    let define = |h: &WittyHost| call(h, 1, "read", Some("item-11"), "reader.define", json!({"word": "fog"}));
-    assert_eq!(define(&with).unwrap()["definitions"][0]["word"], "fog");
-    let e = define(&without).unwrap_err();
-    assert_eq!((e.status, e.code.as_str()), (404, "WM4017"));
-    // Nothing else is missing with it.
-    assert!(call(&without, 1, "read", Some("item-11"), "reader.search", json!({"q": "fog"})).is_ok());
-    with.stop().await;
-    without.stop().await;
+async fn a_route_hears_who_is_asking_and_whether_they_gave_their_password() {
+    let (_dir, h) = start(json!({}), |_| {});
+    let everyone = people();
+    assert_eq!(ask(&h, 1, "who").await, (200, json!(["kids", false, "signin-2", false])));
+    h.set_away(true);
+    assert_eq!(ask(&h, 0, "who").await, (200, json!(["adult", true, "signin-1", false])));
+    let post = |password: Option<&str>| {
+        let mut r = Request::post("/sure").header("x-wms-confirm-code", "123456");
+        if let Some(p) = password {
+            r = r.header("x-wms-confirm-password", p);
+        }
+        r.body(Body::empty()).unwrap()
+    };
+    for (given, confirmed) in [(None, false), (Some(witty_host::PASSWORD), true)] {
+        let a = h.request(everyone.first(), post(given)).await.unwrap();
+        let said: Value = serde_json::from_slice(&to_bytes(a.into_body(), 1 << 10).await.unwrap()).unwrap();
+        assert_eq!(said, json!([confirmed, false]), "the module never sees the password");
+    }
+    let wrong = h.request(everyone.first(), post(Some("guess"))).await.unwrap_err();
+    assert_eq!((wrong.status, wrong.code.as_str()), (403, "WM2011"));
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_route_is_held_to_its_time_and_answer_limits() {
+    let (_dir, h) = start(json!({}), |_| {});
+    let everyone = people();
+    let get = async |query: &str| {
+        let r = Request::get(format!("/slow?{query}")).body(Body::empty()).unwrap();
+        match h.request(everyone.first(), r).await {
+            Ok(a) => {
+                let status = a.status().as_u16();
+                (status, to_bytes(a.into_body(), 1 << 20).await.map(|b| b.len()).ok(), String::new())
+            }
+            Err(p) => (p.status, None, p.code),
+        }
+    };
+    assert_eq!(get("bytes=100").await, (200, Some(100), String::new()));
+    assert_eq!(get("bytes=2000").await, (502, None, "WM5014".into()));
+    assert_eq!(get("ms=5000").await, (504, None, "WM5013".into()));
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_granted_module_reads_the_secret_it_was_given() {
+    let (_dir, h) = start(json!({}), |_| {});
+    h.set_secret("key", "s3cret").unwrap();
+    let (status, v) = ask(&h, 0, "secret").await;
+    assert_eq!(status, 200, "{v}");
+    assert!(v.to_string().contains("s3cret"), "{v}");
+    h.stop().await;
 }

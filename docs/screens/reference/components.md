@@ -232,6 +232,7 @@ Added by the server:
 - **desktop:** Picture with a hover scrim and play button when it can be played, title and subtitle under it; a context menu on right click.
 - **phone:** Picture, then title and subtitle under it in the title and caption sizes. A long press opens the app's own item menu.
 - **tv:** The picture at the row's card size with the system focus effect (lift, parallax on tvOS; scale 1.08 and a 3-point ring in token accent elsewhere); the title appears under the focused card only, unless showTitles.
+- **empty:** No picture to draw: the shape filled with token surface and the item kind's icon (a library icon when it has none) in token hintText. The title still stands under it, and the card takes focus and acts as any other.
 - **error:** The picture's place filled with token bg3 and the item kind's icon.
 - **loading:** A grey rounded rectangle of the card's shape.
 
@@ -255,6 +256,8 @@ Added by the server:
 - **desktop:** Text tabs with an underline in token accent, left-aligned; arrow keys move between them, Enter selects.
 - **phone:** A segmented control (segments) or a scrolling row of text tabs with an underline (tabs); swiping the content sideways changes tab.
 - **tv:** A row of pills centred above the content; left and right move between them and the content changes as focus moves; down enters the content.
+- **empty:** A tab whose sections all have nothing to show keeps its place in the bar, with an empty panel.
+- **loading:** After a tab is chosen the page is asked for again with tab=<id>: the chosen tab is drawn selected at once and the earlier content stays, dimmed, until the answer arrives.
 
 ```json
 {
@@ -424,6 +427,9 @@ Added by the server:
 **Accessibility.** Role: region, labelled by the title.
 
 - **all:** A panel at elevation 1 with its title in the heading size. continue holds a row of cards (or a list when the cell is narrow); stats holds the statistics source as a figure or a short list; serverStatus holds a line per figure (libraries, playing now, free space); clock draws the time and date in the device's own format and needs no data.
+- **empty:** Left out of the grid by the server when its source has nothing: no panel and no gap are drawn.
+- **error:** Left out in the same way; the other widgets keep their cells.
+- **loading:** The panel and its heading, with grey rows where the cards will be.
 
 ```json
 {
@@ -479,13 +485,14 @@ Added by the server:
 
 ## FilterBar
 
-The controls that filter and sort a Grid on the same page. The server fills in each filter's choices from what the library holds; a change asks for the page again with the choice as a query parameter. With showCount, the server sends count (a number) and countText, the words to show ("1 title", "12 titles").
+The controls that filter and sort a Grid on the same page. The server fills in each filter's choices from what the library holds; a change asks for the page again with the choice as a query parameter. With showCount, the server sends count (a number) and countText, the words to show ("1 title", "12 titles"). Each order can be turned around; the bar sends desc=1 for descending and desc=0 for ascending, and an order that starts descending (the latest release first) says so with descFirst.
 
 | Name | Type | What it does |
 |---|---|---|
 | `target` | section | The Grid this bar filters. Its source must be filterable. Left out (the search page), the bar filters the page's search by the page's own parameters: every filterable source on it follows them. |
 | `fields` | `genre`, `decade`, `year`, `content`, `resolution`, `watched`, `studio`, `network`, `tag`, `service`, `reading`, `format`, `minRating` | Which filters are offered, in order. One with no choices in this library is left out. Default: `["genre","decade","watched"]`. |
-| `sorts` | `title`, `added`, `newest`, `oldest`, `rating`, `shuffle` | The orders offered; the first is the default. Default: `["title","added","newest","rating"]`. |
+| `sorts` | `title`, `added`, `released`, `creator`, `year`, `rating`, `shuffle` | The server's orders offered, first the default unless the page's own come first. Each can be turned around: ascending or descending. Default: `["title","added","released","rating"]`. |
+| `ownSorts` | list of SortOption | Orders the page's source understands beyond the server's: a field of the module's own, such as series or narrator. Each has a value (sent as sort), a label and whether it starts descending. They follow sorts; with sorts empty, the first of them is the default. Default: `[]`. |
 | `showCount` | bool | The number of titles found. Default: `true`. |
 
 Added by the server:
@@ -669,6 +676,8 @@ Needs a data source.
 | `showArtist` | bool | For compilations. Default: `false`. |
 | `showDuration` | bool | Show lengths Default: `true`. |
 | `discs` | int | Made by the server: how many discs the songs are on, when more than one. Head each disc's songs with "Disc <n>" (its tracks' disc prop); numbers start at 1 on each. |
+| `tickAll` | action | A tick box above the tracks, for all of them: ticked when every track with a tick box is, mixed when some are. Pressing it runs this; the app decides what it does (tick every track, or none when all are). |
+| `tickAllLabel` | string | What the list's tick box says and is read as, such as "Copy every track". Else "Select every track". |
 
 Added by the server:
 
@@ -677,7 +686,7 @@ Added by the server:
 | `count` | int | Tracks |
 | `durationSec` | int | Length in seconds |
 
-**Accessibility.** Role: list. Each track: "Track <n>, <title>, <artist>, <minutes> minutes <seconds> seconds".
+**Accessibility.** Role: list. Each track: "Track <n>, <title>, <artist>, <minutes> minutes <seconds> seconds". With tickAll, a row above them is a checkbox, read as its tickAllLabel: checked when every track with a tick box is, mixed (aria-checked="mixed") when some are.
 
 - **desktop:** A table: #, Title, Artist (when shown), Length; double-click plays.
 - **phone:** Full-width rows 56 points tall: number, title over artist, length; swipe actions are the app's own.
@@ -755,8 +764,122 @@ One row of a TrackList. Made by the server.
 | `progress` | number | 0 to 1. |
 | `disc` | int | Which disc it is on, sent only when the list holds more than one. |
 | `credit` | string | The song's own artist when it isn't the album's (a guest, a compilation): shown under the title whatever showArtist says. |
+| `playing` | bool | It is the one playing: a playing mark where its number is. |
+| `note` | string | A short result after its length: "Done", "40%", "3 bad sectors". |
+| `checked` | bool | Sent, true or false, for a track with a tick box at its start, which is a stop of its own. |
+| `toggle` | action | What pressing the tick box does, or Space while it has the focus. |
+| `tickLabel` | string | What the tick box is read as, such as "Copy track 3, Title". Else "Select track 3, Title". |
+| `rename` | action | What F2 does while the row has the focus. |
 
-**Accessibility.** Role: button. Label as TrackList says.
+**Accessibility.** Role: button. Label: "Track <number>, <title>, <artist>, <length in words>, <note>"; the one playing is the current one. Its tick box: role checkbox, ticked or not, read as tickLabel.
+
+
+## TimeGrid
+
+A schedule: one row per channel (or room, or anything that has a timeline), each holding what is on when, placed by its start and end, under a header of times and a line at now. A guide. With a preview, the highlighted channel plays live above it in the app's own shared player, muted, once the highlight settles; one stream at a time, and a device that can't play it keeps the picture.
+
+Needs a data source.
+
+| Name | Type | What it does |
+|---|---|---|
+| `title` | string | Heading |
+| `span` | int | How much of the timeline is in view at once. Else 120 (90 on a phone). |
+| `start` | string | The time at the grid's left edge, in seconds since 1970, or "now". Usually "{params.at}", so that the page's address says where the person is. Else now, back to the last half hour. |
+| `shift` | action | What runs when the person moves past either edge, or asks for now or another day: the app adds params.at, the new left edge in seconds since 1970, or "now". Usually a navigate to the same page with ?at=. |
+| `rowsPerPage` | int | How many rows a page asks its source for: 25, 50, 75 or 100. Else all. |
+| `look` | `modern`, `classic`, `satellite`, `teletext`, `listings`, `bigpicture`, `outline`, `compact`, `custom` | How the guide looks. Modern, Big picture, Outline, Compact and Custom take their colours from the app's theme; the others have their own. Default: `"modern"`. |
+| `shape` | `auto`, `box`, `modern`, `receiver`, `teletext`, `listings`, `cinema`, `outline`, `compact` | Proportions, corners and rules, when they aren't the look's own. Default: `"auto"`. |
+| `typeface` | `auto`, `plain`, `narrow`, `mono`, `serif` | Type Default: `"auto"`. |
+| `density` | `compact`, `normal`, `large` | Row size Default: `"normal"`. |
+| `colors` | object of GuideColors | Any of background, programmes, onNow, highlight, accent and text, each as #rrggbb, over the look's own. Everything else is worked out from them, and words are moved until they can be read. |
+| `nowLine` | bool | Line at now Default: `true`. |
+| `showProgress` | bool | Progress on what is on Default: `true`. |
+| `episodeNames` | bool | Episode names Default: `true`. |
+| `logos` | bool | Channel logos Default: `true`. |
+| `art` | bool | In the layouts that have one: Modern and Outline. Default: `true`. |
+| `preview` | `off`, `highlight`, `last` | Above the grid, the highlighted channel: its picture and what is on, playing live and muted once the highlight settles. highlight stops when focus leaves the grid; last keeps the last channel playing. The person's own choices (the source's options) win over this and every setting here. Phones show none unless the person asked for one. Default: `"highlight"`. |
+| `previewSize` | `auto`, `s`, `m`, `l`, `xl`, `xxl` | How wide it is. Else a share of the page that suits the look; never so wide that the words beside it or the grid have no room. Default: `"auto"`. |
+| `previewWidth` | int | In points, in place of a size: what the person dragged it to. |
+| `previewSide` | `auto`, `right`, `left` | Preview side Default: `"auto"`. |
+| `previewBar` | `under`, `over` | Preview's buttons Default: `"under"`. |
+| `previewSound` | bool | Preview with sound Default: `false`. |
+| `settleMs` | int | How long the highlight stays on a channel before its stream starts, in milliseconds. Default: `600`. |
+| `fullPage` | bool | The guide takes the whole page, and the preview plays in the corner of the app's frame. Default: `false`. |
+
+Added by the server:
+
+| Name | Type | What it does |
+|---|---|---|
+| `start` | time | In seconds since 1970. |
+| `end` | time | In seconds since 1970. |
+| `now` | time | The moment the page was made, in seconds since 1970: where the now line is, while it is in view. An app moves it on as time passes. |
+| `ticks` | list of TimeTick | Each half hour in view: where it is and how it is written in the person's language and time zone. |
+| `count` | int | Rows |
+| `preview` | object of GuidePreview | The preview's settings |
+| `look` | object of GuideLook | The look it is drawn in |
+
+**Accessibility.** Role: grid, named by its heading. Each row is a row named "<number> <name>"; each slot a gridcell read "<title>, <start> to <end>, <flags>", and "On now" while it is.
+
+- **desktop:** A header of times over the grid; the rows below, each a column of its number, logo and name, then its slots as boxes as wide as they last. The now line crosses every row. The slot with the highlight is filled in the highlight's colour. The rows scroll down; moving past the right or left edge runs shift.
+- **phone:** The same, with the channel column only its logo and number, and 90 minutes in view.
+- **tv:** The same at ten feet. Left and right move slot by slot along a row and run shift at the edges; up and down keep to the same time.
+- **empty:** Its heading and emptyText.
+- **error:** Its heading and one line, "Couldn't load this", with a Retry button.
+- **loading:** Its header of times and grey rows, pulsing unless the device asks for reduced motion.
+
+```json
+{
+  "id": "guide",
+  "component": "TimeGrid",
+  "props": {"start": "{params.at}", "shift": {"type": "navigate", "to": "/m/made-up/guide"}},
+  "source": {"type": "made-up.guide"}
+}
+```
+
+## TimeRow
+
+One row of a TimeGrid: a channel and what is on it. Made by the server.
+
+*Made by the server.*
+
+| Name | Type | What it does |
+|---|---|---|
+| `number` | string | Written as the source writes it: "7", "7.1". |
+| `title` | string | Name |
+| `logo` | object of Picture | A picture of the server's or a module's route. |
+| `dim` | bool | Shown, but not what the person can watch now: its words in the hint colour. |
+| `itemId` | string | Item |
+
+Added by the server:
+
+| Name | Type | What it does |
+|---|---|---|
+| `preview` | object of ChannelPreview | What the preview shows for it |
+
+**Accessibility.** Role: row, in the grid. Label: the channel, "<number> <name>"; the row's gridcells are its slots, so a reader hears the channel first and then each programme with its time. A dimmed row is read as unavailable.
+
+
+## TimeSlot
+
+One thing on a TimeGrid's row, placed by its start and end. Made by the server.
+
+*Made by the server.*
+
+| Name | Type | What it does |
+|---|---|---|
+| `title` | string | Title |
+| `subtitle` | string | An episode's name, or the next line the source gives. |
+| `details` | string | A few words such as "2019, Drama": some looks say when it is on and this, in place of the subtitle. |
+| `start` | time | In seconds since 1970. |
+| `end` | time | In seconds since 1970. |
+| `kind` | `programme`, `gap` | A gap is time with nothing known: drawn in the gap colour, and no stop unless it has an action. Default: `"programme"`. |
+| `flags` | `new`, `live`, `recording`, `reminder`, `encrypted`, `favourite` | Small marks after its title. |
+| `progress` | number | How much of it has gone by, 0 to 1, while it is on now. |
+| `time` | string | Its start and end written for the person: "8:00 PM to 9:00 PM". |
+| `actions` | list of ActionButton | What holding Select, a long press or a right click offers. |
+| `itemId` | string | Item |
+
+**Accessibility.** Role: gridcell, in its row. Label: "<title>, <subtitle>, <time>, <flags>", then "On now" while it is: the programme, then when it is on, the channel being the row's name. A slot with a progress is the one on now.
 
 
 ## Banner
@@ -840,13 +963,13 @@ A message that stands out: something to know, a warning, or a nudge with one but
 | `to` | route | A place in the app, such as /library/3 or /page/family-night. |
 | `native` | `settings`, `profiles`, `downloads`, `remote`, `nowPlaying`, `pair`, `collections`, `player` | A screen the app draws itself. |
 | `url` | url | An http or https address, opened in the browser. Left out on a television. Only on: phone, tablet, desktop, web. |
-| `op` | `watchLater.add`, `watchLater.remove`, `watched.set`, `watched.clear`, `selectTab`, `control.open`, `wittyplay.room.create`, `wittyplay.room.join`, `wittyplay.room.invite`, `wittyplay.state.save`, `wittyplay.state.load`, `wittyplay.state.delete`, `wittyplay.controller.assign`, `wittyplay.room.leave`, `wittyplay.room.close`, `wittyplay.online.set`, `wittyplay.online.share`, `wittyplay.online.appear`, `wittyplay.kids.friends`, `wittyplay.screenshot.keep`, `wittyplay.memory.delete`, `collection.createSmart`, `creator.subscribe`, `comment.add`, `comment.delete`, `library.scan`, `library.rescan`, `library.forgetMetadata`, `libraries.forgetMetadata`, `library.create`, `meta.match`, `meta.unmatch`, `collection.add`, `collection.remove`, `collection.create`, `session.end`, `sessions.endOthers`, `search.forgetRecent`, `history.clear`, `rewind.open`, `controller.remap`, `refresh`, `setup.skip` | One of the catalogue's commands; the page is asked for again after it. |
+| `op` | enum | One of the catalogue's commands; the page is asked for again after it. The choices are the catalogue's commands (commands.json). |
 | `item` | ref | The item the command acts on, such as $item. |
 | `params` | object | The command's other values by name, each a text or a $variable. |
 | `confirm` | text | A question the app asks before the command runs, such as Delete this memory? |
 | `back` | bool | Closes the page: Back. Default: `false`. |
 | `dismissLabel` | text | A second button beside the first, such as Dismiss: it runs dismissOp. Sent as dismiss {label, op, params}. |
-| `dismissOp` | `watchLater.add`, `watchLater.remove`, `watched.set`, `watched.clear`, `selectTab`, `control.open`, `wittyplay.room.create`, `wittyplay.room.join`, `wittyplay.room.invite`, `wittyplay.state.save`, `wittyplay.state.load`, `wittyplay.state.delete`, `wittyplay.controller.assign`, `wittyplay.room.leave`, `wittyplay.room.close`, `wittyplay.online.set`, `wittyplay.online.share`, `wittyplay.online.appear`, `wittyplay.kids.friends`, `wittyplay.screenshot.keep`, `wittyplay.memory.delete`, `collection.createSmart`, `creator.subscribe`, `comment.add`, `comment.delete`, `library.scan`, `library.rescan`, `library.forgetMetadata`, `libraries.forgetMetadata`, `library.create`, `meta.match`, `meta.unmatch`, `collection.add`, `collection.remove`, `collection.create`, `session.end`, `sessions.endOthers`, `search.forgetRecent`, `history.clear`, `rewind.open`, `controller.remap`, `refresh`, `setup.skip` | The command the dismiss button runs; the page is asked for again after it. |
+| `dismissOp` | enum | The command the dismiss button runs; the page is asked for again after it. The choices are the catalogue's commands (commands.json). |
 | `dismissParams` | object | The dismiss command's values by name, each a text or a $variable. |
 
 Added by the server:
@@ -858,6 +981,8 @@ Added by the server:
 **Accessibility.** Role: status (alert for warning and danger). Label: "<title>. <text>".
 
 - **all:** A rounded block in token bg2 with a 4-point bar at its leading edge in the tone's colour (accent, ok, warn, danger), the icon, title in the title size, text in body, and the button at the end (below on a phone). With dismiss, a second, quieter button beside the first (after it; below it on a phone) runs dismiss.op with dismiss.params, then the page is asked for again. It takes focus only when it has a button; on a TV each button is its own focus stop, the main one first.
+- **busy:** While its button's command runs the button shows a spinner and ignores presses; the notice keeps its place.
+- **dismissed:** Once dismiss.op has run, the page is asked for again and the notice is gone from it.
 
 ```json
 {
@@ -977,15 +1102,29 @@ A button that opens a place in the app, one of the app's own screens, or a web p
 | `to` | route | A place in the app, such as /library/3 or /page/family-night. |
 | `native` | `settings`, `profiles`, `downloads`, `remote`, `nowPlaying`, `pair`, `collections`, `player` | A screen the app draws itself. |
 | `url` | url | An http or https address, opened in the browser. Left out on a television. Only on: phone, tablet, desktop, web. |
-| `op` | `watchLater.add`, `watchLater.remove`, `watched.set`, `watched.clear`, `selectTab`, `control.open`, `wittyplay.room.create`, `wittyplay.room.join`, `wittyplay.room.invite`, `wittyplay.state.save`, `wittyplay.state.load`, `wittyplay.state.delete`, `wittyplay.controller.assign`, `wittyplay.room.leave`, `wittyplay.room.close`, `wittyplay.online.set`, `wittyplay.online.share`, `wittyplay.online.appear`, `wittyplay.kids.friends`, `wittyplay.screenshot.keep`, `wittyplay.memory.delete`, `collection.createSmart`, `creator.subscribe`, `comment.add`, `comment.delete`, `library.scan`, `library.rescan`, `library.forgetMetadata`, `libraries.forgetMetadata`, `library.create`, `meta.match`, `meta.unmatch`, `collection.add`, `collection.remove`, `collection.create`, `session.end`, `sessions.endOthers`, `search.forgetRecent`, `history.clear`, `rewind.open`, `controller.remap`, `refresh`, `setup.skip` | One of the catalogue's commands; the page is asked for again after it. |
+| `op` | enum | One of the catalogue's commands; the page is asked for again after it. The choices are the catalogue's commands (commands.json). |
 | `item` | ref | The item the command acts on, such as $item. |
 | `params` | object | The command's other values by name, each a text or a $variable. |
 | `confirm` | text | A question the app asks before the command runs, such as Delete this memory? |
+| `reauth` | `password`, `passwordAndCode` | Before the command runs, the app asks for the person's password (and their sign-in code for passwordAndCode) and sends them as params.confirm. |
+| `phrase` | text | What someone must type before the button works, such as the server's name. |
+| `upload` | object of Upload | A file the app asks for and sends before running op: name (the server finds the size limit by it), accept (such as .zip) and maxMb. op then gets params.upload. |
+| `download` | route | A file on this server to save: a path beginning /api/. |
+| `filename` | string | The download's file name. |
+| `copy` | text | A text put on the clipboard; the app says Copied. |
 | `back` | bool | Closes the page: Back. Default: `false`. |
+
+Added by the server:
+
+| Name | Type | What it does |
+|---|---|---|
+| `disabled` | bool | The button's command is not carried out by the server yet: it is drawn but cannot be pressed. |
 
 **Accessibility.** Role: button (link on the web when it navigates). Label: the label.
 
 - **all:** The platform's own button: filled in token accent with accentFg text (primary), outlined (secondary) or text only (ghost); at least 44 points tall on touch devices, 66 on a television.
+- **busy:** While its command runs the button keeps its size, shows a spinner where its icon is, ignores presses and is read as busy; it is as before once the command answers.
+- **disabled:** Drawn as any button, but pressing it does nothing and assistive technology reads it as disabled. The server sets props.disabled on a button whose command it does not carry out yet.
 
 ```json
 {
@@ -1017,6 +1156,8 @@ Added by the server:
 **Accessibility.** Role: img with alt as its label; hidden when alt is empty and it isn't a link.
 
 - **all:** The picture at the content width (at most 960 points) in its aspect, asked for at the width in props.image. Focusable only with a to.
+- **error:** The same rectangle filled with token bg3 with the photo icon in token hintText. Its alt text is still its label.
+- **loading:** A rectangle of the aspect filled with token surface (rounded when rounded), no spinner, until the picture arrives.
 
 ```json
 {
@@ -1028,24 +1169,33 @@ Added by the server:
 
 ## SearchBox
 
-The field people type a search into. On the search page it holds the current search; anywhere else it opens the search page.
+The field people type a search into. With a target, it searches the Grid it names on its own page, in place, as the person types: after a pause it asks for the page again with search set, and only the target and its filter bar change. The source matches on the server, so a library of any size is searched whole. Without a target it opens the search page, and on the search page it holds the current search.
 
 | Name | Type | What it does |
 |---|---|---|
 | `placeholder` | text | Prompt |
 | `autofocus` | bool | Focus starts in the field. Default: `false`. |
+| `target` | section | The Grid on this page it searches in place. Its source must be filterable. Left out, it opens the search page. |
+| `debounceMs` | int | How long after the last keystroke the search is sent, in milliseconds. Default: `300`. |
+| `minLength` | int | A shorter search shows everything again rather than searching. Default: `2`. |
 
 Added by the server:
 
 | Name | Type | What it does |
 |---|---|---|
 | `query` | string | What is searched for |
+| `target` | string | The section searched in place |
+| `param` | string | The query parameter it sets |
+| `debounceMs` | int | Pause before searching, in milliseconds |
+| `minLength` | int | Fewest letters searched for |
+| `clearLabel` | string | The clear button's label |
 
-**Accessibility.** Role: searchbox labelled "Search".
+**Accessibility.** Role: searchbox labelled "Search". With a target, it controls the grid it searches, and the count of what is found is announced politely when it changes.
 
-- **desktop:** A search field at most 560 points wide; Enter or 300 ms without a keystroke searches.
-- **phone:** A search field under the title; typing asks for the page again with q after 300 ms without a keystroke.
-- **tv:** The system's search field and keyboard (UISearchController on tvOS, the leanback search bar on Android TV); results appear under it as they are typed.
+- **desktop:** A search field at most 560 points wide with a clear button while it holds text. With a target, the grid under it narrows as the person types, after the pause; Escape clears it.
+- **phone:** A search field under the title with a clear button while it holds text. With a target, the grid narrows as the person types, after the pause, without leaving the page.
+- **tv:** A search field the remote reaches first; OK opens the keyboard, and with a target the grid under it narrows as letters are typed, after the pause. Back clears it, then leaves.
+- **searching:** From the pause after the last letter until the answer arrives, the clear button's icon is a spinner. The field stays editable, and with a target the grid keeps its items, dimmed, until the new ones arrive.
 
 ```json
 {
@@ -1107,7 +1257,7 @@ One row of a List.
 | `to` | route | A place in the app, such as /library/3 or /page/family-night. |
 | `native` | `settings`, `profiles`, `downloads`, `remote`, `nowPlaying`, `pair`, `collections`, `player` | A screen the app draws itself. |
 | `url` | url | An http or https address, opened in the browser. Left out on a television. Only on: phone, tablet, desktop, web. |
-| `op` | `watchLater.add`, `watchLater.remove`, `watched.set`, `watched.clear`, `selectTab`, `control.open`, `wittyplay.room.create`, `wittyplay.room.join`, `wittyplay.room.invite`, `wittyplay.state.save`, `wittyplay.state.load`, `wittyplay.state.delete`, `wittyplay.controller.assign`, `wittyplay.room.leave`, `wittyplay.room.close`, `wittyplay.online.set`, `wittyplay.online.share`, `wittyplay.online.appear`, `wittyplay.kids.friends`, `wittyplay.screenshot.keep`, `wittyplay.memory.delete`, `collection.createSmart`, `creator.subscribe`, `comment.add`, `comment.delete`, `library.scan`, `library.rescan`, `library.forgetMetadata`, `libraries.forgetMetadata`, `library.create`, `meta.match`, `meta.unmatch`, `collection.add`, `collection.remove`, `collection.create`, `session.end`, `sessions.endOthers`, `search.forgetRecent`, `history.clear`, `rewind.open`, `controller.remap`, `refresh`, `setup.skip` | One of the catalogue's commands; the page is asked for again after it. |
+| `op` | enum | One of the catalogue's commands; the page is asked for again after it. The choices are the catalogue's commands (commands.json). |
 | `item` | ref | The item the command acts on, such as $item. |
 | `params` | object | The command's other values by name, each a text or a $variable. |
 | `confirm` | text | A question the app asks before the command runs, such as Delete this memory? |
@@ -1125,21 +1275,26 @@ Added by the server:
 | `kind` | string | Its kind |
 | `progress` | number | How far through, 0 to 1 |
 | `number` | string | Its place in a numbered row, counted on across pages. |
+| `focusable` | bool | On a television, a row that is only shown is still a stop, so that a remote can read the page and move down it. |
 
 **Accessibility.** Role: button when it opens something, else text. Label: "<title>, <subtitle>, <trailing>".
 
+- **disabled:** A row whose control's conditions don't hold: its words and control in token hintText, the control off and read as disabled, no stop for focus. Its own action, if it has one, still works.
 
 ## Form
 
-A group of rows with controls (switches, choices, fields, sliders) saved together: Save runs one command with every named control's value, Cancel goes back. Settings itself stays hand-built; a Form is for a page the server or a module serves.
+A group of rows with controls (switches, choices, fields, sliders) saved together: Save runs one command with every named control's value, Cancel goes back. One without an action is only shown: its controls are off and neither button is drawn. Settings itself stays hand-built; a Form is for a page the server or a module serves.
 
 | Name | Type | What it does |
 |---|---|---|
 | `title` | text | The heading above the items. Placeholders such as {library} and {each} are filled in. |
 | `submitLabel` | text | Save button |
 | `cancelLabel` | text | Left out: no Cancel; Back still goes back. |
-| `op` (required) | `watchLater.add`, `watchLater.remove`, `watched.set`, `watched.clear`, `selectTab`, `control.open`, `wittyplay.room.create`, `wittyplay.room.join`, `wittyplay.room.invite`, `wittyplay.state.save`, `wittyplay.state.load`, `wittyplay.state.delete`, `wittyplay.controller.assign`, `wittyplay.room.leave`, `wittyplay.room.close`, `wittyplay.online.set`, `wittyplay.online.share`, `wittyplay.online.appear`, `wittyplay.kids.friends`, `wittyplay.screenshot.keep`, `wittyplay.memory.delete`, `collection.createSmart`, `creator.subscribe`, `comment.add`, `comment.delete`, `library.scan`, `library.rescan`, `library.forgetMetadata`, `libraries.forgetMetadata`, `library.create`, `meta.match`, `meta.unmatch`, `collection.add`, `collection.remove`, `collection.create`, `session.end`, `sessions.endOthers`, `search.forgetRecent`, `history.clear`, `rewind.open`, `controller.remap`, `refresh`, `setup.skip` | The command Save runs, one of the catalogue's commands. |
+| `op` (required) | enum | The command Save runs, one of the catalogue's commands. The choices are the catalogue's commands (commands.json). |
 | `item` | ref | The command's item, such as $item. |
+| `confirm` | text | A yes or no question before it is sent. |
+| `reauth` | `password`, `passwordAndCode` | Before the command runs, the app asks for the person's password (and their sign-in code for passwordAndCode) and sends them as params.confirm. |
+| `phrase` | text | What someone must type before the button works, such as the server's name. |
 
 **Accessibility.** Role: form, labelled by the title. Each control is labelled by its row's title and described by its subtitle and why; Save announces the result politely.
 
@@ -1152,10 +1307,10 @@ A group of rows with controls (switches, choices, fields, sliders) saved togethe
 
 ```json
 {
-  "id": "privacy",
+  "id": "new-library",
   "component": "Form",
-  "props": {"title": "Games", "op": "wittyplay.online.set"},
-  "children": [{"id": "rows", "component": "List", "source": {"type": "wittyplay.privacy"}}]
+  "props": {"title": "Add a library", "op": "library.create", "submitLabel": "Add"},
+  "children": [{"id": "rows", "component": "List", "source": {"type": "newLibrary"}}]
 }
 ```
 

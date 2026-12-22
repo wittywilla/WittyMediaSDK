@@ -170,9 +170,9 @@
                 "value": "title",
                 "options": [
                   {"value": "title", "label": "Title"},
-                  {"value": "added", "label": "Date added"},
-                  {"value": "newest", "label": "Newest release"},
-                  {"value": "rating", "label": "Rating"}
+                  {"value": "added", "label": "Date added", "descFirst": true},
+                  {"value": "released", "label": "Release date", "descFirst": true},
+                  {"value": "rating", "label": "Rating", "descFirst": true}
                 ]
               },
               "count": 8,
@@ -419,11 +419,11 @@
         "editable": true,
         "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab", "view"],
         "sections": [{"id": "filters", "title": "Filter and sort"}, {"id": "all", "title": "Grid"}, {"id": "dock", "title": "Dock"}],
-        "url": "/api/v1/sdui/pages/library-movies/personal"
+        "url": "/api/v2/screens/library-movies/personal"
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-2e354b76890d45760be9b9ee38ed50af\"",
+        "etag": "W/\"sha256-e4d3ecf8eab3b7cb5d6024f708d378c0\"",
         "source": "builtin",
         "ttlSeconds": 300
       }

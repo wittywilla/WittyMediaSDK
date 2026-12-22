@@ -4,7 +4,7 @@
 //! Every English text a screen can show, for translators. It is read from the catalogue and from
 //! the renderer's own source, so nothing has to be listed by hand.
 
-use regex::Regex;
+use regex_lite::Regex;
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 use witty_screens::catalogue::catalogue;
@@ -53,11 +53,12 @@ pub fn texts() -> Value {
         json!(c.page_kinds),
         json!(c.lists),
         json!(c.stock_pages),
-        c.tv_levels.clone(),
+        json!(c.tv_levels),
     ];
     parts.iter().for_each(|p| walk(p, "", &mut all));
     let names: BTreeSet<&str> = c.components.iter().map(|c| c.kind.as_str()).collect();
     SOURCES.iter().for_each(|s| written(s, &names, &mut all));
+    all.extend(c.words.words.values().filter_map(|w| w.get("en")).cloned());
     json!({"$comment": "Every English text a screen can show. Made by `witty screens gen`. Braces stand for a value.", "texts": all})
 }
 

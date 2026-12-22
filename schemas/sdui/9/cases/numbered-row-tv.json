@@ -88,7 +88,7 @@
           {
             "type": "NumberedRow",
             "id": "top",
-            "props": {"title": "Most watched this week", "total": 40, "more": {"url": "/api/v1/sdui/pages/most/sections/top/items?cursor=30"}},
+            "props": {"title": "Most watched this week", "total": 40, "more": {"url": "/api/v2/screens/most/sections/top/items?cursor=30"}},
             "children": [
               {
                 "type": "ListItem",
@@ -363,11 +363,11 @@
         "editable": true,
         "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab", "view"],
         "sections": [{"id": "top", "title": "Most watched this week"}],
-        "url": "/api/v1/sdui/pages/most/personal"
+        "url": "/api/v2/screens/most/personal"
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-3686a27539a8e5017baaebb0c438f7ac\"",
+        "etag": "W/\"sha256-081d134cbf0f66c38acf46608d4e067d\"",
         "source": "builtin",
         "ttlSeconds": 300
       }

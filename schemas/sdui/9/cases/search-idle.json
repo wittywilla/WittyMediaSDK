@@ -2051,7 +2051,7 @@
           {
             "type": "SearchBox",
             "id": "q",
-            "props": {"placeholder": "Films, shows, music, books, games, people, channels", "autofocus": true},
+            "props": {"placeholder": "Films, shows, music, books, games, people, channels", "autofocus": true, "clearLabel": "Clear the search"},
             "action": {"type": "navigate", "to": "/search"},
             "focus": {"order": 1, "default": true}
           },
@@ -2124,9 +2124,9 @@
         "editable": true,
         "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab", "view"],
         "sections": [{"id": "q", "title": "Search box"}, {"id": "recent", "title": "Recent searches", "empty": true}, {"id": "idle", "title": "Text"}],
-        "url": "/api/v1/sdui/pages/search/personal"
+        "url": "/api/v2/screens/search/personal"
       },
-      "meta": {"generatedAt": "2026-11-11T19:30:00Z", "etag": "W/\"sha256-ab6151353cf8e76382725976d3abfa30\"", "source": "builtin"}
+      "meta": {"generatedAt": "2026-11-11T19:30:00Z", "etag": "W/\"sha256-4aa42796e18d743846dd8c4da267681a\"", "source": "builtin"}
     },
     "layout": {
       "page": {"title": "Search", "formFactor": "tv", "breakpoint": "large", "density": "comfortable", "contentWidth": 1740, "sectionGap": 60},

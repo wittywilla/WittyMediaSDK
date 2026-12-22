@@ -225,26 +225,24 @@ fn the_other_json_schemas_are_read_the_same() {
 #[test]
 fn the_view_bridge_is_read_the_same() {
     let pair = Pair::new("view-bridge", &parse(VIEW_BRIDGE));
-    let ann = json!({"kind":"highlight","chapter":2,"pos":0.4,"quote":"a made-up line","prefix":"before ","suffix":" after","color":"#ffd54f","note":"mine"});
     let say = |method: &str, params: Value| json!({"jsonrpc":"2.0","id":7,"method":method,"params":params});
     let docs = [
         json!({"jsonrpc":"2.0","id":1,"method":"hello"}),
         json!({"jsonrpc":"2.0","id":2,"method":"call","params":{"operation":"say","path":{"id":4},"body":[1]}}),
         json!({"jsonrpc":"2.0","id":2,"result":null}),
         json!({"jsonrpc":"2.0","id":2,"error":{"code":-32000,"message":"no"}}),
-        json!({"jsonrpc":"2.0","method":"theme.changed","params":{}}),
-        json!({"jsonrpc":"2.0","id":3,"method":"image","params":{"item":"item-1","kind":"thumb","width":4096}}),
+        json!({"jsonrpc":"2.0","method":"visibility","params":{}}),
+        json!({"jsonrpc":"2.0","id":3,"method":"image","params":{"item":"1","kind":"thumbnail","width":4096}}),
         json!({"jsonrpc":"2.0","id":4,"method":"close","params":{"result":{"folders":["/media/films"]}}}),
-        json!({"jsonrpc":"2.0","id":5,"method":"save","params":{"name":"stats-cpu.csv","type":"text/csv; charset=utf-8","text":"a,b\n1,2\n"}}),
+        json!({"jsonrpc":"2.0","id":5,"method":"save","params":{"name":"stats-cpu.csv","type":"text/csv; charset=utf-8","data":"a,b\n1,2\n"}}),
+        say("pickImage", json!({"kind":"logo","query":"sample"})),
+        say("pickImage", json!({"kind":"logo"})),
+        say("copy", json!({"text":"hello"})),
+        say("open", json!({"url":"https://example.com/a?b=1"})),
         say("reader.page", json!({"n":0})),
         say("reader.chapter", json!({"path":"OEBPS/one.xhtml"})),
         say("reader.search", json!({"q":"lantern"})),
-        say("reader.annotations.add", json!({"annotation":ann})),
-        say("reader.annotations.update", json!({"id":3,"patch":{"note":"changed","color":"red"}})),
-        say("reader.annotations.remove", json!({"id":3})),
         say("reader.progress", json!({"position":2.5,"total":12})),
-        say("reader.define", json!({"word":"lantern"})),
-        say("reader.settings.save", json!({"values":{"font":"serif","size":18,"theme":{"bg":"#fff"}}})),
         say("reader.report", json!({"level":"error","message":"a","detail":{"stack":"Failed to fetch","page":"3"}})),
     ];
     for d in &docs {
@@ -253,18 +251,19 @@ fn the_view_bridge_is_read_the_same() {
     // Each definition of the bridge, as the answers and parameters that name them.
     let defs = parse(VIEW_BRIDGE)["$defs"].as_object().unwrap().keys().cloned().collect::<Vec<_>>();
     let seeds = [
-        (
-            "readerParams",
-            json!({"item":"item-11","format":"epub","start":2.25,"key":"item-11","book":{"title":"A made-up novel","year":null}}),
-        ),
+        ("readerParams", json!({"item":"11","format":"epub","start":2.25,"key":"11","book":{"title":"A made-up novel","year":null}})),
         (
             "helloResult",
-            json!({"api":"7.0","module":"m","view":"v","person":{"name":"Sam","admin":true},"theme":{"mode":"dark","tokens":{}},"locale":"en","params":{"library":"12"}}),
+            json!({"api":"7.0","module":"m","view":"v","person":{"id":"2","name":"Sam","profile":"Sam","admin":true},"device":"tv","theme":{"mode":"dark","tokens":{"surface":"#111","surfaceRaised":"#222","text":"#eee","textMuted":"#999","accent":"#38f","onAccent":"#fff","border":"#333","field":"#181818","danger":"#e55","focus":"#8cf","radius":8,"font":"system-ui, sans-serif"}},"locale":"en","params":{"library":"12"}}),
         ),
-        ("readerFileResult", json!({"url":"http://127.0.0.1:8080/api/reader/item-10/file?ticket=t","size":412})),
-        ("imageResult", json!({"url":"http://127.0.0.1:8080/api/reader/item-9/page/0?ticket=t"})),
+        ("readerFileResult", json!({"url":"http://127.0.0.1:8080/api/reader/10/file?ticket=t","size":412})),
+        ("imageResult", json!({"url":"http://127.0.0.1:8080/api/reader/9/page/0?ticket=t"})),
         ("readerSearchResult", json!({"hits":[{"chapter":1,"snippet":"s","quote":"q","prefix":"p"}]})),
-        ("readerSettingsResult", json!({"values":{"a":1}})),
+        ("copyResult", json!({"copied":false})),
+        ("openResult", json!({"opened":true})),
+        ("pickImageResult", json!({"ref":"logo-1"})),
+        ("pickImageResult", json!({"none":true})),
+        ("pickImageResult", Value::Null),
     ];
     for (def, seed) in seeds {
         assert!(defs.contains(&def.to_owned()), "{def}");

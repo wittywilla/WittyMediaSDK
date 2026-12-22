@@ -115,6 +115,9 @@ pub struct Identify {
     /// modified
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub modified: Option<Timestamp>,
+    /// hashes
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hashes: Option<Hashes>,
 }
 
 /// Identified
@@ -131,9 +134,12 @@ pub struct Identified {
     /// Files with the same group become one item.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub group: Option<String>,
-    /// Files that belong to this one, as a cue sheet belongs to its BIN or WAV, or a picture to its clip: paths relative to the library's folder, in the same folder as the file, at most 64. The host makes them one item whose files list this file and then these in order, and doesn't scan them as items of their own.
+    /// Files that belong to this one, as a cue sheet belongs to its BIN or WAV, or a picture to its clip: paths relative to the library's folder, in the same folder as the file, at most 64. The host makes them one item whose files list this file and then these in order, and doesn't scan them as items of their own. A name is matched as readScanFile matches a sibling: the exact name first, then the one file in that folder whose name differs only in ASCII case, so a module passes the name as its sheet spells it; the item lists the file's real name. A name that matches no file, or two, is left out.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub files: Vec<String>,
+    /// artwork
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub artwork: Option<Artwork>,
 }
 
 /// Describe
@@ -145,6 +151,8 @@ pub struct Describe {
     pub library: String,
     /// kind
     pub kind: String,
+    /// Where the item is, relative to the library's folder, with / between names: its file, or the folder of an item made of several files.
+    pub path: String,
 }
 
 /// Described
@@ -186,7 +194,29 @@ pub struct SourceAnswer {
     /// total
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub total: Option<i64>,
+    /// How the person has chosen to see these, over the section's own props and by the same names: a TimeGrid's look, colors, previewSize and the rest. What the section has no such setting for is left out.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub options: BTreeMap<String, Value>,
 }
+
+/// A page command an app posted (SDUI wire version 9).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct CommandRequest {
+    /// The page's id.
+    pub screen: String,
+    /// The page's section the command came from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub section: Option<String>,
+    /// The item it was about, exactly as the app sent it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item: Option<String>,
+    /// The action's params.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub params: BTreeMap<String, Value>,
+}
+
+/// The SDUI Answer (wire version 9), whose exact shape is `schemas/sdui/9/answer.json`: an open object here, so the Module API's schema stays one file. Rust modules use `witty::Answer`. What the app shows, sets, replaces, refreshes, opens or closes. Its fields: `errors` (a form's field name to message; the form stays open), `set`, `replace`, `refresh`, `go`, `close`, `message`, `tone`. `{"refresh": true}` when there is nothing more to say.
+pub type CommandAnswer = BTreeMap<String, Value>;
 
 /// The call's own body, defined by the feature's contract.
 pub type FeatureCall = Value;
@@ -223,13 +253,37 @@ pub struct RequestContext {
     /// locale
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub locale: Option<String>,
+    /// device
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device: Option<Device>,
+    /// What kind of profile asks. Left out without a person.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<RequestContextKind>,
+    /// The person gave their password with this request, and it was right: a route that says x-witty-confirm.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub confirmed: Option<bool>,
+    /// The request came from outside the server's own network.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub away: Option<bool>,
+    /// A name for the sign-in the request came with, the same until the person signs out. It isn't the session's token and opens nothing.
+    #[serde(rename = "signIn", default, skip_serializing_if = "Option::is_none")]
+    pub sign_in: Option<String>,
+}
+
+/// The calling app's device. Absent when no app session is behind the call (jobs, events, the host's own calls).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Device {
+    /// The same words as hello.device of a view's bridge.
+    pub kind: DeviceKind,
+    /// platform
+    pub platform: DevicePlatform,
 }
 
 /// Person
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Person {
-    /// id
-    pub id: i64,
+    /// The profile's id: a string the server keeps for the profile for as long as it exists.
+    pub id: String,
     /// name
     pub name: String,
     /// admin
@@ -242,6 +296,101 @@ pub struct Person {
     pub limits: Vec<String>,
     /// The profile has an age ceiling, or any kind (game, video, music, read) or parental switch turned off. A module that only needs to know whether to hide adult content can look at this.
     pub limited: bool,
+    /// The profile's age ceiling in years: the oldest rating it may see. Left out when the profile has none.
+    #[serde(rename = "maxAge", default, skip_serializing_if = "Option::is_none")]
+    pub max_age: Option<i64>,
+    /// The kinds of media (game, video, music, read) this profile may not use. Empty when none is off.
+    #[serde(rename = "kindsOff")]
+    pub kinds_off: Vec<PersonKindsOff>,
+}
+
+/// Hashes of the whole file, in lower case hex: only the ones the manifest's extends.scan.hashes asks for, and only for a file sent to this module. The host caches them by the file's path, size and modified time, so a file that hasn't changed is read once for all scans.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Hashes {
+    /// crc32
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub crc32: Option<String>,
+    /// md5
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub md5: Option<String>,
+    /// sha1
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sha1: Option<String>,
+}
+
+/// Pictures that sit beside the file, each the name of a sibling file in the same folder (a name only, no folder), found as readScanFile finds a sibling: the exact name first, then the one file in that folder whose name differs only in ASCII case. The host imports each as the item's picture of that kind when it makes the item. A picture an administrator set by hand wins, and a name that matches no file, or two, or a file that can't be read or isn't a picture the host takes (PNG, JPEG or WebP, at most 2 MB), is skipped without an error.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Artwork {
+    /// poster
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub poster: Option<String>,
+    /// backdrop
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub backdrop: Option<String>,
+    /// logo
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub logo: Option<String>,
+    /// thumbnail
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thumbnail: Option<String>,
+}
+
+/// The files of one folder, sent once for each folder, in place of one scanIdentify call for each file, when the manifest says extends.scan.batch.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct IdentifyBatch {
+    /// library
+    pub library: String,
+    /// kind
+    pub kind: String,
+    /// The folder the files are in, relative to the library's folder; empty for the library's own folder.
+    pub folder: String,
+    /// files
+    pub files: Vec<Identify>,
+}
+
+/// IdentifiedBatch
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct IdentifiedBatch {
+    /// One answer for each file, in the order the files were sent, as many as there were. Any other count is a WM3002 from the host, and the host takes in none of the folder's files.
+    pub results: Vec<Identified>,
+}
+
+/// One thing the module looked at.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct DoctorCheck {
+    /// A name that stays the same, for what a person reports.
+    pub id: String,
+    /// What was looked at, in a few words.
+    pub title: String,
+    /// status
+    pub status: DoctorCheckStatus,
+    /// What was found.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+    /// What to do about it, for warn and fail.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fix: Option<String>,
+}
+
+/// What the module found, at most 32 checks.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct DoctorAnswer {
+    /// checks
+    pub checks: Vec<DoctorCheck>,
+}
+
+/// A diagnose to start.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct DiagnoseRequest {
+    /// The id of the task the host made for it, to patch with patchTask.
+    pub task: String,
+    /// The name of one of extends.diagnose.kinds.
+    pub kind: String,
+    /// The absolute path of the folder or file the administrator picked, which the module may read for this task only.
+    pub path: String,
+    /// What the administrator chose, as extends.diagnose.options describes it. Empty when it has none.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub options: BTreeMap<String, Value>,
 }
 
 /// One of these.
@@ -274,6 +423,105 @@ pub enum JobRunWhy {
     Hand,
 }
 
+/// One of these.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum RequestContextKind {
+    /// `adult`
+    #[default]
+    #[serde(rename = "adult")]
+    Adult,
+    /// `kids`
+    #[serde(rename = "kids")]
+    Kids,
+    /// `guest`
+    #[serde(rename = "guest")]
+    Guest,
+}
+
+/// One of these.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum DeviceKind {
+    /// `tv`
+    #[default]
+    #[serde(rename = "tv")]
+    Tv,
+    /// `phone`
+    #[serde(rename = "phone")]
+    Phone,
+    /// `tablet`
+    #[serde(rename = "tablet")]
+    Tablet,
+    /// `desktop`
+    #[serde(rename = "desktop")]
+    Desktop,
+    /// `web`
+    #[serde(rename = "web")]
+    Web,
+}
+
+/// One of these.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum DevicePlatform {
+    /// `ios`
+    #[default]
+    #[serde(rename = "ios")]
+    Ios,
+    /// `tvos`
+    #[serde(rename = "tvos")]
+    Tvos,
+    /// `macos`
+    #[serde(rename = "macos")]
+    Macos,
+    /// `android`
+    #[serde(rename = "android")]
+    Android,
+    /// `androidtv`
+    #[serde(rename = "androidtv")]
+    Androidtv,
+    /// `windows`
+    #[serde(rename = "windows")]
+    Windows,
+    /// `linux`
+    #[serde(rename = "linux")]
+    Linux,
+    /// `web`
+    #[serde(rename = "web")]
+    Web,
+}
+
+/// One of these.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PersonKindsOff {
+    /// `game`
+    #[default]
+    #[serde(rename = "game")]
+    Game,
+    /// `video`
+    #[serde(rename = "video")]
+    Video,
+    /// `music`
+    #[serde(rename = "music")]
+    Music,
+    /// `read`
+    #[serde(rename = "read")]
+    Read,
+}
+
+/// One of these.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum DoctorCheckStatus {
+    /// `pass`
+    #[default]
+    #[serde(rename = "pass")]
+    Pass,
+    /// `warn`
+    #[serde(rename = "warn")]
+    Warn,
+    /// `fail`
+    #[serde(rename = "fail")]
+    Fail,
+}
+
 /// Every operation of this API.
 pub const OPERATIONS: &[&Operation] = &[
     &READY,
@@ -290,11 +538,15 @@ pub const OPERATIONS: &[&Operation] = &[
     &LIFECYCLE_EXPORT,
     &RUN_JOB,
     &RUN_CHECK,
+    &DIAGNOSE,
     &SCAN_IDENTIFY,
+    &SCAN_IDENTIFY_BATCH,
     &SCAN_DESCRIBE,
     &UI_SOURCE,
+    &UI_COMMAND,
     &ANSWER_FEATURE,
     &DELIVER_EVENT,
+    &DOCTOR,
 ];
 
 /// GET /.well-known/witty/ready
@@ -437,11 +689,31 @@ pub const RUN_CHECK: Operation = Operation {
     status: 200,
 };
 
+/// POST /v1/diagnose
+pub const DIAGNOSE: Operation = Operation {
+    id: "diagnose",
+    method: "POST",
+    path: "/v1/diagnose",
+    capability: "",
+    since: "7.0",
+    status: 202,
+};
+
 /// POST /v1/scan/identify
 pub const SCAN_IDENTIFY: Operation = Operation {
     id: "scanIdentify",
     method: "POST",
     path: "/v1/scan/identify",
+    capability: "",
+    since: "7.0",
+    status: 200,
+};
+
+/// POST /v1/scan/identify-batch
+pub const SCAN_IDENTIFY_BATCH: Operation = Operation {
+    id: "scanIdentifyBatch",
+    method: "POST",
+    path: "/v1/scan/identify-batch",
     capability: "",
     since: "7.0",
     status: 200,
@@ -467,6 +739,16 @@ pub const UI_SOURCE: Operation = Operation {
     status: 200,
 };
 
+/// POST /v1/ui/commands/{command}
+pub const UI_COMMAND: Operation = Operation {
+    id: "uiCommand",
+    method: "POST",
+    path: "/v1/ui/commands/{command}",
+    capability: "",
+    since: "7.0",
+    status: 200,
+};
+
 /// POST /v1/features/{name}/{call}
 pub const ANSWER_FEATURE: Operation = Operation {
     id: "answerFeature",
@@ -485,6 +767,16 @@ pub const DELIVER_EVENT: Operation = Operation {
     capability: "",
     since: "7.0",
     status: 204,
+};
+
+/// GET /v1/doctor
+pub const DOCTOR: Operation = Operation {
+    id: "doctor",
+    method: "GET",
+    path: "/v1/doctor",
+    capability: "",
+    since: "7.0",
+    status: 200,
 };
 
 /// Calls the WittyMediaServer Module API.
@@ -576,9 +868,21 @@ impl ModuleClient {
         rt_call.json(None::<&()>).await
     }
 
+    /// Start diagnosing a folder or file an administrator picked, as one of the kinds the manifest's extends.diagnose lists.
+    pub async fn diagnose(&self, body: &DiagnoseRequest) -> Result<(), Problem> {
+        let rt_call = self.0.call(&DIAGNOSE, &[]);
+        rt_call.empty(Some(body)).await
+    }
+
     /// Say whether a file belongs to the module, and what it is.
     pub async fn scan_identify(&self, body: &Identify) -> Result<Identified, Problem> {
         let rt_call = self.0.call(&SCAN_IDENTIFY, &[]);
+        rt_call.json(Some(body)).await
+    }
+
+    /// Say whether each file of a folder belongs to the module, and what it is, all at once.
+    pub async fn scan_identify_batch(&self, body: &IdentifyBatch) -> Result<IdentifiedBatch, Problem> {
+        let rt_call = self.0.call(&SCAN_IDENTIFY_BATCH, &[]);
         rt_call.json(Some(body)).await
     }
 
@@ -594,6 +898,12 @@ impl ModuleClient {
         rt_call.json(Some(body)).await
     }
 
+    /// Runs an app's page command the module owns.
+    pub async fn ui_command(&self, command: &str, body: &CommandRequest) -> Result<CommandAnswer, Problem> {
+        let rt_call = self.0.call(&UI_COMMAND, &[command]);
+        rt_call.json(Some(body)).await
+    }
+
     /// Answer a call to a shared feature this module provides.
     pub async fn answer_feature(&self, name: &str, call: &str, body: &FeatureCall) -> Result<FeatureAnswer, Problem> {
         let rt_call = self.0.call(&ANSWER_FEATURE, &[name, call]);
@@ -604,6 +914,12 @@ impl ModuleClient {
     pub async fn deliver_event(&self, body: &Event) -> Result<(), Problem> {
         let rt_call = self.0.call(&DELIVER_EVENT, &[]);
         rt_call.empty(Some(body)).await
+    }
+
+    /// What the module finds when it looks at itself and its surroundings.
+    pub async fn doctor(&self) -> Result<DoctorAnswer, Problem> {
+        let rt_call = self.0.call(&DOCTOR, &[]);
+        rt_call.json(None::<&()>).await
     }
 
 }
@@ -697,10 +1013,22 @@ pub trait ModuleApi: Send + Sync + 'static {
         async { Err(Problem::not_answered("runCheck")) }
     }
 
+    /// Start diagnosing a folder or file an administrator picked, as one of the kinds the manifest's extends.diagnose lists.
+    fn diagnose(&self, ctx: Self::Ctx, body: DiagnoseRequest) -> impl Future<Output = Result<(), Problem>> + Send {
+        let _ = (ctx, body,);
+        async { Err(Problem::not_answered("diagnose")) }
+    }
+
     /// Say whether a file belongs to the module, and what it is.
     fn scan_identify(&self, ctx: Self::Ctx, body: Identify) -> impl Future<Output = Result<Identified, Problem>> + Send {
         let _ = (ctx, body,);
         async { Err(Problem::not_answered("scanIdentify")) }
+    }
+
+    /// Say whether each file of a folder belongs to the module, and what it is, all at once.
+    fn scan_identify_batch(&self, ctx: Self::Ctx, body: IdentifyBatch) -> impl Future<Output = Result<IdentifiedBatch, Problem>> + Send {
+        let _ = (ctx, body,);
+        async { Err(Problem::not_answered("scanIdentifyBatch")) }
     }
 
     /// Describe an item the module claimed.
@@ -715,6 +1043,12 @@ pub trait ModuleApi: Send + Sync + 'static {
         async { Err(Problem::not_answered("uiSource")) }
     }
 
+    /// Runs an app's page command the module owns.
+    fn ui_command(&self, ctx: Self::Ctx, command: String, body: CommandRequest) -> impl Future<Output = Result<CommandAnswer, Problem>> + Send {
+        let _ = (ctx, command, body,);
+        async { Err(Problem::not_answered("uiCommand")) }
+    }
+
     /// Answer a call to a shared feature this module provides.
     fn answer_feature(&self, ctx: Self::Ctx, name: String, call: String, body: FeatureCall) -> impl Future<Output = Result<FeatureAnswer, Problem>> + Send {
         let _ = (ctx, name, call, body,);
@@ -727,6 +1061,12 @@ pub trait ModuleApi: Send + Sync + 'static {
         async { Err(Problem::not_answered("deliverEvent")) }
     }
 
+    /// What the module finds when it looks at itself and its surroundings.
+    fn doctor(&self, ctx: Self::Ctx) -> impl Future<Output = Result<DoctorAnswer, Problem>> + Send {
+        let _ = (ctx,);
+        async { Err(Problem::not_answered("doctor")) }
+    }
+
 }
 
 /// Serves the API. Every request goes through the guard first, which is where tokens and
@@ -734,89 +1074,167 @@ pub trait ModuleApi: Send + Sync + 'static {
 pub fn router<A, G>(api: Arc<A>, guard: G) -> Router
 where
     A: ModuleApi,
-    G: Fn(&'static Operation, &Parts) -> Result<A::Ctx, Problem> + Clone + Send + Sync + 'static,
+    G: Fn(&'static Operation, &Parts) -> Result<A::Ctx, Problem> + Send + Sync + 'static,
 {
-    Router::new()
-        .route(READY.path, rt::on(&READY, &api, &guard, |api, ctx, _: Call| async move {
-            rt::json(&READY, &api.ready(ctx).await?)
-        }))
-        .route(HEALTH.path, rt::on(&HEALTH, &api, &guard, |api, ctx, _: Call| async move {
-            rt::json(&HEALTH, &api.health(ctx).await?)
-        }))
-        .route(LIFECYCLE_INSTALL.path, rt::on(&LIFECYCLE_INSTALL, &api, &guard, |api, ctx, rt_call: Call| async move {
-            let body = rt_call.body().await?;
-            api.lifecycle_install(ctx, body).await?;
-            rt::empty(&LIFECYCLE_INSTALL)
-        }))
-        .route(LIFECYCLE_UPGRADE.path, rt::on(&LIFECYCLE_UPGRADE, &api, &guard, |api, ctx, rt_call: Call| async move {
-            let body = rt_call.body().await?;
-            api.lifecycle_upgrade(ctx, body).await?;
-            rt::empty(&LIFECYCLE_UPGRADE)
-        }))
-        .route(LIFECYCLE_MIGRATE.path, rt::on(&LIFECYCLE_MIGRATE, &api, &guard, |api, ctx, rt_call: Call| async move {
-            let body = rt_call.body().await?;
-            api.lifecycle_migrate(ctx, body).await?;
-            rt::empty(&LIFECYCLE_MIGRATE)
-        }))
-        .route(LIFECYCLE_ENABLE.path, rt::on(&LIFECYCLE_ENABLE, &api, &guard, |api, ctx, _: Call| async move {
-            api.lifecycle_enable(ctx).await?;
-            rt::empty(&LIFECYCLE_ENABLE)
-        }))
-        .route(LIFECYCLE_DISABLE.path, rt::on(&LIFECYCLE_DISABLE, &api, &guard, |api, ctx, _: Call| async move {
-            api.lifecycle_disable(ctx).await?;
-            rt::empty(&LIFECYCLE_DISABLE)
-        }))
-        .route(LIFECYCLE_QUIESCE.path, rt::on(&LIFECYCLE_QUIESCE, &api, &guard, |api, ctx, _: Call| async move {
-            api.lifecycle_quiesce(ctx).await?;
-            rt::empty(&LIFECYCLE_QUIESCE)
-        }))
-        .route(LIFECYCLE_BACKUP.path, rt::on(&LIFECYCLE_BACKUP, &api, &guard, |api, ctx, _: Call| async move {
-            rt::json(&LIFECYCLE_BACKUP, &api.lifecycle_backup(ctx).await?)
-        }))
-        .route(LIFECYCLE_RESTORE.path, rt::on(&LIFECYCLE_RESTORE, &api, &guard, |api, ctx, _: Call| async move {
-            api.lifecycle_restore(ctx).await?;
-            rt::empty(&LIFECYCLE_RESTORE)
-        }))
-        .route(LIFECYCLE_UNINSTALL.path, rt::on(&LIFECYCLE_UNINSTALL, &api, &guard, |api, ctx, rt_call: Call| async move {
-            let body = rt_call.body().await?;
-            api.lifecycle_uninstall(ctx, body).await?;
-            rt::empty(&LIFECYCLE_UNINSTALL)
-        }))
-        .route(LIFECYCLE_EXPORT.path, rt::on(&LIFECYCLE_EXPORT, &api, &guard, |api, ctx, rt_call: Call| async move {
-            api.lifecycle_export(ctx, rt_call.headers()).await
-        }))
-        .route(RUN_JOB.path, rt::on(&RUN_JOB, &api, &guard, |api, ctx, rt_call: Call| async move {
+    let guard: rt::Guard<A::Ctx> = Arc::new(guard);
+    rt::router(vec![
+        rt::on(&READY, &api, &guard, |api, ctx, _: Call| {
+            Ok(Box::pin(async move {
+                rt::json(&READY, &api.ready(ctx).await?)
+            }))
+        }),
+        rt::on(&HEALTH, &api, &guard, |api, ctx, _: Call| {
+            Ok(Box::pin(async move {
+                rt::json(&HEALTH, &api.health(ctx).await?)
+            }))
+        }),
+        rt::on(&LIFECYCLE_INSTALL, &api, &guard, |api, ctx, rt_call: Call| {
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                api.lifecycle_install(ctx, body).await?;
+                rt::empty(&LIFECYCLE_INSTALL)
+            }))
+        }),
+        rt::on(&LIFECYCLE_UPGRADE, &api, &guard, |api, ctx, rt_call: Call| {
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                api.lifecycle_upgrade(ctx, body).await?;
+                rt::empty(&LIFECYCLE_UPGRADE)
+            }))
+        }),
+        rt::on(&LIFECYCLE_MIGRATE, &api, &guard, |api, ctx, rt_call: Call| {
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                api.lifecycle_migrate(ctx, body).await?;
+                rt::empty(&LIFECYCLE_MIGRATE)
+            }))
+        }),
+        rt::on(&LIFECYCLE_ENABLE, &api, &guard, |api, ctx, _: Call| {
+            Ok(Box::pin(async move {
+                api.lifecycle_enable(ctx).await?;
+                rt::empty(&LIFECYCLE_ENABLE)
+            }))
+        }),
+        rt::on(&LIFECYCLE_DISABLE, &api, &guard, |api, ctx, _: Call| {
+            Ok(Box::pin(async move {
+                api.lifecycle_disable(ctx).await?;
+                rt::empty(&LIFECYCLE_DISABLE)
+            }))
+        }),
+        rt::on(&LIFECYCLE_QUIESCE, &api, &guard, |api, ctx, _: Call| {
+            Ok(Box::pin(async move {
+                api.lifecycle_quiesce(ctx).await?;
+                rt::empty(&LIFECYCLE_QUIESCE)
+            }))
+        }),
+        rt::on(&LIFECYCLE_BACKUP, &api, &guard, |api, ctx, _: Call| {
+            Ok(Box::pin(async move {
+                rt::json(&LIFECYCLE_BACKUP, &api.lifecycle_backup(ctx).await?)
+            }))
+        }),
+        rt::on(&LIFECYCLE_RESTORE, &api, &guard, |api, ctx, _: Call| {
+            Ok(Box::pin(async move {
+                api.lifecycle_restore(ctx).await?;
+                rt::empty(&LIFECYCLE_RESTORE)
+            }))
+        }),
+        rt::on(&LIFECYCLE_UNINSTALL, &api, &guard, |api, ctx, rt_call: Call| {
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                api.lifecycle_uninstall(ctx, body).await?;
+                rt::empty(&LIFECYCLE_UNINSTALL)
+            }))
+        }),
+        rt::on(&LIFECYCLE_EXPORT, &api, &guard, |api, ctx, rt_call: Call| {
+            let headers = rt_call.headers();
+            Ok(Box::pin(async move {
+                api.lifecycle_export(ctx, headers).await
+            }))
+        }),
+        rt::on(&RUN_JOB, &api, &guard, |api, ctx, rt_call: Call| {
             let id = rt_call.path(0, "id")?;
-            let body = rt_call.body().await?;
-            rt::json(&RUN_JOB, &api.run_job(ctx, id, body).await?)
-        }))
-        .route(RUN_CHECK.path, rt::on(&RUN_CHECK, &api, &guard, |api, ctx, rt_call: Call| async move {
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                rt::json(&RUN_JOB, &api.run_job(ctx, id, body).await?)
+            }))
+        }),
+        rt::on(&RUN_CHECK, &api, &guard, |api, ctx, rt_call: Call| {
             let check = rt_call.path(0, "check")?;
-            rt::json(&RUN_CHECK, &api.run_check(ctx, check).await?)
-        }))
-        .route(SCAN_IDENTIFY.path, rt::on(&SCAN_IDENTIFY, &api, &guard, |api, ctx, rt_call: Call| async move {
-            let body = rt_call.body().await?;
-            rt::json(&SCAN_IDENTIFY, &api.scan_identify(ctx, body).await?)
-        }))
-        .route(SCAN_DESCRIBE.path, rt::on(&SCAN_DESCRIBE, &api, &guard, |api, ctx, rt_call: Call| async move {
-            let body = rt_call.body().await?;
-            rt::json(&SCAN_DESCRIBE, &api.scan_describe(ctx, body).await?)
-        }))
-        .route(UI_SOURCE.path, rt::on(&UI_SOURCE, &api, &guard, |api, ctx, rt_call: Call| async move {
+            Ok(Box::pin(async move {
+                rt::json(&RUN_CHECK, &api.run_check(ctx, check).await?)
+            }))
+        }),
+        rt::on(&DIAGNOSE, &api, &guard, |api, ctx, rt_call: Call| {
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                api.diagnose(ctx, body).await?;
+                rt::empty(&DIAGNOSE)
+            }))
+        }),
+        rt::on(&SCAN_IDENTIFY, &api, &guard, |api, ctx, rt_call: Call| {
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                rt::json(&SCAN_IDENTIFY, &api.scan_identify(ctx, body).await?)
+            }))
+        }),
+        rt::on(&SCAN_IDENTIFY_BATCH, &api, &guard, |api, ctx, rt_call: Call| {
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                rt::json(&SCAN_IDENTIFY_BATCH, &api.scan_identify_batch(ctx, body).await?)
+            }))
+        }),
+        rt::on(&SCAN_DESCRIBE, &api, &guard, |api, ctx, rt_call: Call| {
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                rt::json(&SCAN_DESCRIBE, &api.scan_describe(ctx, body).await?)
+            }))
+        }),
+        rt::on(&UI_SOURCE, &api, &guard, |api, ctx, rt_call: Call| {
             let source = rt_call.path(0, "source")?;
-            let body = rt_call.body().await?;
-            rt::json(&UI_SOURCE, &api.ui_source(ctx, source, body).await?)
-        }))
-        .route(ANSWER_FEATURE.path, rt::on(&ANSWER_FEATURE, &api, &guard, |api, ctx, rt_call: Call| async move {
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                rt::json(&UI_SOURCE, &api.ui_source(ctx, source, body).await?)
+            }))
+        }),
+        rt::on(&UI_COMMAND, &api, &guard, |api, ctx, rt_call: Call| {
+            let command = rt_call.path(0, "command")?;
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                rt::json(&UI_COMMAND, &api.ui_command(ctx, command, body).await?)
+            }))
+        }),
+        rt::on(&ANSWER_FEATURE, &api, &guard, |api, ctx, rt_call: Call| {
             let name = rt_call.path(0, "name")?;
             let call = rt_call.path(1, "call")?;
-            let body = rt_call.body().await?;
-            rt::json(&ANSWER_FEATURE, &api.answer_feature(ctx, name, call, body).await?)
-        }))
-        .route(DELIVER_EVENT.path, rt::on(&DELIVER_EVENT, &api, &guard, |api, ctx, rt_call: Call| async move {
-            let body = rt_call.body().await?;
-            api.deliver_event(ctx, body).await?;
-            rt::empty(&DELIVER_EVENT)
-        }))
-        .fallback(rt::unknown)
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                rt::json(&ANSWER_FEATURE, &api.answer_feature(ctx, name, call, body).await?)
+            }))
+        }),
+        rt::on(&DELIVER_EVENT, &api, &guard, |api, ctx, rt_call: Call| {
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                api.deliver_event(ctx, body).await?;
+                rt::empty(&DELIVER_EVENT)
+            }))
+        }),
+        rt::on(&DOCTOR, &api, &guard, |api, ctx, _: Call| {
+            Ok(Box::pin(async move {
+                rt::json(&DOCTOR, &api.doctor(ctx).await?)
+            }))
+        }),
+    ])
 }

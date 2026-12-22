@@ -13,7 +13,7 @@
 use crate::{Action, Focus, catalogue};
 use serde::{Deserialize, Serialize, Serializer};
 use std::borrow::Cow;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 /// A colour, 0xRRGGBBAA.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
@@ -92,6 +92,8 @@ pub struct Theme {
     pub shape: BTreeMap<String, f32>,
     /// body, medium, strong and heading to a font weight.
     pub weights: BTreeMap<String, u16>,
+    /// What each component's colour roles come to in this theme, worked out when it is made.
+    pub(crate) roles: HashMap<&'static str, HashMap<&'static str, Colour>>,
 }
 
 impl Theme {
@@ -112,20 +114,20 @@ impl Theme {
         }
         let f: File = serde_json::from_str(text)?;
         let colours = f.colors.iter().filter_map(|(k, v)| Some((k.clone(), Colour::parse(v)?))).collect();
-        Ok(Self { colours, shape: f.shape, weights: f.kind.weights })
+        Ok(Self { roles: roles_of(&colours), colours, shape: f.shape, weights: f.kind.weights })
     }
 
     /// The house theme, for previews and tests.
     pub fn sample() -> Self {
-        Self::from_json(include_str!("../../../schemas/sdui/9/sample-theme.json")).expect("the sample theme is a theme")
+        Self::named(crate::themes::DEFAULT_THEME).expect("the house theme is built in")
     }
 
     /// This theme with the colours a scope changes.
     #[must_use]
     pub fn with(&self, tokens: &BTreeMap<String, String>) -> Self {
-        let mut out = self.clone();
-        out.colours.extend(tokens.iter().filter_map(|(k, v)| Some((k.clone(), Colour::parse(v)?))));
-        out
+        let mut colours = self.colours.clone();
+        colours.extend(tokens.iter().filter_map(|(k, v)| Some((k.clone(), Colour::parse(v)?))));
+        Self { roles: roles_of(&colours), colours, shape: self.shape.clone(), weights: self.weights.clone() }
     }
 
     /// The colour of a token; nothing at all when the theme has none.
@@ -135,8 +137,7 @@ impl Theme {
 
     /// The colour a component uses for one of its roles.
     pub fn role(&self, component: &str, role: &str) -> Colour {
-        let tokens = catalogue::component(component).and_then(|c| c.tokens.as_ref());
-        self.colour(tokens.and_then(|t| t["colors"][role].as_str()).unwrap_or(""))
+        self.roles.get(component).and_then(|r| r.get(role)).copied().unwrap_or_default()
     }
 
     pub(crate) fn has_role(&self, component: &str, role: &str) -> bool {
@@ -146,6 +147,21 @@ impl Theme {
     pub(crate) fn corner(&self, token: &str) -> f32 {
         self.shape.get(token).copied().unwrap_or(0.0)
     }
+}
+
+/// Each component's colour roles in a theme's colours: what the catalogue's tokens name, and what
+/// the theme has for each.
+pub(crate) fn roles_of(colours: &BTreeMap<String, Colour>) -> HashMap<&'static str, HashMap<&'static str, Colour>> {
+    catalogue::catalogue()
+        .components
+        .iter()
+        .filter_map(|c| Some((c.kind.as_str(), c.tokens.as_ref()?["colors"].as_object()?)))
+        .map(|(kind, roles)| {
+            let held =
+                roles.iter().filter_map(|(role, token)| Some((role.as_str(), colours.get(token.as_str()?).copied().unwrap_or_default())));
+            (kind, held.collect())
+        })
+        .collect()
 }
 
 /// The window a page is laid out in, in points.
@@ -220,6 +236,24 @@ pub enum Family {
     Body,
     /// Headings.
     Display,
+    /// Narrow letters, for more on a line: a guide's.
+    Narrow,
+    /// Letters all as wide: a guide's numbers, or all of it.
+    Mono,
+    /// Letters as a newspaper sets them.
+    Serif,
+}
+
+impl Family {
+    /// The font it is drawn with, as the apps load it: Inter, but for a guide's looks.
+    pub fn font(self) -> &'static str {
+        match self {
+            Family::Body | Family::Display => "Inter",
+            Family::Narrow => "Witty Narrow",
+            Family::Mono => "Witty Mono",
+            Family::Serif => "Witty Serif",
+        }
+    }
 }
 
 /// How a text is set.
@@ -504,6 +538,16 @@ pub struct Stop<'d> {
     pub action: Option<Cow<'d, Action>>,
 }
 
+/// What renaming a stop does: F2 on a keyboard, while it has the focus. Kept apart from the stops,
+/// which few of them need, so a scene of many stops stays small.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Rename<'d> {
+    /// The stop, by its place in [`Scene::stops`].
+    pub stop: usize,
+    /// What it does.
+    pub action: Cow<'d, Action>,
+}
+
 /// What assistive technology is told about a node.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Access<'d> {
@@ -536,6 +580,43 @@ pub struct Access<'d> {
     /// It opens a list or a drawer, and whether that is open now.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub expanded: Option<bool>,
+    /// It is a tick box, and whether it is ticked.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub checked: Option<bool>,
+    /// A tick box for several, some of which are ticked: said as mixed (`aria-checked="mixed"`),
+    /// with `checked` false.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub mixed: bool,
+    /// It can't be used now: said as dimmed, and not acted on.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub disabled: bool,
+    /// It has a value between two ends, as a slider has: read out as `text`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub range: Option<Box<Range>>,
+    /// A field's kind of text, `field.input`: text, number, url, search, email, password, pin,
+    /// time or date. The keyboard an app shows follows it: a number pad for a pin or a number.
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub input: &'d str,
+    /// A password or a pin: masked. An app draws dots as it is typed, never speaks or shows what
+    /// is typed, and says it as "password, 6 characters" (`input`, then how many).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub secret: bool,
+    /// A secret the page lets someone show while typing it: the app offers Show and Hide.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub reveal: bool,
+}
+
+/// A value between two ends, for a screen reader.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Range {
+    /// The least it can be.
+    pub min: f64,
+    /// The most it can be.
+    pub max: f64,
+    /// What it is.
+    pub now: f64,
+    /// It as words: "8000 kbps".
+    pub text: String,
 }
 
 /// What an app asks the server for when it nears the window.
@@ -566,10 +647,40 @@ pub struct Scene<'d> {
     pub scrollers: Vec<Scroller<'d>>,
     /// What can be selected.
     pub stops: Vec<Stop<'d>>,
+    /// What renaming a stop does, for the few that can be.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub renames: Vec<Rename<'d>>,
     /// The accessibility tree, parents first.
     pub access: Vec<Access<'d>>,
     /// What to ask the server for now.
     pub wanted: Vec<Wanted<'d>>,
+    /// Where a live picture plays over what is painted: the app puts its own shared player there,
+    /// one at a time. One it can't play leaves the painted picture showing.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub live: Vec<Live<'d>>,
+}
+
+/// A live stream to play in a box of the page.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Live<'d> {
+    /// The node it belongs to.
+    pub node: &'d str,
+    /// Where it plays, on the page.
+    pub rect: Rect,
+    /// Where the app puts its sound and size buttons: a strip under the picture, or over its foot,
+    /// shown only while it has focus or the pointer.
+    pub controls: Rect,
+    /// The page has no room of its own for it: it plays in the corner of the app's frame, and its
+    /// places are empty.
+    pub corner: bool,
+    /// The route of the stream in the app.
+    pub route: &'d str,
+    /// Played without sound.
+    pub muted: bool,
+    /// How long the highlight stays put before it starts, in milliseconds.
+    pub settle_ms: i64,
+    /// Kept playing when focus leaves (a guide's "last"), not stopped.
+    pub keep: bool,
 }
 
 /// A way to move focus.
@@ -594,6 +705,16 @@ impl Scene<'_> {
             return Rect { y: s.rect.y - along, ..s.rect };
         }
         Rect { x: if row.from_right { s.rect.x + along } else { s.rect.x - along }, ..s.rect }
+    }
+
+    /// The stop under a pointer at `x`, `y`, in the scene's own points (the page's scroll added),
+    /// by its place in [`Scene::stops`]: a part of a row, its tick box or a button, before the
+    /// row around it. Every app hit-tests with it, so a press lands on the same stop everywhere.
+    pub fn stop_at(&self, x: f32, y: f32, view: &View) -> Option<usize> {
+        self.stops.iter().position(|s| {
+            let r = self.seen(s, view);
+            x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h
+        })
     }
 
     /// The stop that focus goes to from another, by its place in [`Scene::stops`]. Along a row it

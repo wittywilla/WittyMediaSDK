@@ -13,8 +13,8 @@ mod emit;
 mod model;
 mod typescript;
 
-use crate::Doc;
 use model::Api;
+use witty_doc::Doc;
 
 /// The types: a struct or enum for every schema, and a struct for every operation's query.
 pub fn types(d: &Doc) -> Result<String, String> {

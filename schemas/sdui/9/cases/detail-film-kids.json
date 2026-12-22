@@ -306,7 +306,7 @@
                 {"id": "art", "label": "Art", "role": "crew", "total": 8, "shown": 6}
               ],
               "total": 15,
-              "more": {"url": "/api/v1/sdui/pages/detail/sections/credits/items?cursor=0&item=103", "label": "Show all"}
+              "more": {"url": "/api/v2/screens/detail/sections/credits/items?cursor=0&item=103", "label": "Show all"}
             },
             "children": [
               {
@@ -682,11 +682,11 @@
           {"id": "credits", "title": "Cast and crew"},
           {"id": "similar", "title": "More like this"}
         ],
-        "url": "/api/v1/sdui/pages/detail/personal"
+        "url": "/api/v2/screens/detail/personal"
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-d3435a71690b2291fc3f4cf01c4f6651\"",
+        "etag": "W/\"sha256-53cb190114b99187807a10483ce7e8fe\"",
         "source": "builtin",
         "ttlSeconds": 300
       }

@@ -521,7 +521,7 @@
     ],
     "cardStyle": "poster",
     "paged": true,
-    "seeAll": "/library/{library}?sort=newest",
+    "seeAll": "/library/{library}?sort=released",
     "title": "New releases",
     "example": {
       "type": "recentlyReleased"
@@ -792,12 +792,16 @@
             "label": "Date added"
           },
           {
-            "value": "newest",
-            "label": "Newest release"
+            "value": "released",
+            "label": "Release date"
           },
           {
-            "value": "oldest",
-            "label": "Oldest release"
+            "value": "creator",
+            "label": "Author or creator"
+          },
+          {
+            "value": "year",
+            "label": "Year"
           },
           {
             "value": "rating",
@@ -880,12 +884,16 @@
             "label": "Date added"
           },
           {
-            "value": "newest",
-            "label": "Newest release"
+            "value": "released",
+            "label": "Release date"
           },
           {
-            "value": "oldest",
-            "label": "Oldest release"
+            "value": "creator",
+            "label": "Author or creator"
+          },
+          {
+            "value": "year",
+            "label": "Year"
           },
           {
             "value": "rating",
@@ -958,12 +966,16 @@
             "label": "Date added"
           },
           {
-            "value": "newest",
-            "label": "Newest release"
+            "value": "released",
+            "label": "Release date"
           },
           {
-            "value": "oldest",
-            "label": "Oldest release"
+            "value": "creator",
+            "label": "Author or creator"
+          },
+          {
+            "value": "year",
+            "label": "Year"
           },
           {
             "value": "rating",
@@ -1030,12 +1042,16 @@
             "label": "Date added"
           },
           {
-            "value": "newest",
-            "label": "Newest release"
+            "value": "released",
+            "label": "Release date"
           },
           {
-            "value": "oldest",
-            "label": "Oldest release"
+            "value": "creator",
+            "label": "Author or creator"
+          },
+          {
+            "value": "year",
+            "label": "Year"
           },
           {
             "value": "rating",
@@ -1950,6 +1966,35 @@
     "title": "Versions",
     "example": {
       "type": "versions",
+      "item": "$item"
+    }
+  },
+  {
+    "type": "watchOptions",
+    "label": "Where to watch",
+    "description": "Where a title can be streamed, rented or bought in the server's region: each a row with the service's name and logo, stream, rent or buy, its price when there is one, and a link that opens the service.",
+    "icon": "globe",
+    "category": "context",
+    "params": [
+      {
+        "name": "item",
+        "type": "ref",
+        "label": "Title",
+        "help": "$item on a film's page, $show on a show's.",
+        "required": true
+      }
+    ],
+    "yields": [
+      "view"
+    ],
+    "cardStyle": "square",
+    "pageKinds": [
+      "detail"
+    ],
+    "paged": false,
+    "title": "Where to watch",
+    "example": {
+      "type": "watchOptions",
       "item": "$item"
     }
   },

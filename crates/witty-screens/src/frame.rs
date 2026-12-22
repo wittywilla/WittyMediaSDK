@@ -18,6 +18,7 @@ use crate::scene::{
 use crate::{Action, Document, Focus, Layout, Menu, MenuEntry, Placement, Shell, profile_for};
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
+use unicode_bidi::{BidiInfo, Level};
 
 wire! {
     /// The server's name as the server sends it: its parts ready to draw, each in its own colour,
@@ -69,6 +70,79 @@ impl ServerName {
     pub fn plain(name: impl Into<String>) -> Self {
         Self { name: name.into(), ..Self::default() }
     }
+
+    /// The name run by run, each in one colour: each part, and each letter of a gradient. The
+    /// frame draws these, and an editor's preview shows them, so the two can't differ. `Text` and
+    /// `Accent` are the theme's `Frame` colours `name` and `brand` (see [`NameHue::colour`]).
+    pub fn runs(&self, theme: &Theme) -> Vec<NameRun<'_>> {
+        if self.parts.is_empty() {
+            return vec![NameRun { text: self.name.as_str(), colour: NameHue::Text, bold: false }];
+        }
+        let own = |c: &NameColour| match c.kind.as_str() {
+            "accent" => NameHue::Accent,
+            "token" => NameHue::Own(theme.colour(&c.token)),
+            "static" => Colour::parse(&c.hex).map_or(NameHue::Text, NameHue::Own),
+            _ => NameHue::Text,
+        };
+        let mut out = Vec::new();
+        for p in &self.parts {
+            match p.color.as_ref().filter(|c| c.kind == "gradient" && c.stops.len() > 1) {
+                Some(g) => {
+                    let stops: Vec<Colour> = g.stops.iter().filter_map(|s| Colour::parse(s)).collect();
+                    let last = (p.text.chars().count().max(2) - 1) as f32;
+                    for (k, (from, ch)) in p.text.char_indices().enumerate() {
+                        let t = k as f32 / last * (stops.len().max(2) - 1) as f32;
+                        let a = stops.get(t as usize).copied().unwrap_or_default();
+                        let b = stops.get(t as usize + 1).or(stops.last()).copied().unwrap_or_default();
+                        let text = &p.text[from..from + ch.len_utf8()];
+                        out.push(NameRun { text, colour: NameHue::Own(mix(b, a, t.fract())), bold: p.bold });
+                    }
+                }
+                None => {
+                    let colour = match &p.color {
+                        Some(c) => own(c),
+                        None if p.accent => NameHue::Accent,
+                        None => NameHue::Text,
+                    };
+                    out.push(NameRun { text: p.text.as_str(), colour, bold: p.bold });
+                }
+            }
+        }
+        out
+    }
+}
+
+/// A run of the server's name in one colour, as [`ServerName::runs`] gives it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct NameRun<'d> {
+    /// What it says.
+    pub text: &'d str,
+    /// Its colour.
+    pub colour: NameHue,
+    /// It is bold.
+    pub bold: bool,
+}
+
+/// A colour of the server's name.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum NameHue {
+    /// The theme's colour for the name: its `Frame` colour `name`.
+    Text,
+    /// The theme's colour for the name's accent: its `Frame` colour `brand`.
+    Accent,
+    /// A colour of its own.
+    Own(Colour),
+}
+
+impl NameHue {
+    /// The colour it is in this theme, on a plain bar.
+    pub fn colour(self, theme: &Theme) -> Colour {
+        match self {
+            Self::Text => theme.role("Frame", "name"),
+            Self::Accent => theme.role("Frame", "brand"),
+            Self::Own(c) => c,
+        }
+    }
 }
 
 /// What the frame is showing now. An app keeps it and changes it as it is used.
@@ -92,6 +166,31 @@ pub struct FrameState {
     pub clock: String,
     /// The page is scrolled under a bar that lies over it, which then has its own surface.
     pub scrolled: bool,
+    /// A module's view that keeps playing in a corner after its page is left. Selecting it
+    /// opens its page; closing it clears this, and the app stops the view.
+    pub corner: Option<FrameCorner>,
+    /// How high the page's dock is when it is at the foot (its [`crate::DockScene`]'s height), so
+    /// the corner stands above it. 0: no dock there.
+    pub dock: f32,
+}
+
+/// A view that keeps playing in a corner of the screen, as a module's `corner` declares it.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
+pub struct FrameCorner {
+    /// What plays there, such as "Live TV".
+    pub label: String,
+    /// The page it plays on, which expanding it opens.
+    pub to: String,
+}
+
+/// Where the corner is on the screen.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CornerAt {
+    /// The whole card: the view, and the row under it with its name and buttons.
+    pub card: Rect,
+    /// The 16:9 part the app draws the view in, after it paints the frame's scene.
+    pub view: Rect,
 }
 
 /// How the menu is drawn.
@@ -247,27 +346,21 @@ struct Type {
     title: TextStyle,
 }
 
-/// A run of the server's name in one colour.
+/// A run of the server's name, measured.
 #[derive(Debug, Clone)]
 struct Run<'d> {
     text: &'d str,
     /// How far from the name's start it is.
     at: f32,
     w: f32,
-    colour: Hue,
+    colour: NameHue,
     bold: bool,
-}
-
-/// A colour of the server's name, worked out where it is drawn.
-#[derive(Debug, Clone, Copy, PartialEq)]
-enum Hue {
-    Text,
-    Accent,
-    Own(Colour),
+    /// Which way it runs within the name.
+    level: Level,
 }
 
 /// The focus groups of the frame, each `frame.<region>`.
-const GROUPS: [&str; 8] = [
+const GROUPS: [&str; 9] = [
     "frame.nav",
     "frame.nav.more",
     "frame.nav.group",
@@ -276,6 +369,7 @@ const GROUPS: [&str; 8] = [
     "frame.search",
     "frame.profile",
     "frame.systemDock",
+    "frame.corner",
 ];
 const NAV: usize = 0;
 const MORE: usize = 1;
@@ -285,6 +379,7 @@ const BRAND: usize = 4;
 const SEARCH: usize = 5;
 const PROFILE: usize = 6;
 const SYSTEM: usize = 7;
+const CORNER: usize = 8;
 
 /// The menu and the regions around a page, laid out for one window.
 pub struct Frame<'d> {
@@ -334,6 +429,8 @@ pub struct Frame<'d> {
     clock_w: f32,
     name: Vec<Run<'d>>,
     name_w: f32,
+    /// Which way the name itself is read, whatever the app's language is: as its first letter is.
+    name_level: Level,
     mark: String,
     focus: Vec<Vec<Focus>>,
     geoms: [Geom; 2],
@@ -517,49 +614,32 @@ impl<'d> Frame<'d> {
             })
             .collect();
         let more_label = wide(measure, "More", &label_style);
-        // The server's name, run by run: each part, and each letter of a gradient.
+        // The server's name, run by run, measured.
         let mut name = Vec::new();
         let mut at = 0.0;
-        let own = |c: &NameColour| -> Hue {
-            match c.kind.as_str() {
-                "accent" => Hue::Accent,
-                "token" => Hue::Own(theme.colour(&c.token)),
-                "static" => Colour::parse(&c.hex).map_or(Hue::Text, Hue::Own),
-                _ => Hue::Text,
-            }
-        };
-        if server.parts.is_empty() {
-            let w = wide(measure, &server.name, &ty.name);
-            name.push(Run { text: server.name.as_str(), at, w, colour: Hue::Text, bold: false });
-            at += w;
-        }
-        for p in &server.parts {
-            let s = if p.bold { TextStyle { weight: ty.name.weight.max(700), ..ty.name } } else { ty.name };
-            match p.color.as_ref().filter(|c| c.kind == "gradient" && c.stops.len() > 1) {
-                Some(g) => {
-                    let stops: Vec<Colour> = g.stops.iter().filter_map(|s| Colour::parse(s)).collect();
-                    let last = (p.text.chars().count().max(2) - 1) as f32;
-                    for (k, (from, ch)) in p.text.char_indices().enumerate() {
-                        let t = k as f32 / last * (stops.len().max(2) - 1) as f32;
-                        let a = stops.get(t as usize).copied().unwrap_or_default();
-                        let b = stops.get(t as usize + 1).or(stops.last()).copied().unwrap_or_default();
-                        let text = &p.text[from..from + ch.len_utf8()];
-                        let w = wide(measure, text, &s);
-                        name.push(Run { text, at, w, colour: Hue::Own(mix(b, a, t.fract())), bold: p.bold });
-                        at += w;
-                    }
+        let runs = server.runs(theme);
+        let whole: String = runs.iter().map(|r| r.text).collect();
+        let bidi = BidiInfo::new(&whole, None);
+        let name_level = bidi.paragraphs.first().map_or(Level::ltr(), |p| p.level);
+        let mut from = 0;
+        for r in runs {
+            let style = if r.bold { TextStyle { weight: ty.name.weight.max(700), ..ty.name } } else { ty.name };
+            // Cut where the direction changes: the space before a Latin word in a Hebrew name belongs to the name.
+            let level_at = |k: usize| bidi.levels.get(from + k).copied().unwrap_or(name_level);
+            let mut start = 0;
+            for (k, ch) in r.text.char_indices() {
+                let next = k + ch.len_utf8();
+                let level = level_at(start);
+                if next < r.text.len() && level_at(next) == level {
+                    continue;
                 }
-                None => {
-                    let colour = match &p.color {
-                        Some(c) => own(c),
-                        None if p.accent => Hue::Accent,
-                        None => Hue::Text,
-                    };
-                    let w = wide(measure, &p.text, &s);
-                    name.push(Run { text: p.text.as_str(), at, w, colour, bold: p.bold });
-                    at += w;
-                }
+                let text = &r.text[start..next];
+                let w = wide(measure, text, &style);
+                name.push(Run { text, at, w, colour: r.colour, bold: r.bold, level });
+                at += w;
+                start = next;
             }
+            from += r.text.len();
         }
         let mark = if server.mark.is_empty() {
             server.name.chars().next().map(|c| c.to_uppercase().collect()).unwrap_or_default()
@@ -585,7 +665,7 @@ impl<'d> Frame<'d> {
             })
             .collect();
         let most_views = menu.items.iter().map(|e| e.drawer.as_ref().map_or(0, |d| d.views.len())).max().unwrap_or(0);
-        let sizes = [menu.items.len() + 3, menu.items.len(), menu.items.len(), most_views, 1, 1, 1, 7];
+        let sizes = [menu.items.len() + 3, menu.items.len(), menu.items.len(), most_views, 1, 1, 1, 7, 2];
         let focus = sizes
             .iter()
             .zip(GROUPS)
@@ -629,6 +709,7 @@ impl<'d> Frame<'d> {
             clock_w: if clock_at.is_empty() { 0.0 } else { clock_w },
             name,
             name_w: at,
+            name_level,
             mark,
             focus,
             geoms: [Geom::default(), Geom::default()],
@@ -1224,6 +1305,28 @@ impl<'d> Frame<'d> {
     /// it first, from the screen's top left; then paint [`Frame::scene`] over it. A page whose
     /// document has no `layout.shell` (a full-screen page) has no frame: give it the screen.
     pub fn page(&self, doc: Option<&Document>) -> Window {
+        let [t, e, b, s] = self.page_insets(doc);
+        let insets = if self.window.right_to_left { [t, s, b, e] } else { [t, e, b, s] };
+        Window { insets, ..self.window.clone() }
+    }
+
+    /// The page's insets, read from the left: top, end, bottom, start.
+    fn page_insets(&self, doc: Option<&Document>) -> [f32; 4] {
+        let mut ins = self.frame_insets(doc);
+        if self.side_dock(doc) {
+            ins[1] += crate::stage::side_dock_width(&self.l);
+        }
+        ins
+    }
+
+    /// Whether the page has a dock that is a column at the end edge: one with buttons, as a dock
+    /// with only a key legend is a bar.
+    fn side_dock(&self, doc: Option<&Document>) -> bool {
+        self.dock == Some("side") && self.l.dock.placement == "bottom" && doc.is_some_and(Document::dock_has_buttons)
+    }
+
+    /// The insets of the frame's own parts, without the page's dock: top, end, bottom, start.
+    fn frame_insets(&self, doc: Option<&Document>) -> [f32; 4] {
         let g = self.geom_for(doc);
         let mut ins = g.insets;
         if let Some(r) = self.system_rect(doc, g) {
@@ -1233,16 +1336,45 @@ impl<'d> Frame<'d> {
                 ins[2] = ins[2].max(self.window.height - r.y + self.gap);
             }
         }
-        let [t, e, b, s] = ins;
-        let insets = if self.window.right_to_left { [t, s, b, e] } else { [t, e, b, s] };
-        Window { insets, ..self.window.clone() }
+        ins
+    }
+
+    /// Where the corner view is, when `state` has one: at the end edge, clear of a side menu
+    /// there, and above a bar at the foot, the system dock and the page's dock.
+    pub fn corner_at(&self, doc: Option<&Document>, state: &FrameState) -> Option<CornerAt> {
+        state.corner.as_ref()?;
+        let (w, h) = (self.window.width, self.window.height);
+        let g = self.geom_for(doc);
+        let [_, end, bottom, _] = self.page_insets(doc);
+        let mut floor = h - bottom;
+        if state.dock > 0.0 && self.dock == Some("bottom") {
+            floor = floor.min(g.foot - state.dock);
+        }
+        let share = if self.tv {
+            0.26
+        } else if w < 600.0 {
+            0.5
+        } else {
+            0.3
+        };
+        let cw = (w * share).clamp(160.0, 480.0).min(w - end - 2.0 * self.gap).round();
+        let vh = (cw * 9.0 / 16.0).round();
+        let card = Rect::new(w - end - self.gap - cw, floor - self.gap - vh - self.bh, cw, vh + self.bh);
+        let view = Rect { h: vh, ..card };
+        Some(CornerAt { card: self.turned(card), view: self.turned(view) })
     }
 
     /// The regions of the frame and where they are on the screen: statusBar, brand (the row at
-    /// the top), nav, search (when it floats), legend. A region that isn't drawn isn't here.
+    /// the top), nav, search (when it floats), legend, dock (the column a dock at the side has). A region that isn't drawn isn't here.
     pub fn parts(&self, doc: Option<&Document>) -> Vec<(&'static str, Rect)> {
         let g = self.geom_for(doc);
         let mut out: Vec<_> = g.parts.iter().map(|(n, r)| (*n, self.turned(*r))).collect();
+        if self.side_dock(doc) {
+            // The column the page leaves for its dock, between the bars.
+            let [top, end, _, _] = self.frame_insets(doc);
+            let w = crate::stage::side_dock_width(&self.l);
+            out.push(("dock", self.turned(Rect::new(self.window.width - end - w, top, w, g.foot - top))));
+        }
         if let Some(r) = self.system_rect(doc, g) {
             out.push(("systemDock", self.turned(r)));
         }
@@ -1283,12 +1415,17 @@ impl<'d> Frame<'d> {
         current.or_else(|| scene.towards(from, self.edge()?, view)).or_else(|| (!scene.stops.is_empty()).then_some(0))
     }
 
-    /// Where the page's dock goes, `height` points high (a [`crate::DockScene`]'s): at the foot,
-    /// above a bar there, or under the bar at the top, as the dock's region says. `None`: the
-    /// dock is hidden.
-    pub fn dock_at(&self, doc: Option<&Document>, height: f32) -> Option<Rect> {
+    /// Where the page's dock goes, as big as its [`crate::DockScene`] says: at the foot, above a
+    /// bar there; under the bar at the top; or a column at the end edge, in the room the page
+    /// leaves it, centred between the bars, as the dock's region says. `None`: the dock is hidden.
+    pub fn dock_at(&self, doc: Option<&Document>, width: f32, height: f32) -> Option<Rect> {
         let g = self.geom_for(doc);
         let at = self.dock?;
+        if at == "side" {
+            let [top, end, _, _] = self.frame_insets(doc);
+            let y = (top + (g.foot - top - height) / 2.0).max(top);
+            return Some(self.turned(Rect::new(self.window.width - end - width, y, width, height)));
+        }
         let y = if at == "top" { g.insets[0] } else { g.foot - height };
         Some(Rect::new(0.0, y, self.window.width, height))
     }
@@ -1325,6 +1462,11 @@ impl<'d> Frame<'d> {
                 Some(Cow::Borrowed(&self.views[i][v]))
             }
             "brand" => Some(Cow::Owned(Action::navigate("/"))),
+            "cornerExpand" => state.corner.take().map(|c| Cow::Owned(Action::navigate(c.to))),
+            "cornerClose" => {
+                state.corner = None;
+                None
+            }
             _ => {
                 let i = self.menu.items.iter().position(|e| e.id == s.node)?;
                 close(state);
@@ -1439,6 +1581,13 @@ impl<'s> Brush<'_, 's> {
             progress: None,
             selected,
             expanded,
+            checked: None,
+            mixed: false,
+            disabled: false,
+            input: "",
+            secret: false,
+            reveal: false,
+            range: None,
         });
         self.out.access.len() - 1
     }
@@ -1450,13 +1599,13 @@ impl<'d> Frame<'d> {
     }
 
     /// The colour of the server's name on a surface.
-    fn hue(&self, h: Hue, bevel: bool) -> Colour {
+    fn hue(&self, h: NameHue, bevel: bool) -> Colour {
         match h {
-            Hue::Text if bevel => self.bevel_words(),
-            Hue::Text => self.ink.name,
-            Hue::Accent if bevel => mix(self.ink.brand, self.bevel_words(), 0.55),
-            Hue::Accent => self.ink.brand,
-            Hue::Own(c) => c,
+            NameHue::Text if bevel => self.bevel_words(),
+            NameHue::Text => self.ink.name,
+            NameHue::Accent if bevel => mix(self.ink.brand, self.bevel_words(), 0.55),
+            NameHue::Accent => self.ink.brand,
+            NameHue::Own(c) => c,
         }
     }
 
@@ -1627,10 +1776,11 @@ impl<'d> Frame<'d> {
             b.text("frame.clock", Cow::Owned(state.clock.clone()), self.ty.label, self.ink.selected_text, r, Align::End);
         }
         if let Some(r) = g.legend {
-            let has_dock = doc.is_some_and(|d| d.root.children.iter().any(|n| n.component == "Dock" && !n.children.is_empty()));
+            let has_dock = doc.is_some_and(|d| d.dock().is_some());
             self.legend(&mut b, r, state, has_dock, measure);
         }
         self.system(&mut b, g, state, doc);
+        self.corner(&mut b, state, doc);
         if opened {
             let col = Rect { w: self.open_w + if self.edge == Edge::Start { self.safe()[3] } else { self.safe()[1] }, ..nav };
             let col = if self.edge == Edge::End { Rect { x: w - col.w, ..col } } else { col };
@@ -1931,34 +2081,72 @@ impl<'d> Frame<'d> {
         b.fill("frame.brand", badge, self.ink.surface, corner);
         b.outline("frame.brand", badge, self.ink.border, 1.0, corner);
         let mark = TextStyle { size: (d * 0.5).round(), line: d, ..self.ty.name };
-        b.text("frame.brand", Cow::Borrowed(&self.mark), mark, self.hue(Hue::Accent, false), badge, Align::Centre);
+        b.text("frame.brand", Cow::Borrowed(&self.mark), mark, self.hue(NameHue::Accent, false), badge, Align::Centre);
         if !centred {
             let x = badge.x + d + self.pad;
-            let room = (r.x + r.w - x).max(0.0);
-            let dots = self.ty.name.size;
-            for (k, run) in self.name.iter().enumerate() {
-                if run.at >= room {
-                    break;
-                }
-                let style = if run.bold { TextStyle { weight: self.ty.name.weight.max(700), ..self.ty.name } } else { self.ty.name };
-                // When the next run won't show, an ellipsis follows this one: the name is cut short.
-                let cut = self.name.get(k + 1).is_some_and(|n| n.at + dots > room);
-                let w = if cut { run.w.min(room - run.at - dots).max(0.0) } else { run.w.min(room - run.at) };
-                let rr = Rect::new(x + run.at, r.y, w, r.h);
-                // Each run stands at its own place from the name's start, whichever way it is read.
-                b.text("frame.brand", Cow::Borrowed(run.text), style, self.hue(run.colour, bevel), rr, Align::Start);
-                if cut {
-                    let more = Rect::new(rr.x + rr.w, r.y, dots, r.h);
-                    b.text("frame.brand", Cow::Borrowed("…"), style, self.hue(run.colour, bevel), more, Align::Start);
-                    break;
-                }
-            }
+            self.name_in(b, "frame.brand", Rect::new(x, r.y, (r.x + r.w - x).max(0.0), r.h), self.ty.name, bevel);
         }
         // A television's remote skips the name, as the website's does: Home is the first tab.
         if !self.tv {
             let focus = self.group_focus(BRAND, at[BRAND]);
             at[BRAND] += 1;
             b.stop("frame.brand", "brand", r, corner, focus, Some(Cow::Owned(Action::navigate("/"))));
+        }
+    }
+
+    /// How the server's name fits in a width: the scale its type is drawn at, how many runs show,
+    /// and whether the last of them is cut short. A name that fits is never cut; one that doesn't
+    /// is drawn smaller first, down to three quarters, and only then cut, with an ellipsis.
+    fn fit_name(&self, room: f32) -> (f32, usize, bool) {
+        // Half a pixel either way is rounding, not a name too long.
+        let fits = |scale: f32| self.name_w * scale <= room + 0.5;
+        if fits(1.0) {
+            return (1.0, self.name.len(), false);
+        }
+        let scale = (room / self.name_w.max(1.0)).clamp(0.75, 1.0);
+        if fits(scale) {
+            return (scale, self.name.len(), false);
+        }
+        let dots = self.ty.name.size * scale;
+        (scale, self.name.iter().take_while(|r| r.at * scale + dots < room).count(), true)
+    }
+
+    /// Draws the server's name, run by run, in a rect, as [`Frame::fit_name`] fits it.
+    fn name_in<'s>(&'s self, b: &mut Brush<'_, 's>, node: &'s str, r: Rect, style: TextStyle, bevel: bool) {
+        let (scale, shown, cut) = self.fit_name(r.w);
+        let dots = style.size * scale;
+        let width = |k: usize, run: &Run<'_>| {
+            let w = run.w * scale;
+            if cut && k + 1 == shown { w.min(r.w - run.at * scale - dots).max(0.0) } else { w }
+        };
+        // The runs stand in the name's own order, not the app's: a Latin name is read from the left in an Arabic app
+        // too. The ellipsis ends the name, so it is ordered with it.
+        let mut widths: Vec<f32> = self.name.iter().take(shown).enumerate().map(|(k, run)| width(k, run)).collect();
+        let mut levels: Vec<Level> = self.name.iter().take(shown).map(|run| run.level).collect();
+        if cut {
+            widths.push(dots);
+            levels.push(self.name_level);
+        }
+        let whole: f32 = widths.iter().sum();
+        let mut places = vec![0.0; widths.len()];
+        let mut left = 0.0;
+        for k in BidiInfo::reorder_visual(&levels) {
+            // From the side the app is read from, as every place in the frame is before it is turned.
+            places[k] = r.x + if self.window.right_to_left { whole - left - widths[k] } else { left };
+            left += widths[k];
+        }
+        for (k, run) in self.name.iter().take(shown).enumerate() {
+            let weight = if run.bold { style.weight.max(700) } else { style.weight };
+            let s = TextStyle { size: style.size * scale, weight, ..style };
+            // One cut short keeps to the side it begins at.
+            let align = if run.level.is_rtl() == self.window.right_to_left { Align::Start } else { Align::End };
+            let rr = Rect::new(places[k], r.y, widths[k], r.h);
+            b.text(node, Cow::Borrowed(run.text), s, self.hue(run.colour, bevel), rr, align);
+        }
+        if cut {
+            let colour = self.name.get(shown.saturating_sub(1)).map_or(NameHue::Text, |run| run.colour);
+            let s = TextStyle { size: style.size * scale, ..style };
+            b.text(node, Cow::Borrowed("…"), s, self.hue(colour, bevel), Rect::new(places[shown], r.y, dots, r.h), Align::Start);
         }
     }
 
@@ -2005,10 +2193,7 @@ impl<'d> Frame<'d> {
             let nw = self.name_w.min(row.w / 3.0);
             ex -= nw;
             b.say("frame.statusBar", "", "text", &self.server.name, Rect::new(ex, row.y, nw, row.h), false, None);
-            for run in self.name.iter().filter(|run| run.at < nw) {
-                let rr = Rect::new(ex + run.at, row.y, run.w.min(nw - run.at), row.h);
-                b.text("frame.statusBar", Cow::Borrowed(run.text), self.ty.name, self.hue(run.colour, false), rr, Align::Start);
-            }
+            self.name_in(b, "frame.statusBar", Rect::new(ex, row.y, nw, row.h), self.ty.name, false);
         }
         b.inside = before;
     }
@@ -2075,6 +2260,34 @@ impl<'d> Frame<'d> {
             let present = if e.present.is_empty() { None } else { Some(e.present.clone()) };
             let action = Action { present: present.unwrap_or_default(), ..Action::navigate(e.route.clone()) };
             b.stop(&e.id, "", c, size / 2.0, self.group_focus(SYSTEM, k), Some(Cow::Owned(action)));
+        }
+        b.inside = before;
+    }
+
+    /// The corner view's card: the app draws the view in its top, and under it are what plays
+    /// there and the buttons to open its page and to close it.
+    fn corner<'s>(&'s self, b: &mut Brush<'_, 's>, state: &FrameState, doc: Option<&'s Document>) {
+        let (Some(c), Some(at)) = (state.corner.as_ref(), self.corner_at(doc, state)) else { return };
+        // The brush turns what it is given for a language read from the right.
+        let card = self.turned(at.card);
+        let radius = self.corner.min(self.bh / 2.0);
+        b.fill("frame.corner", card, self.ink.surface, radius);
+        b.outline("frame.corner", card, self.ink.border, 1.0, radius);
+        let inside = b.say("frame.corner", "", "region", &c.label, card, false, None);
+        let before = b.inside.replace(inside);
+        let row = Rect::new(card.x, card.y + card.h - self.bh, card.w, self.bh);
+        let close = Rect::new(row.x + row.w - self.bh, row.y, self.bh, self.bh);
+        let open = Rect { x: close.x - self.bh, ..close };
+        let words = Rect::new(row.x + self.gap, row.y, (open.x - row.x - 2.0 * self.gap).max(0.0), row.h);
+        b.text("frame.corner", Cow::Owned(c.label.clone()), self.ty.label, self.ink.selected_text, words, Align::Start);
+        for (part, icon, r, say, action) in [
+            ("cornerExpand", "expand", open, format!("Open {}", c.label), Some(Cow::Owned(Action::navigate(c.to.clone())))),
+            ("cornerClose", "close", close, format!("Close {}", c.label), None),
+        ] {
+            b.icon("frame.corner", icon, r.inset(self.bh * 0.25), self.ink.icon);
+            b.say("frame.corner", part, "button", &say, r, false, None);
+            let k = usize::from(part == "cornerClose");
+            b.stop("frame.corner", part, r, self.bh / 2.0, self.group_focus(CORNER, k), action);
         }
         b.inside = before;
     }

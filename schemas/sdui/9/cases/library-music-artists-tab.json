@@ -1625,11 +1625,11 @@
         "editable": true,
         "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab", "view"],
         "sections": [{"id": "played", "title": "Recently played"}, {"id": "views", "title": "Tabs"}],
-        "url": "/api/v1/sdui/pages/library-music/personal"
+        "url": "/api/v2/screens/library-music/personal"
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-0d23eb9b09fecb44b6f1fbfa32b8fc20\"",
+        "etag": "W/\"sha256-d6e850598b88ce5d665efdc203455a4c\"",
         "source": "builtin",
         "ttlSeconds": 300
       }

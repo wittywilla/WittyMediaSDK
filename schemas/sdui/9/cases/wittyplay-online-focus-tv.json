@@ -58,7 +58,7 @@
               "scope": "wittyplay",
               "actions": [
                 {"id": "play", "label": "Resume", "action": {"type": "play", "item": "7101"}, "glyph": "a"},
-                {"id": "online", "label": "Play online", "action": {"type": "command", "item": "7101", "op": "wittyplay.room.create"}, "glyph": "x"},
+                {"id": "online", "label": "Play online", "action": {"type": "command", "item": "7101", "op": "wittyplay:room.create"}, "glyph": "x"},
                 {
                   "id": "options",
                   "label": "Options",
@@ -80,7 +80,7 @@
               "scope": "wittyplay",
               "actions": [
                 {"id": "play", "label": "Resume", "action": {"type": "play", "item": "7102"}, "glyph": "a"},
-                {"id": "online", "label": "Play online", "action": {"type": "command", "item": "7102", "op": "wittyplay.room.create"}, "glyph": "x"},
+                {"id": "online", "label": "Play online", "action": {"type": "command", "item": "7102", "op": "wittyplay:room.create"}, "glyph": "x"},
                 {
                   "id": "options",
                   "label": "Options",
@@ -101,7 +101,7 @@
               "scope": "wittyplay",
               "actions": [
                 {"id": "play", "label": "Play", "action": {"type": "play", "item": "7103"}, "glyph": "a"},
-                {"id": "online", "label": "Play online", "action": {"type": "command", "item": "7103", "op": "wittyplay.room.create"}, "glyph": "x"},
+                {"id": "online", "label": "Play online", "action": {"type": "command", "item": "7103", "op": "wittyplay:room.create"}, "glyph": "x"},
                 {
                   "id": "options",
                   "label": "Options",
@@ -621,7 +621,7 @@
                       {
                         "id": "filters",
                         "component": "FilterBar",
-                        "props": {"fields": ["genre", "minRating"], "sorts": ["title", "added", "rating", "oldest"], "target": "all-games"}
+                        "props": {"fields": ["genre", "minRating"], "sorts": ["title", "added", "rating", "released"], "target": "all-games"}
                       },
                       {
                         "id": "all-games",
@@ -1091,7 +1091,7 @@
                       "confirm": "Delete this memory?",
                       "icon": "warning",
                       "item": "$item",
-                      "op": "wittyplay.memory.delete",
+                      "op": "wittyplay:memory.delete",
                       "params": {"name": "$name"},
                       "title": "Delete this memory"
                     }
@@ -1119,7 +1119,7 @@
                     "props": {
                       "icon": "check",
                       "item": "$item",
-                      "op": "wittyplay.screenshot.keep",
+                      "op": "wittyplay:screenshot.keep",
                       "subtitle": "Saved to Memories with the game and the time.",
                       "title": "Keep"
                     }
@@ -1141,7 +1141,7 @@
               {
                 "id": "privacy",
                 "component": "Form",
-                "props": {"op": "wittyplay.online.set", "submitLabel": "Save", "title": "Privacy"},
+                "props": {"op": "wittyplay:online.set", "submitLabel": "Save", "title": "Privacy"},
                 "children": [
                   {"id": "rows", "component": "List", "props": {"title": ""}, "source": {"type": "wittyplay.privacy"}},
                   {
@@ -1432,66 +1432,91 @@
         ],
         "commands": [
           {
-            "op": "wittyplay.core.install",
+            "op": "wittyplay:core.install",
             "label": "Install the core",
             "method": "POST",
-            "path": "/api/modules/wittyplay/gaming/cores/{item}/install",
+            "path": "/api/v2/modules/wittyplay/gaming/cores/{item}/install",
             "description": "Cores & emulators, administrators: downloads a console's core (item: its ID) from the libretro build server, or downloads it again to update it."
           },
           {
-            "op": "wittyplay.core.remove",
+            "op": "wittyplay:core.remove",
             "label": "Remove the core",
             "method": "DELETE",
-            "path": "/api/modules/wittyplay/gaming/cores/{item}",
+            "path": "/api/v2/modules/wittyplay/gaming/cores/{item}",
             "description": "Cores & emulators, administrators: removes a core this server installed (item: its ID)."
           },
           {
-            "op": "wittyplay.console.core",
+            "op": "wittyplay:console.core",
             "label": "Choose the console's core",
             "method": "PUT",
-            "path": "/api/modules/wittyplay/gaming/consoles/{item}/core",
+            "path": "/api/v2/modules/wittyplay/gaming/consoles/{item}/core",
             "description": "Cores & emulators, administrators: the core a console (item: its ID) plays on unless a game has its own; params.value is an installed core's ID, empty for automatic. A select row adds value.",
             "body": "{\"core\":\"{value}\"}",
             "params": [{"name": "value", "type": "string", "label": "Core"}]
           },
           {
-            "op": "wittyplay.emulator.install",
+            "op": "wittyplay:emulator.install",
             "label": "Accept the licence and install",
             "method": "POST",
-            "path": "/api/modules/wittyplay/docker/emulators/{item}/install",
+            "path": "/api/v2/modules/wittyplay/docker/emulators/{item}/install",
             "description": "Cores & emulators, administrators: installs or updates a standalone emulator (item: its ID) in the background; params.license is the licence the row named, which must be the emulator's.",
             "body": "{\"license\":\"{license}\"}",
             "params": [{"name": "license", "type": "string", "label": "Licence accepted", "required": true}]
           },
           {
-            "op": "wittyplay.emulator.cancel",
+            "op": "wittyplay:emulator.cancel",
             "label": "Stop installing",
             "method": "DELETE",
-            "path": "/api/modules/wittyplay/docker/emulators/{item}/install",
+            "path": "/api/v2/modules/wittyplay/docker/emulators/{item}/install",
             "description": "Cores & emulators, administrators: stops a standalone emulator's download (item: its ID)."
           },
           {
-            "op": "wittyplay.emulator.remove",
+            "op": "wittyplay:emulator.remove",
             "label": "Remove the emulator",
             "method": "DELETE",
-            "path": "/api/modules/wittyplay/docker/emulators/{item}",
+            "path": "/api/v2/modules/wittyplay/docker/emulators/{item}",
             "description": "Cores & emulators, administrators: uninstalls a standalone emulator (item: its ID). Saves stay."
           },
           {
-            "op": "wittyplay.setup.done",
+            "op": "wittyplay:setup.done",
             "label": "Finish setting up",
             "method": "POST",
-            "path": "/api/modules/wittyplay/setup/games",
+            "path": "/api/v2/modules/wittyplay/setup/games",
             "description": "Administrators: WittyPlay's first-run step is done, so the server stops showing \"Finish setting up WittyPlay\".",
             "body": "{\"skip\":false}"
           },
           {
-            "op": "wittyplay.setup.later",
+            "op": "wittyplay:setup.later",
             "label": "Do this later",
             "method": "POST",
-            "path": "/api/modules/wittyplay/setup/games",
+            "path": "/api/v2/modules/wittyplay/setup/games",
             "description": "Administrators: WittyPlay's first-run step is put off; everything in it is in WittyPlay's Settings.",
             "body": "{\"skip\":true}"
+          },
+          {
+            "op": "wittyplay:memory.delete",
+            "label": "Delete this memory",
+            "description": "WittyPlay: deletes one of the profile's kept screenshots (item: the game's ID, params.name its name).",
+            "params": [{"name": "name", "type": "string", "label": "Screenshot", "required": true}]
+          },
+          {
+            "op": "wittyplay:online.set",
+            "label": "Save friends and privacy",
+            "description": "WittyPlay Online: what this profile lets friends know. params.sharePlaying (friends see the game) and params.appearOnline (appears online at all).",
+            "params": [
+              {"name": "sharePlaying", "type": "bool", "label": "Show friends what I play", "required": true},
+              {"name": "appearOnline", "type": "bool", "label": "Appear online", "required": true}
+            ]
+          },
+          {
+            "op": "wittyplay:room.create",
+            "label": "Open a room",
+            "description": "WittyPlay Online: opens the game being played (item: its session) to the friends who may see it, so they join with no code. Answers the host's code."
+          },
+          {
+            "op": "wittyplay:screenshot.keep",
+            "label": "Keep the screenshot",
+            "description": "WittyPlay: keeps a screenshot of the game being played (item: its session) in the profile's Memories."
           }
         ],
         "navigation": [
@@ -1587,7 +1612,7 @@
                   "image": {"url": "/api/items/7101/poster?w=320", "width": 320, "height": 427, "aspect": "3/4", "kind": "poster"},
                   "actions": [
                     {"id": "play", "label": "Resume", "action": {"type": "play", "item": "7101"}, "glyph": "a"},
-                    {"id": "online", "label": "Play online", "action": {"type": "command", "item": "7101", "op": "wittyplay.room.create"}, "glyph": "x"},
+                    {"id": "online", "label": "Play online", "action": {"type": "command", "item": "7101", "op": "wittyplay:room.create"}, "glyph": "x"},
                     {
                       "id": "options",
                       "label": "Options",
@@ -1615,7 +1640,7 @@
                   "image": {"url": "/api/items/7102/poster?w=320", "width": 320, "height": 427, "aspect": "3/4", "kind": "poster"},
                   "actions": [
                     {"id": "play", "label": "Resume", "action": {"type": "play", "item": "7102"}, "glyph": "a"},
-                    {"id": "online", "label": "Play online", "action": {"type": "command", "item": "7102", "op": "wittyplay.room.create"}, "glyph": "x"},
+                    {"id": "online", "label": "Play online", "action": {"type": "command", "item": "7102", "op": "wittyplay:room.create"}, "glyph": "x"},
                     {
                       "id": "options",
                       "label": "Options",
@@ -1643,7 +1668,7 @@
                   "image": {"url": "/api/items/7103/poster?w=320", "width": 320, "height": 427, "aspect": "3/4", "kind": "poster"},
                   "actions": [
                     {"id": "play", "label": "Play", "action": {"type": "play", "item": "7103"}, "glyph": "a"},
-                    {"id": "online", "label": "Play online", "action": {"type": "command", "item": "7103", "op": "wittyplay.room.create"}, "glyph": "x"},
+                    {"id": "online", "label": "Play online", "action": {"type": "command", "item": "7103", "op": "wittyplay:room.create"}, "glyph": "x"},
                     {
                       "id": "options",
                       "label": "Options",
@@ -1807,7 +1832,7 @@
         "editable": true,
         "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab", "view"],
         "sections": [{"id": "recent", "title": "Recent"}, {"id": "friends", "title": "Friends"}],
-        "url": "/api/v1/sdui/pages/online/personal"
+        "url": "/api/v2/screens/online/personal"
       },
       "regions": {
         "statusBar": [{"id": "who", "kind": "profile", "text": "Playing as Sam"}, {"id": "server", "kind": "server"}],
@@ -1819,7 +1844,7 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-0ec33b4099910535990bdc29de26bc98\"",
+        "etag": "W/\"sha256-7be49fdaa0d7f1eeb628a6f4bee16d18\"",
         "source": "builtin",
         "ttlSeconds": 300
       }

@@ -371,11 +371,11 @@
           {"id": "gap", "title": "Space"},
           {"id": "more", "title": "Elsewhere"}
         ],
-        "url": "/api/v1/sdui/pages/family-night/personal"
+        "url": "/api/v2/screens/family-night/personal"
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-29edf795c145102d10b4ff6cd34b3983\"",
+        "etag": "W/\"sha256-21813e14eac9d2b20580a0bc5a99f096\"",
         "source": "builtin",
         "ttlSeconds": 300
       }

@@ -17,6 +17,10 @@ wire! {
         /// What is shown.
         label: String,
         ;
+        /// A line under it, saying more.
+        hint: String,
+        /// It can't be chosen now.
+        disabled: bool,
     }
 }
 
@@ -210,6 +214,8 @@ wire! {
         feature: String,
         /// This module is installed and on.
         module: String,
+        /// The server can start this program: ffmpeg, djvulibre.
+        tool: String,
         /// The profile may use this.
         can: String,
         /// The profile can open a library of this kind.
@@ -428,8 +434,8 @@ wire! {
         props: Props,
         /// What is in it, in display order.
         children: Vec<Node>,
-        /// What activating it does.
-        action: Option<Action>,
+        /// What activating it does. Boxed: a node keeps its size small whether it has one or not.
+        action: Option<Box<Action>>,
         /// Its place in the focus order.
         focus: Option<Focus>,
         /// "" when ready; "deferred" (ask props.more.url for its items as it nears the screen),
@@ -457,13 +463,73 @@ wire! {
         url: String,
         /// The command.
         op: String,
-        /// More values, by kind: {"resume": true} for play.
+        /// More values, by kind: {"resume": true} for play; {"text"} for copy; {"filename"} for
+        /// download; {"name", "accept", "maxMb"} for upload, whose `name` is its name on its screen
+        /// (the app sends the file to the server's uploads route with `action=<screen>/<name>`).
         params: Props,
         /// "layer" shows the place over the screen.
         #[serde(rename = "as")]
         present: String,
         /// A question asked before it is carried out.
         confirm: String,
+        /// password or passwordAndCode: the person's password, and their sign-in code, are asked
+        /// for first and sent as `params.confirm` {password, code}.
+        reauth: String,
+        /// What someone must type before it can be carried out, such as the server's name.
+        phrase: String,
+    }
+}
+
+wire! {
+    /// A condition between controls: the control named, in the same List or Form, has the value
+    /// `equals`, or without it any value that isn't empty, false or 0. `not` turns it round.
+    ControlCondition {
+        /// The control's name.
+        name: String,
+        ;
+        /// The value it must have.
+        equals: Option<Value>,
+        /// It must not.
+        not: bool,
+    }
+}
+
+wire! {
+    /// What a command answers. An app does what it says, in this order: shows `errors` by their
+    /// controls and stops there; sets controls (`set`); swaps nodes (`replace`); asks for the page
+    /// or sections again (`refresh`); runs `go`; closes the layer (`close`); shows `message`.
+    Answer {
+        ;
+        /// What is wrong, by the name of the control it is about.
+        errors: BTreeMap<String, String>,
+        /// Values for the controls of the page under it, by name: a picker's choice.
+        set: BTreeMap<String, Value>,
+        /// Nodes that take the place of the page's nodes with the same IDs.
+        replace: Vec<Node>,
+        /// true: the whole page again; a list of section IDs: those again.
+        refresh: Option<Value>,
+        /// What to do next: a follow-up form, as a layer.
+        go: Option<Action>,
+        /// Closes the layer it was asked from.
+        close: bool,
+        /// A short note shown for a moment: "Saved".
+        message: String,
+        /// The note's tone: info, success, warning or error.
+        tone: String,
+    }
+}
+
+impl Document {
+    /// The page's dock: the Dock at its top level with something in it. A rendered page has one at
+    /// most, since [`crate::render`] joins a page's Docks into the first.
+    pub fn dock(&self) -> Option<&Node> {
+        self.root.children.iter().find(|n| n.component == "Dock" && !n.children.is_empty())
+    }
+
+    /// Whether the page's dock has buttons, and not only a key legend: a dock with only a legend
+    /// gets no column at the side, and is a bar with the legend at its end.
+    pub fn dock_has_buttons(&self) -> bool {
+        self.dock().is_some_and(|d| d.children.iter().any(|c| c.component != "KeyLegend"))
     }
 }
 
@@ -485,6 +551,88 @@ impl Item {
         } else {
             Some(Action::play(&self.play_id))
         }
+    }
+}
+
+/// Building an answer: `Answer::refresh().with_message("Saved", "success")`.
+impl Answer {
+    /// Ask for the page again, and nothing more.
+    pub fn refresh() -> Self {
+        Self { refresh: Some(Value::Bool(true)), ..Self::default() }
+    }
+
+    /// Ask for these sections again, through the section route.
+    pub fn refresh_sections<S: Into<String>>(ids: impl IntoIterator<Item = S>) -> Self {
+        Self::default().with_sections(ids)
+    }
+
+    /// A short note, shown for a moment: tone is "", "success", "warning" or "danger".
+    pub fn message(text: impl Into<String>, tone: impl Into<String>) -> Self {
+        Self::default().with_message(text, tone)
+    }
+
+    /// What someone typed that can't be kept, by control name. The form stays open.
+    pub fn errors<N: Into<String>, M: Into<String>>(errors: impl IntoIterator<Item = (N, M)>) -> Self {
+        Self::default().with_errors(errors)
+    }
+
+    /// An action to run next, such as a follow-up form as a layer.
+    pub fn go(action: Action) -> Self {
+        Self::default().with_go(action)
+    }
+
+    /// Close the layer the command came from.
+    pub fn close() -> Self {
+        Self { close: true, ..Self::default() }
+    }
+
+    /// And ask for the page again.
+    pub fn with_refresh(mut self) -> Self {
+        self.refresh = Some(Value::Bool(true));
+        self
+    }
+
+    /// And ask for these sections again.
+    pub fn with_sections<S: Into<String>>(mut self, ids: impl IntoIterator<Item = S>) -> Self {
+        let ids: Vec<Value> = ids.into_iter().map(|s| Value::String(s.into())).collect();
+        self.refresh = Some(Value::Array(ids));
+        self
+    }
+
+    /// And show a short note.
+    pub fn with_message(mut self, text: impl Into<String>, tone: impl Into<String>) -> Self {
+        (self.message, self.tone) = (text.into(), tone.into());
+        self
+    }
+
+    /// And these errors.
+    pub fn with_errors<N: Into<String>, M: Into<String>>(mut self, errors: impl IntoIterator<Item = (N, M)>) -> Self {
+        self.errors.extend(errors.into_iter().map(|(n, m)| (n.into(), m.into())));
+        self
+    }
+
+    /// And set this control of the page under it.
+    pub fn with_set(mut self, name: impl Into<String>, value: impl Into<Value>) -> Self {
+        self.set.insert(name.into(), value.into());
+        self
+    }
+
+    /// And swap these nodes in for the page's nodes with the same IDs.
+    pub fn with_replace(mut self, nodes: impl IntoIterator<Item = Node>) -> Self {
+        self.replace.extend(nodes);
+        self
+    }
+
+    /// And then run this.
+    pub fn with_go(mut self, action: Action) -> Self {
+        self.go = Some(action);
+        self
+    }
+
+    /// And close the layer.
+    pub fn with_close(mut self) -> Self {
+        self.close = true;
+        self
     }
 }
 
@@ -546,6 +694,9 @@ wire! {
         ttl_seconds: i64,
         /// Something on it is in progress: ask again this many seconds after the last answer.
         refresh_sec: i64,
+        /// The language its words are in, when it is not English: the catalogue's `words` locale the
+        /// app's own language was read as. What draws the page says its own words in it.
+        language: String,
     }
 }
 
@@ -667,6 +818,13 @@ wire! {
         actions: Vec<ItemAction>,
         /// What its QR code stands for.
         link: String,
+        /// A channel's timeline, for a time grid: what is on when, in order.
+        schedule: Vec<Programme>,
+        /// It is shown but can't be had now: a channel the person may not watch.
+        dim: bool,
+        /// A channel's live stream, as a route in the app (`/m/madeuptv/watch/7`): a time grid's
+        /// preview plays it, muted, once the highlight has settled on the channel.
+        live: String,
     }
 }
 
@@ -701,24 +859,28 @@ wire! {
 wire! {
     /// A control drawn in a list row.
     Control {
-        /// switch, select, field or slider.
+        /// switch, select, field, secret, slider, check, radio, path or colour. A secret is a
+        /// password or a pin: a kind of its own, so an app that doesn't know it draws nothing
+        /// rather than plain text.
         #[serde(rename = "type")]
         kind: String,
         ;
-        /// Its name in a Form.
+        /// Its name in a Form. Checks and radios that share a name are one choice.
         name: String,
-        /// True or false, a text or a number.
+        /// True or false, a text or a number; for a path that takes more than one, a list.
         value: Option<Value>,
         /// A select's choices.
         options: Vec<EnumOption>,
-        /// A slider's least.
-        #[serde(serialize_with = "crate::wire::whole")]
-        #[cfg_attr(feature = "schema", schemars(with = "f64"))]
-        min: f64,
-        /// A slider's most.
-        #[serde(serialize_with = "crate::wire::whole")]
-        #[cfg_attr(feature = "schema", schemars(with = "f64"))]
-        max: f64,
+        /// What a check or a radio stands for: the value its name has when it is chosen.
+        option: String,
+        /// A slider's least, or a number field's.
+        #[serde(serialize_with = "crate::wire::whole_or_none")]
+        #[cfg_attr(feature = "schema", schemars(with = "Option<f64>"))]
+        min: Option<f64>,
+        /// A slider's most, or a number field's.
+        #[serde(serialize_with = "crate::wire::whole_or_none")]
+        #[cfg_attr(feature = "schema", schemars(with = "Option<f64>"))]
+        max: Option<f64>,
         /// A slider's step.
         #[serde(serialize_with = "crate::wire::whole")]
         #[cfg_attr(feature = "schema", schemars(with = "f64"))]
@@ -731,8 +893,45 @@ wire! {
         max_length: i64,
         /// Whether a field has more than one line.
         multiline: bool,
-        /// What a field takes: text, number, url or search.
+        /// What a field takes: text, number, url, search, email, time (HH:MM) or date
+        /// (YYYY-MM-DD); what a secret is: password (the default) or pin.
         input: String,
+        /// The platform's hint for filling it in: current-password, new-password, one-time-code.
+        autocomplete: String,
+        /// A secret is stored: it shows as set and sends nothing unless a new one is typed. A
+        /// secret's value is never sent to an app.
+        has_value: bool,
+        /// A secret may be shown while it is typed: the app offers Show and Hide.
+        reveal: bool,
+        /// It must have a value.
+        required: bool,
+        /// A regular expression the whole of a field's text must match.
+        pattern: String,
+        /// The pattern in words, shown when it isn't matched.
+        pattern_hint: String,
+        /// The fewest characters of a field.
+        min_length: i64,
+        /// Another control whose value this one must have: "type it again".
+        matches: String,
+        /// What is wrong with it now. The server sets it; an app sets it when a check fails.
+        error: String,
+        /// A path's: folder or file.
+        pick: String,
+        /// Where a path's picker starts.
+        root: String,
+        /// A path's: the server's picker screen, shown as a layer. Choosing answers `set`.
+        browse: Option<Action>,
+        /// A path's: more than one may be chosen.
+        multiple: bool,
+        /// A colour's: it may be left empty, for none.
+        allow_empty: bool,
+        /// Its row shows only while this holds.
+        show_if: Option<ControlCondition>,
+        /// It can be changed only while this holds.
+        enabled_if: Option<ControlCondition>,
+        /// A command run as soon as it changes, with `params.name` and `params.value`. On failure it
+        /// goes back to what it was.
+        save: Option<Action>,
         /// Drawn dimmed and left out of focus.
         disabled: bool,
         /// Why it is.
@@ -750,6 +949,21 @@ wire! {
         start: i64,
         /// When it ends.
         end: i64,
+        /// Its ID in its module, for a time grid's slot.
+        id: String,
+        /// An episode's name, or the next line the source gives.
+        subtitle: String,
+        /// What kind of thing it is, in a few words: "2019, Drama". Some looks say it in place of
+        /// the subtitle.
+        details: String,
+        /// programme (the default) or gap: time with nothing known.
+        kind: String,
+        /// Marks after its title: new, live, recording, reminder, encrypted, favourite.
+        flags: Vec<String>,
+        /// What selecting it does in a time grid: watch, or ask.
+        action: Option<Action>,
+        /// What holding Select on it offers.
+        actions: Vec<ItemAction>,
     }
 }
 

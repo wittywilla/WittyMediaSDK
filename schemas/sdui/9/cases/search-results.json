@@ -321,7 +321,12 @@
           {
             "type": "SearchBox",
             "id": "q",
-            "props": {"placeholder": "Films, shows, music, books, games, people, channels", "autofocus": true, "query": "exam"},
+            "props": {
+              "placeholder": "Films, shows, music, books, games, people, channels",
+              "autofocus": true,
+              "clearLabel": "Clear the search",
+              "query": "exam"
+            },
             "action": {"type": "navigate", "to": "/search"},
             "focus": {"order": 1, "default": true}
           },
@@ -479,7 +484,6 @@
                         "type": "Card",
                         "id": "found-channels:lib-1",
                         "props": {"style": "poster", "shape": "poster", "title": "Channel A", "itemId": "lib-1", "kind": "channel"},
-                        "action": {"type": "navigate", "to": "/tv/watch/lib-1"},
                         "focus": {"order": 17, "group": "found-channels"},
                         "scope": "wittytv"
                       }
@@ -601,9 +605,9 @@
         "editable": true,
         "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab", "view"],
         "sections": [{"id": "q", "title": "Search box"}, {"id": "narrow", "title": "Filter and sort", "empty": true}, {"id": "scope", "title": "Tabs"}],
-        "url": "/api/v1/sdui/pages/search/personal"
+        "url": "/api/v2/screens/search/personal"
       },
-      "meta": {"generatedAt": "2026-11-11T19:30:00Z", "etag": "W/\"sha256-765574a08b657cdde5e20f24ef8b37dc\"", "source": "builtin"}
+      "meta": {"generatedAt": "2026-11-11T19:30:00Z", "etag": "W/\"sha256-9dde7c1e94864f8787b66f872c9d4562\"", "source": "builtin"}
     },
     "layout": {
       "page": {"title": "Search", "formFactor": "desktop", "breakpoint": "large", "density": "comfortable", "contentWidth": 1392, "sectionGap": 24},
@@ -616,6 +620,7 @@
           "role": "searchbox",
           "label": "Search",
           "text": {"placeholder": "Films, shows, music, books, games, people, channels", "query": "exam"},
+          "buttons": ["Clear the search"],
           "action": "navigate /search"
         },
         {"id": "scope", "type": "Tabs", "depth": 1, "role": "tablist", "label": "Search", "cards": 9},
@@ -763,7 +768,6 @@
           "text": {"title": "Channel A"},
           "lines": {"title": 1},
           "shows": ["title"],
-          "action": "navigate /tv/watch/lib-1",
           "scope": "wittytv"
         },
         {

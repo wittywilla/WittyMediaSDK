@@ -27,12 +27,25 @@ use zip::ZipArchive;
 pub const DIGESTS: &str = "META-INF/DIGESTS";
 /// The publisher's signature of that list.
 pub const SIGNATURE: &str = "META-INF/SIGNATURE";
-/// The most a package may be, opened up, so a small file can't fill a disk.
-const LARGEST: u64 = 4 << 30;
+/// The most a package may be, opened up, so a small file can't fill a disk. `witty pack` refuses
+/// to make a larger one.
+pub const LARGEST: u64 = 4 << 30;
 /// The most of a file that is read into memory.
 const TEXT: u64 = 8 << 20;
-/// The most files.
-const FILES: usize = 20_000;
+/// The most files. `witty pack` refuses to make a package with more.
+pub const FILES: usize = 20_000;
+
+/// Why a package of `files` files and `bytes` bytes opened up is more than a host installs, as
+/// the host says it; `None` when it fits. `witty pack` asks this before it writes a package.
+pub fn too_big(files: usize, bytes: u64) -> Option<String> {
+    if files > FILES {
+        Some(format!("it has {files} files, and may have {FILES}"))
+    } else if bytes > LARGEST {
+        Some(format!("it is {bytes} bytes opened up, and may be {LARGEST}"))
+    } else {
+        None
+    }
+}
 
 type Result<T> = std::result::Result<T, Vec<Diagnostic>>;
 
@@ -68,8 +81,8 @@ impl Package {
         let bad = |e: String| problem("WM6005", file, e);
         let f = File::open(file).map_err(|e| bad(e.to_string()))?;
         let zip = ZipArchive::new(BufReader::new(f)).map_err(|e| bad(e.to_string()))?;
-        if zip.len() > FILES {
-            return Err(bad(format!("it has {} files, and may have {FILES}", zip.len())));
+        if let Some(why) = too_big(zip.len(), 0) {
+            return Err(bad(why));
         }
         let mut p = Self { file: file.into(), zip, list: vec![], digests: BTreeMap::new() };
         p.list = p.small(DIGESTS)?.ok_or_else(|| bad(format!("it has no {DIGESTS}")))?;
@@ -85,9 +98,10 @@ impl Package {
         }
         for i in 0..p.zip.len() {
             let f = p.zip.by_index_raw(i).map_err(|e| bad(e.to_string()))?;
-            let known = p.digests.contains_key(f.name()) || [DIGESTS, SIGNATURE].contains(&f.name());
+            let name = f.name().map_err(|e| bad(e.to_string()))?;
+            let known = p.digests.contains_key(name.as_ref()) || [DIGESTS, SIGNATURE].contains(&name.as_ref());
             if !known || !f.is_file() || f.is_symlink() {
-                return Err(bad(format!("{:?} isn't a file the package lists", f.name())));
+                return Err(bad(format!("{name:?} isn't a file the package lists")));
             }
         }
         Ok(p)
@@ -134,7 +148,7 @@ impl Package {
                 Some(d) => {
                     let path = d.join(name);
                     std::fs::create_dir_all(path.parent().unwrap_or(d)).map_err(io)?;
-                    Some(create(&path, name.starts_with("bin/")).map_err(io)?)
+                    Some(create(&path, name.starts_with("bin/") || name.starts_with("bundled/")).map_err(io)?)
                 }
             };
             let (mut hash, mut piece) = (Sha256::new(), vec![0; 64 << 10]);
@@ -143,7 +157,7 @@ impl Package {
                 if n == 0 {
                     break;
                 }
-                left = left.checked_sub(n as u64).ok_or_else(|| bad("the package is too large, opened up".into()))?;
+                left = left.checked_sub(n as u64).ok_or_else(|| bad(too_big(0, LARGEST + 1).expect("over")))?;
                 hash.update(&piece[..n]);
                 if let Some(o) = &mut out {
                     o.write_all(&piece[..n]).map_err(io)?;
@@ -157,9 +171,13 @@ impl Package {
         Ok(())
     }
 
-    /// The platforms it has programs for, such as `linux-x64`. None for a module without programs.
+    /// The platforms it has programs or bundled native files for, such as `linux-x64`. None for a
+    /// module without programs.
     pub fn platforms(&self) -> BTreeSet<String> {
-        self.digests.keys().filter_map(|n| n.strip_prefix("bin/")?.split('/').next()).map(str::to_owned).collect()
+        let under = |n: &str| {
+            n.strip_prefix("bin/").or_else(|| n.strip_prefix("bundled/")).and_then(|r| r.split_once('/')).map(|(p, _)| p.to_owned())
+        };
+        self.digests.keys().filter_map(|n| under(n)).collect()
     }
 
     /// Its manifest.
@@ -201,6 +219,37 @@ pub fn verify(file: &Path, key: Option<&str>) -> Result<(Manifest, String)> {
     let by = p.signed(key)?;
     p.files(None)?;
     Ok((p.manifest()?, by))
+}
+
+/// Whether a server with module API `has` (as `7.2`) can run what needs `needs`.
+pub fn has_api(has: &str, needs: &str) -> bool {
+    let number = |s: &str| -> Option<(u64, u64)> {
+        let (a, b) = s.split_once('.').unwrap_or((s, "0"));
+        Some((a.parse().ok()?, b.parse().ok()?))
+    };
+    number(has).zip(number(needs)).is_some_and(|(h, n)| h.0 == n.0 && h.1 >= n.1)
+}
+
+/// Everything a module needs that a server doesn't offer, each with the range it asks for: the
+/// server's version, the module API, and the shared features it uses and can't do without.
+/// `features` are those on offer, by name, with their versions.
+pub fn needs(m: &Manifest, server: &str, api: &str, features: &BTreeMap<String, String>) -> Vec<Diagnostic> {
+    let mut found = vec![];
+    let mut wrong = |at: &str, why: String| found.extend(problem("WM6010", Path::new(FILE), why).into_iter().map(|d| d.at(FILE, at)));
+    if !has_api(api, &m.api) {
+        wrong("/api", format!("it needs module API {}, and this server has {api}", m.api));
+    }
+    if witty_manifest::fits(&m.server, server) != Some(true) {
+        wrong("/server", format!("it runs on servers {}, and this one is {server}", m.server));
+    }
+    for (i, u) in m.uses.iter().enumerate().filter(|(_, u)| !u.optional) {
+        let has = features.get(&u.name);
+        if has.is_none_or(|v| witty_manifest::fits(&u.range, v) != Some(true)) {
+            let offered = has.map_or_else(|| "no module offers".into(), |v| format!("is offered at {v}"));
+            wrong(&format!("/uses/{i}"), format!("it needs {} {}, which {offered}", u.name, u.range));
+        }
+    }
+    found
 }
 
 /// The host a package is installed on.
@@ -249,19 +298,14 @@ pub fn install(file: &Path, key: Option<&str>, host: &Host<'_>, modules: &Path, 
     if let Some(e) = withdrawal.as_ref().filter(|e| e.severity == Severity::Security) {
         return Err(problem("WM6012", file, format!("{} {} was withdrawn for security on {}: {}", m.id, m.version, e.at, e.reason)));
     }
-    let number = |s: &str| -> Option<(u64, u64)> {
-        let (a, b) = s.split_once('.').unwrap_or((s, "0"));
-        Some((a.parse().ok()?, b.parse().ok()?))
-    };
-    let (has, needs) = (number(host.api), number(&m.api));
-    if !has.zip(needs).is_some_and(|(h, n)| h.0 == n.0 && h.1 >= n.1) {
+    if !has_api(host.api, &m.api) {
         return Err(wrong(format!("it needs module API {}, and this server has {}", m.api, host.api)));
     }
     if witty_manifest::fits(&m.server, host.version) != Some(true) {
         return Err(wrong(format!("it runs on servers {}, and this one is {}", m.server, host.version)));
     }
     for (name, process) in &m.processes {
-        let program = format!("bin/{}/{}", host.platform, process.program(name));
+        let program = process.path(name, host.platform);
         if !p.digests.contains_key(&program) && !p.digests.contains_key(&format!("{program}.exe")) {
             return Err(wrong(format!("it has no program {name} for {}", host.platform)));
         }
@@ -317,4 +361,23 @@ fn names_every_system_can_use() {
     for n in ["", "/a", "a//b", "../a", "a/..", ".", "a\\b", "C:a", "nul", "web/CON.txt", "com1", "a.", "a ", "a\nb", "a?"] {
         assert!(!usable(n), "{n:?}");
     }
+}
+
+#[cfg(test)]
+#[test]
+fn a_server_says_everything_it_doesnt_offer() {
+    let m = witty_manifest::parse(
+        r#"{"id":"hello","name":"H","version":"1.0.0","publisher":"someone","license":"MIT","status":"stable","api":"7.2",
+        "server":">=0.10.0-alpha","uses":[{"name":"disc.analysis","range":"^1.2.0"},{"name":"example.extra","range":"^1.0.0","optional":true}]}"#,
+    )
+    .unwrap();
+    let offers = |v: &str| BTreeMap::from([("disc.analysis".to_owned(), v.to_owned())]);
+    assert!(needs(&m, "0.10.1-alpha", "7.2", &offers("1.3.0")).is_empty());
+    let found = needs(&m, "0.9.5", "7.1", &offers("1.0.0"));
+    assert_eq!(
+        found.iter().map(|d| (d.code.as_str(), d.pointer.as_str())).collect::<Vec<_>>(),
+        [("WM6010", "/api"), ("WM6010", "/server"), ("WM6010", "/uses/0")]
+    );
+    assert!(found[2].message.contains("^1.2.0") && found[2].message.contains("1.0.0"), "{}", found[2].message);
+    assert!(needs(&m, "0.10.1-alpha", "7.2", &BTreeMap::new())[0].message.contains("no module offers"));
 }

@@ -5,7 +5,7 @@
 //! device, else the server's, else the app's.
 
 use crate::catalogue::{catalogue, experience};
-use crate::{EnumOption, Issue, RegionPlacements, Severity, suggest, validate_placements};
+use crate::{EnumOption, Issue, RegionPlacements, Severity, suggest};
 use std::collections::BTreeMap;
 
 /// The look of a server nobody changed.
@@ -115,16 +115,20 @@ impl ExperiencePolicy {
         found.map_or(DEFAULT_EXPERIENCE, |look| &look.id)
     }
 
-    /// The looks a profile may choose from.
-    pub fn options(&self) -> Vec<EnumOption> {
+    /// The looks a profile may choose from. Where a look is required of the profile, that is the
+    /// only one: the choice is shown locked, whatever else is allowed.
+    pub fn options(&self, profile: &str, kids: bool) -> Vec<EnumOption> {
+        let required = self.required.as_ref().and_then(|r| r.resolve(profile, kids).0);
+        let required = required.as_ref().and_then(|r| experience(&r.value));
         catalogue()
             .experiences
             .iter()
-            .filter(|e| self.allows(&e.id))
-            .map(|e| EnumOption { value: e.id.clone(), label: e.name.clone() })
+            .filter(|e| required.map_or_else(|| self.allows(&e.id), |r| r.id == e.id))
+            .map(|e| EnumOption { value: e.id.clone(), label: e.name.clone(), ..EnumOption::default() })
             .collect()
     }
 
+    #[cfg(feature = "tools")]
     /// Checks what an administrator chose.
     pub fn validate(&self) -> Vec<Issue> {
         let all: Vec<_> = catalogue().experiences.iter().map(|e| e.id.clone()).collect();
@@ -162,7 +166,7 @@ impl ExperiencePolicy {
             err(format!("/default/{ff}"), suggest(ff, form_factors), format!("{ff:?} is not a form factor"));
         }
         for (id, placements) in known {
-            out.extend(validate_placements(placements, &format!("/placements/{id}")));
+            out.extend(crate::validate_placements(placements, &format!("/placements/{id}")));
         }
         out
     }

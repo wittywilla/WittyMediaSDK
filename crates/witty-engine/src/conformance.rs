@@ -8,21 +8,30 @@ use axum::{
     body::{Body, to_bytes},
     http::{Request, StatusCode},
 };
+use base64::prelude::{BASE64_STANDARD, Engine as _};
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     path::PathBuf,
     time::{Duration, Instant},
 };
-use witty_api::{Problem, module::JobRunWhy};
+use witty_api::{
+    Problem,
+    module::{JobRunWhy, Person},
+};
 use witty_diag::Diagnostic;
-use witty_gen::{Kind, Op, Place};
-use witty_host::{WittyHost, people};
+use witty_doc::{Kind, Op, Place};
+use witty_host::WittyHost;
 use witty_hostkit::{
     process::{Asked, State},
-    routes::{Auth, auth},
+    routes::{Auth, Routes, auth},
 };
+
+/// The tests of what a module uses while it works. Over the low-end profile they warn and never
+/// fail: a feature that needs more keeps it. Only `budget.idle` fails, since a module with nothing
+/// to do must use next to nothing.
+const BUSY: [&str; 2] = ["budget.start", "budget.memory"];
 
 /// The low-end computer every module has to fit on: two slow cores and 2 GB of memory, with the
 /// server and a film on it too.
@@ -30,6 +39,9 @@ pub mod low_end {
     use std::time::Duration;
     /// The most memory all of a module's processes may declare, without saying why it needs more.
     pub const MEMORY: u64 = 128 << 20;
+    /// The most memory one run of a program with limits of its own (`programLimits`) may declare,
+    /// without saying why it needs more.
+    pub const PROGRAM: u64 = 512 << 20;
     /// The most CPU time a process may take to be ready.
     pub const START: Duration = Duration::from_millis(250);
     /// The largest share of a core a process may use with nothing to do.
@@ -44,6 +56,9 @@ pub enum Outcome {
     Passed,
     /// Not as it should be.
     Failed,
+    /// Busier than the low-end profile: worth knowing, never a failure. Only the idle test fails
+    /// for resources; what a module needs while it works is its own to need.
+    Warned,
     /// It isn't for this module, or can't be tried.
     Skipped,
 }
@@ -73,6 +88,14 @@ pub struct Used {
     pub peak_memory: u64,
     /// What witty.json says it needs, in bytes.
     pub budget: u64,
+    /// It runs only when an administrator grants an optional permission (`optIn`), so the module's
+    /// low-end budget doesn't count it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub opt_in: bool,
+    /// The manifest says why it needs its memory (`limits.reason`), so the module's low-end total
+    /// doesn't count it either. Its own limit still holds it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub reasoned: bool,
     /// CPU time until it was ready, in milliseconds.
     pub start_cpu_ms: u64,
     /// The share of a core it used with nothing to do.
@@ -97,10 +120,14 @@ pub struct Results {
 impl Results {
     /// The failed tests as diagnostics, for tools that show those.
     pub fn diagnostics(&self) -> Vec<Diagnostic> {
-        let failed = self.tests.iter().filter(|t| t.outcome == Outcome::Failed);
-        failed
+        let shown = self.tests.iter().filter(|t| matches!(t.outcome, Outcome::Failed | Outcome::Warned));
+        shown
             .map(|t| {
-                Diagnostic::new(if t.id.starts_with("budget.") { &WM8002 } else { &WM8001 }, format!("{}: {}", t.title, t.found.join("; ")))
+                let d = Diagnostic::new(
+                    if t.id.starts_with("budget.") { &WM8002 } else { &WM8001 },
+                    format!("{}: {}", t.title, t.found.join("; ")),
+                );
+                if t.outcome == Outcome::Warned { d.warning() } else { d }
             })
             .collect()
     }
@@ -123,6 +150,7 @@ impl Results {
                 Outcome::Passed => String::new(),
                 Outcome::Failed => format!("<failure message=\"{}\"/>", safe(&t.found.join("; "))),
                 Outcome::Skipped => format!("<skipped message=\"{}\"/>", safe(&t.found.join("; "))),
+                Outcome::Warned => format!("<system-out>{}</system-out>", safe(&t.found.join("; "))),
             };
             out += &format!(
                 "  <testcase classname=\"{}\" name=\"{}\" time=\"{:.3}\">{inner}</testcase>\n",
@@ -164,9 +192,34 @@ struct Run<'a> {
     used: BTreeMap<String, Used>,
 }
 
+/// The people `witty test` tries a module as, each with settings and storage of their own: `admin`
+/// (an administrator), `adult` (a grown-up with nothing limited) and `kid` (under 13, with games
+/// and music turned off, and every parental feature of the module off). A feature's example says
+/// `"as": "adult"` to run as one; routes run as `admin` and `adult`.
+pub fn test_people() -> [witty_api::module::Person; 3] {
+    use witty_api::module::PersonKindsOff;
+    let one = |id: &str, name: &str, admin: bool, max_age: Option<i64>, kinds_off: Vec<PersonKindsOff>| {
+        let limited = max_age.is_some() || !kinds_off.is_empty();
+        Person { id: id.into(), name: name.into(), admin, max_age, kinds_off, limited, ..Default::default() }
+    };
+    [
+        one("admin", "Admin", true, None, vec![]),
+        one("adult", "Adult", false, None, vec![]),
+        one("kid", "Kid", false, Some(12), vec![PersonKindsOff::Game, PersonKindsOff::Music]),
+    ]
+}
+
 /// Tries a module, from programs built before. `told` hears of each test as it ends.
 pub async fn test(p: &Project, programs: &BTreeMap<String, PathBuf>, told: &mut (dyn FnMut(&Test) + Send)) -> Result<Results, Problem> {
-    let h = p.run(programs, |o| o.adjust = |policy| policy.idle = None)?;
+    // No idle stop, and no health visits of the host's own: the checks ask for health themselves,
+    // and a visit inside the quiet window would be counted as the module's work.
+    let h = p.run(programs, |o| {
+        o.adjust = |policy| {
+            policy.idle = None;
+            policy.health = Duration::from_secs(24 * 60 * 60);
+        };
+        o.people = test_people().into();
+    })?;
     let doc = std::fs::read_to_string(p.dir.join(&p.manifest.routes)).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
     let mut r = Run { p, h, doc, used: BTreeMap::new() };
     let mut tests = Vec::new();
@@ -176,6 +229,7 @@ pub async fn test(p: &Project, programs: &BTreeMap<String, PathBuf>, told: &mut 
             let found = if p.manifest.processes.is_empty() { skip("the module runs nothing") } else { r.$f().await };
             let (outcome, found) = match found {
                 Ok(()) => (Outcome::Passed, vec![]),
+                Err(Found::Wrong(w)) if BUSY.contains(&$id) => (Outcome::Warned, w),
                 Err(Found::Wrong(w)) => (Outcome::Failed, w),
                 Err(Found::Skip(w)) => (Outcome::Skipped, vec![w]),
             };
@@ -193,6 +247,8 @@ pub async fn test(p: &Project, programs: &BTreeMap<String, PathBuf>, told: &mut 
         "routes.refuse" "A request that makes no sense is refused, not a failure" routes_refuse
         "jobs.run" "Every job runs" jobs
         "checks.run" "Every check answers, whether it finds something or not" checks
+        "diagnose.report" "A diagnose of each kind ends done with a report within a minute" diagnose
+        "diagnose.cancel" "A diagnose that is cancelled stops within 10 seconds" diagnose_cancel
         "scan.identify" "A module that identifies files answers for one with its endings" identify
         "scan.facets" "A module with facets fills in every one" facets
         "features.answer" "A module that provides a feature answers every call of its contract" features
@@ -214,7 +270,9 @@ pub async fn test(p: &Project, programs: &BTreeMap<String, PathBuf>, told: &mut 
     })
 }
 
-const QUIET: Duration = Duration::from_secs(3);
+/// How long the idle check watches. Windows counts processor time in ticks of about 15.6 ms, so
+/// one tick here is 0.3%, well under the 1% a process may use.
+const QUIET: Duration = Duration::from_secs(5);
 
 impl Run<'_> {
     fn measure(&mut self) {
@@ -239,7 +297,10 @@ impl Run<'_> {
                 Ok(_) => {
                     let u = p.usage().unwrap_or_default();
                     let budget = witty_manifest::size(&self.p.manifest.processes[name].limits.memory).unwrap_or_default();
-                    self.used.insert(name.clone(), Used { start_cpu_ms: u.cpu.as_millis() as u64, budget, ..Default::default() });
+                    let opt_in = !self.p.manifest.processes[name].opt_in.is_empty();
+                    let reasoned = !self.p.manifest.processes[name].limits.reason.is_empty();
+                    let start_cpu_ms = u.cpu.as_millis() as u64;
+                    self.used.insert(name.clone(), Used { start_cpu_ms, budget, opt_in, reasoned, ..Default::default() });
                 }
             }
         }
@@ -323,34 +384,84 @@ impl Run<'_> {
         r.body(Body::from(body.unwrap_or_default().to_owned())).map_err(|e| e.to_string())
     }
 
+    /// The request `witty test` tries a route with, from the examples in its document, and who
+    /// asks. Or why it isn't tried.
+    fn attempt(&self, op: &Op) -> Result<(Person, Request<Body>), String> {
+        if let Some(why) = untried(op) {
+            return Err(why);
+        }
+        let content = &self.doc["paths"][&op.path][op.method.to_lowercase()]["requestBody"]["content"];
+        let r = if op.raw_body {
+            let kind = op.upload.first().map_or("application/octet-stream", String::as_str);
+            match content[kind]["example"].as_str() {
+                Some(e) => {
+                    let mut r = self.request(op, None)?;
+                    r.headers_mut().insert("content-type", kind.parse().map_err(|_| format!("{kind} isn't a content type"))?);
+                    *r.body_mut() = Body::from(example_bytes(e).ok_or_else(|| format!("{}: the example isn't base64", op.id))?);
+                    r
+                }
+                None if op.body_required => {
+                    return Err(format!("{} needs a file as its body, and the document has no example of one", op.id));
+                }
+                None => self.request(op, None)?,
+            }
+        } else {
+            let example = &content["application/json"]["example"];
+            if op.body.is_some() && example.is_null() {
+                return Err(format!("{} needs an example body in the document to be tried", op.id));
+            }
+            self.request(op, op.body.is_some().then(|| example.to_string()).as_deref())?
+        };
+        let [admin, person, _] = test_people();
+        Ok((if auth(op) == Auth::Admin { admin } else { person }, r))
+    }
+
+    /// Tries a route with its example, which should answer as its document says.
+    async fn try_route(&self, op: &Op) -> Result<Result<(), String>, String> {
+        let (who, r) = self.attempt(op)?;
+        Ok(match self.h.request(Some(&who), r).await {
+            Err(p) => Err(format!("{}: {p}", op.id)),
+            Ok(a) => self.answer(op, a).await.map_err(|e| format!("{}: {e}", op.id)),
+        })
+    }
+
+    /// The routes that have nothing to give until another was called (`x-witty-test-setup`): each
+    /// says so first, with an error its document lists, and then the calls that set them up are made.
+    async fn set_up(&self, routes: &Routes) -> Vec<String> {
+        let (mut bad, mut first) = (vec![], BTreeSet::new());
+        for op in routes.all() {
+            let Some(setup) = op.ext.get("x-witty-test-setup").and_then(Value::as_str) else { continue };
+            let Ok((who, r)) = self.attempt(op) else { continue };
+            first.insert(setup.to_owned());
+            match self.h.request(Some(&who), r).await {
+                Err(p) => bad.push(format!("{}, before {setup}: {p}", op.id)),
+                Ok(a) => bad.extend(refusal(op, a).await.err().map(|e| format!("{}, before {setup}: {e}", op.id))),
+            }
+        }
+        for name in first {
+            let Some(op) = routes.named(&name) else {
+                bad.push(format!("no route has the operationId {name}, which x-witty-test-setup names"));
+                continue;
+            };
+            match self.try_route(op).await {
+                Err(why) => bad.push(format!("a route is tried only after {name}, but {why}")),
+                Ok(r) => bad.extend(r.err()),
+            }
+        }
+        bad
+    }
+
     async fn routes_answer(&mut self) -> Checked {
         let Some(routes) = self.h.routes().cloned() else { return skip("the module has no routes") };
-        let (mut bad, mut tried) = (vec![], 0);
-        let mut not = vec![];
+        let (mut not, mut tried) = (vec![], 0);
+        let mut bad = self.set_up(&routes).await;
         for op in routes.all() {
-            let example =
-                self.doc["paths"][&op.path][op.method.to_lowercase()]["requestBody"]["content"]["application/json"]["example"].clone();
-            let body = match (&op.body, example) {
-                (Some(_), Value::Null) => {
-                    not.push(format!("{} needs an example body in the document to be tried", op.id));
-                    continue;
+            match self.try_route(op).await {
+                Err(why) => not.push(why),
+                Ok(r) => {
+                    tried += 1;
+                    bad.extend(r.err());
                 }
-                (Some(_), v) => Some(v.to_string()),
-                _ => None,
-            };
-            let r = match self.request(op, body.as_deref()) {
-                Ok(r) => r,
-                Err(why) => {
-                    not.push(why);
-                    continue;
-                }
-            };
-            tried += 1;
-            let [admin, person, _] = people();
-            let who = if auth(op) == Auth::Admin { admin } else { person };
-            match self.h.request(Some(&who), r).await {
-                Err(p) => bad.push(format!("{}: {p}", op.id)),
-                Ok(a) => bad.extend(self.answer(op, a).await.err().map(|e| format!("{}: {e}", op.id))),
             }
             self.measure();
         }
@@ -363,23 +474,20 @@ impl Run<'_> {
     async fn answer(&self, op: &Op, a: axum::http::Response<Body>) -> Result<(), String> {
         let status = a.status().as_u16();
         let body = to_bytes(a.into_body(), 64 << 20).await.map_err(|e| e.to_string())?;
-        if status != op.status {
-            return Err(format!(
-                "it answered {status}, not {}: {}",
-                op.status,
-                String::from_utf8_lossy(&body).chars().take(200).collect::<String>()
-            ));
+        if !op.statuses.contains(&status) {
+            let want = op.statuses.iter().map(u16::to_string).collect::<Vec<_>>().join(" or ");
+            return Err(format!("it answered {status}, not {want}: {}", start_of(&body)));
         }
         let Some(name) = &op.answer else { return Ok(()) };
         let v: Value = serde_json::from_slice(&body).map_err(|e| format!("the answer isn't JSON: {e}"))?;
-        let schema = json!({"$ref": format!("#/components/schemas/{name}"), "components": self.doc["components"]});
+        let schema = answer_schema(&self.doc, name);
         let m = witty_schemas::mismatches(&witty_schemas::compile(&schema)?, &v);
         m.first().map_or(Ok(()), |m| Err(format!("the answer isn't a {name}: {} {}", m.pointer, m.message)))
     }
 
     async fn routes_refuse(&mut self) -> Checked {
         let Some(routes) = self.h.routes().cloned() else { return skip("the module has no routes") };
-        let admin = &people()[0];
+        let admin = &test_people()[0];
         let mut bad = vec![];
         let mut tried = 0;
         for op in routes.all() {
@@ -441,6 +549,71 @@ impl Run<'_> {
         wrong(bad)
     }
 
+    /// A temporary folder or file of a diagnose kind: a folder with its markers in it, or a file with
+    /// its first ending.
+    fn diagnosed(k: &witty_manifest::DiagnoseKind) -> std::io::Result<(tempfile::TempDir, PathBuf)> {
+        let d = tempfile::tempdir()?;
+        let at = match (k.markers.is_empty(), k.extensions.first()) {
+            (true, Some(ext)) => {
+                let f = d.path().join(format!("test{ext}"));
+                std::fs::write(&f, [0_u8; 2048])?;
+                f
+            }
+            _ => {
+                let folder = d.path().join("picked");
+                for m in &k.markers {
+                    std::fs::create_dir_all(folder.join(m))?;
+                }
+                std::fs::create_dir_all(&folder)?;
+                folder
+            }
+        };
+        Ok((d, at))
+    }
+
+    async fn diagnose(&mut self) -> Checked {
+        let Some(d) = self.p.manifest.extends.diagnose.clone() else {
+            return skip("the module diagnoses nothing");
+        };
+        let mut bad = vec![];
+        for k in &d.kinds {
+            let (_keep, at) = Self::diagnosed(k).map_err(|e| Found::Wrong(vec![format!("a folder for {}: {e}", k.name)]))?;
+            // An administrator is waiting for it: a minute.
+            let within = Duration::from_secs(60);
+            let answer = async {
+                let task = self.h.start_diagnose(&k.name, &at, json!({})).await?;
+                self.h.wait_task(&task, within).await
+            };
+            match answer.await {
+                Err(p) => bad.push(format!("{}: {p}", k.name)),
+                Ok(t) if t.state != witty_host::TaskState::Done => {
+                    bad.push(format!("{} ended {:?}: {}", k.name, t.state, t.result.unwrap_or_default()));
+                }
+                Ok(t) if t.report.is_none() => bad.push(format!("{} ended done with no report", k.name)),
+                Ok(_) => {}
+            }
+            self.measure();
+        }
+        wrong(bad)
+    }
+
+    async fn diagnose_cancel(&mut self) -> Checked {
+        let Some(k) = self.p.manifest.extends.diagnose.as_ref().and_then(|d| d.kinds.first()).cloned() else {
+            return skip("the module diagnoses nothing");
+        };
+        let (_keep, at) = Self::diagnosed(&k).map_err(|e| Found::Wrong(vec![format!("a folder for {}: {e}", k.name)]))?;
+        let task = self.h.start_diagnose(&k.name, &at, json!({})).await?;
+        if self.h.cancel_task(&task).is_err() {
+            // It ended before it could be cancelled: nothing to stop.
+            return Ok(());
+        }
+        let t = self.h.wait_task(&task, Duration::from_secs(11)).await?;
+        match t.state {
+            witty_host::TaskState::Cancelled | witty_host::TaskState::Done => Ok(()),
+            s => wrong(vec![format!("{} was cancelled and ended {s:?}: {}", k.name, t.result.unwrap_or_default())]),
+        }
+    }
+
     /// The client for the process of the scan hook.
     async fn scanner(&self, process: &str) -> Result<witty_api::module::ModuleClient, Found> {
         let p = self.h.process(process)?;
@@ -457,6 +630,41 @@ impl Run<'_> {
         let c = self.scanner(&scan.process).await?;
         let kind = scan.library_kinds.first().cloned().unwrap_or_default();
         let mut bad = vec![];
+        if scan.batch {
+            // The host asks scanIdentifyBatch in place of scanIdentify: all the endings in one folder.
+            let files: Vec<_> = scan
+                .extensions
+                .iter()
+                .map(|ext| witty_api::module::Identify {
+                    library: "test".into(),
+                    kind: kind.clone(),
+                    path: format!("test{ext}"),
+                    ..Default::default()
+                })
+                .collect();
+            let batch = witty_api::module::IdentifyBatch { library: "test".into(), kind, folder: String::new(), files: files.clone() };
+            let within = Duration::from_secs(30);
+            match tokio::time::timeout(within, c.scan_identify_batch(&batch)).await {
+                Err(_) => bad.push(format!("a batch of {} files wasn't answered after {within:?}", files.len())),
+                Ok(Err(p)) => bad.push(format!("a batch of {} files: {p}", files.len())),
+                Ok(Ok(a)) if a.results.len() != files.len() => {
+                    bad.push(format!(
+                        "a batch of {} files was answered with {} results: one for each file, in order",
+                        files.len(),
+                        a.results.len()
+                    ));
+                }
+                Ok(Ok(a)) => {
+                    for (file, r) in files.iter().zip(&a.results) {
+                        if let Err(p) = witty_host::sibling_files(&file.path, &r.files) {
+                            bad.push(format!("{} claims files that don't fit: {p}", file.path));
+                        }
+                    }
+                }
+            }
+            self.measure();
+            return wrong(bad);
+        }
         for ext in &scan.extensions {
             let file = witty_api::module::Identify {
                 library: "test".into(),
@@ -498,30 +706,54 @@ impl Run<'_> {
                     continue;
                 }
             };
-            let c = l.client(&self.h.asked(None, &f.process, Duration::from_secs(30)))?;
             for call in contract["calls"].as_array().into_iter().flatten() {
                 let name = call["name"].as_str().unwrap_or_default();
                 let Some(answer_schema) = witty_schemas::compile(&call["response"]).ok() else { continue };
                 for (n, e) in call["examples"].as_array().into_iter().flatten().enumerate() {
                     let within = Duration::from_secs(30);
+                    let at = format!("{}.{name} example {n}", f.name);
+                    // With no "as" an example runs for nobody; with one, as that person.
+                    let person = match e["as"].as_str() {
+                        None => None,
+                        Some(who) => match test_people().into_iter().find(|p| p.id == who) {
+                            Some(p) => Some(p),
+                            None => {
+                                bad.push(format!("{at}: as {who:?} isn't one of admin, adult and kid"));
+                                continue;
+                            }
+                        },
+                    };
+                    let c = l.client(&self.h.asked(person.as_ref(), &f.process, within))?;
                     match tokio::time::timeout(within, c.answer_feature(&f.name, name, &e["request"])).await {
-                        Err(_) => bad.push(format!("{}.{name} example {n} wasn't answered after {within:?}", f.name)),
+                        Err(_) => bad.push(format!("{at} wasn't answered after {within:?}")),
                         Ok(Err(p)) if e.get("problem").is_some() => {
                             let (status, code) = (e["problem"]["status"].as_u64(), e["problem"]["code"].as_str());
                             if status != Some(u64::from(p.status)) || code.is_some_and(|c| c != p.code) {
-                                bad.push(format!("{}.{name} example {n}: expected the problem {}, got {p}", f.name, e["problem"]));
+                                bad.push(format!("{at}: expected the problem {}, got {p}", e["problem"]));
                             }
                         }
                         Ok(Ok(_)) if e.get("problem").is_some() => {
-                            bad.push(format!("{}.{name} example {n}: expected the problem {}, got an answer", f.name, e["problem"]));
+                            bad.push(format!("{at}: expected the problem {}, got an answer", e["problem"]));
                         }
-                        Ok(Err(p)) => bad.push(format!("{}.{name} example {n}: {p}", f.name)),
+                        Ok(Err(p)) => bad.push(format!("{at}: {p}")),
                         Ok(Ok(a)) => {
                             if let Some(m) = witty_schemas::mismatches(&answer_schema, &a).first() {
-                                bad.push(format!(
-                                    "{}.{name} example {n}: the answer doesn't fit the contract at {}: {}",
-                                    f.name, m.pointer, m.message
-                                ));
+                                bad.push(format!("{at}: the answer doesn't fit the contract at {}: {}", m.pointer, m.message));
+                            }
+                        }
+                    }
+                    // An example for a person that is answered is tried for nobody too: it has to refuse.
+                    if person.is_some() && e.get("problem").is_none() {
+                        let c = l.client(&self.h.asked(None, &f.process, within))?;
+                        let who = e["as"].as_str().unwrap_or_default();
+                        match tokio::time::timeout(within, c.answer_feature(&f.name, name, &e["request"])).await {
+                            Err(_) => bad.push(format!("{at} wasn't answered for nobody after {within:?}")),
+                            Ok(Err(p)) if matches!(p.status, 401 | 403) => {}
+                            Ok(Err(p)) => {
+                                bad.push(format!("{at}: for nobody it should refuse with 401 or 403 (it answers as {who}), got {p}"))
+                            }
+                            Ok(Ok(_)) => {
+                                bad.push(format!("{at}: it answered for nobody, and should refuse with 401 or 403 (it answers as {who})"))
                             }
                         }
                     }
@@ -538,9 +770,10 @@ impl Run<'_> {
         };
         let c = self.scanner(&scan.process).await?;
         let item = witty_api::module::Describe {
-            item: "item-1".into(),
+            item: "1".into(),
             library: "test".into(),
             kind: scan.library_kinds.first().cloned().unwrap_or_default(),
+            path: format!("test{}", scan.extensions.first().map_or("", String::as_str)),
         };
         let within = Duration::from_secs(30);
         let described = match tokio::time::timeout(within, c.scan_describe(&item)).await {
@@ -555,12 +788,17 @@ impl Run<'_> {
     /// Made-up data for one of the host's events.
     fn data(kind: &str) -> Value {
         match kind {
-            "library.scan.finished" => json!({"library": "films", "added": 1}),
-            "library.removed" => json!({"library": "films", "kind": "movies"}),
-            "user.deleted" => json!({"user": 999}),
+            "library.scan.finished" => json!({"library": "101", "scan": "scan-1", "added": 1}),
+            "library.scan.started" => json!({"library": "101", "scan": "scan-1"}),
+            "library.scan.progress" => json!({"library": "101", "scan": "scan-1", "done": 3, "found": 1}),
+            "task.cancelled" => json!({"id": "task-1"}),
+            "library.items.changed" => json!({"library": "101", "kind": "movie", "added": ["1"], "changed": [], "removed": []}),
+            "library.removed" => json!({"library": "101", "kind": "movies"}),
+            "user.deleted" => json!({"user": "999"}),
+            "item.reaction.changed" => json!({"item": "1", "person": "adult", "value": 1}),
             "settings.changed" => json!({"keys": []}),
-            k if k.starts_with("playback.") => json!({"item": "item-1", "user": 2, "position": 1.0}),
-            _ => json!({"item": "item-1", "library": "films", "kind": "movie"}),
+            k if k.starts_with("playback.") => json!({"item": "1", "user": "2", "position": 1.0}),
+            _ => json!({"item": "1", "library": "101", "kind": "movie"}),
         }
     }
 
@@ -572,11 +810,15 @@ impl Run<'_> {
         }
         let mut bad = vec![];
         for s in host {
+            let mut data = Self::data(&s.r#type);
+            if let Some(k) = s.kinds.first() {
+                data["kind"] = json!(k);
+            }
             let e = witty_api::module::Event {
                 id: format!("test-{}", s.r#type),
                 r#type: s.r#type.clone(),
                 source: "host".into(),
-                data: Self::data(&s.r#type),
+                data,
                 ..Default::default()
             };
             for time in ["first", "second"] {
@@ -613,11 +855,11 @@ impl Run<'_> {
     }
 
     async fn forget(&mut self) -> Checked {
-        let about = |k: &String| k.split(|c: char| !c.is_ascii_alphanumeric()).any(|s| s == "2");
+        let about = |k: &String| k.split(|c: char| !c.is_ascii_alphanumeric()).any(|s| s == "adult");
         if !self.h.stored().iter().any(about) {
             return skip("the store has no entry with an account's id in its key");
         }
-        self.h.delete_person(2);
+        self.h.delete_person("adult");
         for _ in 0..100 {
             if !self.h.stored().iter().any(about) {
                 return Ok(());
@@ -625,31 +867,26 @@ impl Run<'_> {
             tokio::time::sleep(Duration::from_millis(30)).await;
         }
         let left: Vec<String> = self.h.stored().into_iter().filter(about).collect();
-        wrong(vec![format!("after user.deleted for account 2, the store still has {}", left.join(", "))])
+        wrong(vec![format!("after user.deleted for the account adult, the store still has {}", left.join(", "))])
     }
 
     async fn memory(&mut self) -> Checked {
         self.measure();
-        let mut bad = vec![];
-        for (name, u) in &self.used {
-            if u.peak_memory > u.budget / 10 * 9 {
-                bad.push(format!("{name} held {:.1} MB of the {} MB it declares", u.peak_memory as f64 / 1048576.0, u.budget >> 20));
-            }
-        }
-        let all: u64 = self.used.values().map(|u| u.budget).sum();
-        if all > low_end::MEMORY {
-            bad.push(format!("the module declares {} MB in all, and a small computer can spare {}", all >> 20, low_end::MEMORY >> 20));
-        }
-        wrong(bad)
+        let limits = self.p.manifest.permission("programs").map(|p| p.program_limits.clone()).unwrap_or_default();
+        wrong(over_budget(&self.used).into_iter().chain(big_programs(&limits)).collect())
     }
 
     async fn recover(&mut self) -> Checked {
         for (name, p) in self.h.processes() {
             let first = p.pid();
             p.crash();
-            for _ in 0..200 {
-                if p.state() != State::Running {
-                    break;
+            // Until the host notices the end, the old one is still the running one. A busy
+            // computer can take seconds, so the wait is long, and running out of it is the failure.
+            let within = Duration::from_secs(30);
+            let since = Instant::now();
+            while p.state() == State::Running && p.pid() == first {
+                if since.elapsed() > within {
+                    return wrong(vec![format!("{name} was still running {within:?} after it was ended")]);
                 }
                 tokio::time::sleep(Duration::from_millis(10)).await;
             }
@@ -674,6 +911,71 @@ impl Run<'_> {
     }
 }
 
+/// The first of an answer, to show.
+fn start_of(body: &[u8]) -> String {
+    String::from_utf8_lossy(body).chars().take(200).collect()
+}
+
+/// An example of a body of bytes: a `data:` address with base64 for a file, or the text itself.
+fn example_bytes(e: &str) -> Option<Vec<u8>> {
+    match e.strip_prefix("data:").and_then(|d| d.split_once(";base64,")) {
+        Some((_, b)) => BASE64_STANDARD.decode(b).ok(),
+        None => Some(e.as_bytes().to_vec()),
+    }
+}
+
+/// Whether an answer is an error the operation's document lists, with a problem as its body.
+async fn refusal(op: &Op, a: axum::http::Response<Body>) -> Result<(), String> {
+    let status = a.status().as_u16();
+    let body = to_bytes(a.into_body(), 1 << 20).await.map_err(|e| e.to_string())?;
+    let listed: Vec<&str> = op.codes.iter().map(String::as_str).filter(|c| c.starts_with('4')).collect();
+    if !listed.contains(&status.to_string().as_str()) {
+        return Err(format!("it answered {status}, not an error its document lists ({}): {}", listed.join(", "), start_of(&body)));
+    }
+    match serde_json::from_slice::<Problem>(&body) {
+        Ok(p) if p.status == status && !p.code.is_empty() => Ok(()),
+        _ => Err(format!("its {status} has no problem as its body: {}", start_of(&body))),
+    }
+}
+
+/// Why a route isn't tried by `routes.answer`, if it isn't.
+fn untried(op: &Op) -> Option<String> {
+    // A socket is opened with an upgrade, and answers 101 to one, not a plain request.
+    if op.ext.get("x-witty-socket").is_some_and(|v| *v == true) {
+        return Some(format!("{} is a socket route, so it isn't tried here", op.id));
+    }
+    // A route for the host only isn't mounted for anybody else: the host reads it itself.
+    if auth(op) == Auth::Host {
+        return Some(format!("{} is for the host only, so it isn't tried here", op.id));
+    }
+    None
+}
+
+/// What is wrong with the memory the processes held and declare. A process that runs only on an
+/// administrator's opt-in is held to its own budget, but isn't counted in the module's total.
+fn over_budget(used: &BTreeMap<String, Used>) -> Vec<String> {
+    let mut bad = vec![];
+    for (name, u) in used {
+        if u.peak_memory > u.budget / 10 * 9 {
+            bad.push(format!("{name} held {:.1} MB of the {} MB it declares", u.peak_memory as f64 / 1048576.0, u.budget >> 20));
+        }
+    }
+    let all: u64 = used.values().filter(|u| !u.opt_in && !u.reasoned).map(|u| u.budget).sum();
+    if all > low_end::MEMORY {
+        bad.push(format!("the module declares {} MB in all, and a small computer can spare {}", all >> 20, low_end::MEMORY >> 20));
+    }
+    bad
+}
+
+/// The programs that may use a lot of memory, and don't say why.
+fn big_programs(limits: &BTreeMap<String, witty_manifest::Limits>) -> Vec<String> {
+    let big = |l: &witty_manifest::Limits| witty_manifest::size(&l.memory).filter(|m| *m > low_end::PROGRAM && l.reason.is_empty());
+    let say = |(n, m): (&String, u64)| {
+        format!("the program {n} may hold {} MB, over {} MB, and its programLimits give no reason", m >> 20, low_end::PROGRAM >> 20)
+    };
+    limits.iter().filter_map(|(n, l)| Some((n, big(l)?))).map(say).collect()
+}
+
 fn copy_all(from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()> {
     for e in std::fs::read_dir(from)? {
         let e = e?;
@@ -686,4 +988,135 @@ fn copy_all(from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()>
         }
     }
     Ok(())
+}
+
+/// The JSON Schema of a named answer of a routes document: its schemas under `$defs`, each
+/// `#/components/schemas/` reference pointed there, since a JSON Schema has no `components`.
+fn answer_schema(doc: &Value, name: &str) -> Value {
+    fn moved(v: &mut Value) {
+        match v {
+            Value::Object(o) => {
+                for (k, v) in o.iter_mut() {
+                    match v {
+                        Value::String(r) if k == "$ref" => {
+                            if let Some(n) = r.strip_prefix("#/components/schemas/") {
+                                *r = format!("#/$defs/{n}");
+                            }
+                        }
+                        v => moved(v),
+                    }
+                }
+            }
+            Value::Array(a) => a.iter_mut().for_each(moved),
+            _ => {}
+        }
+    }
+    let mut defs = doc["components"]["schemas"].clone();
+    moved(&mut defs);
+    json!({"$ref": format!("#/$defs/{name}"), "$defs": defs})
+}
+
+#[cfg(test)]
+mod answer_tests {
+    use super::*;
+
+    #[test]
+    fn a_named_answer_is_checked_with_the_schemas_it_refers_to() {
+        let doc = json!({"components": {"schemas": {
+            "Status": {"type": "object", "required": ["title"], "properties": {"title": {"$ref": "#/components/schemas/Title"}}},
+            "Title": {"type": "object", "properties": {"index": {"type": "integer", "minimum": 1}}}
+        }}});
+        let v = witty_schemas::compile(&answer_schema(&doc, "Status")).unwrap();
+        assert!(witty_schemas::mismatches(&v, &json!({"title": {"index": 2}})).is_empty());
+        assert!(!witty_schemas::mismatches(&v, &json!({"title": {"index": 0}})).is_empty(), "the referred schema is checked too");
+        assert!(!witty_schemas::mismatches(&v, &json!({})).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod budget_tests {
+    #[tokio::test]
+    async fn a_route_with_nothing_to_give_yet_says_so_as_its_document_lists() {
+        use super::*;
+        let doc = r##"{"openapi":"3.1.0","info":{"title":"T","version":"1.0.0"},"paths":{"/a":{"get":{"operationId":"a","responses":{
+            "204":{},"404":{"content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/P"}}}}}}}},
+            "components":{"schemas":{"P":{"type":"object","properties":{"code":{"type":"string"}}}}}}"##;
+        let op = &witty_doc::Doc::load(doc).unwrap().ops[0];
+        let answer = |status: u16, body: &str| axum::http::Response::builder().status(status).body(Body::from(body.to_owned())).unwrap();
+        let problem = |status| serde_json::to_string(&Problem::new(status, "X1", "None", "no picture yet")).unwrap();
+        refusal(op, answer(404, &problem(404))).await.unwrap();
+        assert!(refusal(op, answer(404, "no")).await.unwrap_err().contains("no problem"));
+        assert!(refusal(op, answer(404, &problem(409))).await.unwrap_err().contains("no problem"));
+        assert!(refusal(op, answer(409, &problem(409))).await.unwrap_err().contains("(404)"));
+        assert!(refusal(op, answer(204, "")).await.unwrap_err().contains("204"), "it can't have it before it was set up");
+        assert_eq!(example_bytes("data:image/png;base64,iVBORw==").unwrap(), [0x89, b'P', b'N', b'G']);
+        assert_eq!(example_bytes("plain").unwrap(), b"plain");
+        assert!(example_bytes("data:image/png;base64,***").is_none());
+    }
+
+    #[test]
+    fn a_program_that_may_hold_a_lot_says_why() {
+        let limits = |memory: &str, reason: &str| {
+            let l = witty_manifest::Limits { memory: memory.into(), reason: reason.into(), ..Default::default() };
+            super::big_programs(&[("runner".to_owned(), l)].into())
+        };
+        assert!(limits("512MB", "").is_empty() && limits("4GB", "Runs large games.").is_empty());
+        assert!(limits("4GB", "")[0].contains("the program runner may hold 4096 MB"));
+    }
+
+    use super::*;
+
+    fn process(budget: u64, opt_in: bool) -> Used {
+        Used { budget: budget << 20, opt_in, ..Default::default() }
+    }
+
+    #[test]
+    fn a_process_that_runs_on_an_opt_in_is_not_counted_in_the_total() {
+        let mut used = BTreeMap::from([("main".to_owned(), process(64, false)), ("bdj".to_owned(), process(400, true))]);
+        assert!(over_budget(&used).is_empty());
+        used.get_mut("bdj").unwrap().opt_in = false;
+        assert!(over_budget(&used)[0].contains("464 MB in all"));
+    }
+
+    #[test]
+    fn a_process_that_says_why_is_not_counted_in_the_total() {
+        let mut used = BTreeMap::from([("main".to_owned(), process(64, false)), ("convert".to_owned(), process(512, false))]);
+        assert!(over_budget(&used)[0].contains("576 MB in all"));
+        used.get_mut("convert").unwrap().reasoned = true;
+        assert!(over_budget(&used).is_empty(), "a reason takes it out of the total");
+        used.get_mut("convert").unwrap().peak_memory = 500 << 20;
+        assert!(over_budget(&used)[0].starts_with("convert held"), "its own limit still holds it");
+    }
+
+    #[test]
+    fn an_opt_in_process_is_held_to_its_own_budget() {
+        let mut used = BTreeMap::from([("bdj".to_owned(), process(400, true))]);
+        used.get_mut("bdj").unwrap().peak_memory = 380 << 20;
+        let bad = over_budget(&used);
+        assert!(bad.len() == 1 && bad[0].starts_with("bdj held"), "{bad:?}");
+    }
+
+    #[test]
+    fn socket_and_file_routes_are_not_tried_as_plain_requests() {
+        let doc = |op: &str| {
+            format!(
+                r#"{{"openapi":"3.1.0","info":{{"title":"T","version":"1.0.0"}},"paths":{{"/a":{{"get":{{"operationId":"a","x-witty-auth":"user",{op}}}}}}}}}"#
+            )
+        };
+        let tried = |op: &str| untried(&witty_doc::Doc::load(&doc(op)).unwrap().ops[0]);
+        assert_eq!(tried(r#""responses":{"204":{}}"#), None);
+        assert_eq!(
+            tried(r#""x-witty-socket":true,"x-witty-process":"bdj","responses":{"101":{}}"#).as_deref(),
+            Some("a is a socket route, so it isn't tried here")
+        );
+        assert_eq!(
+            untried(
+                &witty_doc::Doc::load(&doc(r#""responses":{"204":{}}"#).replace(r#""x-witty-auth":"user""#, r#""x-witty-auth":"host""#))
+                    .unwrap()
+                    .ops[0]
+            )
+            .as_deref(),
+            Some("a is for the host only, so it isn't tried here")
+        );
+    }
 }

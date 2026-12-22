@@ -17,7 +17,7 @@ use witty_screens::scene::{Family, Rect, TextMeasure, TextSize, TextStyle, Theme
 use witty_screens::{Document, FrameState, Menu, ServerName, Shell};
 
 /// Measures with a function of the page's: `(text, size, weight, family) => width`, family being
-/// "body" or "display".
+/// "body", "display", "narrow", "mono" or "serif".
 struct PageMeasure<'a>(&'a js_sys::Function);
 
 impl TextMeasure for PageMeasure<'_> {
@@ -28,6 +28,9 @@ impl TextMeasure for PageMeasure<'_> {
         let family = match style.family {
             Family::Display => "display",
             Family::Body => "body",
+            Family::Narrow => "narrow",
+            Family::Mono => "mono",
+            Family::Serif => "serif",
         };
         let args = js_sys::Array::of4(&text.into(), &style.size.into(), &style.weight.into(), &family.into());
         let wide = self.0.apply(&JsValue::NULL, &args).ok().and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
@@ -68,6 +71,16 @@ fn document(text: &str) -> Result<Option<Document>, JsError> {
 
 fn json<T: serde::Serialize>(v: &T) -> String {
     serde_json::to_string(v).unwrap_or_default()
+}
+
+/// How a guide's rendered `look` is drawn in a theme: `{shape, tones}`, the proportions and rules of its
+/// layout and every colour, so a page that draws its own guide draws what every other app does.
+#[wasm_bindgen(js_name = guideLook)]
+pub fn guide_look(look: &str, theme: &str) -> Result<String, JsError> {
+    use witty_screens::guide::{guide_shape, guide_tones};
+    let look = read("the look", look)?;
+    let theme = Theme::from_json(theme).map_err(|e| JsError::new(&format!("the theme: {e}")))?;
+    Ok(json(&serde_json::json!({"shape": guide_shape(&look), "tones": guide_tones(&look, &theme)})))
 }
 
 /// The frame of one menu, look and window.
@@ -134,6 +147,33 @@ impl Frame {
         let (state, doc): (FrameState, _) = (read("the state", state)?, document(doc)?);
         let frame = self.laid();
         Ok(json(&frame.scene(&state, doc.as_ref(), &mut PageMeasure(&self.measure))))
+    }
+
+    /// Where the corner view is when the state has one, as JSON `{"card": rect, "view": rect}`, or
+    /// `null`. Draw the view in `view` after painting the scene.
+    #[wasm_bindgen(js_name = cornerAt)]
+    pub fn corner_at(&self, state: &str, doc: &str) -> Result<String, JsError> {
+        let (state, doc): (FrameState, _) = (read("the state", state)?, document(doc)?);
+        let at = self.laid().corner_at(doc.as_ref(), &state);
+        Ok(json(&at.map(|a| serde_json::json!({"card": a.card, "view": a.view}))))
+    }
+
+    /// Where the page's dock goes, `width` by `height` (the window's width for a bar; for a
+    /// column at the side, `sideDockWidth()`), as JSON `{"x","y","w","h"}`, or `null` when the
+    /// look hides it.
+    #[wasm_bindgen(js_name = dockAt)]
+    pub fn dock_at(&self, doc: &str, width: f32, height: f32) -> Result<String, JsError> {
+        let doc = document(doc)?;
+        Ok(json(&self.laid().dock_at(doc.as_ref(), width, height)))
+    }
+
+    /// How wide a dock at the side is, for a page laid out as `doc` says: a column three bar
+    /// heights wide. Whether the dock is at the side is the shell's `placements.dock.position`.
+    #[wasm_bindgen(js_name = sideDockWidth)]
+    pub fn side_dock_width(&self, doc: &str) -> Result<f32, JsError> {
+        let doc = document(doc)?;
+        let layout = doc.and_then(|d| d.layout).unwrap_or_else(|| witty_screens::profile_for("web", ""));
+        Ok(witty_screens::side_dock_width(&layout))
     }
 
     /// The frame as `witty screens test --layouts` compares it: a `NormalisedFrame`.

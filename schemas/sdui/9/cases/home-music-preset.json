@@ -2910,11 +2910,11 @@
           {"id": "recent-1", "title": "Recently added in Films"},
           {"id": "recent-2", "title": "Recently added in Shows"}
         ],
-        "url": "/api/v1/sdui/pages/home/personal"
+        "url": "/api/v2/screens/home/personal"
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-806fe0918923a8dad204084e10966320\"",
+        "etag": "W/\"sha256-bedb83fae287eae54c04f63568405557\"",
         "source": "builtin",
         "ttlSeconds": 60
       }

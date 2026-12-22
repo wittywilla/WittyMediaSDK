@@ -402,7 +402,7 @@
               "cardStyle": "poster",
               "cardSize": "m",
               "card": {"width": 250, "shape": "poster", "height": 375, "aspect": "2/3"},
-              "more": {"url": "/api/v1/sdui/pages/my-year/sections/everyone/items?cursor=0"}
+              "more": {"url": "/api/v2/screens/my-year/sections/everyone/items?cursor=0"}
             },
             "state": "deferred"
           },
@@ -473,11 +473,11 @@
           {"id": "liked", "title": "Liked"},
           {"id": "everyone", "title": "Most watched on the server"}
         ],
-        "url": "/api/v1/sdui/pages/my-year/personal"
+        "url": "/api/v2/screens/my-year/personal"
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-53cd1a0596b36d884a57d71c2976d7ee\"",
+        "etag": "W/\"sha256-9af2a689bd769ac83824541f738d4b13\"",
         "source": "builtin",
         "ttlSeconds": 300
       }

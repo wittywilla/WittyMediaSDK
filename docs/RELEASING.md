@@ -8,14 +8,29 @@ place.
 |---|---|---|
 | `.github/workflows/ci.yml` | `module-ci.yml` | a push to `main`, a pull request, or by hand |
 | `.github/workflows/release.yml` | `module-release.yml` | a tag that starts with `v` |
+| `.github/workflows/withdraw.yml` | `module-withdraw.yml` | by hand, from the Actions tab |
 
 A module that was made before, or ported from API 6, gets the same files with `witty workflows` (below).
+
+**Where it runs.** Linux, macOS and Windows on GitHub's runners. The modules in the `wittywilla` account run
+their Linux jobs on our own machine when the change is ours; a fork's pull request and everybody else's module
+never do.
+
+**Views in a browser.** A module whose `package.json` has a `browser` script gets a job that builds it (`npm run
+build`, when there is one) and runs `npm run browser` on Ubuntu with headless Chrome. `CHROME` is the browser's
+path, `CHROME_FLAGS` the flags to start it with (headless, muted, no autoplay), and `CI` is set, so the script may add
+`--no-sandbox`. Nothing to write in `ci.yml`: the job finds the script.
+
+**System libraries on Linux.** `module-ci.yml` installs a webview's libraries (`libwebkit2gtk-4.1-dev`,
+`libgtk-3-dev`) when the module's `Cargo.lock` has `wry` or `webkit2gtk`. Others go in its `linux-packages` input,
+in the module's `ci.yml` (`with: { linux-packages: "libudev-dev" }`); `witty workflows` then sees the file as
+changed, so keep that one line when you run it with `--force`.
 
 **Which version of the workflows.** For now both callers name the branch `sdk/witty-0.10`, as in
 `wittywilla/WittyModule/.github/workflows/module-ci.yml@sdk/witty-0.10`, and the workflows install `witty` from that
 same branch with `uses: wittywilla/WittyModule@sdk/witty-0.10`. When 0.10.0 is tagged, replace the ref with the tag
-everywhere (`sdk/witty-0.10` appears in two files of the module, and in `module-ci.yml` and `module-release.yml`
-here; a check in `sdk.yml` makes sure it is one ref). A branch moves, so until then a module's CI can change without
+everywhere (`sdk/witty-0.10` appears in three files of the module, and in `module-ci.yml`, `module-release.yml` and
+`module-withdraw.yml` here; a check in `sdk.yml` makes sure it is one ref). A branch moves, so until then a module's CI can change without
 a change in the module.
 
 ## CI
@@ -29,7 +44,7 @@ On every push to `main` and every pull request, on Linux, macOS and Windows:
    `witty.json` still says that version. A tag never moves, so what changed would never reach anyone. `*.md`, `docs/`
    and `.github/` don't count. Raise the version with `witty bump`.
 
-CI and release build with the module's `rust-toolchain.toml` when it has one, else with the SDK's own Rust (1.95), so
+CI and release build with the module's `rust-toolchain.toml` when it has one, else with the SDK's own Rust (1.96), so
 a lint that only a newer Rust knows never fails a module that passes at home. Set another with `with: rust: "<version>"`
 in the caller of `module-ci.yml`.
 
@@ -63,14 +78,19 @@ written over a file that is there, and shows the public key (`ed25519:...`). Kee
 somewhere safe: without it you can't release updates, and the `.gitignore` of a new module already ignores `*.key`.
 The public key is the publisher's identity: a catalogue lists a module under the key that signed its first package.
 
+A key the old tools made is a PEM file (`-----BEGIN PRIVATE KEY-----`), which witty no longer reads.
+`witty key convert old.pem publisher.key` writes the same key in today's form, so its public key, and
+every store's trust in it, stays as it is. The project's own repositories move in one switch-over the
+owner runs, `scripts/convert-witty-keys.sh`.
+
 **2. An environment.** In the repository, **Settings → Environments → New environment**, named `release`:
 
 - Add yourself, and anyone else who may approve a release, as **Required reviewers**. Nothing is signed until one of
   them approves the `sign` job. Before approving, look at the job's summary after it ran, or the artifacts of
   `build`: it names the module, version and key.
 - Under **Deployment branches and tags**, allow tags that match `v*` only.
-- Add the secret `WITTY_KEY` to the environment, not to the repository: the contents of `publisher.key`, all of it,
-  with its `-----BEGIN` and `-----END` lines. Only the `sign` job can read it.
+- Add the secret `WITTY_KEY` to the environment, not to the repository: the contents of `publisher.key`, all of it
+  (one line of base64). Only the `sign` job can read it.
 
 **3. Rules for tags** (optional, recommended). In **Settings → Rules**, a ruleset that stops others from moving or
 deleting a `v*` tag.
@@ -81,7 +101,7 @@ deleting a `v*` tag.
 witty workflows
 ```
 
-writes `.github/workflows/ci.yml` and `.github/workflows/release.yml`, and a `.gitignore` when there is none. It
+writes `.github/workflows/ci.yml`, `.github/workflows/release.yml` and `.github/workflows/withdraw.yml`, and a `.gitignore` when there is none. It
 touches nothing else. A workflow that is there and differs from the standard is refused (and then none is written)
 unless you run `witty workflows --force`; a `.gitignore` is never changed, so add `/target`, `/.witty`, `/dist` and
 `*.key` to yours. The same command in a module that is up to date writes nothing.
@@ -90,7 +110,9 @@ unless you run `witty workflows --force`; a `.gitignore` is never changed, so ad
 
 A version that turns out broken or unsafe is withdrawn: hosts stop offering it, and (for `security`) stop it where
 it runs. The list is `withdrawals.json` and `withdrawals.json.sig` in the module's folder ([format](reference/withdrawals.md)).
-It is signed with the same key, so it is done on the computer that has `publisher.key`, not in CI:
+It is signed with the same key. Run the module's **withdraw** workflow from the Actions tab (action, version,
+severity, reason): it signs the list in the `release` environment with `WITTY_KEY` and commits both files. Or, on the
+computer that has `publisher.key`:
 
 ```
 witty withdraw 1.2.3 --severity broken --reason "It lost the person's settings on update." --key publisher.key

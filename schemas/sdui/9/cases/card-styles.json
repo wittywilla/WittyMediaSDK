@@ -1132,7 +1132,7 @@
               "cardStyle": "book",
               "cardSize": "m",
               "card": {"width": 180, "shape": "poster", "height": 270, "aspect": "2/3"},
-              "more": {"url": "/api/v1/sdui/pages/styles/sections/row-book/items?cursor=0"}
+              "more": {"url": "/api/v2/screens/styles/sections/row-book/items?cursor=0"}
             },
             "state": "deferred"
           },
@@ -1144,7 +1144,7 @@
               "cardStyle": "game",
               "cardSize": "m",
               "card": {"width": 180, "shape": "poster", "height": 240, "aspect": "3/4"},
-              "more": {"url": "/api/v1/sdui/pages/styles/sections/row-game/items?cursor=0"}
+              "more": {"url": "/api/v2/screens/styles/sections/row-game/items?cursor=0"}
             },
             "state": "deferred"
           },
@@ -1156,7 +1156,7 @@
               "cardStyle": "photo",
               "cardSize": "m",
               "card": {"width": 200, "shape": "square", "height": 200, "aspect": "1/1"},
-              "more": {"url": "/api/v1/sdui/pages/styles/sections/row-photo/items?cursor=0"}
+              "more": {"url": "/api/v2/screens/styles/sections/row-photo/items?cursor=0"}
             },
             "state": "deferred"
           },
@@ -1168,7 +1168,7 @@
               "cardStyle": "channel",
               "cardSize": "m",
               "card": {"width": 320, "shape": "landscape", "height": 180, "aspect": "16/9"},
-              "more": {"url": "/api/v1/sdui/pages/styles/sections/row-channel/items?cursor=0"}
+              "more": {"url": "/api/v2/screens/styles/sections/row-channel/items?cursor=0"}
             },
             "state": "deferred"
           },
@@ -1180,7 +1180,7 @@
               "cardStyle": "tile",
               "cardSize": "m",
               "card": {"width": 320, "shape": "landscape", "height": 180, "aspect": "16/9"},
-              "more": {"url": "/api/v1/sdui/pages/styles/sections/row-tile/items?cursor=0"}
+              "more": {"url": "/api/v2/screens/styles/sections/row-tile/items?cursor=0"}
             },
             "state": "deferred"
           },
@@ -1192,7 +1192,7 @@
               "cardStyle": "plate",
               "cardSize": "m",
               "card": {"width": 180, "shape": "poster", "height": 270, "aspect": "2/3"},
-              "more": {"url": "/api/v1/sdui/pages/styles/sections/row-plate/items?cursor=0"}
+              "more": {"url": "/api/v2/screens/styles/sections/row-plate/items?cursor=0"}
             },
             "state": "deferred"
           },
@@ -1204,7 +1204,7 @@
               "cardStyle": "block",
               "cardSize": "m",
               "card": {"width": 320, "shape": "landscape", "height": 180, "aspect": "16/9"},
-              "more": {"url": "/api/v1/sdui/pages/styles/sections/row-block/items?cursor=0"}
+              "more": {"url": "/api/v2/screens/styles/sections/row-block/items?cursor=0"}
             },
             "state": "deferred"
           },
@@ -1216,7 +1216,7 @@
               "cardStyle": "logo",
               "cardSize": "m",
               "card": {"width": 320, "shape": "landscape", "height": 180, "aspect": "16/9"},
-              "more": {"url": "/api/v1/sdui/pages/styles/sections/row-logo/items?cursor=0"}
+              "more": {"url": "/api/v2/screens/styles/sections/row-logo/items?cursor=0"}
             },
             "state": "deferred"
           },
@@ -1228,7 +1228,7 @@
               "cardStyle": "chip",
               "cardSize": "m",
               "card": {"width": 0, "shape": "chip"},
-              "more": {"url": "/api/v1/sdui/pages/styles/sections/row-chip/items?cursor=0"}
+              "more": {"url": "/api/v2/screens/styles/sections/row-chip/items?cursor=0"}
             },
             "state": "deferred"
           }
@@ -1305,11 +1305,11 @@
           {"id": "row-logo", "title": "Logo tile"},
           {"id": "row-chip", "title": "Chip"}
         ],
-        "url": "/api/v1/sdui/pages/styles/personal"
+        "url": "/api/v2/screens/styles/personal"
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-89afb5825ddb5f85dd57c360d147049c\"",
+        "etag": "W/\"sha256-c8350a738b374531c2921c52a258d854\"",
         "source": "builtin",
         "ttlSeconds": 300
       }

@@ -111,11 +111,11 @@
         "editable": true,
         "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab", "view"],
         "sections": [{"id": "intro", "title": "Text"}, {"id": "start", "title": "Button"}],
-        "url": "/api/v1/sdui/pages/stage-night/personal"
+        "url": "/api/v2/screens/stage-night/personal"
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-f9c1bbe610ec5cc450c21e0041a4eb17\"",
+        "etag": "W/\"sha256-36579625cf8fd17b7e77a4ba7972634f\"",
         "source": "builtin",
         "ttlSeconds": 300
       }

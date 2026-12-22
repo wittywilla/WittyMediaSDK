@@ -3087,11 +3087,11 @@
           {"id": "recent-4", "title": "Recently added in Photos"},
           {"id": "shuffle", "title": "Can't decide?"}
         ],
-        "url": "/api/v1/sdui/pages/home/personal"
+        "url": "/api/v2/screens/home/personal"
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-1667726ef2ae0f2e6451a7e9d263fa47\"",
+        "etag": "W/\"sha256-5447a5e5a555e74aa4359255a986b6d4\"",
         "source": "builtin",
         "ttlSeconds": 60
       }

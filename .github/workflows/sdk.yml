@@ -1,4 +1,8 @@
 # WittySDK (crates/): what it promises, on every system it promises it for.
+# Our own Linux jobs run on our own machine (self-hosted, linux-box), which is many times faster. The
+# repositories are public, so a pull request from a fork, and anybody else's module, always gets
+# GitHub's runner: code we haven't seen never runs on that machine. No job there gets a secret, uses
+# sudo or changes the machine's default Rust.
 name: sdk
 on:
   push:
@@ -19,34 +23,65 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, macos-15-intel, windows-latest, windows-11-arm]
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ matrix.os == 'ubuntu-latest' && vars.SELF_HOSTED == 'on' && github.repository_owner == 'wittywilla' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","linux-box"]') || matrix.os }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       - name: Rust
+        shell: bash
         run: |
-          rustup toolchain install 1.95 --profile minimal --component clippy,rustfmt
-          rustup default 1.95
+          if [ "$RUNNER_ENVIRONMENT" = self-hosted ] && [ "$RUNNER_OS" = Linux ]; then
+            export PATH="$HOME/.cargo/bin:$PATH"
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          fi
+          rustup toolchain install 1.96 --profile minimal --component clippy,rustfmt
+          echo "RUSTUP_TOOLCHAIN=1.96" >> "$GITHUB_ENV"
+          if [ "$RUNNER_ENVIRONMENT" = self-hosted ] && command -v sccache >/dev/null; then
+            {
+              echo "RUSTC_WRAPPER=sccache"
+              echo "SCCACHE_DIR=$HOME/WittyDev/cache/sccache"
+              echo "SCCACHE_CACHE_SIZE=200G"
+              echo "CARGO_INCREMENTAL=0"
+              echo "CARGO_BUILD_JOBS=6"
+            } >> "$GITHUB_ENV"
+          fi
       - run: cargo fmt --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      - run: cargo test --workspace --locked
+      - run: cargo test --workspace --no-fail-fast --locked
+      - name: The server and a module link nothing that was left out
+        if: runner.os == 'Linux'
+        run: scripts/check-lean.sh
       - name: A new module, from witty new to a package
         uses: ./.github/actions/new-module
 
   # What a page costs, the golden cases, and the systems only apps run on.
   screens:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.SELF_HOSTED == 'on' && github.repository_owner == 'wittywilla' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","linux-box"]') || 'ubuntu-latest' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       - name: Rust
+        shell: bash
         run: |
-          rustup toolchain install 1.95 --profile minimal
-          rustup default 1.95
+          if [ "$RUNNER_ENVIRONMENT" = self-hosted ] && [ "$RUNNER_OS" = Linux ]; then
+            export PATH="$HOME/.cargo/bin:$PATH"
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          fi
+          rustup toolchain install 1.96 --profile minimal --component clippy
+          echo "RUSTUP_TOOLCHAIN=1.96" >> "$GITHUB_ENV"
+          if [ "$RUNNER_ENVIRONMENT" = self-hosted ] && command -v sccache >/dev/null; then
+            {
+              echo "RUSTC_WRAPPER=sccache"
+              echo "SCCACHE_DIR=$HOME/WittyDev/cache/sccache"
+              echo "SCCACHE_CACHE_SIZE=200G"
+              echo "CARGO_INCREMENTAL=0"
+              echo "CARGO_BUILD_JOBS=6"
+            } >> "$GITHUB_ENV"
+          fi
       - name: Screens cost no more than a small computer can spare
         run: cargo test --release --locked -p witty-screens --test budget -- --nocapture
       - name: The golden cases pass, and what is generated is up to date
@@ -57,10 +92,18 @@ jobs:
         run: |
           rustup target add wasm32-unknown-unknown aarch64-linux-android
           cargo check --locked -p witty-screens --target wasm32-unknown-unknown
+          cargo clippy --locked -p witty-screens --no-default-features --all-targets -- -D warnings
+          cargo clippy --locked -p witty-screens --no-default-features --features schema -- -D warnings
           cargo check --locked -p witty-screens --target aarch64-linux-android
-      - name: The browser's frame builds, and weighs no more than budgets.json allows
+      - name: The kit and the engine build without the apps' letters
         run: |
-          cargo install wasm-bindgen-cli --locked --version "$(sed -n '/^name = "wasm-bindgen"$/{n;s/^version = "\(.*\)"$/\1/p;}' Cargo.lock)"
+          cargo clippy --locked -p witty-screens-kit --no-default-features --all-targets -- -D warnings
+          cargo clippy --locked -p witty-engine --no-default-features --all-targets -- -D warnings
+      - name: The browser's frame builds, and says what it weighs
+        run: |
+          version="$(sed -n '/^name = "wasm-bindgen"$/{n;s/^version = "\(.*\)"$/\1/p;}' Cargo.lock)"
+          cargo install wasm-bindgen-cli --locked --version "$version" --root "$RUNNER_TEMP/bindgen"
+          export PATH="$RUNNER_TEMP/bindgen/bin:$PATH"
           crates/witty-screens-wasm/build.sh
           crates/witty-screens-wasm/build.sh target/witty-screens-wasm-golden --golden
 
@@ -88,6 +131,8 @@ jobs:
           "$witty" -C madeservice workflows
           cd "$GITHUB_WORKSPACE"
           "$(go env GOPATH)/bin/actionlint" -color .github/workflows/*.yml "$RUNNER_TEMP"/madeservice/.github/workflows/*.yml
+      - name: The view bridge and the reader kit
+        run: node --test sdk/ts/*.test.mjs
       - name: One ref everywhere
         run: |
           refs="$(grep -rhoE 'wittywilla/WittyModule[A-Za-z/._-]*@[A-Za-z0-9/._-]+' .github/workflows/module-*.yml templates/workflows | sed 's/.*@//' | sort -u)"

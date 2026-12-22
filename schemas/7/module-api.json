@@ -383,6 +383,35 @@
         }
       }
     },
+    "/v1/diagnose": {
+      "post": {
+        "operationId": "diagnose",
+        "summary": "Start diagnosing a folder or file an administrator picked, as one of the kinds the manifest's extends.diagnose lists.",
+        "description": "The host makes a task on its Tasks page first, and sends its id. The module answers 202 at once and does the work after: it reports with patchTask (PATCH /v1/tasks/{task} of the Host API: progress and detail), and ends the task with {state: done, report: DiagnoseReport}, or failed with a result. Needs the capability diagnose, which gives read-only access to path for this task only. When the administrator cancels, the host sends task.cancelled with the task's id: the module stops, and patches {state: cancelled} within 10 seconds. A task that has had no patch for 60 seconds is failed by the host with WM4060.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "checks"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiagnoseRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Started."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/v1/scan/identify": {
       "post": {
         "operationId": "scanIdentify",
@@ -408,6 +437,42 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Identified"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/v1/scan/identify-batch": {
+      "post": {
+        "operationId": "scanIdentifyBatch",
+        "summary": "Say whether each file of a folder belongs to the module, and what it is, all at once.",
+        "description": "Used in place of scanIdentify when the manifest says extends.scan.batch: the host sends one call for each folder, with 1 to 512 files (more files of a folder come in several calls). The answer has one Identified for each file, in the same order and as many; anything else is a WM3002 from the host.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "scan"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdentifyBatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdentifiedBatch"
                 }
               }
             }
@@ -498,6 +563,53 @@
         }
       }
     },
+    "/v1/ui/commands/{command}": {
+      "post": {
+        "operationId": "uiCommand",
+        "summary": "Runs an app's page command the module owns.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "ui"
+        ],
+        "parameters": [
+          {
+            "name": "command",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "description": "The module's own name for the command, without the `<module>:` prefix."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CommandRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommandAnswer"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "description": "The host forwards a command the app posted, with the module's prefix removed: the app's `<module>:<name>` is `name` here. The answer says what the app shows next, or `{\"refresh\": true}`. A form with wrong fields answers 200 with `errors` (field name to message), which keeps the form open. A Problem is only for a failure. A command the module doesn't have is 404 WM4001, and the app gets that 404."
+      }
+    },
     "/v1/features/{name}/{call}": {
       "post": {
         "operationId": "answerFeature",
@@ -572,6 +684,32 @@
         "responses": {
           "204": {
             "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/v1/doctor": {
+      "get": {
+        "operationId": "doctor",
+        "summary": "What the module finds when it looks at itself and its surroundings.",
+        "description": "For a module whose manifest says extends.doctor: the host asks when an administrator opens its diagnostics, and waits 5 seconds. The module answers at most 32 checks. A module that doesn't answer in time is shown as one failed check.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "checks"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DoctorAnswer"
+                }
+              }
+            }
           },
           "default": {
             "$ref": "#/components/responses/Problem"
@@ -790,6 +928,9 @@
           "modified": {
             "type": "string",
             "format": "date-time"
+          },
+          "hashes": {
+            "$ref": "#/components/schemas/Hashes"
           }
         },
         "additionalProperties": false,
@@ -822,7 +963,10 @@
               "type": "string"
             },
             "maxItems": 64,
-            "description": "Files that belong to this one, as a cue sheet belongs to its BIN or WAV, or a picture to its clip: paths relative to the library's folder, in the same folder as the file, at most 64. The host makes them one item whose files list this file and then these in order, and doesn't scan them as items of their own."
+            "description": "Files that belong to this one, as a cue sheet belongs to its BIN or WAV, or a picture to its clip: paths relative to the library's folder, in the same folder as the file, at most 64. The host makes them one item whose files list this file and then these in order, and doesn't scan them as items of their own. A name is matched as readScanFile matches a sibling: the exact name first, then the one file in that folder whose name differs only in ASCII case, so a module passes the name as its sheet spells it; the item lists the file's real name. A name that matches no file, or two, is left out."
+          },
+          "artwork": {
+            "$ref": "#/components/schemas/Artwork"
           }
         },
         "additionalProperties": false,
@@ -841,13 +985,18 @@
           },
           "kind": {
             "type": "string"
+          },
+          "path": {
+            "type": "string",
+            "description": "Where the item is, relative to the library's folder, with / between names: its file, or the folder of an item made of several files."
           }
         },
         "additionalProperties": false,
         "required": [
           "item",
           "library",
-          "kind"
+          "kind",
+          "path"
         ]
       },
       "Described": {
@@ -906,12 +1055,50 @@
           "total": {
             "type": "integer",
             "format": "int64"
+          },
+          "options": {
+            "type": "object",
+            "description": "How the person has chosen to see these, over the section's own props and by the same names: a TimeGrid's look, colors, previewSize and the rest. What the section has no such setting for is left out."
           }
         },
         "additionalProperties": false,
         "required": [
           "items"
         ]
+      },
+      "CommandRequest": {
+        "type": "object",
+        "properties": {
+          "screen": {
+            "type": "string",
+            "description": "The page's id."
+          },
+          "section": {
+            "type": "string",
+            "description": "The page's section the command came from."
+          },
+          "item": {
+            "type": "string",
+            "description": "The item it was about, exactly as the app sent it."
+          },
+          "params": {
+            "type": "object",
+            "additionalProperties": {
+              "description": "Any JSON value."
+            },
+            "description": "The action's params."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "screen"
+        ],
+        "description": "A page command an app posted (SDUI wire version 9)."
+      },
+      "CommandAnswer": {
+        "type": "object",
+        "additionalProperties": true,
+        "description": "The SDUI Answer (wire version 9), whose exact shape is `schemas/sdui/9/answer.json`: an open object here, so the Module API's schema stays one file. Rust modules use `witty::Answer`. What the app shows, sets, replaces, refreshes, opens or closes. Its fields: `errors` (a form's field name to message; the form stays open), `set`, `replace`, `refresh`, `go`, `close`, `message`, `tone`. `{\"refresh\": true}` when there is nothing more to say."
       },
       "FeatureCall": {
         "description": "The call's own body, defined by the feature's contract."
@@ -966,6 +1153,30 @@
           },
           "locale": {
             "type": "string"
+          },
+          "device": {
+            "$ref": "#/components/schemas/Device"
+          },
+          "kind": {
+            "enum": [
+              "adult",
+              "kids",
+              "guest"
+            ],
+            "description": "What kind of profile asks. Left out without a person."
+          },
+          "confirmed": {
+            "type": "boolean",
+            "description": "The person gave their password with this request, and it was right: a route that says x-witty-confirm."
+          },
+          "away": {
+            "type": "boolean",
+            "description": "The request came from outside the server's own network."
+          },
+          "signIn": {
+            "type": "string",
+            "maxLength": 128,
+            "description": "A name for the sign-in the request came with, the same until the person signs out. It isn't the session's token and opens nothing."
           }
         },
         "additionalProperties": false,
@@ -974,12 +1185,47 @@
         ],
         "description": "Sent with every call in Witty-Context (base64url JSON)."
       },
+      "Device": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "tv",
+              "phone",
+              "tablet",
+              "desktop",
+              "web"
+            ],
+            "description": "The same words as hello.device of a view's bridge."
+          },
+          "platform": {
+            "enum": [
+              "ios",
+              "tvos",
+              "macos",
+              "android",
+              "androidtv",
+              "windows",
+              "linux",
+              "web"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "platform"
+        ],
+        "description": "The calling app's device. Absent when no app session is behind the call (jobs, events, the host's own calls)."
+      },
       "Person": {
         "type": "object",
         "properties": {
           "id": {
-            "type": "integer",
-            "format": "int64"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "The profile's id: a string the server keeps for the profile for as long as it exists."
           },
           "name": {
             "type": "string"
@@ -1000,6 +1246,24 @@
           "limited": {
             "type": "boolean",
             "description": "The profile has an age ceiling, or any kind (game, video, music, read) or parental switch turned off. A module that only needs to know whether to hide adult content can look at this."
+          },
+          "maxAge": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "The profile's age ceiling in years: the oldest rating it may see. Left out when the profile has none."
+          },
+          "kindsOff": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "game",
+                "video",
+                "music",
+                "read"
+              ]
+            },
+            "description": "The kinds of media (game, video, music, read) this profile may not use. Empty when none is off."
           }
         },
         "additionalProperties": false,
@@ -1007,8 +1271,185 @@
           "id",
           "name",
           "admin",
+          "kindsOff",
           "limited"
         ]
+      },
+      "Hashes": {
+        "type": "object",
+        "properties": {
+          "crc32": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}$"
+          },
+          "md5": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{32}$"
+          },
+          "sha1": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{40}$"
+          }
+        },
+        "additionalProperties": false,
+        "description": "Hashes of the whole file, in lower case hex: only the ones the manifest's extends.scan.hashes asks for, and only for a file sent to this module. The host caches them by the file's path, size and modified time, so a file that hasn't changed is read once for all scans."
+      },
+      "Artwork": {
+        "type": "object",
+        "properties": {
+          "poster": {
+            "type": "string",
+            "maxLength": 255
+          },
+          "backdrop": {
+            "type": "string",
+            "maxLength": 255
+          },
+          "logo": {
+            "type": "string",
+            "maxLength": 255
+          },
+          "thumbnail": {
+            "type": "string",
+            "maxLength": 255
+          }
+        },
+        "additionalProperties": false,
+        "description": "Pictures that sit beside the file, each the name of a sibling file in the same folder (a name only, no folder), found as readScanFile finds a sibling: the exact name first, then the one file in that folder whose name differs only in ASCII case. The host imports each as the item's picture of that kind when it makes the item. A picture an administrator set by hand wins, and a name that matches no file, or two, or a file that can't be read or isn't a picture the host takes (PNG, JPEG or WebP, at most 2 MB), is skipped without an error."
+      },
+      "IdentifyBatch": {
+        "type": "object",
+        "properties": {
+          "library": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "folder": {
+            "type": "string",
+            "description": "The folder the files are in, relative to the library's folder; empty for the library's own folder."
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Identify"
+            },
+            "minItems": 1,
+            "maxItems": 512
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "library",
+          "kind",
+          "folder",
+          "files"
+        ],
+        "description": "The files of one folder, sent once for each folder, in place of one scanIdentify call for each file, when the manifest says extends.scan.batch."
+      },
+      "IdentifiedBatch": {
+        "type": "object",
+        "properties": {
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Identified"
+            },
+            "description": "One answer for each file, in the order the files were sent, as many as there were. Any other count is a WM3002 from the host, and the host takes in none of the folder's files."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "results"
+        ]
+      },
+      "DoctorCheck": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,31}$",
+            "description": "A name that stays the same, for what a person reports."
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "What was looked at, in a few words."
+          },
+          "status": {
+            "enum": [
+              "pass",
+              "warn",
+              "fail"
+            ]
+          },
+          "detail": {
+            "type": "string",
+            "maxLength": 2000,
+            "description": "What was found."
+          },
+          "fix": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "What to do about it, for warn and fail."
+          }
+        },
+        "additionalProperties": false,
+        "description": "One thing the module looked at."
+      },
+      "DoctorAnswer": {
+        "type": "object",
+        "required": [
+          "checks"
+        ],
+        "properties": {
+          "checks": {
+            "type": "array",
+            "maxItems": 32,
+            "items": {
+              "$ref": "#/components/schemas/DoctorCheck"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "description": "What the module found, at most 32 checks."
+      },
+      "DiagnoseRequest": {
+        "type": "object",
+        "properties": {
+          "task": {
+            "type": "string",
+            "description": "The id of the task the host made for it, to patch with patchTask."
+          },
+          "kind": {
+            "type": "string",
+            "description": "The name of one of extends.diagnose.kinds."
+          },
+          "path": {
+            "type": "string",
+            "description": "The absolute path of the folder or file the administrator picked, which the module may read for this task only."
+          },
+          "options": {
+            "type": "object",
+            "additionalProperties": {
+              "description": "Any JSON value."
+            },
+            "description": "What the administrator chose, as extends.diagnose.options describes it. Empty when it has none."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "task",
+          "kind",
+          "path"
+        ],
+        "description": "A diagnose to start."
       }
     },
     "responses": {

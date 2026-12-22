@@ -60,9 +60,14 @@ enum Command {
         /// Replace a workflow that differs from the standard one
         #[arg(long)]
         force: bool,
+        /// The version of WittyModule the workflows call, such as v0.10.0
+        #[arg(long)]
+        tool: Option<String>,
     },
     /// Find mistakes without running the module
     Check {
+        /// Module folders to check, each in turn. The one of -C, without any.
+        folders: Vec<PathBuf>,
         /// Fail on warnings too
         #[arg(long)]
         strict: bool,
@@ -128,6 +133,14 @@ enum Command {
         /// Sign each package with this key
         #[arg(long, env = "WITTY_KEY")]
         key: Option<PathBuf>,
+        /// Put the packages in this folder, in place of the module's dist/
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
+    /// Convert a signing key
+    Key {
+        #[command(subcommand)]
+        command: KeyCommand,
     },
     /// Make a key to sign packages with
     Keygen {
@@ -139,9 +152,9 @@ enum Command {
         /// The packages
         #[arg(required = true)]
         packages: Vec<PathBuf>,
-        /// The private key
+        /// The private key. WITTY_KEY without it, else .witty/release.key in your home folder.
         #[arg(long, env = "WITTY_KEY")]
-        key: PathBuf,
+        key: Option<PathBuf>,
     },
     /// Check that a package is whole and signed
     Verify {
@@ -208,6 +221,17 @@ impl Platforms {
             _ => self.platform.clone(),
         }
     }
+}
+
+#[derive(Subcommand)]
+enum KeyCommand {
+    /// Write a PEM key of the old tools as the same key in today's form, so its public key stays
+    Convert {
+        /// The PEM key
+        pem: PathBuf,
+        /// Where to write the key. It must not be there yet.
+        out: PathBuf,
+    },
 }
 
 #[derive(Subcommand)]
@@ -350,8 +374,8 @@ async fn run(c: Cli) -> Result<Done, Done> {
             let text = format!("Made {} with {} files. Next:\n\n  cd {}\n  witty dev", folder.display(), files.len(), folder.display());
             Done::ok(json!({"folder": folder, "files": files}), text)
         }
-        Command::Workflows { force } => {
-            let files = new::workflows(&dir, force)?;
+        Command::Workflows { force, tool } => {
+            let files = new::workflows(&dir, force, tool.as_deref())?;
             let text =
                 if files.is_empty() { "Everything is as it should be already.".to_owned() } else { format!("Wrote {}", files.join(", ")) };
             Done::ok(json!({"folder": dir, "files": files}), text)
@@ -370,12 +394,24 @@ async fn run(c: Cli) -> Result<Done, Done> {
             }
             Done::ok(json!({"version": version, "notes": notes}), notes)
         }
-        Command::Check { strict, server } => {
-            let (project, mut found) = project::check(&dir);
-            if let (Some(p), Some(server)) = (&project, &server) {
-                found.extend(project::check_server(&dir, &p.manifest, server).map_err(usage)?);
+        Command::Check { folders, strict, server } => {
+            let many = folders.len() > 1;
+            let folders = if folders.is_empty() { vec![dir] } else { folders };
+            let mut all = vec![];
+            for dir in folders {
+                let (project, mut found) = project::check(&dir);
+                if let (Some(p), Some(server)) = (&project, &server) {
+                    found.extend(project::check_server(&dir, &p.manifest, server).map_err(usage)?);
+                }
+                if many {
+                    // Say which module each is in.
+                    for d in &mut found {
+                        d.file = format!("{}/{}", dir.display(), d.file);
+                    }
+                }
+                all.extend(found);
             }
-            Done::found(found, strict)
+            Done::found(all, strict)
         }
         Command::Bump { to, note, changelog, consumer } => {
             let by = bump::Bump::parse(&to).map_err(usage)?;
@@ -408,22 +444,50 @@ async fn run(c: Cli) -> Result<Done, Done> {
             let text: Vec<&str> = all.iter().filter_map(|a| a["program"].as_str()).collect();
             Done::ok(json!({ "programs": all }), text.join("\n"))
         }
-        Command::Pack { platforms, key } => {
+        Command::Pack { platforms, key, out } => {
             let project = project::open(&dir)?;
             let mut all = vec![];
             // Without a program, one package is for every platform.
             let to = if project.manifest.processes.is_empty() { vec![Platform::here()] } else { platforms.list() };
+            let mut left_out = vec![];
             for to in to {
-                let file = pack::pack(&project, to, &mut say)?;
+                let file = match pack::pack(&project, to, &mut say) {
+                    Ok(f) => f,
+                    // With --all, a system a helper has no program for is left out.
+                    Err(found) if platforms.all && found.iter().all(|d| d.code == "WM1040") => {
+                        say(&format!("Left out {to}: there is no program for it"));
+                        left_out.push(found);
+                        continue;
+                    }
+                    Err(found) => return Err(found.into()),
+                };
                 if let Some(k) = &key {
                     pack::sign(&file, k)?;
                 }
-                all.push(file);
+                all.push(match &out {
+                    Some(out) => moved(&file, out).map_err(|e| Done {
+                        json: json!({"error": e.to_string()}),
+                        text: format!("{}: {e}", out.display()),
+                        code: 3,
+                    })?,
+                    None => file,
+                });
+            }
+            if all.is_empty() {
+                return Err(left_out.into_iter().flatten().collect::<Vec<_>>().into());
             }
             let text: Vec<String> = all.iter().map(|f| f.display().to_string()).collect();
             Done::ok(json!({"packages": all, "signed": key.is_some()}), text.join("\n"))
         }
         Command::Screens(_) => unreachable!("main runs it"),
+        Command::Key { command: KeyCommand::Convert { pem, out } } => {
+            let fail = |text: String| Done { json: json!({"error": text}), text, code: 3 };
+            let text = std::fs::read_to_string(&pem).map_err(|e| fail(format!("{}: {e}", pem.display())))?;
+            let (private, public) = pack::convert_pem(&text).map_err(|e| fail(format!("{}: {e}", pem.display())))?;
+            write_private(&out, &private).map_err(|e| fail(format!("{}: {e}", out.display())))?;
+            let text = format!("Wrote the same key to {}. Its public key stays {public}.", out.display());
+            Done::ok(json!({"file": out, "public": public}), text)
+        }
         Command::Keygen { file } => {
             let (private, public) = pack::keygen();
             write_private(&file, &private).map_err(|e| Done {
@@ -438,6 +502,9 @@ async fn run(c: Cli) -> Result<Done, Done> {
             Done::ok(json!({"file": file, "public": public}), text)
         }
         Command::Sign { packages, key } => {
+            let key = key.or_else(default_key).ok_or_else(|| {
+                usage("there is no key: give --key, set WITTY_KEY, or keep one in .witty/release.key in your home folder".into())
+            })?;
             let mut by = String::new();
             for p in &packages {
                 by = pack::sign(p, &key)?;
@@ -542,6 +609,22 @@ async fn run(c: Cli) -> Result<Done, Done> {
     })
 }
 
+/// The key `sign` takes when none is named: `.witty/release.key` in the home folder, when it is
+/// there.
+fn default_key() -> Option<PathBuf> {
+    let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })?;
+    Some(PathBuf::from(home).join(".witty/release.key")).filter(|k| k.is_file())
+}
+
+/// Moves a package into another folder, which may be on another disk.
+fn moved(file: &std::path::Path, out: &std::path::Path) -> std::io::Result<PathBuf> {
+    std::fs::create_dir_all(out)?;
+    let to = out.join(file.file_name().unwrap_or_default());
+    std::fs::copy(file, &to)?;
+    std::fs::remove_file(file)?;
+    Ok(to)
+}
+
 fn usage(text: String) -> Done {
     Done { json: json!({ "error": text }), text, code: 2 }
 }
@@ -565,6 +648,7 @@ async fn test(dir: &std::path::Path, junit: Option<PathBuf>) -> Result<Done, Don
             Outcome::Passed => ("passed ", "32"),
             Outcome::Failed => ("FAILED ", "31"),
             Outcome::Skipped => ("skipped", "2"),
+            Outcome::Warned => ("warning", "33"),
         };
         let mark = if colour { format!("\x1b[{c}m{mark}\x1b[0m") } else { mark.into() };
         eprintln!("{mark}  {} ({} ms)", t.title, t.ms);

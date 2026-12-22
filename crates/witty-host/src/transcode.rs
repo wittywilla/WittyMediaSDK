@@ -11,8 +11,11 @@ use std::{
     path::{Path, PathBuf},
     time::{Duration, Instant},
 };
-use witty_api::{Problem, host::TranscodeRequest, host::TranscodeRequestProfile as Profile};
-use witty_gen::Op;
+use witty_api::{
+    Problem,
+    host::{Slate, TranscodeLimits, TranscodeRequest, TranscodeRequestProfile as Profile},
+};
+use witty_doc::Op;
 use witty_hostkit::token::Claims;
 use witty_manifest::Manifest;
 
@@ -28,6 +31,9 @@ pub const MOST_RANGES: usize = 65_536;
 /// The longest window of a live stream, in seconds.
 pub const MOST_WINDOW: f64 = 21_600.0;
 
+/// The most characters of a slate's text, and of the title of what comes next.
+pub const MOST_TEXT: usize = 200;
+
 /// The longest a slate may be shown, in seconds.
 pub const MOST_SLATE: f64 = 3600.0;
 
@@ -38,7 +44,78 @@ pub struct Stream {
     pub last: Instant,
     /// A live window: the playlist never ends.
     pub live: bool,
+    /// The disc titles the session plays, as asked: the request's, then each playout entry's that
+    /// has one.
+    pub titles: Vec<i64>,
+    /// It makes an HLS playlist and segments (and not an audio file to the stream).
+    pub hls: bool,
+    /// The limits it has: the request's, then what changeTranscode set.
+    pub limits: Limits,
+    /// The route of a shared feature's provider it reads, when its source is a `feature`. It goes
+    /// with the session.
+    pub feature: Option<FeatureRead>,
+    /// Where it stops, in seconds after its start: the request's `length`. The playlist ends there.
+    pub length: Option<f64>,
+    /// The request asked to copy the video stream (`copyVideo`). witty-host encodes nothing, so it
+    /// only keeps it for a test to see.
+    pub copy_video: bool,
 }
+
+/// What a session reads from a feature provider's route: the feature, the route's path and the
+/// bytes the route gives.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FeatureRead {
+    /// The feature's name.
+    pub feature: String,
+    /// The route's path.
+    pub route: String,
+    /// What the route gives.
+    pub bytes: Vec<u8>,
+}
+
+/// The most characters of a feature source's route.
+pub const MOST_FEATURE_ROUTE: usize = 512;
+
+/// Whether this is a feature name: two to four words of lowercase letters and digits, the first
+/// letter first, joined with dots.
+fn feature_name(name: &str) -> bool {
+    let words: Vec<&str> = name.split('.').collect();
+    (2..=4).contains(&words.len())
+        && words
+            .iter()
+            .all(|w| w.starts_with(|c: char| c.is_ascii_lowercase()) && w.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit()))
+}
+
+/// Checks a feature source's route: it starts with `/`, is at most 512 characters, and has no query
+/// and no `..` segment (written plainly or percent-encoded).
+fn feature_route(route: &str) -> Result<(), Problem> {
+    let bad = !route.starts_with('/')
+        || route.len() > MOST_FEATURE_ROUTE
+        || route.contains(['?', '#', '\\', '\0'])
+        || route.chars().any(char::is_control)
+        || route
+            .split('/')
+            .any(|c| c == ".." || c.eq_ignore_ascii_case("%2e%2e") || c.eq_ignore_ascii_case(".%2e") || c.eq_ignore_ascii_case("%2e."));
+    if bad {
+        return Err(mismatch("feature.route starts with / and is at most 512 characters, with no query and no .. segment"));
+    }
+    Ok(())
+}
+
+/// The limits of a running session, which changeTranscode moves.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Limits {
+    /// The tallest picture, in pixels.
+    pub max_height: Option<i64>,
+    /// The most video bitrate, in kilobits a second.
+    pub max_kbps: Option<i64>,
+}
+
+/// The tallest picture changeTranscode may ask for, and the shortest.
+pub const HEIGHTS: std::ops::RangeInclusive<i64> = 144..=4320;
+
+/// The most video bitrate changeTranscode may ask for, and the least, in kilobits a second.
+pub const KBPS: std::ops::RangeInclusive<i64> = 100..=200_000;
 
 /// How many segments a session's playlist has.
 pub const SEGMENTS: usize = 3;
@@ -50,6 +127,14 @@ pub enum Made {
     Session {
         /// Whether it is live.
         live: bool,
+        /// The disc titles it plays.
+        titles: Vec<i64>,
+        /// Whether it is an HLS playlist.
+        hls: bool,
+        /// Where it stops, in seconds after its start.
+        length: Option<f64>,
+        /// Whether the request asked to copy the video stream.
+        copy_video: bool,
     },
     /// One picture.
     Still,
@@ -57,7 +142,12 @@ pub enum Made {
     Data(String),
     /// A recording of a stream, the codecs copied: what the module asked for (data:… or folder:…),
     /// and the file it goes to.
-    Recording { to: String, file: PathBuf },
+    Recording {
+        to: String,
+        file: PathBuf,
+        /// It goes on at the end of the file that is there.
+        append: bool,
+    },
 }
 
 fn outside(what: &str) -> Problem {
@@ -124,7 +214,10 @@ fn reach(url: &str, m: &Manifest, c: &Claims) -> Result<(), Problem> {
             None => *h == host,
         })
     });
-    if any || listed { Ok(()) } else { Err(refuse(format!("{host} isn't one of the hosts the module may reach"))) }
+    // With network.internet any name is fine (it is held to public addresses when it is connected to), and
+    // so is a public address.
+    let internet = has("network.internet") && host.parse::<IpAddr>().ok().is_none_or(witty_hostkit::egress::is_internet);
+    if any || listed || internet { Ok(()) } else { Err(refuse(format!("{host} isn't one of the hosts the module may reach"))) }
 }
 
 /// Checks one item file named by its index (a number) or its relative path (text).
@@ -141,6 +234,23 @@ fn item_file(s: &State, item: &str, which: &serde_json::Value) -> Result<(), Pro
             i.files.iter().any(|f| f.path == *p).then_some(()).ok_or_else(|| gone("file", p))
         }
         _ => Err(mismatch("file must be a whole number or a path")),
+    }
+}
+
+/// Checks the title of a disc item: it needs disc detail, and the title is the id of one of the
+/// disc's (`disc.titles[].id`, the module's stable title id), never a position in the list.
+fn disc_title(s: &State, item: &str, title: i64, what: &str) -> Result<(), Problem> {
+    if title < 0 {
+        return Err(mismatch(format!("{what} is a title id, 0 or more")));
+    }
+    let i = s.item(item).ok_or_else(|| gone("item", item))?;
+    let Some(disc) = s.detail(i).disc else {
+        return Err(mismatch(format!("{what}: the item {item:?} has no disc detail, so it has no titles")));
+    };
+    if disc.titles.iter().any(|t| t.id == title) {
+        Ok(())
+    } else {
+        Err(mismatch(format!("{what}: the disc {item:?} has no title {title}")))
     }
 }
 
@@ -182,6 +292,46 @@ fn disc(s: &State, b: &TranscodeRequest) -> Result<(), Problem> {
     Ok(())
 }
 
+/// Checks a picture of a slate: a file of the data folder.
+fn picture(data: &Path, what: &str, image: &str) -> Result<(), Problem> {
+    relative(image, what)?;
+    if data.join(image).is_file() { Ok(()) } else { Err(gone("picture in the data folder", image)) }
+}
+
+/// Checks a picture of a slate by its id: one the host keeps, as getPicture finds it.
+fn picture_id(s: &State, id: &str) -> Result<(), Problem> {
+    s.picture(id).map(drop).ok_or_else(|| gone("picture", id))
+}
+
+/// Checks what a slate shows: text, a picture or both, and what comes next.
+fn slate(s: &State, data: &Path, at: &dyn Fn(&str) -> Problem, slate: &Slate) -> Result<(), Problem> {
+    let text = slate.text.as_deref().filter(|t| !t.trim().is_empty());
+    if text.is_none() && slate.image.is_none() && slate.picture.is_none() {
+        return Err(at("has a slate with neither text nor picture"));
+    }
+    if slate.text.as_deref().is_some_and(|t| t.chars().count() > MOST_TEXT) {
+        return Err(at(&format!("has slate text of more than {MOST_TEXT} characters")));
+    }
+    if let Some(image) = &slate.image {
+        picture(data, "slate.image", image)?;
+    }
+    if let Some(id) = &slate.picture {
+        picture_id(s, id)?;
+    }
+    if let Some(next) = &slate.next {
+        if next.title.trim().is_empty() || next.title.chars().count() > MOST_TEXT {
+            return Err(at(&format!("has slate.next.title of 1 to {MOST_TEXT} characters")));
+        }
+        if let Some(image) = &next.image {
+            picture(data, "slate.next.image", image)?;
+        }
+        if let Some(id) = &next.picture {
+            picture_id(s, id)?;
+        }
+    }
+    Ok(())
+}
+
 fn playout(s: &State, data: &Path, list: &[witty_api::host::PlayoutEntry]) -> Result<(), Problem> {
     if list.len() > MOST_PLAYOUT {
         return Err(mismatch(format!("playout has more than {MOST_PLAYOUT} entries")));
@@ -194,23 +344,23 @@ fn playout(s: &State, data: &Path, list: &[witty_api::host::PlayoutEntry]) -> Re
                     return Err(at("is an item, which has no seconds"));
                 }
                 item_file(s, item, &e.file.map_or(serde_json::Value::Null, Into::into))?;
+                if let Some(title) = e.title {
+                    disc_title(s, item, title, &format!("playout[{n}].title"))?;
+                }
                 let (from, to) = (e.from.unwrap_or(0.0), e.to);
                 if from < 0.0 || to.is_some_and(|t| t <= from) || !from.is_finite() {
                     return Err(at("needs from of 0 or more, and to after it"));
                 }
             }
             (None, Some(slate)) => {
-                if e.file.is_some() || e.from.is_some() || e.to.is_some() {
-                    return Err(at("is a slate, which has no file, from or to"));
+                if e.file.is_some() || e.from.is_some() || e.to.is_some() || e.title.is_some() {
+                    return Err(at("is a slate, which has no file, from, to or title"));
                 }
                 let seconds = e.seconds.ok_or_else(|| at("is a slate and needs seconds"))?;
                 if !(seconds > 0.0 && seconds <= MOST_SLATE) {
                     return Err(at(&format!("shows a slate for more than 0 and at most {MOST_SLATE} seconds")));
                 }
-                relative(slate, "a slate")?;
-                if !data.join(slate).is_file() {
-                    return Err(gone("picture in the data folder", slate));
-                }
+                self::slate(s, data, &at, slate)?;
             }
             _ => return Err(at("is an item or a slate, not both and not neither")),
         }
@@ -220,9 +370,9 @@ fn playout(s: &State, data: &Path, list: &[witty_api::host::PlayoutEntry]) -> Re
 
 /// Checks a request for a stream, as far as the host can without reading any media.
 pub fn check(s: &State, m: &Manifest, routes: Option<&[Op]>, data: &Path, c: &Claims, b: &TranscodeRequest) -> Result<Made, Problem> {
-    let sources = [b.item.is_some(), b.input.is_some(), b.route.is_some(), !b.playout.is_empty(), b.stream.is_some()];
+    let sources = [b.item.is_some(), b.input.is_some(), b.route.is_some(), !b.playout.is_empty(), b.stream.is_some(), b.feature.is_some()];
     if sources.iter().filter(|x| **x).count() != 1 {
-        return Err(mismatch("give exactly one of item, input, route, playout or stream"));
+        return Err(mismatch("give exactly one of item, input, route, playout, stream or feature"));
     }
     let file = b.file.clone().unwrap_or(serde_json::Value::Null);
     if !file.is_null() && b.item.is_none() {
@@ -240,8 +390,22 @@ pub fn check(s: &State, m: &Manifest, routes: Option<&[Op]>, data: &Path, c: &Cl
     if b.max_height.is_some_and(|h| h < 1) || b.angle.is_some_and(|a| a < 1) || b.start.is_some_and(|t| t < 0.0 || !t.is_finite()) {
         return Err(mismatch("maxHeight and angle start at 1, and start at 0"));
     }
+    if let Some(length) = b.length {
+        if !(length > 0.0 && length.is_finite()) {
+            return Err(mismatch("length is a number of seconds more than 0"));
+        }
+        let others = b.live.is_some() || !b.playout.is_empty() || b.stream.is_some() || b.feature.is_some() || b.route.is_some();
+        if b.item.is_none() && b.input.is_none() || others || b.still == Some(true) {
+            return Err(mismatch("length stops a stream of item, input or media: not with live, playout, stream, feature, route or still"));
+        }
+    }
     if let Some(item) = &b.item {
         item_file(s, item, &file)?;
+    }
+    match (&b.item, b.title) {
+        (Some(item), Some(title)) => disc_title(s, item, title, "title")?,
+        (None, Some(_)) => return Err(mismatch("title is a title of a disc item: it goes with item")),
+        _ => {}
     }
     if b.media.is_some() {
         disc(s, b)?;
@@ -269,23 +433,45 @@ pub fn check(s: &State, m: &Manifest, routes: Option<&[Op]>, data: &Path, c: &Cl
     if let Some(u) = &b.stream {
         reach(&u.url, m, c)?;
     }
+    if let Some(f) = &b.feature {
+        if !feature_name(&f.name) {
+            return Err(mismatch("feature.name is a feature's name, such as example.weather"));
+        }
+        feature_route(&f.route)?;
+        if !m.uses.iter().any(|u| u.name == f.name) || !c.capabilities.iter().any(|x| x == "features.use") {
+            return Err(Problem::new(
+                403,
+                "WM2003",
+                "The module may not do this",
+                format!("reading a route of {} needs it in uses, and the capability features.use", f.name),
+            )
+            .fix("List the feature in witty.json's uses, and ask for features.use in permissions."));
+        }
+    }
     if b.live.as_ref().is_some_and(|l| !(1.0..=MOST_WINDOW).contains(&l.window)) {
         return Err(mismatch("live.window is 1 to 21600 seconds (6 hours)"));
     }
     let still = b.still == Some(true);
     use witty_api::host::TranscodeOutputFormat as F;
     let picture = b.output.as_ref().is_some_and(|o| matches!(o.format, F::Jpeg | F::Png));
-    if still && (b.live.is_some() || (b.output.is_some() && !picture) || !b.playout.is_empty() || b.stream.is_some()) {
-        return Err(mismatch("still is one picture of an item or a disc: not with live, playout, stream or a sound or video output"));
+    if still && (b.live.is_some() || (b.output.is_some() && !picture) || !b.playout.is_empty() || b.stream.is_some() || b.feature.is_some())
+    {
+        return Err(mismatch(
+            "still is one picture of an item or a disc: not with live, playout, stream, feature or a sound or video output",
+        ));
     }
     if picture && !still {
         return Err(mismatch("jpeg and png are one picture: ask with still"));
     }
     let record = b.output.as_ref().is_some_and(|o| o.format == F::Mpegts);
-    if record && (b.stream.is_none() || b.live.is_some()) {
-        return Err(mismatch("mpegts records a stream source to a file: give stream, and not live"));
+    if record && ((b.stream.is_none() && b.feature.is_none()) || b.live.is_some()) {
+        return Err(mismatch("mpegts records a stream or feature source to a file: give stream or feature, and not live"));
     }
     let mut to_data = None;
+    let append = b.output.as_ref().is_some_and(|o| o.append == Some(true));
+    if append && !(record && b.output.as_ref().and_then(|o| o.to.as_deref()).is_some_and(|t| t.starts_with("folder:"))) {
+        return Err(mismatch("append goes on at the end of a recording: mpegts to folder:<setting>/<relative path>"));
+    }
     if let Some(o) = &b.output {
         let hls = o.format == F::Hls;
         if (picture || record) && (o.sample_rate.is_some() || o.bits.is_some() || o.channels.is_some()) {
@@ -343,7 +529,11 @@ pub fn check(s: &State, m: &Manifest, routes: Option<&[Op]>, data: &Path, c: &Cl
                 relative(rest, "output.to")?;
                 let picked = s.settings.get(setting).and_then(serde_json::Value::as_str).unwrap_or("");
                 let base = if picked.is_empty() { data.to_path_buf() } else { PathBuf::from(picked) };
-                return Ok(Made::Recording { to: to.to_owned(), file: base.join(rest) });
+                let file = base.join(rest);
+                if append && !file.is_file() {
+                    return Err(gone("file to append to", rest));
+                }
+                return Ok(Made::Recording { to: to.to_owned(), file, append });
             }
             to => {
                 let p = to.strip_prefix("data:").ok_or_else(|| mismatch("output.to is stream or data:<relative path>"))?;
@@ -371,24 +561,60 @@ pub fn check(s: &State, m: &Manifest, routes: Option<&[Op]>, data: &Path, c: &Cl
     }
     if record {
         let p = to_data.unwrap_or_default();
-        return Ok(Made::Recording { to: format!("data:{p}"), file: data.join(p) });
+        return Ok(Made::Recording { to: format!("data:{p}"), file: data.join(p), append: false });
     }
     Ok(match (still, to_data) {
         (true, Some(p)) => Made::Data(p),
         (true, None) => Made::Still,
         (_, Some(p)) => Made::Data(p),
-        _ => Made::Session { live: b.live.is_some() },
+        _ => {
+            let hls = b.output.as_ref().map_or(!matches!(b.profile, Profile::AudioFile), |o| o.format == F::Hls);
+            Made::Session {
+                live: b.live.is_some(),
+                titles: b.title.into_iter().chain(b.playout.iter().filter_map(|e| e.title)).collect(),
+                hls,
+                length: b.length,
+                copy_video: b.copy_video.unwrap_or(false),
+            }
+        }
     })
 }
 
-/// A playlist of a few tiny fixed segments. A live one has no end.
-pub fn playlist(session: &str, live: bool) -> String {
+/// Checks the new limits of a running session: at least one, each in its range.
+pub fn check_limits(b: &TranscodeLimits) -> Result<(), Problem> {
+    if b.max_height.is_none() && b.max_kbps.is_none() {
+        return Err(mismatch("give maxHeight, maxKbps or both"));
+    }
+    if b.max_height.is_some_and(|h| !HEIGHTS.contains(&h)) {
+        return Err(mismatch("maxHeight is 144 to 4320 pixels"));
+    }
+    if b.max_kbps.is_some_and(|k| !KBPS.contains(&k)) {
+        return Err(mismatch("maxKbps is 100 to 200000 kilobits a second"));
+    }
+    Ok(())
+}
+
+/// A playlist of a few tiny fixed segments of a second each. A live one has no end. One with a
+/// `length` stops there: the segments up to the cut, the last one as long as what is left, and then
+/// the end.
+pub fn playlist(session: &str, live: bool, length: Option<f64>) -> String {
     let mut out = String::from("#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:1\n#EXT-X-MEDIA-SEQUENCE:0\n");
-    for n in 0..SEGMENTS {
-        out += &format!("#EXTINF:1.0,\n/api/streams/{session}/segment-{n}.ts\n");
+    for (n, seconds) in segments(length).into_iter().enumerate() {
+        out += &format!("#EXTINF:{seconds:.3},\n/api/v2/playbacks/{session}/segment-{n}.ts\n");
     }
     if !live {
         out += "#EXT-X-ENDLIST\n";
+    }
+    out
+}
+
+/// How long each segment of a session is: [`SEGMENTS`] of a second, or fewer when `length` cuts it.
+pub fn segments(length: Option<f64>) -> Vec<f64> {
+    let mut left = length.unwrap_or(f64::INFINITY);
+    let mut out = vec![];
+    while out.len() < SEGMENTS && left > 0.0 {
+        out.push(left.min(1.0));
+        left -= 1.0;
     }
     out
 }

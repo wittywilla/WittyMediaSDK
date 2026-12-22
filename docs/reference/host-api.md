@@ -48,6 +48,20 @@ Needs the capability `library.write`.
 
 Takes `LibraryNew`. Answers 201: `Library`.
 
+## getLibraryScan
+
+`GET /v1/libraries/{id}/scan`
+
+Whether a library is being scanned, and how far the scan has got.
+
+Needs the capability `library.read`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `id` | path | yes |  |
+
+Answers 200: `LibraryScan`.
+
 ## rescanLibrary
 
 `POST /v1/libraries/{id}/scan`
@@ -61,6 +75,50 @@ Needs the capability `library.write`.
 | `id` | path | yes |  |
 
 Answers 202: `ScanStarted`.
+
+## cancelLibraryScan
+
+`DELETE /v1/libraries/{id}/scan`
+
+Cancel the scan that is running in a library this module holds or created.
+
+Needs the capability `library.write`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `id` | path | yes |  |
+
+Answers 204: nothing.
+
+## putLibraryFile
+
+`PUT /v1/libraries/{id}/files/{path}`
+
+Write a new file into a library's folder, and have the host scan it.
+
+Needs the capability `library.files.write`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `id` | path | yes | The library. |
+| `path` | path | yes | The file's path in the library's folder, as one segment: 1 to 8 names with %2F between them. |
+
+Answers 201: `LibraryFileWritten`.
+
+## deleteLibraryFile
+
+`DELETE /v1/libraries/{id}/files/{path}`
+
+Take away a file this module wrote with putLibraryFile, and its item.
+
+Needs the capability `library.files.write`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `id` | path | yes | The library. |
+| `path` | path | yes | The file's path, as in putLibraryFile. |
+
+Answers 204: nothing.
 
 ## listItems
 
@@ -79,7 +137,8 @@ Needs the capability `library.read`.
 | `limit` | query | no |  |
 | `cursor` | query | no |  |
 | `detail` | query | no | true adds the typed detail object to each item. |
-| `watchedBy` | query | no | People's ids separated by commas, at most 50 (more is refused with 400): adds watched, what each of them has watched of the item, in the order asked. An unknown person is 404. Needs the capability history.read as well as library.read; without it the call is refused with 403 and WM2003. |
+| `watchedBy` | query | no | People's ids (strings) separated by commas, at most 50 (more is refused with 400): adds watched, what each of them has watched of the item, in the order asked. An unknown person is 404. Needs the capability history.read as well as library.read; without it the call is refused with 403 and WM2003. |
+| `reaction` | query | no | 1 or -1: only the items the person the call acts for liked, or disliked (0 is refused with 400 and WM4051). Needs the capability reactions.read and a person: without the capability the call is refused with 403 and WM2003, without a person with 400 and WM4050. |
 
 Answers 200: `ItemPage`.
 
@@ -95,7 +154,7 @@ Needs the capability `library.read`.
 | --- | --- | --- | --- |
 | `id` | path | yes |  |
 | `detail` | query | no | true adds the typed detail object to each item. |
-| `watchedBy` | query | no | People's ids separated by commas, at most 50 (more is refused with 400): adds watched, what each of them has watched of the item, in the order asked. An unknown person is 404. Needs the capability history.read as well as library.read; without it the call is refused with 403 and WM2003. |
+| `watchedBy` | query | no | People's ids (strings) separated by commas, at most 50 (more is refused with 400): adds watched, what each of them has watched of the item, in the order asked. An unknown person is 404. Needs the capability history.read as well as library.read; without it the call is refused with 403 and WM2003. |
 
 Answers 200: `Item`.
 
@@ -141,11 +200,25 @@ Needs the capability `library.write`.
 
 Takes `PlayRoute`. Answers 204: nothing.
 
+## putItemReaction
+
+`PUT /v1/items/{id}/reaction`
+
+Set the reaction of the person this call acts for to an item.
+
+Needs the capability `reactions.write`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `id` | path | yes |  |
+
+Takes `ItemReaction`. Answers 204: nothing.
+
 ## readItemFile
 
 `GET /v1/items/{id}/files/{index}`
 
-Read one of an item's files, by its index or its relative path. Supports Range.
+Read one of an item's files, by its index or its relative path. Supports Range, at most 4 MiB a call.
 
 Needs the capability `media.read`.
 
@@ -154,20 +227,37 @@ Needs the capability `media.read`.
 | `id` | path | yes |  |
 | `index` | path | yes |  |
 | `path` | query | no | The file by its relative path (see ItemFile.path), in place of index, which is then ignored (give 0). A path that leaves the item, with .. or a leading / or a drive, is refused with 400 and WM4010. |
+| `Range` | header | no | The bytes wanted: bytes=a-b, bytes=a- or bytes=-n. Without it the whole file is answered. |
 
 Answers 200: a stream of bytes.
 
-## getImage
+## readScanFile
 
-`GET /v1/images/{path}`
+`GET /v1/scan/files`
 
-An image the host keeps, such as a poster.
+Read part of a file the host sent to this module's scanIdentify, by Range, at most 1 MiB a call.
+
+Needs the capability `media.read`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `library` | query | yes | The library, as scanIdentify gave it (Identify.library). |
+| `path` | query | yes | The file, as scanIdentify gave it (Identify.path), or one directly beside it, with the same folder in front. A name beside it with no exact match finds the one file whose name differs only in ASCII case. |
+| `Range` | header | yes | The bytes wanted: bytes=a-b or bytes=a-. |
+
+Answers 206: a stream of bytes.
+
+## getPicture
+
+`GET /v1/pictures/{id}`
+
+A picture the host keeps, by its id.
 
 Needs the capability `library.read`.
 
 | Parameter | In | Required | |
 | --- | --- | --- | --- |
-| `path` | path | yes |  |
+| `id` | path | yes |  |
 
 Answers 200: a stream of bytes.
 
@@ -407,6 +497,20 @@ Needs the capability `stats.read`.
 
 Answers 200: `StatsNow`.
 
+## putHistory
+
+`PUT /v1/history/{item}`
+
+Record how far a person got in an item, or that they finished it.
+
+Needs the capability `history.write`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `item` | path | yes |  |
+
+Takes `HistoryPut`. Answers 204: nothing.
+
 ## getStatsHistory
 
 `GET /v1/stats/history`
@@ -455,6 +559,20 @@ Needs the capability `transcode`.
 | `session` | path | yes |  |
 
 Answers 204: nothing.
+
+## changeTranscode
+
+`PATCH /v1/transcode/{session}`
+
+Lower or raise the limits of a running stream.
+
+Needs the capability `transcode`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `session` | path | yes |  |
+
+Takes `TranscodeLimits`. Answers 204: nothing.
 
 ## createTicket
 
@@ -516,9 +634,9 @@ Needs the capability `library.write`.
 
 Takes `LibraryEntries`. Answers 200: `LibraryItemIds`.
 
-## putItemImage
+## putItemPicture
 
-`PUT /v1/items/{id}/images/{kind}`
+`PUT /v1/items/{id}/pictures/{kind}`
 
 Set a picture of an item of a library this module holds.
 
@@ -527,13 +645,13 @@ Needs the capability `library.write`.
 | Parameter | In | Required | |
 | --- | --- | --- | --- |
 | `id` | path | yes |  |
-| `kind` | path | yes | primary, backdrop or thumb. |
+| `kind` | path | yes | poster, backdrop, logo or thumbnail. Any other is refused with 400. |
 
-Answers 204: nothing.
+Answers 200: `PictureMade`.
 
-## deleteItemImage
+## deleteItemPicture
 
-`DELETE /v1/items/{id}/images/{kind}`
+`DELETE /v1/items/{id}/pictures/{kind}`
 
 Remove a picture of an item of a library this module holds.
 
@@ -542,7 +660,7 @@ Needs the capability `library.write`.
 | Parameter | In | Required | |
 | --- | --- | --- | --- |
 | `id` | path | yes |  |
-| `kind` | path | yes | primary, backdrop or thumb. |
+| `kind` | path | yes | poster, backdrop, logo or thumbnail. Any other is refused with 400. |
 
 Answers 204: nothing.
 
@@ -633,14 +751,232 @@ Needs the capability `native.run`.
 
 Answers 204: nothing.
 
+## putWake
+
+`PUT /v1/wakes/{key}`
+
+Ask the host to start the module at a time, and tell it with the event wake.due.
+
+Needs the capability `jobs`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `key` | path | yes | The wake's name: 1 to 64 characters of a-z, 0-9 and -. |
+
+Takes `WakePut`. Answers 204: nothing.
+
+## deleteWake
+
+`DELETE /v1/wakes/{key}`
+
+Take a wake away.
+
+Needs the capability `jobs`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `key` | path | yes | The wake's name. |
+
+Answers 204: nothing.
+
+## getActivity
+
+`GET /v1/activity`
+
+How many play sessions are active on the server now.
+
+Answers 200: `PlayingNow`.
+
+## putActivity
+
+`PUT /v1/activities/{key}`
+
+Show something the module is doing on the host's Tasks page, or change what is shown.
+
+Needs the capability `jobs`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `key` | path | yes | The activity's name: 1 to 64 characters of a-z, 0-9 and -. |
+
+Takes `ActivityPut`. Answers 204: nothing.
+
+## deleteActivity
+
+`DELETE /v1/activities/{key}`
+
+Take an activity off the Tasks page.
+
+Needs the capability `jobs`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `key` | path | yes | The activity's name. |
+
+Answers 204: nothing.
+
+## getFolderSpace
+
+`GET /v1/folders/{setting}/space`
+
+The free and total space of the volume a folder setting points at.
+
+Needs the capability `files.read` or `files.write`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `setting` | path | yes | The name of a setting with format folder. |
+
+Answers 200: `FolderSpace`.
+
+## ratingsAllowed
+
+`POST /v1/ratings/allowed`
+
+Whether a person's profile limits allow each rating.
+
+Needs the capability `users.read`.
+
+Takes `RatingsAllowedRequest`. Answers 200: `RatingsAllowed`.
+
+## getServer
+
+`GET /v1/server`
+
+The server's address, name and version.
+
+Answers 200: `ServerInfo`.
+
+## openSocket
+
+`GET /v1/sockets/{operationId}`
+
+Open a two-way WebSocket from this process to another process of the module.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `operationId` | path | yes | The route's operationId. |
+| `witty-socket` | header | no | What stands in the route's path and its query, as base64url JSON. |
+
+Answers 101: nothing.
+
+## createTask
+
+`POST /v1/tasks`
+
+Show a task on the server's Tasks page, with a cancel button if it can be cancelled.
+
+Needs the capability `tasks`.
+
+Takes `TaskNew`. Answers 201: `TaskMade`.
+
+## patchTask
+
+`PATCH /v1/tasks/{id}`
+
+Change a task: its progress, its line of detail, or end it.
+
+Needs the capability `tasks` or `diagnose`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `id` | path | yes |  |
+
+Takes `TaskPatch`. Answers 204: nothing.
+
+## writeBeside
+
+`PUT /v1/items/{id}/beside/{name}`
+
+Write a small file beside an item, under a name the module's beside list allows.
+
+Needs the capability `files.writeBeside`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `id` | path | yes |  |
+| `name` | path | yes | The file's name: a plain name (not empty, not . or .., no / or \, at most 255 bytes, no : and no control character) that matches one of the patterns in the permission's beside. Any other name is refused with 400 and WM4034, or 403 and WM2010. |
+
+Answers 204: nothing.
+
+## readBeside
+
+`GET /v1/items/{id}/beside/{name}`
+
+Read a file the module wrote beside an item.
+
+Needs the capability `files.writeBeside`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `id` | path | yes |  |
+| `name` | path | yes | The file's name: a plain name (not empty, not . or .., no / or \, at most 255 bytes, no : and no control character) that matches one of the patterns in the permission's beside. Any other name is refused with 400 and WM4034, or 403 and WM2010. |
+
+Answers 200: a stream of bytes.
+
+## deleteBeside
+
+`DELETE /v1/items/{id}/beside/{name}`
+
+Delete a file the module wrote beside an item.
+
+Needs the capability `files.writeBeside`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `id` | path | yes |  |
+| `name` | path | yes | The file's name: a plain name (not empty, not . or .., no / or \, at most 255 bytes, no : and no control character) that matches one of the patterns in the permission's beside. Any other name is refused with 400 and WM4034, or 403 and WM2010. |
+
+Answers 204: nothing.
+
+## getItemLocation
+
+`GET /v1/items/{id}/location`
+
+The absolute path of an item's file or folder, for a helper process that opens it directly.
+
+Needs the capability `media.read.direct`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `id` | path | yes |  |
+
+Answers 200: `ItemLocation`.
+
+## getEncoders
+
+`GET /v1/system/encoders`
+
+The video encoders the host's FFmpeg can really open.
+
+Needs the capability `transcode`.
+
+Answers 200: `EncoderList`.
+
+## readUpload
+
+`GET /v1/uploads/{id}`
+
+Read a file a person uploaded for one of this module's page commands. Supports Range.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `id` | path | yes |  |
+
+Answers 200: a stream of bytes.
+
 ## Events
 
 | Event | Data | |
 | --- | --- | --- |
 | `library.scan.finished` | `ScanFinished` | A library scan finished. |
+| `library.scan.started` | `ScanStartedEvent` | A library scan started. Needs the capability scans.read to subscribe. |
+| `library.scan.progress` | `ScanProgress` | A scan has looked at more files: done of them looked at, found taken in as items. Sent at most once a second for each scan. Needs the capability scans.read to subscribe. |
 | `library.item.added` | `ItemChange` | An item was added. |
 | `library.item.changed` | `ItemChange` | An item changed. |
 | `library.item.removed` | `ItemChange` | An item was removed. |
+| `library.items.changed` | `ItemsChange` | Items of one kind in a library were added, changed or removed, gathered into one event: at most one each 5 seconds for a library and kind, with at most 500 ids in each list (more come in the next). Subscribe to this one in place of library.item.added, changed and removed unless each item matters at once: a scan of a large library sends those thousands of times. |
+| `item.reaction.changed` | `ItemReactionChanged` | A person liked, disliked or cleared an item (putItemReaction, or an app). Needs the capability reactions.read to subscribe. |
 | `library.removed` | `LibraryRemoved` | An administrator removed a library. |
 | `user.deleted` | `UserDeleted` | An account was deleted: remove everything kept about it. |
 | `playback.started` | `PlaybackChange` | Someone started playing an item. |
@@ -648,3 +984,6 @@ Answers 204: nothing.
 | `settings.changed` | `SettingsChanged` | Settings changed: an admin changed the module's, or a person their own. The keys are the ones changed. |
 | `session.stopped` | `SessionStopped` | The server ended a play session: screen time ran out, the kind was turned off, the person signed out. |
 | `transcode.ended` | `TranscodeEnded` | A recording ended: done when the stream ended, stopped when the module ended it, or encrypted, unreachable, disk or refused. Words only, never an address or a path. |
+| `wake.due` | `WakeDue` | A wake the module set with putWake is due. The host started the process that gets this. |
+| `activity.changed` | `PlayingNow` | The server went from nobody playing to someone playing, or back. Sent only on those two crossings, so a module that rests a long job while people watch costs nothing when idle. Needs no capability: it says how many, never who or what. |
+| `task.cancelled` | `TaskCancelled` | An administrator cancelled a task of this module from the Tasks page, or a diagnose the host made. The module stops the work, and must still end the task with patchTask: state cancelled (or done or failed), within 10 seconds for a diagnose. Needs the capability tasks or diagnose to subscribe. |

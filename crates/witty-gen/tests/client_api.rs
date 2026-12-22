@@ -7,7 +7,8 @@
 #![allow(clippy::unwrap_used)]
 
 use serde_json::{Value, json};
-use witty_gen::{Doc, client_api};
+use witty_doc::Doc;
+use witty_gen::client_api;
 
 fn committed(name: &str) -> String {
     let path = format!("{}/tests/client_api/{name}", env!("CARGO_MANIFEST_DIR"));
@@ -24,6 +25,11 @@ fn the_servers_contract_becomes_its_committed_code() {
         ("client.ts.txt", client_api::typescript(&doc)),
     ] {
         let made = made.unwrap();
+        // WITTY_GEN=write writes it, as for the rest of the generated code.
+        if std::env::var("WITTY_GEN").as_deref() == Ok("write") {
+            std::fs::write(format!("{}/tests/client_api/{name}", env!("CARGO_MANIFEST_DIR")), &made).unwrap();
+            continue;
+        }
         let want = committed(name);
         if made != want {
             let line = made.lines().zip(want.lines()).position(|(a, b)| a != b).unwrap_or(made.lines().count().min(want.lines().count()));

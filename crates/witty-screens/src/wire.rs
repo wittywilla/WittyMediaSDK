@@ -30,6 +30,11 @@ pub(crate) fn whole<S: Serializer>(v: &f64, s: S) -> Result<S::Ok, S::Error> {
     number(*v).serialize(s)
 }
 
+/// An optional number, whole when it is.
+pub(crate) fn whole_or_none<S: Serializer>(v: &Option<f64>, s: S) -> Result<S::Ok, S::Error> {
+    v.map(number).serialize(s)
+}
+
 /// A number as JSON, whole when it is.
 pub(crate) fn number(v: f64) -> serde_json::Value {
     if v.fract() == 0.0 && v.abs() < 9e15 { (v as i64).into() } else { v.into() }

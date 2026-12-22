@@ -9,6 +9,7 @@ use witty_api::host::{
     DiscTitle, Item, ItemCollection, ItemDetail, ItemDetailSource, ItemDisc, ItemDiscFormat, ItemFile, ItemMarkers, ItemShow, ItemWatched,
     Library, MarkerFrom, MarkerSpan,
 };
+use witty_api::module::{Person, PersonKindsOff};
 
 /// The size of each made-up file, in bytes.
 pub const FILE_SIZE: i64 = 64 << 10;
@@ -16,47 +17,59 @@ pub const FILE_SIZE: i64 = 64 << 10;
 /// The libraries: films, songs, pictures and a shelf, a folder of discs and a library of
 /// commercials.
 pub fn libraries() -> Vec<Library> {
-    let one = |id: &str, name: &str, kind: &str| Library { id: id.into(), name: name.into(), kind: kind.into() };
+    let one = |id: &str, name: &str, kind: &str| Library {
+        id: id.into(),
+        name: name.into(),
+        kind: kind.into(),
+        created_at: "2026-01-01T00:00:00Z".parse().unwrap_or_default(),
+        ..Default::default()
+    };
     [
-        ("films", "Films", "movies"),
-        ("songs", "Songs", "music"),
-        ("pictures", "Pictures", "photos"),
-        ("shelf", "Shelf", "books"),
-        ("discs", "Discs", "discs"),
-        ("breaks", "Breaks", "commercials"),
-        ("shows", "Shows", "shows"),
+        ("101", "Films", "movies"),
+        ("102", "Songs", "music"),
+        ("103", "Pictures", "photos"),
+        ("104", "Shelf", "books"),
+        ("105", "Discs", "discs"),
+        ("106", "Breaks", "commercials"),
+        ("107", "Shows", "shows"),
     ]
     .map(|(id, name, kind)| one(id, name, kind))
     .into()
 }
 
 fn file(i: i64, name: &str, path: &str) -> ItemFile {
-    ItemFile { index: i, name: name.into(), path: path.into(), size: FILE_SIZE, mime: Some("application/octet-stream".into()) }
+    let mime = Some("application/octet-stream".into());
+    ItemFile { index: i, name: name.into(), path: path.into(), size: FILE_SIZE, mime, modified: Some(modified()) }
+}
+
+/// When every made-up file was last changed: the same each time, as files that stay as they are.
+pub fn modified() -> jiff::Timestamp {
+    jiff::Timestamp::from_second(1_767_225_600).expect("the first of January 2026")
 }
 
 /// The folder each made-up library reads from. The host never lets a write folder be one of
 /// these, or inside or around one.
 pub const LIBRARY_FOLDERS: [(&str, &str); 7] = [
-    ("films", "/media/films"),
-    ("songs", "/media/songs"),
-    ("pictures", "/media/pictures"),
-    ("shelf", "/media/shelf"),
-    ("discs", "/media/discs"),
-    ("breaks", "/media/breaks"),
-    ("shows", "/media/shows"),
+    ("101", "/media/films"),
+    ("102", "/media/songs"),
+    ("103", "/media/pictures"),
+    ("104", "/media/shelf"),
+    ("105", "/media/discs"),
+    ("106", "/media/breaks"),
+    ("107", "/media/shows"),
 ];
 
-/// The id of the made-up show the episode (item-12) is of.
+/// The id of the made-up show the episode (item 12) is of.
 pub const SHOW: &str = "show-1";
 
-/// The items: three films, a song, a picture, a book, a disc that is a folder (item-7), a
-/// commercial (item-8), the readers' comic, paper and novel (item-9 to item-11) and a double
-/// episode of a show (item-12).
+/// The items: three films, a song, a picture, a book, a disc that is a folder (item 7), a
+/// commercial (item 8), the readers' comic, paper and novel (items 9 to 11) and a double
+/// episode of a show (item 12).
 pub fn items() -> Vec<Item> {
     let one = |n: usize, library: &str, kind: &str, title: &str| {
         let name = format!("sample-{n}.bin");
         Item {
-            id: format!("item-{n}"),
+            id: n.to_string(),
             library: library.into(),
             kind: kind.into(),
             title: title.into(),
@@ -66,56 +79,61 @@ pub fn items() -> Vec<Item> {
             ..Default::default()
         }
     };
-    let mut disc = one(7, "discs", "disc", "Sample disc");
+    let mut disc = one(7, "105", "disc", "Sample disc");
     disc.files = vec![
         file(0, "00001.mpls", "BDMV/PLAYLIST/00001.mpls"),
         file(1, "00001.m2ts", "BDMV/STREAM/00001.m2ts"),
         file(2, "index.bdmv", "BDMV/index.bdmv"),
     ];
     vec![
-        one(1, "films", "movie", "Sample film one"),
-        one(2, "films", "movie", "Sample film two"),
-        one(3, "films", "movie", "A much longer sample title, to see how a page copes with one that doesn't fit"),
-        one(4, "songs", "track", "Sample song"),
-        one(5, "pictures", "photo", "Sample picture"),
-        one(6, "shelf", "book", "Sample book"),
+        one(1, "101", "movie", "Sample film one"),
+        one(2, "101", "movie", "Sample film two"),
+        one(3, "101", "movie", "A much longer sample title, to see how a page copes with one that doesn't fit"),
+        one(4, "102", "track", "Sample song"),
+        one(5, "103", "photo", "Sample picture"),
+        one(6, "104", "book", "Sample book"),
         disc,
-        one(8, "breaks", "commercial", "Sample break"),
+        one(8, "106", "commercial", "Sample break"),
     ]
     .into_iter()
-    // The readers' books: a comic, a paper and a novel (item-9 to item-11).
+    // The readers' books: a comic, a paper and a novel (items 9 to 11).
     .chain(crate::BOOKS.iter().map(|b| {
-        let n = b.item.trim_start_matches("item-").parse().unwrap_or_default();
-        let mut i = one(n, "shelf", "book", b.title);
+        let n = b.item.parse().unwrap_or_default();
+        let mut i = one(n, "104", "book", b.title);
         i.files = vec![file(0, b.file, b.file)];
         i
     }))
-    .chain([one(12, "shows", "episode", "Sample episode")])
+    .chain([one(12, "107", "episode", "Sample episode")])
     .collect()
 }
 
-/// The age ceiling of a person's profile, when it has one: Sam is under 13, Robin under 16.
-pub fn ceiling(person: i64) -> Option<i64> {
+/// The age ceiling of a made-up person's profile, when it has one: Sam is under 13, Robin under 16.
+pub fn ceiling(person: &str) -> Option<i64> {
     match person {
-        2 => Some(12),
-        3 => Some(15),
+        "2" => Some(12),
+        "3" => Some(15),
         _ => None,
     }
 }
 
 /// The screen time a person has in a day, in seconds, when it is limited: Robin an hour.
-pub fn screen_time(person: i64) -> Option<f64> {
-    (person == 3).then_some(3600.0)
+pub fn screen_time(person: &str) -> Option<f64> {
+    (person == "3").then_some(3600.0)
 }
 
-/// The kinds of play that are turned off for a person's profile: Robin plays no games.
-pub fn kind_off(person: i64, kind: &str) -> bool {
-    person == 3 && kind == "game"
+/// The kinds of play that are turned off for a made-up person's profile: Robin plays no games.
+pub fn kinds_off(person: &str) -> Vec<PersonKindsOff> {
+    if person == "3" { vec![PersonKindsOff::Game] } else { vec![] }
 }
 
-/// What is known about a made-up item: the youngest age is raised for item-2 and item-3.
+/// Whether a kind of play (game, video, music or read) is turned off for a person's profile.
+pub fn kind_off(person: &Person, kind: &str) -> bool {
+    person.kinds_off.iter().any(|k| format!("{k:?}").eq_ignore_ascii_case(kind))
+}
+
+/// What is known about a made-up item: the youngest age is raised for item 2 and item 3.
 pub fn detail(item: &Item) -> ItemDetail {
-    let n: i64 = item.id.strip_prefix("item-").and_then(|n| n.parse().ok()).unwrap_or(0);
+    let n: i64 = item.id.parse().unwrap_or(0);
     let mut d = ItemDetail { year: item.year, ..Default::default() };
     if n == 0 {
         return d;
@@ -159,7 +177,7 @@ pub fn detail(item: &Item) -> ItemDetail {
                 main_title: Some(1),
                 chapters: Some(12),
                 encrypted: false,
-                titles: vec![DiscTitle { index: 1, duration: 6000.0 }, DiscTitle { index: 2, duration: 540.0 }],
+                titles: vec![DiscTitle { id: 1, duration: 6000.0 }, DiscTitle { id: 2, duration: 540.0 }],
             });
             d.runtime = Some(6000.0);
         }
@@ -191,27 +209,41 @@ fn collection(n: i64) -> ItemCollection {
 
 /// Whether a person's profile is limited: it has an age ceiling, or a kind switched off. A
 /// module's parental features that are off count too, which the host adds.
-pub fn limited(person: i64) -> bool {
-    ceiling(person).is_some() || kind_off(person, "game")
+pub fn limited(person: &Person) -> bool {
+    person.max_age.is_some() || !person.kinds_off.is_empty()
 }
 
 /// Whether a module's parental feature is off for a person: Sam has the first one the module
-/// declares off, Robin has all of them off, and the administrator none.
-pub fn parental_off(person: i64, position: usize) -> bool {
+/// declares off, Robin and the test kid have all of them off, and the administrator none.
+pub fn parental_off(person: &str, position: usize) -> bool {
     match person {
-        2 => position == 0,
-        3 => true,
+        "2" => position == 0,
+        "3" | "kid" => true,
         _ => false,
     }
 }
 
-/// What a made-up person has watched: Sam finished item-1 and is partway into item-2.
-pub fn watched(person: i64, item: &str) -> ItemWatched {
-    let one = |done, position, at| ItemWatched { person, done, position, at };
+/// What a made-up person has watched: Sam finished item 1 and is partway into item 2.
+pub fn watched(person: &str, item: &str) -> ItemWatched {
+    let one = |done, position, at| ItemWatched { person: person.to_owned(), done, position, at };
     let at = "2026-12-01T20:00:00Z".parse::<Timestamp>().ok();
     match (person, item) {
-        (2, "item-1") => one(true, None, at),
-        (2, "item-2") => one(false, Some(1200.0), at),
+        ("2", "1") => one(true, None, at),
+        ("2", "2") => one(false, Some(1200.0), at),
         _ => one(false, None, None),
     }
+}
+
+/// The youngest age a rating is for, in the systems the host knows: us-tv (TV-Y 0, TV-Y7 7, TV-G 0,
+/// TV-PG 10, TV-14 14, TV-MA 17), mpaa (G 0, PG 10, PG-13 13, R 17, NC-17 18) and age (a number of
+/// years). Case doesn't matter. Nothing for a system or value it doesn't know.
+pub fn rating_age(system: &str, value: &str) -> Option<i64> {
+    let value = value.trim().to_ascii_uppercase();
+    let table: &[(&str, i64)] = match system.trim().to_ascii_lowercase().as_str() {
+        "us-tv" => &[("TV-Y", 0), ("TV-Y7", 7), ("TV-G", 0), ("TV-PG", 10), ("TV-14", 14), ("TV-MA", 17)],
+        "mpaa" => &[("G", 0), ("PG", 10), ("PG-13", 13), ("R", 17), ("NC-17", 18)],
+        "age" => return value.parse::<u16>().ok().filter(|_| value.bytes().all(|b| b.is_ascii_digit())).map(i64::from),
+        _ => return None,
+    };
+    table.iter().find(|(v, _)| *v == value).map(|(_, age)| *age)
 }

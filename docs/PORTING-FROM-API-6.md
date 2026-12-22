@@ -39,7 +39,7 @@ as a checklist: each one becomes a Rust test, or a `witty test` case, with the s
 | `integration.data.backup` | `data.backup` and the `lifecycleBackup`/`lifecycleRestore` calls | |
 | `integration.lifecycle.uninstall` | `data.uninstall` and `lifecycleUninstall` | |
 | `integration.scan.libraryKinds`, `describe`, `identify`, `facet` | `extends.scan` (`identify`, `extensions`, `facets`) | |
-| `integration.web.players`, `readers`, `setup` | `extends.players`, `extends.readers`, `extends.setup` | |
+| `integration.web.players`, `readers`, `setup` | `extends.players`, `extends.readers`, `extends.setup` | A reader whose module opens the books itself (formats, chapters, comic archives) adds `book: true` and answers `readerInfo`, `readerPage`, `readerChapter` and `readerSearch` as host routes, see "Readers" in [VIEWS.md](VIEWS.md); it reads files with `readItemFile` and `Range` |
 | `integration.web.settings` | `settings` | |
 | `integration.web.routes` | SDUI pages in `ui.documents`, or `views` | |
 | `integration.web.takeover`, `cards`, `navFold`; `frame: fullscreen` | being settled with WittyScreens | don't port these parts until the SDK says how |
@@ -62,10 +62,10 @@ as a checklist: each one becomes a Rust test, or a `witty test` case, with the s
 | the server's playout, tuner and disc streams | `transcode` takes an item (with `file` and `media` for a disc), a `playout` list, a network `stream`, or one of the module's own `route`s, with a `live` window and an `output`; the answer is a session, `DELETE /v1/transcode/{session}` ends it. The real server does the media work |
 | a player's address with the server's own sign-in | a `ticket` route and `createTicket` (see [EXTENSION-POINTS.md](EXTENSION-POINTS.md)) |
 | what a profile may see, from the profile | `itemsAllowed`; `listItems` and `getItem` take `detail=true` for typed details and `watchedBy` (with `history.read`) for what a person has watched |
-| a module's own libraries and items in the server's database | held libraries: `createLibrary`, `putLibraryItems`, `putItemImage`… under `library.write`; the kind's page is the module's through screens takeover |
+| a module's own libraries and items in the server's database | held libraries: `createLibrary`, `putLibraryItems`, `putItemPicture`… under `library.write`; the kind's page is the module's through screens takeover |
 | now playing, screen time and the audit page | `startSession`, `changeSession`, `endSession` (capability `sessions`, event `session.stopped`) and `addAudit`, `listAudit` (capability `audit`) |
 | a page saving a file it made (`<a download>`) | `witty.save` of the view bridge, since a view's frame can't download |
-| WittyInk, the kit that handed a reader a `ReaderHost` | `sdk/ts/reader.js`: `readerHost(witty)` builds the same object (`key`, `book`, `annotations`, `pdf`, `comic`, `epub`, `define`, `settings`, `report`...) from the view bridge's `witty.reader.*` calls, so a reader (comics, PDF, EPUB) keeps its React code; two calls of it are asynchronous, see "Readers" in [VIEWS.md](VIEWS.md) |
+| WittyInk, the kit that handed a reader a `ReaderHost` | `sdk/ts/reader.js`: `readerHost(witty)` makes the part about the book (`key`, `book`, `pdf`, `comic`, `epub`, `saveProgress`, `report`...) from `witty.reader.*`, and WittyInk's `adaptHost(witty, host)` adds `annotations`, `settings` and `define` from the module's own routes. See [VIEWS.md](VIEWS.md#the-reader-kit). |
 
 ## The web part
 
@@ -115,7 +115,7 @@ with `witty_hostkit::catalog::read_catalog`, and a module's withdrawals with `wi
 
 ## Checking a port
 
-- `witty check --strict` and `witty test` pass, on the low-end profile.
+- `witty check --strict` and `witty test` pass: idle near zero (a failure otherwise), and any busy warning either fixed or explained.
 - Every old Go test has its Rust test, and the module's rows in the parity inventory (WittyMediaServer's
   `docs/plans/PARITY.md`) are each marked with the test that proves them.
 - No `.go` file is left in the repository.

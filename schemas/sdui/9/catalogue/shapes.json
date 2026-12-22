@@ -143,12 +143,17 @@
         "type": "list",
         "label": "Choices",
         "required": true,
-        "shape": "Option"
+        "shape": "SortOption"
       },
       {
         "name": "value",
         "type": "string",
         "label": "The choice in use"
+      },
+      {
+        "name": "desc",
+        "type": "bool",
+        "label": "Descending now"
       }
     ]
   },
@@ -286,7 +291,7 @@
   },
   {
     "name": "Control",
-    "description": "The control a list row carries: a switch, a select, a field or a slider.",
+    "description": "The control a list row carries: a switch, a select, a field, a secret (a password or a pin, always masked), a slider, a check, a radio, a path or a colour.",
     "fields": [
       {
         "name": "type",
@@ -307,8 +312,28 @@
             "label": "field"
           },
           {
+            "value": "secret",
+            "label": "secret"
+          },
+          {
             "value": "slider",
             "label": "slider"
+          },
+          {
+            "value": "check",
+            "label": "check"
+          },
+          {
+            "value": "radio",
+            "label": "radio"
+          },
+          {
+            "value": "path",
+            "label": "path"
+          },
+          {
+            "value": "colour",
+            "label": "colour"
           }
         ]
       },
@@ -383,8 +408,145 @@
           {
             "value": "search",
             "label": "search"
+          },
+          {
+            "value": "email",
+            "label": "email"
+          },
+          {
+            "value": "time",
+            "label": "time"
+          },
+          {
+            "value": "date",
+            "label": "date"
+          },
+          {
+            "value": "password",
+            "label": "password"
+          },
+          {
+            "value": "pin",
+            "label": "pin"
+          }
+        ],
+        "help": "A field's kind of text; a secret's kind: password (the default) or pin."
+      },
+      {
+        "name": "autocomplete",
+        "type": "enum",
+        "label": "Fill-in hint: current-password, new-password or one-time-code",
+        "options": [
+          {
+            "value": "current-password",
+            "label": "current-password"
+          },
+          {
+            "value": "new-password",
+            "label": "new-password"
+          },
+          {
+            "value": "one-time-code",
+            "label": "one-time-code"
           }
         ]
+      },
+      {
+        "name": "hasValue",
+        "type": "bool",
+        "label": "A secret is stored"
+      },
+      {
+        "name": "reveal",
+        "type": "bool",
+        "label": "A secret may be shown while typed"
+      },
+      {
+        "name": "option",
+        "type": "string",
+        "label": "A check's or radio's value inside its group"
+      },
+      {
+        "name": "required",
+        "type": "bool",
+        "label": "It must have a value"
+      },
+      {
+        "name": "pattern",
+        "type": "string",
+        "label": "A regular expression the whole of a field's text must match"
+      },
+      {
+        "name": "patternHint",
+        "type": "string",
+        "label": "The pattern in words, shown when it isn't matched"
+      },
+      {
+        "name": "minLength",
+        "type": "int",
+        "label": "The fewest characters of a field"
+      },
+      {
+        "name": "matches",
+        "type": "string",
+        "label": "Another control whose value this one must have: type it again"
+      },
+      {
+        "name": "error",
+        "type": "string",
+        "label": "What is wrong with it now"
+      },
+      {
+        "name": "pick",
+        "type": "enum",
+        "label": "A path's: folder or file",
+        "options": [
+          {
+            "value": "folder",
+            "label": "folder"
+          },
+          {
+            "value": "file",
+            "label": "file"
+          }
+        ]
+      },
+      {
+        "name": "root",
+        "type": "string",
+        "label": "Where a path's picker starts"
+      },
+      {
+        "name": "browse",
+        "type": "action",
+        "label": "A path's: the server's picker screen"
+      },
+      {
+        "name": "multiple",
+        "type": "bool",
+        "label": "A path's: more than one may be chosen"
+      },
+      {
+        "name": "allowEmpty",
+        "type": "bool",
+        "label": "A colour's: it may be left empty, for none"
+      },
+      {
+        "name": "showIf",
+        "type": "object",
+        "label": "Its row shows only while this holds",
+        "shape": "ControlCondition"
+      },
+      {
+        "name": "enabledIf",
+        "type": "object",
+        "label": "It can be changed only while this holds",
+        "shape": "ControlCondition"
+      },
+      {
+        "name": "save",
+        "type": "action",
+        "label": "A command run as soon as it changes"
       },
       {
         "name": "disabled",
@@ -631,6 +793,276 @@
         "name": "params",
         "type": "object",
         "label": "Command parameters"
+      }
+    ]
+  },
+  {
+    "name": "TimeTick",
+    "description": "A time along the top of a TimeGrid.",
+    "fields": [
+      {
+        "name": "at",
+        "type": "time",
+        "label": "When, in seconds since 1970",
+        "required": true
+      },
+      {
+        "name": "label",
+        "type": "string",
+        "label": "How it is written: \"8:30 PM\", \"20:30\"",
+        "required": true
+      }
+    ]
+  },
+  {
+    "name": "ControlCondition",
+    "description": "When a control shows or can be changed: while another control of its Form has a value.",
+    "fields": [
+      {
+        "name": "name",
+        "type": "string",
+        "label": "The other control's name",
+        "required": true
+      },
+      {
+        "name": "equals",
+        "type": "any",
+        "label": "The value it must have; left out: any value that isn't empty, false or 0"
+      },
+      {
+        "name": "not",
+        "type": "bool",
+        "label": "It must not"
+      }
+    ]
+  },
+  {
+    "name": "Upload",
+    "description": "A file a button asks for and sends before it runs its command.",
+    "fields": [
+      {
+        "name": "name",
+        "type": "string",
+        "label": "The upload's name on its screen",
+        "required": true
+      },
+      {
+        "name": "accept",
+        "type": "list",
+        "label": "What files it takes: types (video/*, image/png) or endings (.zip)"
+      },
+      {
+        "name": "maxMb",
+        "type": "int",
+        "label": "The largest file, in megabytes"
+      }
+    ]
+  },
+  {
+    "name": "SortOption",
+    "description": "One order of a filter bar's sort menu.",
+    "fields": [
+      {
+        "name": "value",
+        "type": "string",
+        "label": "Sent as sort",
+        "required": true
+      },
+      {
+        "name": "label",
+        "type": "string",
+        "label": "Label",
+        "required": true
+      },
+      {
+        "name": "descFirst",
+        "type": "bool",
+        "label": "Starts descending"
+      }
+    ]
+  },
+  {
+    "name": "GuideColors",
+    "description": "The colours chosen for a guide, each as #rrggbb.",
+    "fields": [
+      {
+        "name": "background",
+        "type": "string",
+        "label": "Behind everything"
+      },
+      {
+        "name": "programmes",
+        "type": "string",
+        "label": "The cells"
+      },
+      {
+        "name": "onNow",
+        "type": "string",
+        "label": "Cells of what is on now"
+      },
+      {
+        "name": "highlight",
+        "type": "string",
+        "label": "What is highlighted"
+      },
+      {
+        "name": "accent",
+        "type": "string",
+        "label": "Numbers, the line at now, progress"
+      },
+      {
+        "name": "text",
+        "type": "string",
+        "label": "Words on the background"
+      }
+    ]
+  },
+  {
+    "name": "GuideLook",
+    "description": "The look a guide is drawn in: what was chosen, for the renderer to work the rest out from.",
+    "fields": [
+      {
+        "name": "name",
+        "type": "string",
+        "label": "The look",
+        "required": true
+      },
+      {
+        "name": "shape",
+        "type": "string",
+        "label": "Its layout, when it isn't the look's own"
+      },
+      {
+        "name": "typeface",
+        "type": "string",
+        "label": "Its type, when it isn't the layout's own"
+      },
+      {
+        "name": "density",
+        "type": "string",
+        "label": "compact, normal or large"
+      },
+      {
+        "name": "colors",
+        "type": "object",
+        "label": "The colours chosen"
+      },
+      {
+        "name": "nowLine",
+        "type": "bool",
+        "label": "The line at now"
+      },
+      {
+        "name": "progress",
+        "type": "bool",
+        "label": "Progress on what is on"
+      },
+      {
+        "name": "episodes",
+        "type": "bool",
+        "label": "Episode names"
+      },
+      {
+        "name": "logos",
+        "type": "bool",
+        "label": "Channel logos"
+      },
+      {
+        "name": "art",
+        "type": "bool",
+        "label": "The picture behind the top"
+      },
+      {
+        "name": "side",
+        "type": "string",
+        "label": "The preview's side, when it isn't the look's own"
+      }
+    ]
+  },
+  {
+    "name": "GuidePreview",
+    "description": "How a time grid's preview behaves.",
+    "fields": [
+      {
+        "name": "mode",
+        "type": "string",
+        "label": "highlight or last",
+        "required": true
+      },
+      {
+        "name": "width",
+        "type": "int",
+        "label": "How wide the picture was asked to be, in points; else the look's own share"
+      },
+      {
+        "name": "settleMs",
+        "type": "int",
+        "label": "Wait before playing, in milliseconds",
+        "required": true
+      },
+      {
+        "name": "sound",
+        "type": "bool",
+        "label": "Plays with sound"
+      },
+      {
+        "name": "bar",
+        "type": "string",
+        "label": "Where the app's buttons for it are: under or over",
+        "required": true
+      },
+      {
+        "name": "corner",
+        "type": "bool",
+        "label": "It plays in the corner of the app's frame, and the guide has the whole page"
+      }
+    ]
+  },
+  {
+    "name": "ChannelPreview",
+    "description": "What a time grid's preview shows for one channel.",
+    "fields": [
+      {
+        "name": "title",
+        "type": "string",
+        "label": "What is on",
+        "required": true
+      },
+      {
+        "name": "text",
+        "type": "string",
+        "label": "More about it"
+      },
+      {
+        "name": "picture",
+        "type": "object",
+        "label": "Its picture",
+        "shape": "Picture"
+      },
+      {
+        "name": "live",
+        "type": "string",
+        "label": "The live stream's route"
+      },
+      {
+        "name": "slate",
+        "type": "bool",
+        "label": "Nothing on now: the back-soon slate"
+      },
+      {
+        "name": "slateText",
+        "type": "string",
+        "label": "The slate's words"
+      },
+      {
+        "name": "time",
+        "type": "string",
+        "label": "When what is on now starts and ends"
+      },
+      {
+        "name": "next",
+        "type": "string",
+        "label": "What is on next, and when"
       }
     ]
   }

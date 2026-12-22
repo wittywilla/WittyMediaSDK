@@ -481,11 +481,11 @@
         "editable": true,
         "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab", "view"],
         "sections": [{"id": "header", "title": "Title header"}, {"id": "tracks", "title": "Tracks"}, {"id": "more", "title": "More by this artist"}],
-        "url": "/api/v1/sdui/pages/detail-album/personal"
+        "url": "/api/v2/screens/detail-album/personal"
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-36a58fdaec58e48e0f1596e3971a493e\"",
+        "etag": "W/\"sha256-c7549dc69e5275a5fa4cd9537cf82f01\"",
         "source": "builtin",
         "ttlSeconds": 300
       }

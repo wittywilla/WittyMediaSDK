@@ -2187,11 +2187,11 @@
         "editable": true,
         "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab", "view"],
         "sections": [{"id": "shuffle", "title": "Can't decide?"}, {"id": "crossbar", "title": "Cross bar"}],
-        "url": "/api/v1/sdui/pages/home/personal"
+        "url": "/api/v2/screens/home/personal"
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-ee05ee024618292b5fb4584762b1a92f\"",
+        "etag": "W/\"sha256-627dd9d5b51ba2bf7fdeac1c5945a1b0\"",
         "source": "builtin",
         "ttlSeconds": 60
       }

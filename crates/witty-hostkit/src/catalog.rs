@@ -77,11 +77,67 @@ pub struct Version {
     /// What changed, as Markdown.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub changelog: Option<String>,
+    /// What its screens add to the apps (`witty_screens::Summary`), when it has screens.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub screens: Option<Value>,
+    /// What else it adds to a server, when it adds anything.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub adds: Option<Adds>,
     /// A package for each platform, sorted by platform.
     pub packages: Vec<Package>,
     /// What a newer format adds.
     #[serde(flatten)]
     pub extra: Map<String, Value>,
+}
+
+/// What a version adds to a server besides its screens, so a store can say it before anything is
+/// downloaded.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Adds {
+    /// How many routes of its own it answers.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub routes: u32,
+    /// Its views, by name.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub views: Vec<String>,
+    /// The titles of its settings pages.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub settings: Vec<String>,
+    /// It keeps data of its own.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub data: bool,
+    /// The shared features it offers to other modules.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub features: Vec<String>,
+    /// The kinds of library it scans.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub scans: Vec<String>,
+}
+
+fn is_zero(n: &u32) -> bool {
+    *n == 0
+}
+
+impl Version {
+    /// The package for a platform such as `linux-x64`: its own, else the one for every platform.
+    pub fn package(&self, platform: &str) -> Option<&Package> {
+        self.packages.iter().find(|p| p.platform == platform).or_else(|| self.packages.iter().find(|p| p.platform == ANY))
+    }
+
+    /// Whether a server of this version and module API can run it.
+    pub fn supports(&self, server: &str, api: &str) -> bool {
+        witty_manifest::fits(&self.server, server) == Some(true) && crate::package::has_api(api, &self.api)
+    }
+
+    /// Whether this entry is of the version a manifest describes, and says of it what it says.
+    pub fn matches(&self, m: &witty_manifest::Manifest) -> bool {
+        let mut asked: Vec<&str> = m.permissions.iter().map(|p| p.capability.as_str()).collect();
+        let mut listed: Vec<&str> = self.capabilities.iter().map(String::as_str).collect();
+        asked.sort_unstable();
+        listed.sort_unstable();
+        (&self.version, &self.api, &self.server, &self.status) == (&m.version, &m.api, &m.server, &m.status) && asked == listed
+    }
 }
 
 /// A module, and its versions.
@@ -107,6 +163,13 @@ pub struct Module {
     /// What a newer format adds.
     #[serde(flatten)]
     pub extra: Map<String, Value>,
+}
+
+impl Module {
+    /// The entry of a version.
+    pub fn find(&self, version: &str) -> Option<&Version> {
+        self.versions.iter().find(|v| v.version == version)
+    }
 }
 
 /// A catalogue.
@@ -135,6 +198,11 @@ impl Catalog {
         Self { format: FORMAT, modules: vec![], extra: Map::new() }
     }
 
+    /// The entry of a module.
+    pub fn module(&self, id: &str) -> Option<&Module> {
+        self.modules.iter().find(|m| m.id == id)
+    }
+
     /// As the file is written: indented, and ending with a line break. Sign these bytes.
     pub fn to_bytes(&self) -> Vec<u8> {
         let mut text = serde_json::to_string_pretty(self).expect("it is JSON");
@@ -147,6 +215,43 @@ impl Default for Catalog {
     fn default() -> Self {
         Self::new()
     }
+}
+
+/// The longest address a store's catalogue may point at.
+pub const LONGEST_URL: usize = 2048;
+
+/// Whether a store's catalogue may point at this: an `https` address, or a path below the folder
+/// the catalogue is in.
+pub fn valid_url(s: &str) -> bool {
+    if s.is_empty() || s.len() > LONGEST_URL || s.contains(|c: char| c == '\\' || c == ' ' || c == '#' || c.is_control()) {
+        return false;
+    }
+    if let Some(rest) = s.strip_prefix("https://") {
+        let host = rest.split(['/', '?']).next().unwrap_or_default();
+        return !host.is_empty() && !host.contains('@');
+    }
+    // A path: no scheme, no query, and nothing that leaves the folder, however it is written.
+    let dots = s.to_ascii_lowercase().replace("%2e", ".").replace("%2f", "/").replace("%5c", "/");
+    !s.contains([':', '?']) && dots.split('/').all(|part| !part.is_empty() && part != "." && part != "..")
+}
+
+/// Turns what a catalogue says into an address, given where the catalogue itself came from.
+/// `None` when [`valid_url`] refuses it.
+pub fn resolve(catalog: &str, reference: &str) -> Option<String> {
+    if !valid_url(reference) {
+        return None;
+    }
+    if reference.starts_with("https://") {
+        return Some(reference.into());
+    }
+    let base = catalog.split(['?', '#']).next().unwrap_or_default();
+    let after = base.find("://")? + 3;
+    // The catalogue's folder: everything up to the last slash, or the host when there is no path.
+    let folder = match base[after..].rfind('/') {
+        Some(i) => &base[..=after + i],
+        None => return Some(format!("{base}/{reference}")),
+    };
+    Some(format!("{folder}{reference}"))
 }
 
 /// What the format of a document is, when it says one.
@@ -223,6 +328,8 @@ mod tests {
             ports: vec![Port { protocol: "udp".into(), from: 47998, to: 48000 }],
             published: "2026-12-01T10:00:00Z".into(),
             changelog: Some("- First.".into()),
+            screens: Some(serde_json::json!({"navigation": ["Play"], "settings": true})),
+            adds: Some(Adds { routes: 2, data: true, ..Default::default() }),
             packages: vec![package],
             extra: Map::new(),
         };
@@ -259,6 +366,66 @@ mod tests {
         // Signed by another key: good in itself, and still not the store's.
         let other = sign(&key(2), &bytes);
         assert_eq!(code_of(read_catalog(&bytes, &other, &[&store.1])), "WM6006");
+    }
+
+    #[test]
+    fn a_catalogue_points_at_https_or_inside_its_own_folder() {
+        for good in ["https://example.com/a.wmod", "https://example.com/a.wmod?x=1", "a.wmod", "pkg/a-1.0.0.wmod", "a..b.wmod"] {
+            assert!(valid_url(good), "{good}");
+        }
+        for bad in [
+            "",
+            "http://example.com/a",
+            "file:///tmp/a",
+            "https://",
+            "https://u:p@example.com/a",
+            "/abs",
+            "../a",
+            "a/../b",
+            "./a",
+            "a//b",
+            "a?x",
+            "a#x",
+            "a b",
+            "a\\b",
+            "%2e%2e/a",
+            "a%2f..",
+            "//host/a",
+            "javascript:1",
+            "https://example.com/#x",
+        ] {
+            assert!(!valid_url(bad), "{bad}");
+        }
+        assert!(!valid_url(&format!("https://example.com/{}", "a".repeat(LONGEST_URL))));
+        let at = "https://example.com/store/catalog.json?v=2";
+        assert_eq!(resolve(at, "pkg/a.wmod").as_deref(), Some("https://example.com/store/pkg/a.wmod"));
+        assert_eq!(resolve("https://example.com", "a.wmod").as_deref(), Some("https://example.com/a.wmod"));
+        assert_eq!(resolve(at, "https://example.org/a").as_deref(), Some("https://example.org/a"));
+        assert_eq!(resolve(at, "../a"), None);
+    }
+
+    #[test]
+    fn a_module_and_its_versions_and_packages_are_found() {
+        let c = catalog();
+        let m = c.module("hello").unwrap();
+        assert!(c.module("nope").is_none() && m.find("2.0.0").is_none());
+        let v = m.find("1.0.0").unwrap();
+        assert_eq!(v.package("linux-x64").unwrap().size, 5);
+        assert!(v.package("windows-x64").is_none());
+        let mut any = v.clone();
+        any.packages[0].platform = ANY.into();
+        assert!(any.package("windows-x64").is_some());
+        assert!(v.supports("0.10.1-alpha", "7.2"));
+        assert!(!v.supports("0.9.5", "7.2") && !v.supports("0.10.1", "6"));
+        let manifest = witty_manifest::parse(
+            r#"{"id":"hello","name":"H","version":"1.0.0","publisher":"someone","license":"MIT","status":"stable","api":"7",
+            "server":">=0.10.0-alpha","permissions":[{"capability":"network","why":"Reads the weather.","hosts":["a.example.com"]}]}"#,
+        )
+        .unwrap();
+        assert!(v.matches(&manifest));
+        let mut other = manifest.clone();
+        other.permissions.clear();
+        assert!(!v.matches(&other));
     }
 
     #[test]

@@ -9,111 +9,16 @@ use crate::catalogue::{
     self, CardStyleSpec, ComponentSpec, Lists, PropSpec, SourceSpec, catalogue, command, component, example_props, page_kind, stock_page,
 };
 use crate::module::{component_spec, expand_component, owns_id, placeholders};
-use crate::render::safe_id;
 use crate::{
-    Condition, EnumOption, ModuleSet, ModuleUi, NavItem, Navigation, Page, PageRegions, Personal, Props, PropsExt, RegionPlacements,
-    SETTINGS_SLOTS, Section, SettingRow, VERSION, module_of, valid_module_id,
+    Condition, EnumOption, ModuleSet, ModuleUi, NavItem, Navigation, Page, PageRegions, Props, PropsExt, RegionPlacements, SETTINGS_SLOTS,
+    Section, SettingRow, VERSION, module_of, valid_module_id,
 };
-use regex::Regex;
-use serde::{Deserialize, Serialize};
+use regex_lite::Regex;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::LazyLock;
 
-/// Limits on what is written, so that one edit can't make a page no small device can hold.
-#[allow(missing_docs)] // each is named for what it bounds
-pub mod limits {
-    pub const PAGE_BYTES: usize = 256 << 10;
-    /// The sections of one page, nested ones and every variant's included.
-    pub const SECTIONS: usize = 200;
-    /// A top-level section is at depth 1.
-    pub const DEPTH: usize = 6;
-    /// The sections directly inside one container, or at the top of a page.
-    pub const CHILDREN: usize = 60;
-    pub const VARIANTS: usize = 8;
-    pub const NAV_ITEMS: usize = 40;
-    /// The pages of one configuration.
-    pub const PAGES: usize = 200;
-    pub const ID: usize = 64;
-    /// A rendered node's ID is a section's and an item's joined.
-    pub const NODE_ID: usize = 128;
-    pub const PERSONAL_BYTES: usize = 8 << 10;
-    /// The largest document an app accepts.
-    pub const DOCUMENT_BYTES: usize = 2 << 20;
-    /// A module's screens file.
-    pub const MODULE_BYTES: usize = 1 << 20;
-}
-
-/// How much an [`Issue`] matters.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "lowercase")]
-pub enum Severity {
-    /// It can't be saved.
-    #[default]
-    Error,
-    /// It can, but probably isn't what was meant.
-    Warning,
-}
-
-wire! {
-    /// One thing wrong with something that was written.
-    Issue {
-        /// Where: /sections/2/props/cardStyle.
-        path: String,
-        /// How much it matters.
-        severity: Severity,
-        /// What is wrong.
-        message: String,
-        ;
-        /// What to do about it.
-        fix: String,
-    }
-}
-
-impl std::fmt::Display for Issue {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}: {}", self.path, self.message)?;
-        if self.fix.is_empty() { Ok(()) } else { write!(f, " ({})", self.fix) }
-    }
-}
-
-/// Whether any issue is an error.
-pub fn has_errors(issues: &[Issue]) -> bool {
-    issues.iter().any(|i| i.severity == Severity::Error)
-}
-
-/// Whether `s` can be a page's or section's ID.
-pub fn valid_id(s: &str) -> bool {
-    s.len() <= limits::ID
-        && s.starts_with(|c: char| c.is_ascii_lowercase())
-        && s.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '_' | '-'))
-}
-
-/// Whether `s` is a place in the app: a path beginning with exactly one slash.
-pub fn valid_route(s: &str) -> bool {
-    s.len() <= 600 && s.starts_with('/') && !s.starts_with("//") && !s.contains(['\\', '\0', '\r', '\n', '\t', ' '])
-}
-
-/// Whether `s` is an http or https address.
-pub fn valid_url(s: &str) -> bool {
-    let rest = s.strip_prefix("https://").or_else(|| s.strip_prefix("http://"));
-    s.len() <= 2000
-        && !s.contains(['\0', '\r', '\n', '\t', ' '])
-        && rest.is_some_and(|r| !r.is_empty() && !r.starts_with(['/', '?', '#', ':']))
-}
-
-/// Whether `s` is a colour a theme scope can set: `#rgb`, `#rrggbb`, `#rrggbbaa`, `rgb()`, `rgba()`.
-pub fn valid_colour(s: &str) -> bool {
-    static COLOUR: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"^(#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})|rgba?\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*(,\s*(0|1|0?\.\d+)\s*)?\))$").expect("it is a pattern")
-    });
-    COLOUR.is_match(s)
-}
-
-fn valid_tv(s: &str) -> bool {
-    matches!(s, "" | "full" | "view" | "desktopOnly")
-}
+use crate::rules::*;
 
 /// Checks a page against the catalogue and the modules in use. A section of a module that isn't
 /// in use is a warning: it is left out until the module is back.
@@ -133,61 +38,6 @@ pub fn validate_navigation(n: &Navigation, page_exists: &dyn Fn(&str) -> bool) -
         );
     }
     v.nav_items(&n.items, "/items", page_exists);
-    v.issues
-}
-
-/// Checks the spacing a profile chose for every page: empty, or one of the catalogue's densities.
-pub fn validate_density(density: &str) -> Vec<Issue> {
-    let none = ModuleSet::default();
-    let mut v = Validator::new("custom", &none, false);
-    v.choice("/density", "density", density, &lists().densities);
-    v.issues
-}
-
-/// Checks what a profile sent about its own arrangement of a page.
-pub fn validate_personal(p: &Personal) -> Vec<Issue> {
-    let none = ModuleSet::default();
-    let mut v = Validator::new("custom", &none, false);
-    let safe = |id: &str| !id.is_empty() && id.len() <= limits::NODE_ID && (id.len() > 48 || safe_id(id) == id);
-    for (field, list) in [("order", &p.order), ("hidden", &p.hidden), ("pinned", &p.pinned)] {
-        let most = limits::CHILDREN * 2;
-        if list.len() > most {
-            v.err(format!("/{field}"), "", format!("{field} names at most {most} sections"));
-        }
-        for (i, id) in list.iter().enumerate().filter(|(_, id)| !safe(id)) {
-            v.err(format!("/{field}/{i}"), "", format!("{id:?} is not a section's ID"));
-        }
-    }
-    v.choice("/density", "density", &p.density, &lists().densities);
-    for (field, n) in [("cardSize", p.card_size.len()), ("defaultTab", p.default_tab.len()), ("view", p.view.len())] {
-        if n > limits::CHILDREN {
-            v.err(format!("/{field}"), "", "too many sections");
-        }
-    }
-    for (id, _) in p.card_size.iter().filter(|(id, size)| !safe(id) || !lists().card_sizes.contains(size)) {
-        v.err(format!("/cardSize/{id}"), "", "a card size is s, m or l, for a section's ID");
-    }
-    for (id, _) in p.default_tab.iter().filter(|(id, tab)| !safe(id) || !safe(tab)) {
-        v.err(format!("/defaultTab/{id}"), "", "a default tab is a tab's ID, for a Tabs section's ID");
-    }
-    if p.top.len() > limits::NAV_ITEMS {
-        v.err("/top", "", format!("the top menu has at most {} libraries", limits::NAV_ITEMS));
-    }
-    for (i, id) in p.top.iter().enumerate().filter(|(_, id)| !safe(id)) {
-        v.err(format!("/top/{i}"), "", format!("{id:?} is not a library's ID"));
-    }
-    if !matches!(p.overflow.as_str(), "" | "more" | "scroll") {
-        v.err(
-            "/overflow",
-            "Choose more or scroll.",
-            format!("{:?} is not a choice for overflow; the choices are more, scroll", p.overflow),
-        );
-    }
-    for (id, _) in
-        p.view.iter().filter(|(id, way)| !safe(id) || !matches!(way.as_str(), "grid" | "list" | "cards" | "cases" | "carts" | "spines"))
-    {
-        v.err(format!("/view/{id}"), "", "a view is grid, list, cards, cases, carts or spines, for a section's ID");
-    }
     v.issues
 }
 
@@ -307,31 +157,6 @@ fn names<'a, T: 'a>(list: impl IntoIterator<Item = &'a T>, name: impl Fn(&'a T) 
 
 fn page_kinds() -> Vec<String> {
     names(&catalogue().page_kinds, |k| &k.kind)
-}
-
-/// "Did you mean …?" for the name nearest to `s`; "" when none is near.
-pub fn suggest(s: &str, list: &[String]) -> String {
-    let lower = s.to_lowercase();
-    let distance = |c: &String| {
-        let c = c.to_lowercase();
-        let d = edit_distance(&lower, &c);
-        if !lower.is_empty() && c.starts_with(&lower) { d.min(1) } else { d }
-    };
-    let best = list.iter().map(|c| (distance(c), c)).min_by_key(|(d, _)| *d);
-    best.filter(|(d, _)| *d < 4 && *d <= (s.len() / 2).max(1)).map_or_else(String::new, |(_, c)| format!("Did you mean {c:?}?"))
-}
-
-fn edit_distance(a: &str, b: &str) -> usize {
-    let (a, b): (Vec<char>, Vec<char>) = (a.chars().take(65).collect(), b.chars().take(65).collect());
-    let mut row: Vec<usize> = (0..=b.len()).collect();
-    for (i, x) in a.iter().enumerate() {
-        let mut diagonal = std::mem::replace(&mut row[0], i + 1);
-        for (j, y) in b.iter().enumerate() {
-            let next = (row[j + 1] + 1).min(row[j] + 1).min(diagonal + usize::from(x != y));
-            diagonal = std::mem::replace(&mut row[j + 1], next);
-        }
-    }
-    row[b.len()]
 }
 
 fn or(first: String, second: impl Into<String>) -> String {
@@ -575,21 +400,26 @@ impl<'m> Validator<'m> {
         self.targets(list, path, &grids);
     }
 
-    /// What a FilterBar or a Dock acts on must be a Grid of the same list.
+    /// What a FilterBar, a SearchBox or a Dock acts on must be a Grid of the same list.
     fn targets(&mut self, list: &[Section], path: &str, grids: &BTreeMap<String, bool>) {
         for (i, s) in list.iter().enumerate() {
             let sp = format!("{path}/{i}");
             let (at, target) = (format!("{sp}/props/target"), s.props.text("target"));
             let ids = || grids.keys().cloned().collect::<Vec<_>>();
             match (s.component.as_str(), grids.get(target)) {
-                ("FilterBar" | "Dock", None) if !target.is_empty() => {
-                    let what = if s.component == "Dock" { "dock" } else { "filter bar" };
+                ("FilterBar" | "Dock" | "SearchBox", None) if !target.is_empty() => {
+                    let what = match s.component.as_str() {
+                        "Dock" => "dock",
+                        "SearchBox" => "search box",
+                        _ => "filter bar",
+                    };
                     let fix = or(suggest(target, &ids()), "Set target to the ID of a Grid section on this page.");
                     self.err(at, fix, format!("the {what}'s target {target:?} is not a Grid on this page"));
                 }
-                ("FilterBar", Some(false)) => {
+                ("FilterBar" | "SearchBox", Some(false)) => {
                     let fix = "Set \"filterable\": true on the grid's source (the browse source has it).";
-                    self.err(at, fix, format!("the grid {target:?} doesn't follow filters"));
+                    let does = if s.component == "SearchBox" { "can't be searched in place" } else { "doesn't follow filters" };
+                    self.err(at, fix, format!("the grid {target:?} {does}"));
                 }
                 ("Dock", None) if !s.props.array("controls").is_empty() => {
                     self.err(at, "Name the Grid the controls act on, or remove the controls.", "a dock's generated controls need a target");
@@ -640,7 +470,9 @@ impl<'m> Validator<'m> {
                 if s.component == "Grid" {
                     grids.insert(s.id.clone(), s.source.flag("filterable", false));
                 }
-                self.section(s, &spec, &sp, depth, parent, i + 1 == list.len());
+                // A dock stays put, whatever the page is scrolled to: what is above it is the end of the page.
+                let last = list[i + 1..].iter().all(|s| s.component == "Dock");
+                self.section(s, &spec, &sp, depth, parent, last);
                 if spec.container {
                     let across = s.component == "Stack" && s.props.text("direction") == "row";
                     let child = if across { "Stack:row" } else { &s.component };
@@ -725,14 +557,31 @@ impl<'m> Validator<'m> {
         }
         self.theme_scope(at("scope"), &s.scope);
         self.repeat(s, sp, depth, parent);
+        if kind == "FilterBar" {
+            self.own_sorts(p, &at("props/ownSorts"));
+        }
         // What opens something names exactly one place.
         if matches!(kind, "Button" | "ListItem" | "Notice" | "Banner" | "Image") {
-            let n = ["to", "native", "url", "op"].iter().filter(|k| !p.text(k).is_empty()).count() + usize::from(p.flag("back", false));
+            let n = ["to", "native", "url", "op", "download", "copy"].iter().filter(|k| !p.text(k).is_empty()).count()
+                + usize::from(p.flag("back", false));
             if n > 1 {
-                self.err(at("props"), "Keep one of to, native, url, op and back.", format!("a {label} opens one thing, not {n}"));
+                let fix = "Keep one of to, native, url, op, download, copy and back.";
+                self.err(at("props"), fix, format!("a {label} opens one thing, not {n}"));
+            }
+            if p.object("upload").is_some_and(|u| u.text("name").is_empty() || p.text("op").is_empty()) {
+                let fix = "Give upload a name (the server finds its size limit by it) and an op to run with the file.";
+                self.err(at("props/upload"), fix, "an upload needs a name and a command");
+            }
+            if p.object("upload").and_then(|u| u.get("accept")).is_some_and(|a| !crate::cards::accepts(a)) {
+                let fix = "List types or endings, such as [\"video/*\"] or [\".zip\"].";
+                self.err(at("props/upload/accept"), fix, "an upload's accept is a list of file types");
+            }
+            if p.text("download").starts_with("//") || (!p.text("download").is_empty() && !p.text("download").starts_with('/')) {
+                let fix = "Use a path on this server, such as /api/v2/backups/3; external opens pages elsewhere.";
+                self.err(at("props/download"), fix, "a download is of a path on this server");
             }
             if n == 0 && kind == "Button" {
-                let fix = "Set to (a place in the app), native (a screen of the app), url (a web page), op (a command) or back.";
+                let fix = "Set to (a place in the app), native (a screen of the app), url (a web page), op (a command), download (a file), copy (a text) or back.";
                 self.err(at("props"), fix, "the button doesn't open anything");
             }
             if kind == "Notice" && (n > 0) == p.text("buttonLabel").is_empty() {
@@ -776,6 +625,44 @@ impl<'m> Validator<'m> {
                 let message = format!("a {label} holds only {}, not {}", spec.children.join(" and "), c.component);
                 self.err(format!("{sp}/children/{j}/component"), format!("Use {}.", spec.children.join(" or ")), message);
             }
+        }
+    }
+
+    /// A page's own orders: a short name each, sent as sort, a label, none twice or the server's.
+    fn own_sorts(&mut self, p: &Props, at: &str) {
+        let list = p.array("ownSorts");
+        if list.len() > 12 {
+            self.err(at, "Offer the twelve most useful.", format!("a filter bar offers at most 12 orders of its own, not {}", list.len()));
+        }
+        let server = list_or_default_sorts();
+        for (i, o) in list.iter().enumerate() {
+            let at = format!("{at}/{i}");
+            let Some(o) = o.as_object() else {
+                self.err(&at, "Write {\"value\": \"series\", \"label\": \"Series\"}.", "an order is an object");
+                continue;
+            };
+            let value = o.text("value");
+            if !crate::render::sort_value(value) {
+                self.err(
+                    format!("{at}/value"),
+                    "Use a short name of letters and digits, such as series.",
+                    format!("{value:?} can't be sent as sort"),
+                );
+            } else if server.iter().any(|s| s == value) {
+                self.err(
+                    format!("{at}/value"),
+                    format!("Put {value:?} in sorts instead."),
+                    format!("{value:?} is one of the server's orders"),
+                );
+            } else if list[..i].iter().any(|x| x.get("value").and_then(Value::as_str) == Some(value)) {
+                self.err(format!("{at}/value"), "Remove the repeat.", format!("{value:?} is listed twice"));
+            }
+            if o.text("label").is_empty() {
+                self.err(format!("{at}/label"), "Say what it orders by, such as Series.", "an order needs a label");
+            }
+        }
+        if list.is_empty() && p.texts("sorts").is_some_and(|s| s.is_empty()) && p.array("fields").is_empty() {
+            self.warn(at, "Name an order in sorts or ownSorts, or leave sorts out.", "the filter bar offers no order");
         }
     }
 
@@ -909,10 +796,16 @@ impl<'m> Validator<'m> {
         let name = &spec.name;
         match spec.kind.as_str() {
             "enum" => {
-                let all = choices(&spec.options);
+                let all = if catalogue::takes_command(spec) { choices(&catalogue::command_choices()) } else { choices(&spec.options) };
                 let own = matches!(name.as_str(), "op" | "dismissOp") && self.modules.command(s).is_some();
                 if !own && !all.iter().any(|a| a == s) {
                     self.err(path, suggest(s, &all), format!("{s:?} is not a choice for {name}; the choices are {}", all.join(", ")));
+                } else if matches!(name.as_str(), "op" | "dismissOp") && command(s).is_some_and(|c| c.pending) {
+                    self.warn(
+                        path,
+                        "It can stay: the page works once the server serves it.",
+                        format!("the server doesn't serve {s:?} yet: until it does, it answers 501"),
+                    );
                 }
             }
             "icon" if s.is_empty() => self.err(path, "Name an icon, or leave it out.", "it names no icon"),
@@ -1430,14 +1323,25 @@ impl Validator<'_> {
         let m = &ui.module;
         for (i, c) in ui.commands.iter().enumerate() {
             let p = format!("/commands/{i}");
-            self.own_name(&format!("{p}/op"), m, &c.op, "command", |n| camel(&n.replace('.', "")));
+            if !c.op.strip_prefix(m).and_then(|r| r.strip_prefix(':')).is_some_and(|n| camel(&n.replace('.', ""))) {
+                self.err(
+                    format!("{p}/op"),
+                    format!("Name it {m}:something, in camelCase."),
+                    format!("{:?} is not a command of this module's: a command is {m}:<name>", c.op),
+                );
+            }
             if command(&c.op).is_some() {
                 self.err(format!("{p}/op"), "Choose another name.", format!("{:?} is one of the server's own commands", c.op));
             }
             names.add(self, format!("{p}/op"), "command", &c.op);
             self.described(&p, &c.label, &c.description);
-            let called = !c.call.is_empty();
-            if called && !(c.method.is_empty() && c.path.is_empty()) {
+            // Neither call nor path: the module's own uiCommand runs it.
+            let called = !c.call.is_empty() || c.ui_command();
+            if c.ui_command() && !c.body.is_empty() {
+                let fix = "Take body out: the module's uiCommand is given the screen, item and params.";
+                self.err(format!("{p}/body"), fix, "a command without a call or a path has no body of its own");
+            }
+            if !c.call.is_empty() && (!c.method.is_empty() || !c.path.is_empty()) {
                 let fix = "Keep call, and take method and path out.";
                 self.err(format!("{p}/call"), fix, "a command that names an operation has no method or path of its own");
             }
@@ -1448,7 +1352,7 @@ impl Validator<'_> {
                     format!("{:?} is not a method a command may use", c.method),
                 );
             }
-            let routes = format!("/api/modules/{m}/");
+            let routes = format!("/api/v2/modules/{m}/");
             let good = |p: &str| p.starts_with(&routes) && !p.contains("..") && !p.contains(['?', '#', '\\', ' ']) && p.len() <= 300;
             if !called && !good(&c.path) {
                 let fix = format!("Name one of the module's operations in call, or give a path under {routes}.");
@@ -1783,4 +1687,9 @@ impl Validator<'_> {
 
 fn names_of(sections: &[Section]) -> Vec<String> {
     names(sections, |s| &s.id)
+}
+
+/// The server's orders a FilterBar may name.
+fn list_or_default_sorts() -> Vec<String> {
+    component("FilterBar").and_then(|c| c.prop("sorts")).map(|p| p.options.iter().map(|o| o.value.clone()).collect()).unwrap_or_default()
 }

@@ -1413,9 +1413,9 @@
                 "value": "title",
                 "options": [
                   {"value": "title", "label": "Title"},
-                  {"value": "added", "label": "Date added"},
-                  {"value": "newest", "label": "Newest release"},
-                  {"value": "rating", "label": "Rating"}
+                  {"value": "added", "label": "Date added", "descFirst": true},
+                  {"value": "released", "label": "Release date", "descFirst": true},
+                  {"value": "rating", "label": "Rating", "descFirst": true}
                 ]
               },
               "count": 120,
@@ -1432,7 +1432,7 @@
               "card": {"width": 524, "shape": "landscape", "height": 295, "aspect": "16/9"},
               "columns": 3,
               "total": 120,
-              "more": {"url": "/api/v1/sdui/pages/library-movies/sections/all/items?cursor=36&library=1"}
+              "more": {"url": "/api/v2/screens/library-movies/sections/all/items?cursor=36&library=1"}
             },
             "children": [
               {
@@ -2083,11 +2083,11 @@
         "editable": true,
         "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab", "view"],
         "sections": [{"id": "filters", "title": "Filter and sort"}, {"id": "all", "title": "Grid"}, {"id": "dock", "title": "Dock", "locked": true}],
-        "url": "/api/v1/sdui/pages/library-movies/personal"
+        "url": "/api/v2/screens/library-movies/personal"
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-567cf127353b0470e5cf34e09449b079\"",
+        "etag": "W/\"sha256-dd32add1a1e72162e4b4dd0b808e7c4f\"",
         "source": "builtin",
         "ttlSeconds": 300
       }

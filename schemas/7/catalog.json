@@ -137,6 +137,129 @@
           "type": "string",
           "format": "date-time"
         },
+        "screens": {
+          "description": "What its screens add to the apps, as witty_screens::Summary says it: taken from the screens files in the package. Left out without any.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "pages": {
+              "type": "array",
+              "maxItems": 32,
+              "items": {
+                "type": "object",
+                "required": [
+                  "id",
+                  "kind",
+                  "title"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string",
+                    "maxLength": 120
+                  }
+                }
+              }
+            },
+            "navigation": {
+              "type": "array",
+              "maxItems": 16,
+              "items": {
+                "type": "string",
+                "maxLength": 40
+              }
+            },
+            "presets": {
+              "type": "array",
+              "maxItems": 32,
+              "items": {
+                "type": "string",
+                "maxLength": 40
+              }
+            },
+            "libraryKinds": {
+              "type": "array",
+              "maxItems": 16,
+              "items": {
+                "type": "string",
+                "maxLength": 40
+              }
+            },
+            "mediaKinds": {
+              "type": "array",
+              "maxItems": 16,
+              "items": {
+                "type": "string",
+                "maxLength": 40
+              }
+            },
+            "settings": {
+              "type": "boolean"
+            },
+            "sources": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 64
+            },
+            "inserts": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 32
+            }
+          }
+        },
+        "adds": {
+          "description": "What else it adds to a server. Left out when it adds nothing.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "routes": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "views": {
+              "type": "array",
+              "maxItems": 16,
+              "items": {
+                "type": "string",
+                "maxLength": 64
+              }
+            },
+            "settings": {
+              "type": "array",
+              "maxItems": 16,
+              "items": {
+                "type": "string",
+                "maxLength": 60
+              }
+            },
+            "data": {
+              "type": "boolean"
+            },
+            "features": {
+              "type": "array",
+              "maxItems": 16,
+              "items": {
+                "type": "string",
+                "maxLength": 128
+              }
+            },
+            "scans": {
+              "type": "array",
+              "maxItems": 16,
+              "items": {
+                "type": "string",
+                "maxLength": 32
+              }
+            }
+          }
+        },
         "changelog": {
           "description": "What changed, as Markdown, at most 20000 characters.",
           "type": "string",
@@ -168,9 +291,10 @@
           "pattern": "^[a-z][a-z0-9+.-]*://"
         },
         "size": {
-          "description": "In bytes.",
+          "description": "In bytes, at most 4 GB.",
           "type": "integer",
-          "minimum": 1
+          "minimum": 1,
+          "maximum": 4294967296
         },
         "sha256": {
           "description": "The digest of the whole file, in lowercase hexadecimal.",

@@ -95,6 +95,8 @@ wire! {
         features: Vec<String>,
         /// The modules that are on.
         modules: Vec<String>,
+        /// The programs the server can start.
+        tools: Vec<String>,
         /// What the server knows is so.
         flags: BTreeMap<String, bool>,
         /// The colours of theme scopes.
@@ -142,6 +144,8 @@ wire! {
         selected: String,
         /// Why it chose these.
         reason: String,
+        /// How its own settings say it is shown.
+        options: Props,
     }
 }
 
@@ -222,7 +226,15 @@ impl Resolver for Data {
         let total = s.total.max(s.items.len());
         let items: Vec<Item> = s.items.iter().skip(req.offset).take(req.limit).cloned().collect();
         let more = !items.is_empty() && req.offset + items.len() < total;
-        Ok(SourceResult { more, items, total, selected: s.selected.clone(), reason: s.reason.clone(), refresh_sec: 0 })
+        Ok(SourceResult {
+            more,
+            items,
+            total,
+            selected: s.selected.clone(),
+            reason: s.reason.clone(),
+            refresh_sec: 0,
+            options: s.options.clone(),
+        })
     }
 
     fn each(&self, over: &str, kinds: &[String], _limit: usize) -> Result<Vec<Each>, SourceError> {
@@ -267,6 +279,7 @@ impl Input {
             server_name: r.server_name,
             features: r.features,
             modules: r.modules,
+            tools: r.tools,
             cannot: r.cannot,
             library_kinds: r.library_kinds,
             flags: r.flags,
@@ -413,6 +426,10 @@ impl FrameCase {
         let mut doc = inner.input.run().map_err(|e| std::io::Error::other(e.to_string()))?.document;
         if let (Some(d), Some(r)) = (&mut doc, &self.regions) {
             d.regions = Some(r.clone());
+        }
+        // The page is in the frame's look, as a server sends it.
+        if let Some(l) = doc.as_mut().and_then(|d| d.layout.as_mut()) {
+            l.shell = Some(self.shell());
         }
         Ok(doc)
     }

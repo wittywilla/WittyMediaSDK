@@ -93,14 +93,15 @@ impl Signer {
     pub fn guard(&self, op: &'static Operation, p: &Parts) -> Result<Claims, Problem> {
         let token = p.headers.get(AUTHORIZATION).and_then(|v| v.to_str().ok()).and_then(|v| v.strip_prefix("Bearer "));
         let c = self.verify(token.ok_or_else(|| Problem::new(401, "WM2001", "A host call needs a token", "there is none"))?)?;
-        if !op.capability.is_empty() && !c.capabilities.iter().any(|x| x == op.capability) {
+        // A call that several capabilities allow names them with | between.
+        if !op.capability.is_empty() && !op.capability.split('|').any(|w| c.capabilities.iter().any(|x| x == w)) {
             return Err(Problem::new(
                 403,
                 "WM2003",
                 "The module may not do this",
-                format!("{} needs the capability {}", op.id, op.capability),
+                format!("{} needs the capability {}", op.id, op.capability.replace('|', " or ")),
             )
-            .fix(format!("Ask for {} in witty.json's permissions.", op.capability)));
+            .fix(format!("Ask for {} in witty.json's permissions.", op.capability.replace('|', " or "))));
         }
         if op.id == "renewToken" && c.person.is_some() {
             return Err(Problem::new(403, "WM2003", "A person's token can't be renewed", "it lasts as long as the request it came with"));
@@ -115,7 +116,7 @@ mod tests {
     use witty_api::host;
 
     fn claims(person: bool) -> Claims {
-        let person = person.then(|| Person { id: 1, ..Default::default() });
+        let person = person.then(|| Person { id: "1".into(), ..Default::default() });
         Claims { module: "a".into(), process: "main".into(), person, capabilities: vec!["library.read".into()] }
     }
 

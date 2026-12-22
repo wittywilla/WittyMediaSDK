@@ -418,11 +418,11 @@
           {"id": "liked", "title": "Liked"},
           {"id": "everyone", "title": "Most watched on the server", "empty": true}
         ],
-        "url": "/api/v1/sdui/pages/my-year/personal"
+        "url": "/api/v2/screens/my-year/personal"
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-c62cd525dcaf2a768baa2d396364b5bf\"",
+        "etag": "W/\"sha256-93e8754bd6bb3cccf94a024799128a79\"",
         "source": "builtin",
         "ttlSeconds": 300
       }

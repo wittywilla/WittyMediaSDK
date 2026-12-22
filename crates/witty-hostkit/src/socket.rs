@@ -29,9 +29,9 @@ use std::{
     time::{Duration, Instant},
 };
 use tokio_tungstenite::{WebSocketStream, tungstenite as ws};
-use witty::headers;
+use witty_api::wire::headers;
 use witty_api::{Problem, module::Person};
-use witty_gen::Op;
+use witty_doc::Op;
 
 /// How long the address a view is given works for connecting. An open connection lasts on.
 pub const CONNECT: Duration = Duration::from_secs(60);
@@ -56,7 +56,7 @@ pub struct Limits {
 
 impl Default for Limits {
     fn default() -> Self {
-        Self { message: witty::MAX_MESSAGE, open: 64, idle: Duration::from_secs(30), connect: CONNECT }
+        Self { message: witty_api::wire::MAX_MESSAGE, open: 64, idle: Duration::from_secs(30), connect: CONNECT }
     }
 }
 
@@ -140,11 +140,11 @@ impl Sockets {
     /// names filled in, so the route that answers can be found as for any call.
     pub fn address(op: &Op, w: &Wanted) -> Result<String, Problem> {
         let mut path = op.path.clone();
-        for p in op.params.iter().filter(|p| p.place == witty_gen::Place::Path) {
+        for p in op.params.iter().filter(|p| p.place == witty_doc::Place::Path) {
             let v = w.path.get(&p.name).ok_or_else(|| Problem::mismatch(format!("path.{} is missing", p.name)))?;
             path = path.replace(&format!("{{{}}}", p.name), &witty_api::rt::escape(v));
         }
-        if let Some(extra) = w.path.keys().find(|k| !op.params.iter().any(|p| p.place == witty_gen::Place::Path && &p.name == *k)) {
+        if let Some(extra) = w.path.keys().find(|k| !op.params.iter().any(|p| p.place == witty_doc::Place::Path && &p.name == *k)) {
             return Err(Problem::mismatch(format!("{} has no path parameter {extra}", op.id)));
         }
         let query: Vec<String> =
@@ -185,6 +185,9 @@ impl Sockets {
         w: &Wanted,
     ) -> Result<String, Problem> {
         let op = routes.named(&w.operation).ok_or_else(|| Problem::new(404, "WM3007", "There is no such operation", text(&w.operation)))?;
+        if routes::auth(op) == Auth::Host {
+            return Err(Problem::new(404, "WM3007", "There is no such operation", text(&w.operation)));
+        }
         if routes::auth(op) == Auth::Admin && !person.admin {
             return Err(Problem::new(403, "WM2007", "This account may not do that", op.id.clone()));
         }
@@ -203,7 +206,7 @@ impl Sockets {
         module: &str,
         ticket: &str,
         operation: &str,
-        from: Option<i64>,
+        from: Option<&str>,
     ) -> Result<(Person, Wanted), Problem> {
         self.open("socket", signer, module, ticket, operation, from)
     }
@@ -215,7 +218,7 @@ impl Sockets {
         module: &str,
         ticket: &str,
         operation: &str,
-        from: Option<i64>,
+        from: Option<&str>,
     ) -> Result<(Person, Wanted), Problem> {
         self.open("media", signer, module, ticket, operation, from)
     }
@@ -227,7 +230,7 @@ impl Sockets {
         module: &str,
         ticket: &str,
         operation: &str,
-        from: Option<i64>,
+        from: Option<&str>,
     ) -> Result<(Person, Wanted), Problem> {
         let c = signer.verify(ticket).map_err(|p| refused(&p.detail))?;
         if c.module != module {
@@ -271,8 +274,24 @@ impl std::fmt::Debug for Opened {
 /// Opens the module's side: the HTTP/1.1 upgrade of `/socket/{operation}` over its local socket,
 /// asked for the person. The process is kept from being stopped for being idle for as long as the
 /// result lives.
-pub async fn open(lease: Lease, slot: Slot, asked: &Asked, op: &Op, w: &Wanted, limits: &Limits) -> Result<Opened, Problem> {
-    let info = witty::Opened { operation: op.id.clone(), path: w.path.clone(), query: w.query.clone() };
+pub async fn open(mut lease: Lease, slot: Slot, asked: &Asked, op: &Op, w: &Wanted, limits: &Limits) -> Result<Opened, Problem> {
+    // A process that just went away may still count as running for a moment, until its supervisor
+    // sees it: its socket is gone then (at once on Windows), so ask again for one that runs.
+    let mut tries = 0;
+    let stream = loop {
+        match lease.http().connect().await {
+            Ok(s) => break s,
+            Err(e) if tries >= 20 => return Err(Problem::unreachable(e)),
+            Err(_) => {
+                tries += 1;
+                let p = lease.process().clone();
+                drop(lease);
+                tokio::time::sleep(Duration::from_millis(100)).await;
+                lease = p.acquire().await?;
+            }
+        }
+    };
+    let info = witty_api::wire::Opened { operation: op.id.clone(), path: w.path.clone(), query: w.query.clone() };
     use ws::client::IntoClientRequest;
     let mut request: Request<()> = format!("ws://witty/socket/{}", witty_api::rt::escape(&op.id))
         .into_client_request()
@@ -282,7 +301,6 @@ pub async fn open(lease: Lease, slot: Slot, asked: &Asked, op: &Op, w: &Wanted, 
         headers::SOCKET,
         HeaderValue::from_str(&info.header()).map_err(|_| Problem::mismatch("the socket's header can't hold it"))?,
     );
-    let stream = lease.http().connect().await.map_err(Problem::unreachable)?;
     let config =
         ws::protocol::WebSocketConfig::default().max_message_size(Some(limits.message * 2)).max_frame_size(Some(limits.message * 2));
     let (module, _) = tokio_tungstenite::client_async_with_config(request, stream, Some(config)).await.map_err(|e| {
@@ -299,6 +317,9 @@ pub async fn open(lease: Lease, slot: Slot, asked: &Asked, op: &Op, w: &Wanted, 
 pub fn hold(ws: WebSocketUpgrade, limits: &Limits) -> WebSocketUpgrade {
     ws.max_message_size(limits.message * 2).max_frame_size(limits.message * 2)
 }
+
+/// How long the host waits for the view's answer to its Close.
+const CLOSING: Duration = Duration::from_secs(3);
 
 fn close(code: u16, why: &str) -> Frame {
     Frame::Close(Some(CloseFrame { code, reason: why.to_owned().into() }))
@@ -386,6 +407,17 @@ impl Opened {
         };
         if let Some(f) = last {
             let _ = to_view_side.send(f).await;
+            // The closing handshake: wait a little for the view's own Close before the connection
+            // goes. Dropped at once, a connection with frames still unread is reset on Windows,
+            // and the view may never see why it was closed.
+            let _ = tokio::time::timeout(CLOSING, async {
+                while let Some(Ok(f)) = from_view.next().await {
+                    if matches!(f, Frame::Close(_)) {
+                        break;
+                    }
+                }
+            })
+            .await;
         }
         let _ = to_view_side.close().await;
         let _ = to_module_side.send(ws::Message::Close(None)).await;

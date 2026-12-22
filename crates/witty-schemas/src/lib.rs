@@ -81,6 +81,11 @@ pub struct Capability {
     pub summary: String,
     /// The API minor it came in.
     pub since: String,
+    /// It is never granted with the rest: an administrator turns it on by itself, and a module
+    /// asks for it as optional.
+    pub opt_in: bool,
+    /// What consent says besides the summary, such as a warning.
+    pub consent: String,
 }
 
 /// How much a capability could do in the wrong hands.
@@ -109,6 +114,8 @@ pub fn capabilities() -> &'static [Capability] {
                 },
                 summary: text(c, "summary"),
                 since: text(c, "since"),
+                opt_in: c["optIn"] == true,
+                consent: text(c, "consent"),
             })
             .collect()
     });
@@ -178,6 +185,11 @@ pub fn feature_call<'a>(contract: &'a Value, call: &str) -> Option<(&'a Value, &
     Some((&c["request"], &c["response"]))
 }
 
+/// The JSON Schema of the data of an event a feature's contract lists, by its type.
+pub fn feature_event<'a>(contract: &'a Value, r#type: &str) -> Option<&'a Value> {
+    contract["events"].as_array()?.iter().find(|e| e["type"] == r#type).map(|e| &e["data"])
+}
+
 /// Checks a catalogue.
 pub fn check_catalog(doc: &Value) -> Vec<Mismatch> {
     static V: LazyLock<Validator> = LazyLock::new(|| ours(CATALOG));
@@ -193,20 +205,52 @@ pub fn check_native(doc: &Value) -> Vec<Mismatch> {
 /// The most JSON, written out, that `close` may carry as its result.
 pub const MAX_CLOSE_RESULT: usize = 64 * 1024;
 
-/// The most text, in bytes, that `save` may carry.
-pub const MAX_SAVE_TEXT: usize = 8 * 1024 * 1024;
+/// The most that `save` may carry: bytes, or text of this many bytes written out.
+pub const MAX_SAVE: usize = 64 * 1024 * 1024;
+
+/// The most a module keeps with `storage` for one person, as JSON written out: its keys and values
+/// together, shared by every view of the module.
+pub const MAX_STORAGE: usize = 1024 * 1024;
+
+/// The most one value of `storage` may be, as JSON written out.
+pub const MAX_STORAGE_VALUE: usize = 64 * 1024;
+
+/// The most JSON, written out, that the `params` of a `navigate` or `cast` may be.
+pub const MAX_NAVIGATE_PARAMS: usize = 4 * 1024;
+
+/// The content types a route answers with when `call` gives the view its bytes as an
+/// `ArrayBuffer` and not JSON: `image/*` and the rest of these, as the bridge's `callResult` says.
+pub const BINARY_TYPES: [&str; 4] = ["image/*", "audio/*", "video/*", "application/octet-stream"];
+
+/// Whether a route's `Content-Type` is one that `call` answers as bytes (an `ArrayBuffer`),
+/// ignoring parameters such as `; charset=` and case. Anything else, and no type, is JSON.
+pub fn is_binary_type(content_type: &str) -> bool {
+    let kind = content_type.split(';').next().unwrap_or_default().trim().to_ascii_lowercase();
+    BINARY_TYPES.iter().any(|t| {
+        t.strip_suffix("/*").map_or(kind == *t, |family| kind.strip_prefix(family).is_some_and(|r| r.starts_with('/') && r.len() > 1))
+    })
+}
+
+/// Whether a module's storage for one person still fits after setting `key` to `value` (the key
+/// kept, or a new one), or why not. `kept` is what is already there. The value, written out, is at
+/// most [`MAX_STORAGE_VALUE`] bytes, and every key and value together at most [`MAX_STORAGE`].
+pub fn storage_fits(kept: &std::collections::BTreeMap<String, Value>, key: &str, value: &Value) -> Result<(), String> {
+    let one = serde_json::to_vec(value).map_or(usize::MAX, |b| b.len());
+    if one > MAX_STORAGE_VALUE {
+        return Err(format!("a value is at most {} KB, and this one is {one} bytes", MAX_STORAGE_VALUE / 1024));
+    }
+    let mut all = kept.clone();
+    all.insert(key.to_owned(), value.clone());
+    let size = serde_json::to_vec(&all).map_or(usize::MAX, |b| b.len());
+    if size > MAX_STORAGE {
+        Err(format!("a module keeps at most {} KB for each person, and this would make it {} bytes", MAX_STORAGE / 1024, size))
+    } else {
+        Ok(())
+    }
+}
 
 /// The most JSON, written out, that the `params` of the `hello` result may be.
 pub const MAX_VIEW_PARAMS: usize = 16 * 1024;
-
-/// The most ink (an annotation's `data`), in bytes, that a reader may keep in one annotation.
-pub const MAX_ANNOTATION_DATA: usize = 256 * 1024;
-
-/// How many annotations a person may have in one book.
-pub const MAX_ANNOTATIONS: usize = 10_000;
-
-/// The most JSON, written out, of the reader settings a person keeps.
-pub const MAX_READER_SETTINGS: usize = 16 * 1024;
 
 /// The longest message of `reader.report`, in characters.
 pub const MAX_REPORT_MESSAGE: usize = 200;
@@ -239,6 +283,11 @@ pub fn check_bridge(message: &Value) -> Vec<Mismatch> {
     mismatches(&V, message)
 }
 
+/// Checks the answer to `pickImage`: `{ref}`, `{none: true}` or null.
+pub fn check_pick_image_result(result: &Value) -> Vec<Mismatch> {
+    ref_to("pickImageResult", result)
+}
+
 /// Checks what `hello` carries as `params` when a reader view is opened for an item: the item,
 /// its format, the saved place and the book's facts.
 pub fn check_reader_params(params: &Value) -> Vec<Mismatch> {
@@ -253,11 +302,7 @@ pub fn check_reader_result(method: &str, result: &Value) -> Vec<Mismatch> {
         "reader.page" | "reader.chapter" => "imageResult",
         "reader.file" => "readerFileResult",
         "reader.search" => "readerSearchResult",
-        "reader.annotations.list" => "readerAnnotationsResult",
-        "reader.annotations.add" => "readerAnnotationResult",
-        "reader.define" => "readerDefineResult",
-        "reader.settings.get" => "readerSettingsResult",
-        "reader.annotations.update" | "reader.annotations.remove" | "reader.progress" | "reader.settings.save" | "reader.report" => {
+        "reader.progress" | "reader.report" => {
             return if result.as_object().is_some_and(serde_json::Map::is_empty) {
                 vec![]
             } else {
@@ -270,22 +315,8 @@ pub fn check_reader_result(method: &str, result: &Value) -> Vec<Mismatch> {
 }
 
 /// Every call of the view bridge that is only for a reader view.
-pub const READER_METHODS: [&str; 14] = [
-    "reader.info",
-    "reader.page",
-    "reader.file",
-    "reader.chapter",
-    "reader.search",
-    "reader.annotations.list",
-    "reader.annotations.add",
-    "reader.annotations.update",
-    "reader.annotations.remove",
-    "reader.progress",
-    "reader.define",
-    "reader.settings.get",
-    "reader.settings.save",
-    "reader.report",
-];
+pub const READER_METHODS: [&str; 7] =
+    ["reader.info", "reader.page", "reader.file", "reader.chapter", "reader.search", "reader.progress", "reader.report"];
 
 /// Checks a document against one of the bridge's definitions.
 fn ref_to(def: &str, doc: &Value) -> Vec<Mismatch> {
@@ -409,6 +440,11 @@ mod tests {
             json!({"data":{"format":2,"migrations":"main"}}),
             json!({"uses":[{"name":"disc.analysis","range":"^1.0.0"}]}),
             json!({"build":{"main":{"kind":"rust","main":"hello"}}}),
+            // The ways a module is delivered: a program that stays or starts when asked, a helper, a
+            // view an app loads and screens files.
+            json!({"processes":{"main":{"run":"always","limits":{"memory":"8MB","cpu":0.1}},
+                "once":{"run":"on-demand","limits":{"memory":"8MB","cpu":0.1}},"nat":{"helper":true,"limits":{"memory":"8MB","cpu":0.1}}}}),
+            json!({"views":{"home":{"root":"web","fallback":false}},"ui":{"documents":["screens.json"]}}),
         ] {
             assert_eq!(check_manifest(&manifest(more.clone())), [], "{more}");
         }
@@ -587,17 +623,22 @@ mod tests {
             json!({"jsonrpc":"2.0","id":2,"method":"call","params":{"operation":"say","path":{"id":4},"body":[1]}}),
             json!({"jsonrpc":"2.0","id":2,"result":null}),
             json!({"jsonrpc":"2.0","id":2,"error":{"code":-32000,"message":"no"}}),
-            json!({"jsonrpc":"2.0","method":"theme.changed","params":{}}),
-            json!({"jsonrpc":"2.0","id":3,"method":"image","params":{"item":"item-1"}}),
-            json!({"jsonrpc":"2.0","id":3,"method":"image","params":{"item":"item-1","kind":"thumb","width":4096}}),
-            json!({"jsonrpc":"2.0","id":3,"method":"image","params":{"item":"item-1","kind":"motion"}}),
+            json!({"jsonrpc":"2.0","method":"visibility","params":{}}),
+            json!({"jsonrpc":"2.0","id":3,"method":"image","params":{"item":"1"}}),
+            json!({"jsonrpc":"2.0","id":3,"method":"image","params":{"item":"1","kind":"thumbnail","width":4096}}),
+            json!({"jsonrpc":"2.0","id":3,"method":"image","params":{"item":"1","kind":"motion"}}),
+            json!({"jsonrpc":"2.0","id":3,"method":"images","params":{"items":["1","2"],"kind":"thumbnail","width":300}}),
             json!({"jsonrpc":"2.0","id":4,"method":"close"}),
             json!({"jsonrpc":"2.0","id":6,"method":"socket","params":{"operationId":"live"}}),
             json!({"jsonrpc":"2.0","id":6,"method":"media","params":{"operationId":"clip"}}),
             json!({"jsonrpc":"2.0","id":6,"method":"media","params":{"operationId":"clip","path":{"id":4},"query":{"t":3,"hd":true,"q":"x"}}}),
             json!({"jsonrpc":"2.0","id":6,"method":"socket","params":{"operationId":"room","path":{"id":4},"query":{"since":"x","n":3,"all":true}}}),
-            json!({"jsonrpc":"2.0","id":5,"method":"save","params":{"name":"stats-cpu.csv","type":"text/csv; charset=utf-8","text":"a,b\n1,2\n"}}),
-            json!({"jsonrpc":"2.0","id":5,"method":"save","params":{"name":"x.json","type":"application/json","text":"x".repeat(MAX_SAVE_TEXT - 2)}}),
+            json!({"jsonrpc":"2.0","id":8,"method":"copy","params":{"text":"hello"}}),
+            json!({"jsonrpc":"2.0","id":8,"method":"copy","params":{"text":"x".repeat(1 << 20)}}),
+            json!({"jsonrpc":"2.0","id":9,"method":"open","params":{"url":"https://example.com/a?b=1"}}),
+            json!({"jsonrpc":"2.0","id":9,"method":"open","params":{"url":"mailto:someone@example.com"}}),
+            json!({"jsonrpc":"2.0","id":5,"method":"save","params":{"name":"stats-cpu.csv","type":"text/csv; charset=utf-8","data":"a,b\n1,2\n"}}),
+            json!({"jsonrpc":"2.0","id":5,"method":"save","params":{"name":"x.json","type":"application/json","data":"x".repeat(MAX_SAVE - 2)}}),
             json!({"jsonrpc":"2.0","id":4,"method":"close","params":{}}),
             json!({"jsonrpc":"2.0","id":4,"method":"close","params":{"result":{"folders":["/media/films"]}}}),
             json!({"jsonrpc":"2.0","id":4,"method":"close","params":{"result":null}}),
@@ -613,7 +654,10 @@ mod tests {
             json!({"jsonrpc":"2.0","id":2,"result":1,"error":{"code":1,"message":"both"}}),
             json!({"jsonrpc":"2.0","id":3,"method":"image"}),
             json!({"jsonrpc":"2.0","id":3,"method":"image","params":{}}),
-            json!({"jsonrpc":"2.0","id":3,"method":"image","params":{"item":"a","kind":"poster"}}),
+            json!({"jsonrpc":"2.0","id":3,"method":"images","params":{"items":[]}}),
+            json!({"jsonrpc":"2.0","id":3,"method":"images","params":{"items":["1","1"]}}),
+            json!({"jsonrpc":"2.0","id":3,"method":"images","params":{"items":["1"],"kind":"motion"}}),
+            json!({"jsonrpc":"2.0","id":3,"method":"image","params":{"item":"a","kind":"primary"}}),
             json!({"jsonrpc":"2.0","id":3,"method":"image","params":{"item":"a","kind":"video"}}),
             json!({"jsonrpc":"2.0","id":3,"method":"image","params":{"item":"a","width":4097}}),
             json!({"jsonrpc":"2.0","id":3,"method":"image","params":{"item":"a","width":0}}),
@@ -628,18 +672,221 @@ mod tests {
             json!({"jsonrpc":"2.0","id":6,"method":"socket","params":{"operationId":"../x"}}),
             json!({"jsonrpc":"2.0","id":6,"method":"socket","params":{"operationId":"a","url":"ws://example.com"}}),
             json!({"jsonrpc":"2.0","id":6,"method":"socket","params":{"operationId":"a","path":{"id":[1]}}}),
+            json!({"jsonrpc":"2.0","id":8,"method":"copy"}),
+            json!({"jsonrpc":"2.0","id":8,"method":"copy","params":{}}),
+            json!({"jsonrpc":"2.0","id":8,"method":"copy","params":{"text":1}}),
+            json!({"jsonrpc":"2.0","id":8,"method":"copy","params":{"text":"x".repeat((1 << 20) + 1)}}),
+            json!({"jsonrpc":"2.0","id":8,"method":"copy","params":{"text":"a","html":"b"}}),
+            json!({"jsonrpc":"2.0","id":9,"method":"open"}),
+            json!({"jsonrpc":"2.0","id":9,"method":"open","params":{}}),
+            json!({"jsonrpc":"2.0","id":9,"method":"open","params":{"url":"javascript:alert(1)"}}),
+            json!({"jsonrpc":"2.0","id":9,"method":"open","params":{"url":"ftp://example.com/a"}}),
+            json!({"jsonrpc":"2.0","id":9,"method":"open","params":{"url":"/relative"}}),
+            json!({"jsonrpc":"2.0","id":9,"method":"open","params":{"url":"https://example.com/a b"}}),
+            json!({"jsonrpc":"2.0","id":9,"method":"open","params":{"url":format!("https://example.com/{}", "a".repeat(2048))}}),
+            json!({"jsonrpc":"2.0","id":9,"method":"open","params":{"url":"https://example.com","target":"_self"}}),
             json!({"jsonrpc":"2.0","id":5,"method":"save"}),
             json!({"jsonrpc":"2.0","id":5,"method":"save","params":{"name":"a.csv","type":"text/csv"}}),
-            json!({"jsonrpc":"2.0","id":5,"method":"save","params":{"name":"../a.csv","type":"text/csv","text":""}}),
-            json!({"jsonrpc":"2.0","id":5,"method":"save","params":{"name":"a/b.csv","type":"text/csv","text":""}}),
-            json!({"jsonrpc":"2.0","id":5,"method":"save","params":{"name":"a.csv","type":"text/html<script>","text":""}}),
-            json!({"jsonrpc":"2.0","id":5,"method":"save","params":{"name":"a.csv","type":"text/csv","text":"","path":"/etc"}}),
-            json!({"jsonrpc":"2.0","id":5,"method":"save","params":{"name":"a.csv","type":"text/csv","text":"x".repeat(MAX_SAVE_TEXT - 1)}}),
+            json!({"jsonrpc":"2.0","id":5,"method":"save","params":{"name":"../a.csv","type":"text/csv","data":""}}),
+            json!({"jsonrpc":"2.0","id":5,"method":"save","params":{"name":"a/b.csv","type":"text/csv","data":""}}),
+            json!({"jsonrpc":"2.0","id":5,"method":"save","params":{"name":"a.csv","type":"text/html<script>","data":""}}),
+            json!({"jsonrpc":"2.0","id":5,"method":"save","params":{"name":"a.csv","type":"text/csv","data":"","path":"/etc"}}),
+            json!({"jsonrpc":"2.0","id":5,"method":"save","params":{"name":"a.csv","type":"text/csv","data":"x".repeat(MAX_SAVE - 1)}}),
             json!({"jsonrpc":"2.0","id":4,"method":"close","params":{"result":"x".repeat(MAX_CLOSE_RESULT - 1)}}),
             json!({"jsonrpc":"2.0","id":4,"method":"close","params":{"result":"y".repeat(70000)}}),
         ] {
             assert_ne!(check_bridge(&m), [], "{m}");
         }
+    }
+
+    const TOKENS: &str = r##"{"surface":"#111","surfaceRaised":"#222","text":"#eee","textMuted":"#999","accent":"#38f","onAccent":"#fff","border":"#333","field":"#181818","danger":"#e55","focus":"#8cf","radius":8,"font":"system-ui, sans-serif"}"##;
+
+    #[test]
+    fn the_calls_of_a_view_are_checked() {
+        let call = |method: &str, params: Value| json!({"jsonrpc":"2.0","id":9,"method":method,"params":params});
+        let big = "x".repeat(MAX_NAVIGATE_PARAMS);
+        for m in [
+            call("save", json!({"name":"a.bin","type":"application/octet-stream","data":{"byteLength":MAX_SAVE}})),
+            call("save", json!({"name":"a.bin","type":"application/octet-stream","data":{"byteLength":0}})),
+            call("navigate", json!({"view":"detail"})),
+            call("navigate", json!({"view":"detail","params":{"id":"4","n":2,"on":true}})),
+            call("navigate", json!({"page":"home","params":{}})),
+            call("play", json!({"item":"1"})),
+            call("play", json!({"item":"1","at":12.5,"mini":true})),
+            call("play", json!({"stream":"https://example.com/live.m3u8","mini":false})),
+            call("cast", json!({})),
+            json!({"jsonrpc":"2.0","id":9,"method":"cast"}),
+            call("cast", json!({"item":"1"})),
+            call("cast", json!({"view":"player","params":{"a":1}})),
+            call("image", json!({"item":"1","kind":"logo"})),
+            call("pickImage", json!({"kind":"logo"})),
+            call("pickImage", json!({"kind":"logo","query":"x".repeat(100)})),
+            call("storage.get", json!({"key":"k"})),
+            call("storage.get", json!({"key":"k".repeat(128)})),
+            call("storage.set", json!({"key":"k","value":{"a":[1,2,null]}})),
+            call("storage.set", json!({"key":"k","value":null})),
+            call("storage.remove", json!({"key":"k"})),
+            call("storage.keys", json!({})),
+            json!({"jsonrpc":"2.0","id":9,"method":"storage.keys"}),
+            call("settings.get", json!({})),
+            call("settings.save", json!({"values":{"a":1}})),
+            json!({"jsonrpc":"2.0","method":"theme.changed","params":{"mode":"light","tokens":serde_json::from_str::<Value>(TOKENS).unwrap()}}),
+            json!({"jsonrpc":"2.0","method":"settings","params":{"values":{"a":1}}}),
+            json!({"jsonrpc":"2.0","id":3,"method":"back"}),
+            json!({"jsonrpc":"2.0","id":3,"method":"back","params":{}}),
+            json!({"jsonrpc":"2.0","id":4,"method":"control","params":{"action":"play"}}),
+            json!({"jsonrpc":"2.0","id":4,"method":"control","params":{"action":"seek","value":30.5}}),
+            json!({"jsonrpc":"2.0","id":4,"method":"control","params":{"action":"volume","value":0}}),
+            json!({"jsonrpc":"2.0","id":4,"method":"control","params":{"action":"volume","value":1}}),
+            json!({"jsonrpc":"2.0","id":4,"method":"control","params":{"action":"next"}}),
+            json!({"jsonrpc":"2.0","id":4,"result":true}),
+        ] {
+            assert_eq!(check_bridge(&m), [], "{m}");
+        }
+        for m in [
+            call("save", json!({"name":"a.bin","type":"application/octet-stream","data":{"byteLength":MAX_SAVE + 1}})),
+            call("save", json!({"name":"a.bin","type":"application/octet-stream","data":[1,2]})),
+            call("save", json!({"name":"a.bin","type":"application/octet-stream","data":7})),
+            call("navigate", json!({})),
+            call("navigate", json!({"view":"a","page":"b"})),
+            call("navigate", json!({"item":"1"})),
+            call("navigate", json!({"view":"../a"})),
+            call("navigate", json!({"view":"a","params":{"x":[1]}})),
+            call("navigate", json!({"view":"a","params":{"x":null}})),
+            call("navigate", json!({"view":"a","params":{"x":big}})),
+            call("play", json!({})),
+            call("play", json!({"item":"a","stream":"https://example.com/a"})),
+            call("play", json!({"stream":"file:///etc/passwd"})),
+            call("play", json!({"item":"a","at":-1})),
+            call("play", json!({"item":"a","position":3})),
+            call("play", json!({"item":"a","mini":"yes"})),
+            call("cast", json!({"item":"a","view":"b"})),
+            call("cast", json!({"device":"tv"})),
+            call("image", json!({"item":"a","kind":"icon"})),
+            call("storage.get", json!({})),
+            call("storage.get", json!({"key":""})),
+            call("storage.get", json!({"key":"k".repeat(129)})),
+            call("storage.set", json!({"key":"k"})),
+            call("storage.set", json!({"key":"k","value":"x".repeat(MAX_STORAGE_VALUE)})),
+            call("storage.keys", json!({"key":"k"})),
+            call("settings.save", json!({})),
+            call("settings.get", json!({"a":1})),
+            json!({"jsonrpc":"2.0","method":"theme.changed","params":{}}),
+            json!({"jsonrpc":"2.0","method":"settings","params":{}}),
+            json!({"jsonrpc":"2.0","method":"back"}),
+            json!({"jsonrpc":"2.0","id":3,"method":"back","params":{"x":1}}),
+            json!({"jsonrpc":"2.0","id":4,"method":"control"}),
+            json!({"jsonrpc":"2.0","id":4,"method":"control","params":{"action":"rewind"}}),
+            json!({"jsonrpc":"2.0","id":4,"method":"control","params":{"action":"seek"}}),
+            json!({"jsonrpc":"2.0","id":4,"method":"control","params":{"action":"seek","value":-1}}),
+            json!({"jsonrpc":"2.0","id":4,"method":"control","params":{"action":"volume","value":1.5}}),
+            json!({"jsonrpc":"2.0","id":4,"method":"control","params":{"action":"play","value":1}}),
+        ] {
+            assert_ne!(check_bridge(&m), [], "{m:.200}");
+        }
+        // What no longer is: back is a request now, not a notification.
+        assert_ne!(check_bridge(&json!({"jsonrpc":"2.0","method":"back"})), []);
+    }
+
+    #[test]
+    fn a_view_picks_an_image_with_the_hosts_chooser() {
+        let call = |params: Value| json!({"jsonrpc":"2.0","id":9,"method":"pickImage","params":params});
+        for bad in [
+            json!({}),
+            json!({"kind":"poster"}),
+            json!({"kind":"logo","query":"x".repeat(101)}),
+            json!({"kind":"logo","query":3}),
+            json!({"kind":"logo","more":1}),
+        ] {
+            assert_ne!(check_bridge(&call(bad.clone())), [], "{bad:.60}");
+        }
+        assert_ne!(check_bridge(&json!({"jsonrpc":"2.0","id":9,"method":"pickImage"})), [], "params are required");
+        for fine in [Value::Null, json!({"ref":"logo-1"}), json!({"none":true})] {
+            assert_eq!(check_pick_image_result(&fine), [], "{fine}");
+        }
+        for bad in [json!({}), json!({"none":false}), json!({"ref":""}), json!({"ref":"a","none":true}), json!("a"), json!({"url":"x"})] {
+            assert_ne!(check_pick_image_result(&bad), [], "{bad}");
+        }
+    }
+
+    #[test]
+    fn the_hello_answer_says_what_the_view_runs_on() {
+        let hello = |device: Value| {
+            let mut v = json!({"api":"7.0","module":"m","view":"v","person":{"id":"1","name":"A","admin":true},"theme":{"mode":"light","tokens":serde_json::from_str::<Value>(TOKENS).unwrap()},"locale":"en"});
+            if !device.is_null() {
+                v["device"] = device;
+            }
+            v
+        };
+        for d in ["tv", "phone", "tablet", "desktop", "web"] {
+            assert_eq!(check_hello_result(&hello(json!(d))), [], "{d}");
+        }
+        for bad in [Value::Null, json!("watch"), json!("")] {
+            assert_ne!(check_hello_result(&hello(bad.clone())), [], "{bad}");
+        }
+    }
+
+    #[test]
+    fn the_theme_has_exactly_the_tokens_every_host_gives() {
+        let hello = |tokens: Value| json!({"api":"7.0","module":"m","view":"v","person":{"id":"1","name":"A","admin":true},"device":"desktop","theme":{"mode":"light","tokens":tokens},"locale":"en"});
+        let fine: Value = serde_json::from_str(TOKENS).unwrap();
+        assert_eq!(check_hello_result(&hello(fine.clone())), []);
+        for k in fine.as_object().unwrap().keys() {
+            let mut less = fine.clone();
+            less.as_object_mut().unwrap().remove(k);
+            assert_ne!(check_hello_result(&hello(less)), [], "{k} is required");
+        }
+        let mut more = fine.clone();
+        more["shadow"] = json!("none");
+        assert_ne!(check_hello_result(&hello(more)), [], "no more tokens");
+        let mut text = fine.clone();
+        text["radius"] = json!("8px");
+        assert_ne!(check_hello_result(&hello(text)), [], "radius is a number");
+        let mut num = fine;
+        num["accent"] = json!(3);
+        assert_ne!(check_hello_result(&hello(num)), [], "colours are strings");
+        assert_ne!(check_hello_result(&hello(json!({}))), []);
+        let mut who = hello(serde_json::from_str(TOKENS).unwrap());
+        who["person"] = json!({"name":"A","admin":true});
+        assert_ne!(check_hello_result(&who), [], "the person has an id");
+    }
+
+    #[test]
+    fn binary_answers_and_a_views_storage() {
+        for t in
+            ["image/png", "image/svg+xml", "audio/mpeg", "video/mp4; codecs=avc1", "application/octet-stream", "IMAGE/JPEG", " audio/ogg "]
+        {
+            assert!(is_binary_type(t), "{t}");
+        }
+        for t in [
+            "application/json",
+            "text/plain",
+            "text/html; charset=utf-8",
+            "application/pdf",
+            "image",
+            "image/",
+            "",
+            "imagex/png",
+            "application/octet-stream2",
+        ] {
+            assert!(!is_binary_type(t), "{t}");
+        }
+        // The list is the schema's own.
+        let schema = parse(VIEW_BRIDGE);
+        let said: Vec<&str> =
+            schema["$defs"]["callResult"]["x-witty-binary-types"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
+        assert_eq!(said, BINARY_TYPES);
+
+        let mut kept = std::collections::BTreeMap::new();
+        assert!(storage_fits(&kept, "a", &json!("x".repeat(MAX_STORAGE_VALUE - 2))).is_ok());
+        assert!(storage_fits(&kept, "a", &json!("x".repeat(MAX_STORAGE_VALUE))).is_err(), "one value is at most 64 KB");
+        for i in 0..15 {
+            kept.insert(format!("k{i}"), json!("x".repeat(MAX_STORAGE_VALUE - 100)));
+        }
+        assert!(storage_fits(&kept, "b", &json!("y".repeat(MAX_STORAGE_VALUE - 100))).is_ok());
+        kept.insert("b".to_owned(), json!("y".repeat(MAX_STORAGE_VALUE - 100)));
+        assert!(storage_fits(&kept, "c", &json!("z".repeat(2000))).is_err(), "all keys count, to 1 MiB");
+        assert!(storage_fits(&kept, "b", &json!("y".repeat(200))).is_ok(), "a key that is set again is replaced");
     }
 
     #[test]
@@ -651,7 +898,6 @@ mod tests {
             }
             m
         };
-        let ann = json!({"kind":"highlight","chapter":2,"pos":0.4,"quote":"a made-up line","prefix":"before ","suffix":" after","color":"#ffd54f","note":"mine"});
         for (method, params) in [
             ("reader.info", Value::Null),
             ("reader.info", json!({})),
@@ -660,18 +906,7 @@ mod tests {
             ("reader.file", Value::Null),
             ("reader.chapter", json!({"path":"OEBPS/one.xhtml"})),
             ("reader.search", json!({"q":"lantern"})),
-            ("reader.annotations.list", Value::Null),
-            ("reader.annotations.add", json!({"annotation":{"kind":"bookmark"}})),
-            ("reader.annotations.add", json!({"annotation":ann})),
-            ("reader.annotations.add", json!({"annotation":{"kind":"ink","data":"x".repeat(MAX_ANNOTATION_DATA - 2)}})),
-            ("reader.annotations.update", json!({"id":3,"patch":{}})),
-            ("reader.annotations.update", json!({"id":3,"patch":{"note":"changed","color":"red"}})),
-            ("reader.annotations.remove", json!({"id":3})),
             ("reader.progress", json!({"position":2.5,"total":12})),
-            ("reader.define", json!({"word":"lantern"})),
-            ("reader.settings.get", Value::Null),
-            ("reader.settings.save", json!({"values":{}})),
-            ("reader.settings.save", json!({"values":{"font":"serif","size":18,"theme":{"bg":"#fff"}}})),
             ("reader.report", json!({"level":"warn","message":"a chapter could not be loaded"})),
             (
                 "reader.report",
@@ -683,46 +918,23 @@ mod tests {
         }
         for (method, params) in [
             ("reader.thing", Value::Null),
-            ("reader.info", json!({"item":"item-2"})),
-            ("reader.file", json!({"item":"item-2"})),
-            ("reader.annotations.list", json!({"item":"item-2"})),
-            ("reader.settings.get", json!({"module":"other"})),
+            ("reader.info", json!({"item":"2"})),
+            ("reader.file", json!({"item":"2"})),
             ("reader.page", Value::Null),
             ("reader.page", json!({})),
             ("reader.page", json!({"n":-1})),
             ("reader.page", json!({"n":1.5})),
             ("reader.page", json!({"n":"3"})),
-            ("reader.page", json!({"n":0,"item":"item-2"})),
+            ("reader.page", json!({"n":0,"item":"2"})),
             ("reader.chapter", json!({"path":""})),
             ("reader.chapter", json!({"path":"x".repeat(1001)})),
             ("reader.chapter", json!({"path":"a.xhtml","url":"https://example.com"})),
             ("reader.search", json!({})),
             ("reader.search", json!({"q":""})),
             ("reader.search", json!({"q":"x".repeat(201)})),
-            ("reader.annotations.add", json!({})),
-            ("reader.annotations.add", json!({"annotation":{}})),
-            ("reader.annotations.add", json!({"annotation":{"kind":"note"}})),
-            ("reader.annotations.add", json!({"annotation":{"kind":"ink","data":"x".repeat(MAX_ANNOTATION_DATA + 1)}})),
-            ("reader.annotations.add", json!({"annotation":{"kind":"highlight","id":4}})),
-            ("reader.annotations.add", json!({"annotation":{"kind":"highlight","created":4}})),
-            ("reader.annotations.add", json!({"annotation":{"kind":"highlight","note":"x".repeat(20001)}})),
-            ("reader.annotations.add", json!({"annotation":{"kind":"highlight","chapter":-1}})),
-            ("reader.annotations.update", json!({"id":3})),
-            ("reader.annotations.update", json!({"patch":{}})),
-            ("reader.annotations.update", json!({"id":0,"patch":{}})),
-            ("reader.annotations.update", json!({"id":3,"patch":{"id":4}})),
-            ("reader.annotations.update", json!({"id":3,"patch":{"kind":"ink"}})),
-            ("reader.annotations.update", json!({"id":3,"patch":{"data":"x".repeat(MAX_ANNOTATION_DATA + 1)}})),
-            ("reader.annotations.remove", json!({})),
-            ("reader.annotations.remove", json!({"id":"3"})),
             ("reader.progress", json!({"position":2})),
             ("reader.progress", json!({"position":-1,"total":3})),
             ("reader.progress", json!({"position":"2","total":3})),
-            ("reader.define", json!({"word":""})),
-            ("reader.define", json!({"word":"x".repeat(101)})),
-            ("reader.settings.save", json!({})),
-            ("reader.settings.save", json!({"values":[1]})),
-            ("reader.settings.save", json!({"values":{"x":"y".repeat(MAX_READER_SETTINGS)}})),
             ("reader.report", json!({"level":"error"})),
             ("reader.report", json!({"level":"fatal","message":"no"})),
             ("reader.report", json!({"level":"error","message":""})),
@@ -744,7 +956,8 @@ mod tests {
 
     #[test]
     fn a_reader_view_is_opened_with_its_book() {
-        let fine = json!({"item":"item-11","format":"epub","start":2.25,"key":"item-11","book":{"title":"A made-up novel","author":"Nobody","year":null}});
+        let fine =
+            json!({"item":"11","format":"epub","start":2.25,"key":"11","book":{"title":"A made-up novel","author":"Nobody","year":null}});
         assert_eq!(check_reader_params(&fine), []);
         let mut comic = fine.clone();
         comic["format"] = json!("cbz");
@@ -786,27 +999,15 @@ mod tests {
 
     #[test]
     fn what_a_reader_call_answers_has_a_shape() {
-        let url = json!({"url":"http://127.0.0.1:8080/api/reader/item-9/page/0?ticket=t"});
-        let ann = json!({"id":1,"kind":"highlight","chapter":0,"pos":0.5,"quote":"q","prefix":"p","suffix":"s","color":"c","note":"n","created":1});
+        let url = json!({"url":"http://127.0.0.1:8080/api/reader/9/page/0?ticket=t"});
         for (method, answer) in [
             ("reader.info", json!({"pages":5})),
             ("reader.info", json!({"spine":["a.xhtml"],"toc":[{"title":"One","href":"a.xhtml"}],"words":[10]})),
             ("reader.page", url.clone()),
             ("reader.chapter", url.clone()),
-            ("reader.file", json!({"url":"http://127.0.0.1:8080/api/reader/item-10/file?ticket=t","size":412})),
+            ("reader.file", json!({"url":"http://127.0.0.1:8080/api/reader/10/file?ticket=t","size":412})),
             ("reader.search", json!({"hits":[{"chapter":1,"snippet":"s","quote":"q","prefix":"p"}]})),
-            ("reader.annotations.list", json!({"annotations":[ann.clone()]})),
-            ("reader.annotations.add", json!({"annotation":ann})),
-            ("reader.annotations.update", json!({})),
-            ("reader.annotations.remove", json!({})),
             ("reader.progress", json!({})),
-            ("reader.define", json!({"definitions":[]})),
-            (
-                "reader.define",
-                json!({"definitions":[{"word":"w","phonetic":"/w/","meanings":[{"partOfSpeech":"noun","definitions":[{"definition":"d","example":"e"}]}]}]}),
-            ),
-            ("reader.settings.get", json!({"values":{}})),
-            ("reader.settings.save", json!({})),
             ("reader.report", json!({})),
         ] {
             assert_eq!(check_reader_result(method, &answer), [], "{method} {answer}");
@@ -820,12 +1021,6 @@ mod tests {
                 "reader.search",
                 json!({"hits":(0..201).map(|_| json!({"chapter":0,"snippet":"","quote":"","prefix":""})).collect::<Vec<_>>()}),
             ),
-            ("reader.annotations.list", json!({"annotations":[{"id":1}]})),
-            ("reader.annotations.add", json!({"annotation":{"id":1,"kind":"x"}})),
-            ("reader.annotations.update", json!({"ok":true})),
-            ("reader.define", json!({"definitions":[{"meanings":[{"partOfSpeech":"noun"}]}]})),
-            ("reader.settings.get", json!({"values":[]})),
-            ("reader.settings.get", json!({"values":{"x":"y".repeat(MAX_READER_SETTINGS)}})),
             ("reader.thing", json!({})),
         ] {
             assert_ne!(check_reader_result(method, &answer), [], "{method} {answer:.100}");
@@ -835,7 +1030,7 @@ mod tests {
     #[test]
     fn the_hello_answer_carries_what_opened_the_view() {
         let hello = |params: Value| {
-            let mut v = json!({"api":"7.0","module":"m","view":"v","person":{"name":"Sam","admin":true},"theme":{"mode":"dark","tokens":{}},"locale":"en"});
+            let mut v = json!({"api":"7.0","module":"m","view":"v","person":{"id":"2","name":"Sam","profile":"Sam","admin":true},"device":"tv","theme":{"mode":"dark","tokens":{"surface":"#111","surfaceRaised":"#222","text":"#eee","textMuted":"#999","accent":"#38f","onAccent":"#fff","border":"#333","field":"#181818","danger":"#e55","focus":"#8cf","radius":8,"font":"system-ui, sans-serif"}},"locale":"en"});
             if !params.is_null() {
                 v["params"] = params;
             }
@@ -902,6 +1097,11 @@ mod tests {
             with(&|d| d["calls"][0]["examples"] = json!([{"request": {"text": "x"}, "problem": {"status": 404, "code": "WM4001"}}])),
             []
         );
+        // An example may run as one of witty test's three people, and no other.
+        for who in ["admin", "adult", "kid"] {
+            assert_eq!(with(&|d| d["calls"][0]["examples"][0]["as"] = json!(who)), [], "{who}");
+        }
+        assert!(with(&|d| d["calls"][0]["examples"][0]["as"] = json!("owner")).iter().any(|m| m.pointer == "/calls/0/examples/0/as"));
         for (what, at) in [
             (with(&|d| drop(d.as_object_mut().unwrap().remove("calls"))), ""),
             (with(&|d| d["name"] = json!("Echo")), "/name"),
@@ -947,10 +1147,18 @@ mod tests {
         needs(&["listPlaces", "listFolder"], "files.browse");
         needs(&["getItem", "listItems"], "library.read");
         needs(
-            &["createLibrary", "renameLibrary", "deleteLibrary", "putLibraryItems", "deleteItem", "putItemImage", "deleteItemImage"],
+            &["createLibrary", "renameLibrary", "deleteLibrary", "putLibraryItems", "deleteItem", "putItemPicture", "deleteItemPicture"],
             "library.write",
         );
+        needs(&["putLibraryFile", "deleteLibraryFile"], "library.files.write");
         needs(&["itemsAllowed"], "library.read");
+        needs(&["writeBeside", "readBeside", "deleteBeside"], "files.writeBeside");
+        needs(&["getItemLocation"], "media.read.direct");
+        needs(&["getEncoders"], "transcode");
+        needs(&["putItemReaction"], "reactions.write");
+        let hook = &parse(HOST_API)["webhooks"]["item.reaction.changed"]["post"];
+        assert_eq!(hook["x-witty-capability"], "reactions.read", "hearing a reaction needs reactions.read");
+        assert_eq!(hook["x-witty-event"], "item.reaction.changed");
         needs(&["endTranscode"], "transcode");
         needs(&["startSession", "changeSession", "endSession"], "sessions");
         needs(&["addAudit", "listAudit"], "audit");
@@ -962,10 +1170,39 @@ mod tests {
             for (method, op) in ops.as_object().unwrap() {
                 assert!(op["operationId"].is_string() && op["x-witty-since"].is_string(), "{method} {path}");
                 if let Some(c) = op["x-witty-capability"].as_str() {
-                    assert!(names.contains(&c), "{method} {path}: {c}");
+                    for c in c.split('|') {
+                        assert!(names.contains(&c), "{method} {path}: {c}");
+                    }
                 }
             }
         }
+    }
+
+    #[test]
+    fn a_person_has_a_string_id_an_age_ceiling_and_kinds_off() {
+        let api = parse(MODULE_API);
+        let person = &api["components"]["schemas"]["Person"];
+        assert_eq!(
+            (person["properties"]["id"]["type"].as_str(), person["properties"]["id"]["maxLength"].as_i64()),
+            (Some("string"), Some(128))
+        );
+        assert_eq!(person["properties"]["maxAge"]["type"], "integer");
+        assert_eq!(person["properties"]["kindsOff"]["items"]["enum"], json!(["game", "video", "music", "read"]));
+        let required: Vec<&str> = person["required"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
+        assert!(required.contains(&"kindsOff") && !required.contains(&"maxAge"), "{required:?}");
+        // No person id of the Host API is a number any more.
+        let host = parse(HOST_API);
+        for (name, schema) in host["components"]["schemas"].as_object().unwrap() {
+            for key in ["person", "user", "userId"] {
+                // (Settings.person is what the person set: an object.)
+                if let Some(p) = schema["properties"].get(key).filter(|p| p["type"] != "object") {
+                    assert_eq!(p["type"], "string", "{name}.{key}");
+                }
+            }
+        }
+        let set = &host["components"]["schemas"]["Settings"];
+        assert!(set["properties"]["set"].is_object() && set["properties"]["personSet"].is_object());
+        assert!(set["required"].as_array().unwrap().contains(&json!("set")));
     }
 
     #[test]

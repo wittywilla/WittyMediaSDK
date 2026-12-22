@@ -1,270 +1,52 @@
 [
   {
+    "op": "queue.next",
+    "label": "Play next",
+    "description": "Puts the title (item) in this session's play queue right after the one playing."
+  },
+  {
+    "op": "queue.add",
+    "label": "Add to queue",
+    "description": "Adds the title (item) to the end of this session's play queue."
+  },
+  {
     "op": "watchLater.add",
     "label": "Watch later",
     "description": "Adds the title to the profile's Watch later list.",
-    "method": "POST",
-    "path": "/api/v1/collections/watch-later/items",
-    "body": "{\"items\":[\"{item}\"]}"
+    "pending": true
   },
   {
     "op": "watchLater.remove",
     "label": "Remove from Watch later",
     "description": "Takes the title off the profile's Watch later list.",
-    "method": "DELETE",
-    "path": "/api/v1/collections/watch-later/items",
-    "body": "{\"items\":[\"{item}\"]}"
+    "pending": true
   },
   {
     "op": "watched.set",
     "label": "Mark watched",
     "description": "Marks the title watched; for a show, every episode.",
-    "method": "POST",
-    "path": "/api/v1/items/{item}/progress",
-    "body": "{\"watched\":true}"
+    "pending": true
   },
   {
     "op": "watched.clear",
     "label": "Mark unwatched",
     "description": "Forgets the profile's progress in the title; for a show, in every episode.",
-    "method": "DELETE",
-    "path": "/api/v1/items/{item}/progress"
+    "pending": true
   },
   {
     "op": "selectTab",
     "label": "Choose a tab",
-    "description": "Asks for the page again with tab=<params.tab>, or shows the tab's content when the client already has it.",
-    "method": "GET",
-    "path": ""
+    "description": "Asks for the page again with tab=<params.tab>, or shows the tab's content when the client already has it."
   },
   {
     "op": "control.open",
     "label": "Open a control",
-    "description": "Client-handled, from a Dock: params.control is sort, filter, view or jump and params.target the Grid. sort and filter open the page's FilterBar choices for the target; view switches it between its grid and a list and remembers it for the profile on the device; jump opens a letter picker (A to Z and #) and brings the grid to the first title starting with the letter by asking its more.url until one has arrived, at most 20 pages.",
-    "method": "GET",
-    "path": ""
-  },
-  {
-    "op": "wittyplay.room.create",
-    "label": "Open a room",
-    "description": "WittyPlay Online: opens the game being played (item: its session) to the friends who may see it, so they join with no code. Answers the host's code.",
-    "method": "POST",
-    "path": "/api/modules/wittyplay/play/{item}/room",
-    "body": "{\"open\":true}"
-  },
-  {
-    "op": "wittyplay.room.join",
-    "label": "Join a room",
-    "description": "WittyPlay Online: takes a seat in an open room (item: its session) or, with params.code, the room that code belongs to (no item).",
-    "method": "POST",
-    "path": "/api/modules/wittyplay/play/join",
-    "body": "{\"room\":\"{item}\",\"code\":\"{code}\"}",
-    "params": [
-      {
-        "name": "code",
-        "type": "string",
-        "label": "Join code"
-      }
-    ]
-  },
-  {
-    "op": "wittyplay.room.invite",
-    "label": "Invite someone",
-    "description": "WittyPlay Online: a join code for the game being played (item: its session), good for a short while, which a phone's QR join link carries. Answers {code, expiresAt}.",
-    "method": "POST",
-    "path": "/api/modules/wittyplay/play/{item}/invite"
-  },
-  {
-    "op": "wittyplay.state.save",
-    "label": "Save state",
-    "description": "WittyPlay: saves the game being played (item: its session) into params.slot.",
-    "method": "POST",
-    "path": "/api/modules/wittyplay/play/{item}/action",
-    "body": "{\"type\":\"save\",\"slot\":\"{slot}\"}",
-    "params": [
-      {
-        "name": "slot",
-        "type": "int",
-        "label": "Save slot",
-        "required": true
-      }
-    ]
-  },
-  {
-    "op": "wittyplay.state.load",
-    "label": "Load state",
-    "description": "WittyPlay: loads params.slot into the game being played (item: its session).",
-    "method": "POST",
-    "path": "/api/modules/wittyplay/play/{item}/action",
-    "body": "{\"type\":\"load\",\"slot\":\"{slot}\"}",
-    "params": [
-      {
-        "name": "slot",
-        "type": "int",
-        "label": "Save slot",
-        "required": true
-      }
-    ]
-  },
-  {
-    "op": "wittyplay.state.delete",
-    "label": "Delete a save state",
-    "description": "WittyPlay: deletes the profile's save in params.slot of the game (item: the game's ID, not a session).",
-    "method": "DELETE",
-    "path": "/api/modules/wittyplay/games/{item}/saves/{slot}",
-    "params": [
-      {
-        "name": "slot",
-        "type": "int",
-        "label": "Save slot",
-        "required": true
-      }
-    ]
-  },
-  {
-    "op": "wittyplay.controller.assign",
-    "label": "Move a player",
-    "description": "WittyPlay Online: the host puts the profile params.user in seat params.seat of the game being played (item: its session); a held seat is swapped.",
-    "method": "PUT",
-    "path": "/api/modules/wittyplay/play/{item}/seats/{user}",
-    "body": "{\"seat\":\"{seat}\"}",
-    "params": [
-      {
-        "name": "user",
-        "type": "string",
-        "label": "Profile",
-        "required": true
-      },
-      {
-        "name": "seat",
-        "type": "int",
-        "label": "Seat",
-        "required": true
-      }
-    ]
-  },
-  {
-    "op": "wittyplay.room.leave",
-    "label": "Leave the room",
-    "description": "WittyPlay Online: frees seat params.user in the game being played (item: its session). The host may free anyone's seat; anyone may leave their own.",
-    "method": "DELETE",
-    "path": "/api/modules/wittyplay/play/{item}/seats/{user}",
-    "params": [
-      {
-        "name": "user",
-        "type": "string",
-        "label": "Profile",
-        "required": true
-      }
-    ]
-  },
-  {
-    "op": "wittyplay.room.close",
-    "label": "Close the room",
-    "description": "WittyPlay Online: closes the game being played (item: its session) to friends. The host's own seat and anyone already in stay.",
-    "method": "POST",
-    "path": "/api/modules/wittyplay/play/{item}/room",
-    "body": "{\"open\":false}"
-  },
-  {
-    "op": "wittyplay.online.set",
-    "label": "Save friends and privacy",
-    "description": "WittyPlay Online: what this profile lets friends know. params.sharePlaying (friends see the game) and params.appearOnline (appears online at all).",
-    "method": "PUT",
-    "path": "/api/modules/wittyplay/games/online/me",
-    "body": "{\"sharePlaying\":\"{sharePlaying}\",\"appearOnline\":\"{appearOnline}\"}",
-    "params": [
-      {
-        "name": "sharePlaying",
-        "type": "bool",
-        "label": "Show friends what I play",
-        "required": true
-      },
-      {
-        "name": "appearOnline",
-        "type": "bool",
-        "label": "Appear online",
-        "required": true
-      }
-    ]
-  },
-  {
-    "op": "wittyplay.online.share",
-    "label": "Show friends what I play",
-    "description": "WittyPlay Online: params.value, whether friends see the game this profile plays.",
-    "method": "PUT",
-    "path": "/api/modules/wittyplay/games/online/me",
-    "body": "{\"sharePlaying\":\"{value}\"}",
-    "params": [
-      {
-        "name": "value",
-        "type": "bool",
-        "label": "On",
-        "required": true
-      }
-    ]
-  },
-  {
-    "op": "wittyplay.online.appear",
-    "label": "Appear online",
-    "description": "WittyPlay Online: params.value, whether this profile appears online to friends at all.",
-    "method": "PUT",
-    "path": "/api/modules/wittyplay/games/online/me",
-    "body": "{\"appearOnline\":\"{value}\"}",
-    "params": [
-      {
-        "name": "value",
-        "type": "bool",
-        "label": "On",
-        "required": true
-      }
-    ]
-  },
-  {
-    "op": "wittyplay.kids.friends",
-    "label": "Choose a Kids profile's friends",
-    "description": "WittyPlay Online, administrators: replaces the profiles a Kids profile (item: its ID) sees and is seen by with params.friends.",
-    "method": "PUT",
-    "path": "/api/modules/wittyplay/games/online/kids/{item}",
-    "body": "{\"friends\":\"{friends}\"}",
-    "params": [
-      {
-        "name": "friends",
-        "type": "ints",
-        "label": "Profiles",
-        "required": true
-      }
-    ]
-  },
-  {
-    "op": "wittyplay.screenshot.keep",
-    "label": "Keep the screenshot",
-    "description": "WittyPlay: keeps a screenshot of the game being played (item: its session) in the profile's Memories.",
-    "method": "POST",
-    "path": "/api/modules/wittyplay/play/{item}/screenshot"
-  },
-  {
-    "op": "wittyplay.memory.delete",
-    "label": "Delete this memory",
-    "description": "WittyPlay: deletes one of the profile's kept screenshots (item: the game's ID, params.name its name).",
-    "method": "DELETE",
-    "path": "/api/modules/wittyplay/games/{item}/shots/{name}",
-    "params": [
-      {
-        "name": "name",
-        "type": "string",
-        "label": "Screenshot",
-        "required": true
-      }
-    ]
+    "description": "Client-handled, from a Dock: params.control is sort, filter, view or jump and params.target the Grid. sort and filter open the page's FilterBar choices for the target; view switches it between its grid and a list and remembers it for the profile on the device; jump opens a letter picker (A to Z and #) and brings the grid to the first title starting with the letter by asking its more.url until one has arrived, at most 20 pages."
   },
   {
     "op": "collection.createSmart",
     "label": "Make a smart playlist",
     "description": "Makes a smart playlist of the profile's own: params.name and params.rule, an object (the rule: libraryTypes, genres, search, yearFrom, yearTo, ratingMin, addedWithinDays, watched, sort, limit...). A Form fills the rule from the controls named rule.<key>.",
-    "method": "POST",
-    "path": "/api/collections",
-    "body": "{\"name\":\"{name}\",\"kind\":\"smart\",\"rule\":\"{rule}\"}",
     "params": [
       {
         "name": "name",
@@ -278,15 +60,13 @@
         "label": "Rule",
         "required": true
       }
-    ]
+    ],
+    "pending": true
   },
   {
     "op": "creator.subscribe",
     "label": "Subscribe",
     "description": "Subscribes the profile to a creator (item), or takes the subscription off (params.on false).",
-    "method": "PUT",
-    "path": "/api/creators/{item}/subscribe",
-    "body": "{\"on\":\"{on}\"}",
     "params": [
       {
         "name": "on",
@@ -294,15 +74,13 @@
         "label": "Subscribed",
         "required": true
       }
-    ]
+    ],
+    "pending": true
   },
   {
     "op": "comment.add",
     "label": "Write a comment",
     "description": "Adds a comment to a title (item); params.text is up to 2000 characters. Not for Kids or Guest profiles.",
-    "method": "POST",
-    "path": "/api/items/{item}/comments",
-    "body": "{\"body\":\"{text}\"}",
     "params": [
       {
         "name": "text",
@@ -310,54 +88,41 @@
         "label": "Comment",
         "required": true
       }
-    ]
+    ],
+    "pending": true
   },
   {
     "op": "comment.delete",
     "label": "Delete a comment",
     "description": "Deletes a comment (item: its ID): its writer's, or any as an administrator.",
-    "method": "DELETE",
-    "path": "/api/comments/{item}"
+    "pending": true
   },
   {
     "op": "library.scan",
     "label": "Scan for changes",
-    "description": "Administrators: looks through the library's folders (the library is the item) for new, changed or removed files only; everything else stays as it was. A scan never times out: it runs until it finishes or is stopped, and one a restart interrupted carries on when the server starts.",
-    "method": "POST",
-    "path": "/api/libraries/{item}/scan",
-    "body": "{\"mode\":\"changes\"}"
+    "description": "Administrators: looks through the library's folders (the library is the item) for new, changed or removed files only; everything else stays as it was. A scan never times out: it runs until it finishes or is stopped, and one a restart interrupted carries on when the server starts."
   },
   {
     "op": "library.rescan",
     "label": "Full rescan",
-    "description": "Administrators: reads every file of the library (the item) and its details again from scratch, changed or not. On a big library it can take a long time; the library stays usable meanwhile, and one a restart interrupted carries on when the server starts. Ask before it (confirm).",
-    "method": "POST",
-    "path": "/api/libraries/{item}/scan",
-    "body": "{\"mode\":\"full\"}"
+    "description": "Administrators: reads every file of the library (the item) and its details again from scratch, changed or not. On a big library it can take a long time; the library stays usable meanwhile, and one a restart interrupted carries on when the server starts. Ask before it (confirm)."
   },
   {
     "op": "library.forgetMetadata",
     "label": "Remove downloaded details",
     "description": "Administrators: removes what was downloaded for the library (item), to match and download it again from a clean start: the files the server saved beside the media, and the details in the server. IDs, watch history, lists and locked fields stay. It's scanned again afterwards.",
-    "method": "POST",
-    "path": "/api/libraries/{item}/forget-metadata",
-    "body": "{\"files\":true,\"details\":true,\"rescan\":true}"
+    "pending": true
   },
   {
     "op": "libraries.forgetMetadata",
     "label": "Remove downloaded details from every library",
     "description": "Administrators: the same as library.forgetMetadata for every library at once, and the downloaded logos. Every library is scanned again afterwards.",
-    "method": "POST",
-    "path": "/api/libraries/forget-metadata",
-    "body": "{\"files\":true,\"details\":true,\"rescan\":true}"
+    "pending": true
   },
   {
     "op": "library.create",
     "label": "Add the library",
     "description": "Administrators: adds a library named params.name of kind params.type over the folder params.path, and scans it.",
-    "method": "POST",
-    "path": "/api/libraries",
-    "body": "{\"name\":\"{name}\",\"type\":\"{type}\",\"paths\":[\"{path}\"]}",
     "params": [
       {
         "name": "name",
@@ -383,9 +148,6 @@
     "op": "meta.match",
     "label": "Match it",
     "description": "Administrators: matches the title params.target (item or show) params.title to params.ref at the source params.source.",
-    "method": "POST",
-    "path": "/api/meta/{target}/{title}/match",
-    "body": "{\"source\":\"{source}\",\"id\":\"{ref}\"}",
     "params": [
       {
         "name": "target",
@@ -411,14 +173,13 @@
         "label": "ID at the source",
         "required": true
       }
-    ]
+    ],
+    "pending": true
   },
   {
     "op": "meta.unmatch",
     "label": "Take the match off",
     "description": "Administrators: leaves the title params.target params.title unmatched; scans don't look it up again.",
-    "method": "DELETE",
-    "path": "/api/meta/{target}/{title}/match",
     "params": [
       {
         "name": "target",
@@ -432,15 +193,13 @@
         "label": "Title",
         "required": true
       }
-    ]
+    ],
+    "pending": true
   },
   {
     "op": "collection.add",
     "label": "Add to a list",
     "description": "Puts the title (item) in the profile's list params.collection.",
-    "method": "POST",
-    "path": "/api/collections/{collection}/items",
-    "body": "{\"items\":[\"{item}\"]}",
     "params": [
       {
         "name": "collection",
@@ -448,15 +207,13 @@
         "label": "List",
         "required": true
       }
-    ]
+    ],
+    "pending": true
   },
   {
     "op": "collection.remove",
     "label": "Take off a list",
     "description": "Takes the title (item) off the profile's list params.collection.",
-    "method": "DELETE",
-    "path": "/api/collections/{collection}/items",
-    "body": "{\"items\":[\"{item}\"]}",
     "params": [
       {
         "name": "collection",
@@ -464,15 +221,13 @@
         "label": "List",
         "required": true
       }
-    ]
+    ],
+    "pending": true
   },
   {
     "op": "collection.create",
     "label": "Make a list",
     "description": "Makes a list of the profile's own, named params.name.",
-    "method": "POST",
-    "path": "/api/collections",
-    "body": "{\"name\":\"{name}\",\"kind\":\"manual\"}",
     "params": [
       {
         "name": "name",
@@ -480,20 +235,19 @@
         "label": "Name",
         "required": true
       }
-    ]
+    ],
+    "pending": true
   },
   {
     "op": "session.end",
-    "label": "Sign a device out",
-    "description": "Signs out the device params.session.",
-    "method": "DELETE",
-    "path": "/api/sessions/{session}",
+    "label": "Sign out",
+    "description": "Signs out the device params.session, or this one when it is left out; signing this one out answers {go: \"/\"}.",
     "params": [
       {
         "name": "session",
         "type": "string",
         "label": "Device",
-        "required": true
+        "required": false
       }
     ]
   },
@@ -501,51 +255,44 @@
     "op": "sessions.endOthers",
     "label": "Sign out the others",
     "description": "Signs out every device of the profile but this one.",
-    "method": "DELETE",
-    "path": "/api/sessions"
+    "pending": true
   },
   {
     "op": "search.forgetRecent",
     "label": "Clear recent searches",
     "description": "Forgets the profile's recent searches.",
-    "method": "DELETE",
-    "path": "/api/v1/search/recent"
+    "pending": true
   },
   {
     "op": "history.clear",
     "label": "Clear my history",
     "description": "Forgets what the profile watched and listened to. It cannot be undone.",
-    "method": "DELETE",
-    "path": "/api/me/history"
+    "pending": true
   },
   {
     "op": "rewind.open",
     "label": "Rewind",
-    "description": "Client-handled, in the game player: opens the player's rewind panel. No request.",
-    "method": "GET",
-    "path": ""
+    "description": "Client-handled, in the game player: opens the player's rewind panel. No request."
   },
   {
     "op": "controller.remap",
     "label": "Remap controls",
-    "description": "Client-handled, in the game player: opens the player's own controller-mapping panel. No request.",
-    "method": "GET",
-    "path": ""
+    "description": "Client-handled, in the game player: opens the player's own controller-mapping panel. No request."
   },
   {
     "op": "refresh",
     "label": "Refresh",
-    "description": "Asks for the page again.",
-    "method": "GET",
-    "path": ""
+    "description": "Asks for the page again."
+  },
+  {
+    "op": "section.retry",
+    "label": "Try a section again",
+    "description": "Client-handled, from the Try again button of a section that could not be loaded: asks params.url (the section's more.url) again, as it does for the rest of the section's items, and draws what it answers in place of the message (params.node is the section)."
   },
   {
     "op": "setup.skip",
     "label": "Dismiss",
     "description": "Administrators: puts off a module's setup step (params.module, params.step), so \"Finish setting up\" leaves Home; the step stays in the module's Settings.",
-    "method": "POST",
-    "path": "/api/setup/module-steps/skip",
-    "body": "{\"module\":\"{module}\",\"step\":\"{step}\"}",
     "params": [
       {
         "name": "module",
@@ -557,6 +304,56 @@
         "name": "step",
         "type": "string",
         "label": "Step",
+        "required": true
+      }
+    ]
+  },
+  {
+    "op": "setup.done",
+    "label": "Done",
+    "description": "Administrators: marks a module's setup step finished (params.module, params.step), as a wizard's Finish does, so \"Finish setting up\" leaves Home; skip only puts it off.",
+    "params": [
+      {
+        "name": "module",
+        "type": "string",
+        "label": "Module",
+        "required": true
+      },
+      {
+        "name": "step",
+        "type": "string",
+        "label": "Step",
+        "required": true
+      }
+    ]
+  },
+  {
+    "op": "settings.save",
+    "label": "Save",
+    "description": "Saves values of a module's settings page (params.module, params.page): params.values, {name: value}, at params.scope, profile (the person's own, for settings the module declares person-scoped) or server (administrators). A control's save on change sends its own {name: value} as params.values.",
+    "params": [
+      {
+        "name": "module",
+        "type": "string",
+        "label": "Module",
+        "required": true
+      },
+      {
+        "name": "page",
+        "type": "string",
+        "label": "Page",
+        "required": true
+      },
+      {
+        "name": "scope",
+        "type": "string",
+        "label": "Scope",
+        "required": true
+      },
+      {
+        "name": "values",
+        "type": "object",
+        "label": "Values",
         "required": true
       }
     ]

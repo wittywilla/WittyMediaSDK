@@ -54,6 +54,8 @@ object! {
         settings: String,
         settings_pages: Vec<SettingsPage>,
         native: String,
+        library_files: Option<LibraryFiles>,
+        bundled: Vec<Bundled>,
         locales: String,
         build: BTreeMap<String, Build>,
     }
@@ -65,24 +67,45 @@ object! {
         hosts: Vec<String>,
         any: bool,
         programs: Vec<String>,
+        /// What one run of a program may use, by its name in `programs`.
+        program_limits: BTreeMap<String, Limits>,
         devices: Vec<String>,
         features: Vec<String>,
         ports: Vec<Port>,
+        beside: Vec<String>,
     }
     /// A range of ports on the home network.
     Port { protocol: String, from: u32, to: u32, why: String, }
+    /// A native part the package bundles or the module links, with its credit.
+    Bundled {
+        name: String,
+        version: String,
+        license: String,
+        source: String,
+        text: String,
+        offer: String,
+        /// Its files for each platform (`linux-x64`), each under `bundled/<platform>/`.
+        files: BTreeMap<String, Vec<String>>,
+    }
     /// One program the module runs.
     Process {
         run: String,
         entry: String,
+        /// A helper's arguments; `$WITTY_BUNDLED` and `$WITTY_DATA` are replaced by the host.
+        args: Vec<String>,
+        /// A helper: built with the system's C library, packed under `bundled/<platform>/`, and the
+        /// only kind of process that may load native libraries.
+        helper: bool,
         idle_stop: String,
         start_timeout: String,
         /// `None` is all of the module's, and an empty list is none.
         permissions: Option<Vec<String>>,
+        /// An optional permission of the module: the process runs only when it is granted.
+        opt_in: String,
         limits: Limits,
     }
     /// What a process may use.
-    Limits { memory: String, cpu: Option<f64>, processes: Option<u32>, files: Option<u32>, disk: String, }
+    Limits { memory: String, cpu: Option<f64>, processes: Option<u32>, files: Option<u32>, disk: String, reason: String, }
     /// The module's SDUI documents.
     Ui { documents: Vec<String>, }
     /// A custom view.
@@ -105,17 +128,23 @@ object! {
         media_kinds: Vec<String>,
         library_kinds: Vec<String>,
         confirm: String,
+        before: String,
+        saves: Vec<String>,
     }
     /// Work the host schedules.
-    Job { id: String, label: String, process: String, every: String, at: String, at_start: bool, timeout: String, by_hand: bool, }
+    Job { id: String, label: String, process: String, every: String, after: String, at: String, at_start: bool, timeout: String, by_hand: bool, }
     /// The library kinds the module scans.
-    Scan { library_kinds: Vec<String>, process: String, describe: bool, identify: bool, extensions: Vec<String>, facets: Vec<Facet>, }
+    Scan { library_kinds: Vec<String>, process: String, describe: bool, identify: bool, batch: bool, extensions: Vec<String>, hashes: Vec<String>, facets: Vec<Facet>, }
     /// A question an administrator's diagnostics ask the module.
     Check { id: String, label: String, process: String, }
+    /// Folders or files an administrator may have the module diagnose.
+    Diagnose { process: String, kinds: Vec<DiagnoseKind>, options: String, }
+    /// One kind of folder or file a diagnose takes.
+    DiagnoseKind { name: String, title: String, markers: Vec<String>, extensions: Vec<String>, }
     /// A way to group and filter the library, filled in by the module's `scanDescribe`.
     Facet { id: String, label: String, }
     /// A player or reader: a view for media kinds or file formats.
-    Opens { media_kinds: Vec<String>, formats: Vec<String>, view: String, stream: String, }
+    Opens { media_kinds: Vec<String>, formats: Vec<String>, view: String, stream: String, book: bool, }
     /// What the module adds to the host's extension points.
     Extends {
         menus: Vec<Contribution>,
@@ -124,21 +153,23 @@ object! {
         jobs: Vec<Job>,
         scan: Option<Scan>,
         checks: Vec<Check>,
+        diagnose: Option<Diagnose>,
         players: Vec<Opens>,
         readers: Vec<Opens>,
         setup: Vec<Contribution>,
         visualizer: Option<Visualizer>,
+        doctor: bool,
     }
     /// Something with an id and a label.
     Named { id: String, label: String, icon: String, }
     /// A log topic, with the label a log filter shows.
     LogTopic { id: String, label: String, description: String, }
     /// A page of the module's settings, drawn by the server.
-    SettingsPage { id: String, title: String, after: String, keywords: Vec<String>, notes: Vec<Note>, }
+    SettingsPage { id: String, title: String, after: String, keywords: Vec<String>, notes: Vec<Note>, admin: bool, launch: String, hidden: bool, }
     /// A note on a settings page.
     Note { label: String, text: String, }
     /// Files for the apps' visualizer.
-    Visualizer { effects: String, library: String, transitions: String, palettes: String, }
+    Visualizer { effects: String, library: String, transitions: String, palettes: String, guard: String, }
     /// Facts a host reads without running anything.
     Declares {
         library_kinds: Vec<Named>,
@@ -158,6 +189,8 @@ object! {
     Emit { r#type: String, schema: String, }
     /// What the module keeps.
     Data { format: Option<u32>, migrations: String, backup: String, export: bool, uninstall: String, personal: bool, }
+    /// What the module may write into a library's folder.
+    LibraryFiles { max_bytes: Option<u64>, }
     /// How one process is made.
     Build { kind: String, main: String, command: Vec<String>, }
 }
@@ -169,6 +202,8 @@ pub struct Subscription {
     pub r#type: String,
     pub wake: bool,
     pub process: String,
+    /// Only for items (or a library) of these kinds. Empty: of any.
+    pub kinds: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -181,6 +216,8 @@ enum Either {
         wake: bool,
         #[serde(default, skip_serializing_if = "is_default")]
         process: String,
+        #[serde(default, skip_serializing_if = "is_default")]
+        kinds: Vec<String>,
     },
 }
 
@@ -188,22 +225,36 @@ impl From<Either> for Subscription {
     fn from(e: Either) -> Self {
         match e {
             Either::Short(r#type) => Self { r#type, ..Self::default() },
-            Either::Long { r#type, wake, process } => Self { r#type, wake, process },
+            Either::Long { r#type, wake, process, kinds } => Self { r#type, wake, process, kinds },
         }
     }
 }
 
 impl From<Subscription> for Either {
     fn from(s: Subscription) -> Self {
-        if s.wake || !s.process.is_empty() {
-            Self::Long { r#type: s.r#type, wake: s.wake, process: s.process }
+        if s.wake || !s.process.is_empty() || !s.kinds.is_empty() {
+            Self::Long { r#type: s.r#type, wake: s.wake, process: s.process, kinds: s.kinds }
         } else {
             Self::Short(s.r#type)
         }
     }
 }
 
+impl Subscription {
+    /// Whether this takes an event with this data: of any kind, or of one of [`kinds`](Self::kinds).
+    pub fn takes(&self, data: &serde_json::Value) -> bool {
+        self.kinds.is_empty() || data["kind"].as_str().is_some_and(|k| self.kinds.iter().any(|x| x == k))
+    }
+}
+
 impl Manifest {
+    /// The programs of its own that it starts and that are no process of it: what `programs` lists
+    /// that is neither a tool of the host nor one of its processes.
+    pub fn own_programs(&self) -> impl Iterator<Item = &str> {
+        let all = self.permission("programs").map(|p| p.programs.as_slice()).unwrap_or_default();
+        all.iter().map(String::as_str).filter(|p| !p.starts_with("tool:") && !self.processes.contains_key(*p))
+    }
+
     /// The process that answers what names none: `main`, or the only one.
     pub fn main(&self) -> Option<&str> {
         match self.processes.get_key_value("main") {
@@ -228,11 +279,32 @@ impl Manifest {
 }
 
 impl Process {
-    /// The program's name in the package, under `bin/<os>-<arch>/`.
+    /// The program's name in the package, under `bin/<os>-<arch>/`, or `bundled/<os>-<arch>/` for
+    /// a helper.
     pub fn program<'a>(&'a self, name: &'a str) -> &'a str {
         if self.entry.is_empty() { name } else { &self.entry }
     }
+
+    /// The folder of the package its program is in, for a platform such as `linux-x64`.
+    pub fn folder(&self, platform: &str) -> String {
+        format!("{}/{platform}", if self.helper { BUNDLED } else { "bin" })
+    }
+
+    /// Where its program is in the package, for a platform, without `.exe`.
+    pub fn path(&self, name: &str, platform: &str) -> String {
+        format!("{}/{}", self.folder(platform), self.program(name))
+    }
 }
+
+/// The folder of a package that holds its bundled native files, one folder for each platform.
+pub const BUNDLED: &str = "bundled";
+
+/// The settings keyword of the one property whose value is the library an administrator
+/// supplies (capability `native.userLibrary`).
+pub const USER_LIBRARY: &str = "x-witty-user-library";
+
+/// The capability that lets a helper load the library an administrator supplies.
+pub const USER_LIBRARY_CAPABILITY: &str = "native.userLibrary";
 
 /// Reads one of the manifest's durations, such as `30s`.
 pub fn duration(s: &str) -> Option<Duration> {
@@ -244,6 +316,22 @@ pub fn duration(s: &str) -> Option<Duration> {
         "m" => n.checked_mul(60).map(Duration::from_secs),
         "h" => n.checked_mul(3600).map(Duration::from_secs),
         _ => None,
+    }
+}
+
+/// The most a file written into a library may be, when the manifest says nothing: 4 GiB.
+pub const LIBRARY_FILE_DEFAULT: u64 = 4 << 30;
+
+/// The most `libraryFiles.maxBytes` may be: 64 GiB.
+pub const LIBRARY_FILE_MOST: u64 = 64 << 30;
+
+/// The longest a job's `after` may be: 24 hours.
+pub const JOB_AFTER_MOST: Duration = Duration::from_secs(24 * 3600);
+
+impl Manifest {
+    /// The most bytes one file written into a library may be.
+    pub fn library_file_most(&self) -> u64 {
+        self.library_files.as_ref().and_then(|l| l.max_bytes).unwrap_or(LIBRARY_FILE_DEFAULT).min(LIBRARY_FILE_MOST)
     }
 }
 

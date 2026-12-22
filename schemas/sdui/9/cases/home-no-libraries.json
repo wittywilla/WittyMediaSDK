@@ -178,11 +178,11 @@
           {"id": "nextup", "title": "Next up", "empty": true},
           {"id": "shuffle", "title": "Can't decide?", "empty": true}
         ],
-        "url": "/api/v1/sdui/pages/home/personal"
+        "url": "/api/v2/screens/home/personal"
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-db91fbdf3f98e3446ba01f08ae32e335\"",
+        "etag": "W/\"sha256-29a7443a29a721ea7f5472f429dad752\"",
         "source": "builtin",
         "ttlSeconds": 60
       }

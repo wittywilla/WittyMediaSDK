@@ -22,6 +22,7 @@ pub fn files() -> Vec<(String, String)> {
     let mut out: Vec<(String, String)> = schemas().iter().map(|(name, s)| (format!("{at}/{name}.json"), to_readable(s))).collect();
     out.push((format!("{at}/text.json"), to_readable(&crate::text::texts())));
     out.push(("bindings/typescript/screens.ts".into(), typescript()));
+    out.push(("crates/witty-screens-assets/src/cases.rs".into(), cases_list()));
     out.extend(crate::reference::pages().into_iter().map(|(name, text)| (format!("docs/screens/reference/{name}"), text)));
     out
 }
@@ -54,9 +55,39 @@ pub fn schemas() -> &'static [(&'static str, Value)] {
             ("settings", settings()),
             ("summary", summary()),
             ("catalogue", schema::<Catalogue>("catalogue", "Everything there is to make pages with")),
+            ("answer", schema::<witty_screens::Answer>("answer", "What a command answers an app")),
+            ("theme", theme()),
         ]
     });
     &ALL
+}
+
+/// A theme file: the `theme.json` of a theme's package, in the shape the built-in themes are
+/// written in. The patterns and ranges are the ones its check holds it to.
+fn theme() -> Value {
+    let mut v =
+        schema::<witty_screens::themes::ThemeFile>("theme", "A theme: its seed colours, what it sets itself and what else it changes");
+    let seed = json!({"type": "string", "pattern": "^#[0-9a-fA-F]{6}$"});
+    for name in witty_screens::themes::Seeds::NAMES {
+        let at = &mut v["$defs"]["Seeds"]["properties"][name];
+        let about = at.get("description").cloned();
+        *at = seed.clone();
+        if let Some(d) = about {
+            at["description"] = d;
+        }
+    }
+    v["properties"]["id"]["pattern"] = "^[a-z0-9][a-z0-9._-]{0,63}$".into();
+    v["properties"]["name"]["maxLength"] = 80.into();
+    v["properties"]["name"]["minLength"] = 1.into();
+    v["properties"]["description"]["maxLength"] = 400.into();
+    v["properties"]["author"]["maxLength"] = 80.into();
+    v["properties"]["version"]["maxLength"] = 32.into();
+    v["properties"]["radius"]["minimum"] = 0.into();
+    v["properties"]["radius"]["maximum"] = 48.into();
+    v["properties"]["overrides"]["maxProperties"] = witty_screens::themes::MAX_OVERRIDES.into();
+    v["properties"]["overrides"]["propertyNames"] = json!({"enum": witty_screens::themes::colour_tokens()});
+    v["properties"]["shape"]["propertyNames"] = json!({"enum": witty_screens::themes::Shape::PARTS});
+    v
 }
 
 /// What a store shows about a module's screens, with the limits a summary keeps.
@@ -103,7 +134,11 @@ pub fn schema_of(name: &str) -> Option<&'static Value> {
 }
 
 fn schema<T: JsonSchema>(name: &str, title: &str) -> Value {
-    let root = SchemaSettings::draft2020_12().into_generator().into_root_schema_for::<T>();
+    let mut g = SchemaSettings::draft2020_12().into_generator();
+    // A component's settings may take an action (TrackList's tickAll) where the Rust type holds
+    // only JSON; the definition is there for them, and swept away where nothing refers to it.
+    g.subschema_for::<witty_screens::Action>();
+    let root = g.into_root_schema_for::<T>();
     let mut v = serde_json::to_value(root).expect("a schema is JSON");
     let top = v.as_object_mut().expect("a schema is an object");
     top.insert("$id".into(), format!("{SCHEMAS}{name}.json").into());
@@ -201,9 +236,15 @@ fn refine(defs: &mut Map<String, Value>) {
     if let Some(a) = defs.get_mut("Action") {
         a["properties"]["type"]["enum"] = names(c.actions.iter().map(|a| a.kind.as_str()));
     }
-    if defs.contains_key("Node") {
-        for s in &c.shapes {
-            defs.insert(s.name.clone(), object(s.fields.iter(), &s.description, true));
+    // A document draws the shapes; a page's settings may also take one (a FilterBar's own sorts).
+    // What nothing refers to is swept out after.
+    let drawn = defs.contains_key("Node");
+    for s in &c.shapes {
+        let def = object(s.fields.iter(), &s.description, true);
+        if drawn {
+            defs.insert(s.name.clone(), def);
+        } else {
+            defs.entry(s.name.clone()).or_insert(def);
         }
     }
 }
@@ -253,9 +294,12 @@ fn property(p: &PropSpec) -> Value {
         "int" => json!({"type": "integer"}),
         "number" | "time" => json!({"type": "number"}),
         "bool" => json!({"type": "boolean"}),
-        // A view or a command is one of the catalogue's, or a module's own: <module>.<name>.
-        "enum" if p.name == "view" || p.name == "op" => {
-            json!({"type": "string", "anyOf": [{"enum": options()}, {"pattern": "^[a-z][a-z0-9-]*\\."}]})
+        // A view is one of the catalogue's or a module's own, <module>.<name>; a command likewise,
+        // <module>:<op>.
+        "enum" if p.name == "view" => json!({"type": "string", "anyOf": [{"enum": options()}, {"pattern": "^[a-z][a-z0-9-]*\\."}]}),
+        "enum" if witty_screens::catalogue::takes_command(p) => {
+            let ops: Vec<String> = witty_screens::catalogue::command_choices().into_iter().map(|o| o.value).collect();
+            json!({"type": "string", "anyOf": [{"enum": ops}, {"pattern": "^[a-z][a-z0-9-]*:"}]})
         }
         "enum" if !p.options.is_empty() => json!({"type": "string", "enum": options()}),
         "enumList" if !p.options.is_empty() => json!({"type": "array", "items": {"type": "string", "enum": options()}}),
@@ -310,6 +354,7 @@ pub fn typescript() -> String {
         ("Patch", schema::<witty_screens::Patch>("patch", "One change to a page an app has")),
         ("SectionItems", schema::<witty_screens::SectionItems>("section-items", "A page of one section's items")),
         ("Menu", schema::<witty_screens::Menu>("menu", "The main menu as an app is sent it")),
+        ("Answer", schema_of("answer").expect("there is an answer schema").clone()),
         ("Personal", schema::<witty_screens::Personal>("personal", "What one profile changed about one page or the menu")),
         ("NormalisedFrame", schema::<witty_screens::NormalisedFrame>("frame-layout", "A frame as another renderer must lay it out")),
     ] {
@@ -417,4 +462,24 @@ fn kind(v: &Value) -> String {
         }
         _ => "unknown".to_owned(),
     }
+}
+
+/// witty-screens-assets' list of the golden cases, so an app gets them with no build script.
+fn cases_list() -> String {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../schemas/sdui/{VERSION}/cases"));
+    let mut ids: Vec<String> = std::fs::read_dir(&dir)
+        .map(|d| d.filter_map(|e| e.ok()?.file_name().into_string().ok()?.strip_suffix(".json").map(str::to_owned)).collect())
+        .unwrap_or_default();
+    ids.sort();
+    let mut out = String::from(
+        "// SPDX-License-Identifier: AGPL-3.0-or-later\n// Copyright (C) 2026 WittyWilla and contributors\n\n\
+         // Written by `witty screens gen`: don't edit it.\n\n\
+         /// Every golden case, as its ID and its text, in order of ID.\n\
+         pub const CASES: &[(&str, &str)] = &[\n",
+    );
+    for id in ids {
+        let _ = writeln!(out, "    ({id:?}, include_str!(\"../../../schemas/sdui/{VERSION}/cases/{id}.json\")),");
+    }
+    out.push_str("];\n");
+    out
 }

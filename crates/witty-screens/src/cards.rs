@@ -119,7 +119,8 @@ fn programme(p: &Programme, limit: usize) -> Value {
 
 /// An item's buttons as a node carries them: at most four, each with a label and an action.
 pub(crate) fn clean_actions(list: &[ItemAction]) -> Vec<ItemAction> {
-    let mut out: Vec<ItemAction> = list.iter().filter(|a| a.action.is_some() && !a.label.is_empty()).take(4).cloned().collect();
+    let mut out: Vec<ItemAction> =
+        list.iter().filter(|a| a.action.as_ref().is_some_and(sound) && !a.label.is_empty()).take(4).cloned().collect();
     for a in &mut out {
         if !matches!(a.glyph.as_str(), "a" | "b" | "x" | "y") {
             a.glyph.clear();
@@ -128,13 +129,101 @@ pub(crate) fn clean_actions(list: &[ItemAction]) -> Vec<ItemAction> {
     out
 }
 
-/// A control as a node carries it: of a type the catalogue knows, a switch always on or off.
+/// Whether an app can carry an action out: a download is of a path on the same server, never a
+/// full address (that is what `external` is for), and an upload has the name the server knows
+/// its limit by.
+pub(crate) fn sound(a: &Action) -> bool {
+    match a.kind.as_str() {
+        "download" => a.url.starts_with('/') && !a.url.starts_with("//"),
+        // A title, or a stream this server made: exactly one, the stream a path under /api/v2/.
+        "play" => a.item.is_empty() != a.url.is_empty() && (a.url.is_empty() || stream_path(&a.url)),
+        "upload" => !a.params.text("name").is_empty() && !a.op.is_empty() && a.params.get("accept").is_none_or(accepts),
+        "copy" => !a.params.text("text").is_empty(),
+        _ => true,
+    }
+}
+
+/// Whether a stream to play is a path of this server's: under /api/v2/, with nothing that
+/// leaves it.
+pub(crate) fn stream_path(url: &str) -> bool {
+    let path = url.split(['?', '#']).next().unwrap_or("");
+    url.starts_with("/api/v2/")
+        && url.len() <= 2048
+        && !url.contains('\\')
+        && !url.to_ascii_lowercase().contains("%2e")
+        && !url.to_ascii_lowercase().contains("%2f")
+        && !url.to_ascii_lowercase().contains("%5c")
+        && path.split('/').all(|seg| !matches!(seg, "." | ".."))
+        && url.chars().all(|c| c.is_ascii_graphic())
+}
+
+/// Whether an upload's accept is a list of file types (video/*, image/png) or endings (.zip).
+pub(crate) fn accepts(v: &serde_json::Value) -> bool {
+    let kind = |s: &str| {
+        let ok = |c: char| c.is_ascii_alphanumeric() || matches!(c, '.' | '+' | '-');
+        match s.split_once('/') {
+            Some((a, b)) => !a.is_empty() && a.chars().all(ok) && (b == "*" || (!b.is_empty() && b.chars().all(ok))),
+            None => s.len() > 1 && s.starts_with('.') && s[1..].chars().all(|c| c.is_ascii_alphanumeric()),
+        }
+    };
+    v.as_array().is_some_and(|l| !l.is_empty() && l.len() <= 20 && l.iter().all(|x| x.as_str().is_some_and(|s| s.len() <= 100 && kind(s))))
+}
+
+/// Whether a field's pattern reads alike in Rust and in JavaScript: no lookaround and no
+/// backreferences, and it compiles. It is always matched against the whole text.
+pub(crate) fn portable(pattern: &str) -> bool {
+    if pattern.is_empty() {
+        return true;
+    }
+    let b = pattern.as_bytes();
+    let backreference = b.windows(2).any(|w| w[0] == b'\\' && ((w[1].is_ascii_digit() && w[1] != b'0') || w[1] == b'k'));
+    let lookaround = ["(?=", "(?!", "(?<=", "(?<!"].iter().any(|l| pattern.contains(l));
+    !backreference && !lookaround && regex::Regex::new(&format!("^(?:{pattern})$")).is_ok()
+}
+
+/// A control as an app is sent it, or none when it can't be drawn. A secret's value never leaves
+/// the server: it says only that one is stored.
 pub(crate) fn clean_control(c: Option<&Control>) -> Option<Control> {
-    let mut c = c.filter(|c| matches!(c.kind.as_str(), "switch" | "select" | "field" | "slider"))?.clone();
-    if c.kind == "switch" && !c.value.as_ref().is_some_and(Value::is_boolean) {
-        c.value = Some(false.into());
+    let kinds = ["switch", "select", "field", "secret", "slider", "check", "radio", "path", "colour"];
+    let mut c = c.filter(|c| kinds.contains(&c.kind.as_str()))?.clone();
+    // A password or a pin is a secret, never a field: an app would draw a field's text plainly.
+    if c.kind == "field" && matches!(c.input.as_str(), "password" | "pin") {
+        return None;
+    }
+    // A check or a radio stands for a value, and is one of a named choice.
+    if matches!(c.kind.as_str(), "check" | "radio") && (c.option.is_empty() || c.name.is_empty()) {
+        return None;
+    }
+    if !portable(&c.pattern) {
+        c.pattern.clear();
+    }
+    c.save = c.save.filter(sound);
+    match c.kind.as_str() {
+        "switch" | "check" | "radio" if !c.value.as_ref().is_some_and(Value::is_boolean) => c.value = Some(false.into()),
+        "colour" if !c.value.as_ref().and_then(Value::as_str).is_some_and(is_colour) => {
+            c.value = c.allow_empty.then(|| "".into());
+        }
+        _ => {}
+    }
+    if c.kind == "secret" {
+        // A secret's value never leaves the server: only whether one is stored.
+        let stored = c.value.take().is_some_and(|v| v.as_str().is_none_or(|s| !s.is_empty()));
+        c.has_value |= stored;
+        if c.input != "pin" {
+            c.input = "password".into();
+        }
+    } else {
+        c.reveal = false;
+    }
+    if !c.kind.eq("path") {
+        (c.browse, c.pick, c.root, c.multiple) = (None, String::new(), String::new(), false);
     }
     Some(c)
+}
+
+/// `#rrggbb`.
+fn is_colour(s: &str) -> bool {
+    s.len() == 7 && s.starts_with('#') && s[1..].bytes().all(|b| b.is_ascii_hexdigit())
 }
 
 impl Renderer<'_> {
@@ -213,6 +302,17 @@ impl Renderer<'_> {
         if let Some(next) = it.next.as_ref().filter(|_| shows("next")) {
             set("next", programme(next, lim.title));
         }
+        // A style that shows facts has the line a hero slide has; one that shows a logo has the
+        // title's own art, when the item has any.
+        if shows("facts") {
+            let line = crate::render::facts(&self.ctx.locale, it, &["year", "runtime", "contentRating", "genres"]);
+            if !line.is_empty() {
+                set("facts", line.into());
+            }
+        }
+        if let Some((_, src)) = first_image(it, &["logo"]).filter(|_| shows("logo")) {
+            set("logo", self.picture(src, self.l.hero.width / 3, "", "logo"));
+        }
         let kinds: Vec<&str> = spec.image.iter().map(String::as_str).collect();
         match first_image(it, &kinds) {
             Some((kind, src)) if !spec.aspect.is_empty() => {
@@ -240,7 +340,7 @@ impl Renderer<'_> {
         if !it.play_id.is_empty() && it.can.iter().any(|c| c == "play") {
             set("playId", it.play_id.clone().into());
         }
-        n.action = it.action.clone().or_else(|| (!it.route.is_empty()).then(|| Action::navigate(&it.route)));
+        n.action = it.action.clone().filter(sound).or_else(|| (!it.route.is_empty()).then(|| Action::navigate(&it.route))).map(Box::new);
         self.scope(&mut n, &it.scope);
         n
     }

@@ -1,4 +1,4 @@
-# The same in every repository that releases: a copy of WittyModule's kit/templates/tag.yml. Change it there.
+# The same in every repository that releases. WittyModule's templates/workflows hold the copy modules get.
 #
 # The only way a version tag is made. The repository's rules refuse a v* tag pushed from anywhere
 # else, and refuse moving or deleting one for everyone; only this workflow's deploy key may create
@@ -85,6 +85,10 @@ jobs:
           found=0
           at() { git show "$sha:$dir/$1" 2>/dev/null; }
           if at module.json >/dev/null; then says module.json "$(at module.json | json /dev/stdin)"; found=1; fi
+          if at witty.json >/dev/null; then says witty.json "$(at witty.json | json /dev/stdin)"; found=1; fi
+          if at Cargo.toml >/dev/null && at Cargo.toml | grep -q '^version = "'; then
+            says Cargo.toml "$(at Cargo.toml | sed -n 's/^version = "\(.*\)"/\1/p' | head -1)"; found=1
+          fi
           if at cmd/wittymediaserver/main.go >/dev/null; then
             says cmd/wittymediaserver/main.go "$(at cmd/wittymediaserver/main.go | sed -n 's/^var version = "\(.*\)"/\1/p')"; found=1
           fi

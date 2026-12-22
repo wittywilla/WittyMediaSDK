@@ -234,3 +234,251 @@ fn picking_entries_opens_and_goes() {
         }
     }
 }
+
+/// A view that keeps playing sits in a 16:9 corner at the end edge, on the screen and clear of the
+/// frame's other parts, with two stops a remote reaches: one opens its page, one closes it.
+#[test]
+fn a_corner_view_keeps_clear_of_the_frame_and_opens_or_closes() {
+    use witty_screens::FrameCorner;
+    for (case, doc) in cases() {
+        let (menu, shell, window, theme) = (case.menu(), case.shell(), case.window(), Theme::sample());
+        let frame = Frame::new(&menu, &shell, &window, &theme, &case.server, &mut RoughMeasure);
+        let mut state = case.state.clone();
+        assert!(frame.corner_at(doc.as_ref(), &state).is_none(), "{}: no corner until something plays there", case.id);
+        state.corner = Some(FrameCorner { label: "Live TV".into(), to: "/madeup-tv".into() });
+        state.dock = 48.0;
+        let at = frame.corner_at(doc.as_ref(), &state).expect("a corner");
+        let (c, v) = (at.card, at.view);
+        assert!((v.w * 9.0 / 16.0 - v.h).abs() <= 1.0, "{}: the view is 16:9: {v:?}", case.id);
+        assert!(c.x >= 0.0 && c.y >= 0.0 && c.x + c.w <= window.width + 0.5 && c.y + c.h <= window.height + 0.5, "{}: {c:?}", case.id);
+        let end_half = if window.right_to_left { c.x + c.w / 2.0 < window.width / 2.0 } else { c.x + c.w / 2.0 > window.width / 2.0 };
+        assert!(end_half, "{}: the corner is at the end edge: {c:?}", case.id);
+        for (name, r) in frame.parts(doc.as_ref()).into_iter().filter(|(n, _)| matches!(*n, "nav" | "systemDock" | "legend")) {
+            assert!(!overlap(c, r), "{}: the corner {c:?} is over the frame's {name} at {r:?}", case.id);
+        }
+        let scene = frame.scene(&state, doc.as_ref(), &mut RoughMeasure);
+        let stops: Vec<_> = scene.stops.iter().enumerate().filter(|(_, s)| s.node == "frame.corner").map(|(i, s)| (i, s.part)).collect();
+        assert_eq!(stops.iter().map(|(_, p)| *p).collect::<Vec<_>>(), ["cornerExpand", "cornerClose"], "{}", case.id);
+        for (_, s) in scene.stops.iter().enumerate().filter(|(_, s)| s.node == "frame.corner") {
+            assert!(s.focus.is_some_and(|f| f.group == "frame.corner"), "{}: a remote reaches the corner", case.id);
+        }
+
+        let mut open = state.clone();
+        let action = frame.pick(&scene, stops[0].0, &mut open).expect("opening it goes to its page");
+        assert_eq!((action.kind.as_str(), action.to.as_str()), ("navigate", "/madeup-tv"));
+        assert!(open.corner.is_none(), "{}: the view plays on its page again", case.id);
+        let mut closed = state.clone();
+        assert!(frame.pick(&scene, stops[1].0, &mut closed).is_none());
+        assert!(closed.corner.is_none(), "{}: closing it stops it", case.id);
+    }
+}
+
+/// A look that puts the dock at the side gets a column of buttons at the end edge, in room the
+/// page leaves for it; at the foot, the dock is a bar as wide as the window.
+#[test]
+fn a_dock_at_the_side_is_a_column_the_page_leaves_room_for() {
+    let mut seen = 0;
+    for (case, doc) in cases() {
+        let Some(doc) = doc.as_ref() else { continue };
+        let (menu, shell, window, theme) = (case.menu(), case.shell(), case.window(), Theme::sample());
+        let frame = Frame::new(&menu, &shell, &window, &theme, &case.server, &mut RoughMeasure);
+        let inner = frame.page(Some(doc));
+        let stage = Stage::new(doc, &inner, &theme, &mut RoughMeasure);
+        let Some(dock) = stage.dock(&View::default(), &mut RoughMeasure) else { continue };
+        if dock.sheet {
+            continue;
+        }
+        let side = shell.placements.get("dock").is_some_and(|p| p.position == "side") && doc.dock_has_buttons();
+        assert_eq!(dock.side, side, "{}", case.id);
+        let at = frame.dock_at(Some(doc), dock.width, dock.scene.height).expect("the dock shows");
+        if !side {
+            assert_eq!(dock.width, window.width, "{}: a bar is as wide as the window", case.id);
+            continue;
+        }
+        seen += 1;
+        assert_eq!(dock.width, witty_screens::side_dock_width(&doc.layout.clone().unwrap_or_default()), "{}", case.id);
+        let end = if window.right_to_left { at.x } else { window.width - at.x - at.w };
+        assert!(end >= 0.0 && end <= inner.insets[1].max(inner.insets[3]), "{}: the column is at the end edge: {at:?}", case.id);
+        assert!(at.y >= 0.0 && at.y + at.h <= window.height, "{}: {at:?}", case.id);
+        let page = stage.scene(&View::default(), &mut RoughMeasure);
+        for s in page.stops.iter().filter(|s| s.rect.y < window.height && s.scroller.is_none()) {
+            assert!(!overlap(s.rect, at), "{}: the page's {:?} at {:?} is under the dock at {at:?}", case.id, s.node, s.rect);
+        }
+        assert!(dock.scene.stops.iter().all(|s| s.rect.x >= 0.0 && s.rect.x + s.rect.w <= dock.width + 0.5), "{}", case.id);
+    }
+    assert!(seen >= 1, "a golden frame has its dock at the side");
+}
+
+/// A dock with only a key legend, as a television's Home has, gets no column at the side: it is a
+/// bar with the legend at its end, and the page keeps its room at the end edge.
+#[test]
+fn a_dock_with_only_a_legend_is_a_bar_even_at_the_side() {
+    let mut seen = 0;
+    for (case, doc) in cases() {
+        let Some(doc) = doc.as_ref() else { continue };
+        let shell = case.shell();
+        if shell.placements.get("dock").is_none_or(|p| p.position != "side") || !doc.dock_has_buttons() {
+            continue;
+        }
+        let (menu, window, theme) = (case.menu(), case.window(), Theme::sample());
+        let frame = Frame::new(&menu, &shell, &window, &theme, &case.server, &mut RoughMeasure);
+        let with_buttons = frame.page(Some(doc));
+        let Some(side) = Stage::new(doc, &with_buttons, &theme, &mut RoughMeasure).dock(&View::default(), &mut RoughMeasure) else {
+            continue;
+        };
+        if !side.side {
+            continue;
+        }
+        let mut only = doc.clone();
+        let dock = only.root.children.iter_mut().find(|n| n.component == "Dock").expect("a dock");
+        dock.children.retain(|c| c.component == "KeyLegend");
+        if dock.children.is_empty() {
+            dock.children.push(witty_screens::Node { component: "KeyLegend".into(), id: "keys".into(), ..Default::default() });
+        }
+        assert!(!only.dock_has_buttons());
+        let inner = frame.page(Some(&only));
+        assert!(inner.insets[1] < with_buttons.insets[1], "{}: the page keeps its end room", case.id);
+        assert!(!frame.parts(Some(&only)).iter().any(|(n, _)| *n == "dock"), "{}: no column", case.id);
+        let bar = Stage::new(&only, &inner, &theme, &mut RoughMeasure).dock(&View::default(), &mut RoughMeasure).expect("the legend shows");
+        assert!(!bar.side && !bar.sheet, "{}", case.id);
+        assert_eq!(bar.width, window.width, "{}: a bar is as wide as the window", case.id);
+        seen += 1;
+    }
+    assert!(seen >= 1, "a golden frame has its dock at the side");
+}
+
+/// The owner's name survives every look: a short name is drawn whole, letter by letter in its own
+/// colours, on every device, and each run has the room it is measured at, so no app cuts it.
+#[test]
+fn a_short_name_is_never_cut_short() {
+    use witty_screens::scene::{Paint, TextMeasure};
+    let devices =
+        [("phone", 390.0, 844.0), ("tablet", 1024.0, 768.0), ("desktop", 1280.0, 800.0), ("web", 1280.0, 800.0), ("tv", 1920.0, 1080.0)];
+    let names = [
+        serde_json::json!({"name": "Moon"}),
+        serde_json::json!({"name": "Moon", "parts": [{"text": "Moon", "bold": true, "color": {"kind": "gradient", "stops": ["#ff4fa3", "#ffd84a"]}}]}),
+    ];
+    for look in &witty_screens::catalogue::catalogue().experiences {
+        for (ff, w, h) in devices {
+            for server in &names {
+                let case: FrameCase = serde_json::from_value(serde_json::json!({
+                    "id": "moon", "title": "Moon", "look": look.id, "formFactor": ff, "width": w, "height": h, "server": server,
+                }))
+                .unwrap();
+                let (menu, shell, window, theme) = (case.menu(), case.shell(), case.window(), Theme::sample());
+                let frame = Frame::new(&menu, &shell, &window, &theme, &case.server, &mut RoughMeasure);
+                let scene = frame.scene(&case.state, None, &mut RoughMeasure);
+                let mut said = String::new();
+                for p in scene.pieces.iter().filter(|p| p.node == "frame.brand" || p.node == "frame.statusBar") {
+                    let Paint::Text { text, style, .. } = &p.paint else { continue };
+                    let need = RoughMeasure.measure(text, style, f32::INFINITY, 1).width;
+                    assert!(p.rect.w + 0.5 >= need, "{} on {ff}: {text:?} has {} of the {need} it needs", look.id, p.rect.w);
+                    said.push_str(text);
+                }
+                assert!(!said.contains('…'), "{} on {ff}: the name is cut short: {said:?}", look.id);
+                // A rail has room for the name's first letter only, drawn whole.
+                let initial = said.chars().count() == 1 && "Moon".starts_with(said.as_str());
+                assert!(said.is_empty() || initial || said.contains("Moon"), "{} on {ff}: the name is drawn as {said:?}", look.id);
+            }
+        }
+    }
+}
+
+/// A long name that can't fit is cut with an ellipsis, never past its room.
+#[test]
+fn a_long_name_is_cut_within_its_room() {
+    use witty_screens::scene::Paint;
+    let (case, _) = cases().into_iter().find(|(c, _)| c.id == "aero-desktop-long-name").unwrap();
+    let (menu, shell, window, theme) = (case.menu(), case.shell(), case.window(), Theme::sample());
+    let frame = Frame::new(&menu, &shell, &window, &theme, &case.server, &mut RoughMeasure);
+    let scene = frame.scene(&case.state, None, &mut RoughMeasure);
+    let texts: Vec<_> = scene
+        .pieces
+        .iter()
+        .filter(|p| p.node == "frame.brand")
+        .filter_map(|p| if let Paint::Text { text, style, .. } = &p.paint { Some((text.to_string(), style.size, p.rect)) } else { None })
+        .collect();
+    assert_eq!(texts.last().map(|t| t.0.as_str()), Some("…"), "a name too long ends in an ellipsis");
+    let brand = scene.stops.iter().find(|s| s.node == "frame.brand").map(|s| s.rect).expect("the name is a stop");
+    assert!(texts.iter().all(|t| t.2.x + t.2.w <= brand.x + brand.w + 0.5), "nothing runs past the name's room");
+    let runs = &texts[1..texts.len() - 1];
+    assert!(!runs.is_empty(), "some of the name shows before the ellipsis");
+}
+
+/// An editor's preview colours the name as the frame does: a gradient letter by letter, from its
+/// first stop to its last, and the theme's colours for the plain and accent parts.
+#[test]
+fn the_names_runs_are_the_frames() {
+    use witty_screens::scene::Colour;
+    use witty_screens::{NameHue, ServerName};
+    let server: ServerName = serde_json::from_value(serde_json::json!({"name": "Moon TV", "parts": [
+        {"text": "Moon", "color": {"kind": "gradient", "stops": ["#ff0000", "#0000ff"]}},
+        {"text": " TV", "accent": true, "bold": true}
+    ]}))
+    .unwrap();
+    let theme = Theme::sample();
+    let runs = server.runs(&theme);
+    assert_eq!(runs.iter().map(|r| r.text).collect::<String>(), "Moon TV");
+    assert_eq!(runs.len(), 5, "a letter a run in the gradient");
+    assert_eq!(runs[0].colour, NameHue::Own(Colour::parse("#ff0000").unwrap()));
+    assert_eq!(runs[3].colour, NameHue::Own(Colour::parse("#0000ff").unwrap()));
+    assert_eq!((runs[4].colour, runs[4].bold), (NameHue::Accent, true));
+    assert_eq!(NameHue::Accent.colour(&theme), theme.role("Frame", "brand"));
+}
+
+/// The name's parts stand in the name's own order, whichever way the app is read; only the name's box is mirrored.
+#[test]
+fn the_name_keeps_its_own_reading_order() {
+    use witty_screens::scene::Paint;
+    let grad = serde_json::json!({"kind": "gradient", "stops": ["#ff4fa3", "#ffd84a"]});
+    // Each name's parts, and its pieces as they are seen from the left.
+    let names = [
+        (
+            "Latin",
+            serde_json::json!([{"text": "Witty"}, {"text": "Media", "accent": true}, {"text": "Server"}]),
+            vec!["Witty", "Media", "Server"],
+        ),
+        ("Hebrew", serde_json::json!([{"text": "בית"}, {"text": " אור", "accent": true}]), vec![" אור", "בית"]),
+        ("letter by letter", serde_json::json!([{"text": "אור", "color": grad}]), vec!["ר", "ו", "א"]),
+        ("Latin first", serde_json::json!([{"text": "TV "}, {"text": "אור", "color": grad}]), vec!["TV ", "ר", "ו", "א"]),
+        ("Hebrew first", serde_json::json!([{"text": "אור"}, {"text": " TV", "accent": true}]), vec!["TV", " ", "אור"]),
+    ];
+    let mut seen = 0;
+    for look in &witty_screens::catalogue::catalogue().experiences {
+        for (what, parts, expected) in &names {
+            for right_to_left in [false, true] {
+                let name: String = parts.as_array().unwrap().iter().map(|p| p["text"].as_str().unwrap()).collect();
+                let case: FrameCase = serde_json::from_value(serde_json::json!({
+                    "id": "name", "title": "Name", "look": look.id, "formFactor": "desktop", "width": 1280, "height": 800,
+                    "rightToLeft": right_to_left, "server": {"name": name, "parts": parts},
+                }))
+                .unwrap();
+                let (menu, shell, window, theme) = (case.menu(), case.shell(), case.window(), Theme::sample());
+                let frame = Frame::new(&menu, &shell, &window, &theme, &case.server, &mut RoughMeasure);
+                let scene = frame.scene(&case.state, None, &mut RoughMeasure);
+                for node in ["frame.brand", "frame.statusBar"] {
+                    let mut pieces: Vec<_> = scene
+                        .pieces
+                        .iter()
+                        .filter(|p| p.node == node)
+                        .filter_map(|p| if let Paint::Text { text, .. } = &p.paint { Some((p.rect, text.to_string())) } else { None })
+                        .filter(|(_, text)| expected.contains(&text.as_str()))
+                        .collect();
+                    // A badge's one letter is no name.
+                    if pieces.len() < expected.len() {
+                        continue;
+                    }
+                    pieces.drain(..pieces.len() - expected.len());
+                    pieces.sort_by(|a, b| a.0.x.total_cmp(&b.0.x));
+                    let order: Vec<_> = pieces.iter().map(|p| p.1.as_str()).collect();
+                    assert_eq!(&order, expected, "{} {what}, right to left {right_to_left}", look.id);
+                    for two in pieces.windows(2) {
+                        assert!((two[0].0.x + two[0].0.w - two[1].0.x).abs() < 0.5, "{} {what}: side by side", look.id);
+                    }
+                    seen += 1;
+                }
+            }
+        }
+    }
+    assert!(seen >= 20, "the name is drawn in enough looks to tell: {seen}");
+}

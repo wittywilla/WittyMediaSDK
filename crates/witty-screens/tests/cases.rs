@@ -6,6 +6,7 @@
 //! difference before you commit it.
 
 use serde_json::Value;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use witty_screens::canned::{Case, SectionAnswer};
 use witty_screens::{VERSION, to_readable, validate_density, validate_module, validate_page, validate_personal};
@@ -105,4 +106,35 @@ fn cards_that_come_later_are_in_their_sections_focus_group() {
         }
     }
     assert!(seen > 0);
+}
+
+/// A secret never reaches a page: a password or a pin is a control of its own type, its value is
+/// never in the document, a field asking for one is dropped, and only a secret may be revealed.
+#[test]
+fn a_secret_is_masked_and_never_sent() {
+    let path = cases().into_iter().find(|p| p.file_stem().is_some_and(|s| s == "forms-secret-phone")).expect("the secret case");
+    let case: Case = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    let got = case.input.run().unwrap();
+    let doc = serde_json::to_value(got.document.as_ref().unwrap()).unwrap();
+    let text = doc.to_string();
+    assert!(!text.contains("made-up-secret"), "no secret's value is in the page");
+    let mut controls = BTreeMap::new();
+    fn walk(n: &Value, out: &mut BTreeMap<String, Value>) {
+        if let Some(c) = n.pointer("/props/control") {
+            out.insert(n["props"]["title"].as_str().unwrap_or_default().to_owned(), c.clone());
+        }
+        n["children"].as_array().into_iter().flatten().for_each(|c| walk(c, out));
+    }
+    walk(&doc["root"], &mut controls);
+    assert_eq!(controls["Password"]["type"], "secret");
+    assert_eq!(
+        (&controls["Password"]["hasValue"], &controls["Password"]["input"], &controls["Password"]["reveal"]),
+        (&true.into(), &"password".into(), &true.into())
+    );
+    assert_eq!(controls["New password"].get("hasValue"), None, "nothing stored is not set");
+    assert_eq!(controls["Kids PIN"]["input"], "pin");
+    assert!(!controls.contains_key("Old style password"), "a field asking for a password is dropped");
+    assert_eq!(controls["Display name"].get("reveal"), None, "only a secret may be revealed");
+    let layout = serde_json::to_string(&got.layout).unwrap();
+    assert!(!layout.contains("made-up-secret"), "nor is it in the layout");
 }

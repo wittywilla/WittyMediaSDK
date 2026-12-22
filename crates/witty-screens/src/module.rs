@@ -6,7 +6,7 @@
 
 use crate::catalogue::{Catalogue, CommandSpec, ComponentSpec, Preset, PropSpec, SourceSpec, catalogue, command, component, example_props};
 use crate::{Condition, EnumOption, NavItem, Page, Props, PropsExt, Section, limits};
-use regex::{Captures, Regex};
+use regex_lite::{Captures, Regex};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::LazyLock;
@@ -207,6 +207,12 @@ pub fn valid_module_id(s: &str) -> bool {
         && s.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
 }
 
+/// The module a command belongs to: `wittyplay` for `wittyplay:room.create`. The server's own
+/// commands (`watched.set`) have none.
+pub fn command_module(op: &str) -> &str {
+    op.split_once(':').map(|(m, _)| m).filter(|m| valid_module_id(m)).unwrap_or("")
+}
+
 /// The module a name such as `wittyplay.recent` belongs to; "" for the server's own.
 pub fn module_of(name: &str) -> &str {
     name.split_once('.').map(|(m, _)| m).filter(|m| valid_module_id(m)).unwrap_or("")
@@ -239,7 +245,7 @@ impl ModuleUi {
         for (i, c) in self.commands.iter_mut().enumerate().filter(|(_, c)| !c.call.is_empty()) {
             match find(&c.call) {
                 Some((method, path)) => {
-                    (c.method, c.path) = (method, format!("/api/modules/{}{path}", self.module));
+                    (c.method, c.path) = (method, format!("/api/v2/modules/{}{path}", self.module));
                     c.call.clear();
                 }
                 None => missing.push(i),
@@ -274,8 +280,12 @@ impl ModuleSet {
                 let own = || SourceSpec { category: "module".into(), module: m.clone(), ..x.clone() };
                 s.sources.entry(x.kind.clone()).or_insert_with(own);
             }
-            let routes = format!("/api/modules/{m}/");
-            for c in ui.commands.iter().filter(|c| module_of(&c.op) == m && (c.path.starts_with(&routes) || !c.call.is_empty())) {
+            let routes = format!("/api/v2/modules/{m}/");
+            for c in ui
+                .commands
+                .iter()
+                .filter(|c| command_module(&c.op) == m && (c.path.starts_with(&routes) || !c.call.is_empty() || c.ui_command()))
+            {
                 s.commands.entry(c.op.clone()).or_insert_with(|| CommandSpec { module: m.clone(), ..c.clone() });
             }
             for p in ui.pages.iter().filter(|p| owns_id(m, &p.id)) {
@@ -295,6 +305,18 @@ impl ModuleSet {
         s
     }
 
+    /// Tells the set the server's own commands that aren't the catalogue's: its admin screens'
+    /// (`admin.backup.check`). Each is bare, routed by the server itself, and checked and run like
+    /// the catalogue's. A name with a colon is a module's, and one the catalogue has is the
+    /// catalogue's: neither is taken. Call it after [`ModuleSet::new`].
+    #[must_use]
+    pub fn with_server_commands(mut self, commands: impl IntoIterator<Item = CommandSpec>) -> Self {
+        for c in commands.into_iter().filter(|c| !c.op.is_empty() && !c.op.contains(':') && command(&c.op).is_none()) {
+            self.commands.entry(c.op.clone()).or_insert(CommandSpec { module: String::new(), ..c });
+        }
+        self
+    }
+
     /// Tells the set the web views a module's manifest declares (`views` in its witty.json), as
     /// (name, title) pairs. A view's ID is `<module>.<name>` and its label is the title, or the name
     /// when there is none. Call it for each module, after [`ModuleSet::new`]; an ID already known
@@ -306,7 +328,7 @@ impl ModuleSet {
             let id = format!("{module}.{name}");
             if !self.has_view(&id) {
                 let label = if title.is_empty() { name } else { title };
-                self.views.push(EnumOption { value: id, label: label.to_owned() });
+                self.views.push(EnumOption { value: id, label: label.to_owned(), ..EnumOption::default() });
             }
         }
         self
@@ -431,6 +453,14 @@ impl ModuleSet {
             c.components.extend(ui.components.iter().filter_map(|x| self.component(&x.kind)).map(component_spec));
             c.sources.extend(ui.sources.iter().filter_map(|x| self.source(&x.kind)).cloned());
             c.commands.extend(ui.commands.iter().filter_map(|x| self.commands.get(&x.op)).cloned());
+        }
+        c.commands.extend(self.commands.values().filter(|x| x.module.is_empty()).cloned());
+        // An editor offers every command a page may run: the catalogue's, the server's own and
+        // the modules'.
+        let ops: Vec<EnumOption> =
+            c.commands.iter().map(|x| EnumOption { value: x.op.clone(), label: x.label.clone(), ..EnumOption::default() }).collect();
+        for p in c.components.iter_mut().flat_map(|x| x.props.iter_mut()).filter(|p| crate::catalogue::takes_command(p)) {
+            p.options.clone_from(&ops);
         }
         c.lists.native_views.extend(self.views.iter().cloned());
         let view = c.components.iter_mut().filter(|x| x.kind == "NativeView").flat_map(|x| &mut x.props).find(|p| p.name == "view");

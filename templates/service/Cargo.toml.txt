@@ -11,9 +11,8 @@ serde_json = "1"
 tokio = { version = "1", features = ["macros", "rt"] }
 witty = {{sdk}}
 
-# Small programs start faster and use less memory.
+# Fast programs: one unit and link-time optimisation, at the default speed level.
 [profile.release]
-opt-level = "s"
 lto = true
 codegen-units = 1
 strip = true

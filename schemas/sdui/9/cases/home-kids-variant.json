@@ -2835,7 +2835,7 @@
               "cardStyle": "poster",
               "cardSize": "l",
               "card": {"width": 200, "shape": "poster", "height": 300, "aspect": "2/3"},
-              "more": {"url": "/api/v1/sdui/pages/home/sections/animation/items?cursor=0"}
+              "more": {"url": "/api/v2/screens/home/sections/animation/items?cursor=0"}
             },
             "state": "deferred"
           }
@@ -2902,11 +2902,11 @@
           {"id": "recent-4", "title": "New in Photos"},
           {"id": "animation", "title": "Cartoons"}
         ],
-        "url": "/api/v1/sdui/pages/home/personal"
+        "url": "/api/v2/screens/home/personal"
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-1359770d8d17aecdb7ebe537b00ea371\"",
+        "etag": "W/\"sha256-46c66438cd9cd45e80b4893f4245c541\"",
         "source": "builtin",
         "ttlSeconds": 60
       }

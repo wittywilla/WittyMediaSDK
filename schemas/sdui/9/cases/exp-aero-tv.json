@@ -2313,7 +2313,7 @@
               "cardStyle": "poster",
               "cardSize": "m",
               "card": {"width": 250, "shape": "poster", "height": 375, "aspect": "2/3"},
-              "more": {"url": "/api/v1/sdui/pages/home/sections/view-7/items?cursor=0"}
+              "more": {"url": "/api/v2/screens/home/sections/view-7/items?cursor=0"}
             },
             "state": "deferred"
           },
@@ -2325,7 +2325,7 @@
               "cardStyle": "poster",
               "cardSize": "m",
               "card": {"width": 250, "shape": "poster", "height": 375, "aspect": "2/3"},
-              "more": {"url": "/api/v1/sdui/pages/home/sections/recent-1/items?cursor=0"}
+              "more": {"url": "/api/v2/screens/home/sections/recent-1/items?cursor=0"}
             },
             "state": "deferred"
           },
@@ -2337,7 +2337,7 @@
               "cardStyle": "poster",
               "cardSize": "m",
               "card": {"width": 250, "shape": "poster", "height": 375, "aspect": "2/3"},
-              "more": {"url": "/api/v1/sdui/pages/home/sections/recent-2/items?cursor=0"}
+              "more": {"url": "/api/v2/screens/home/sections/recent-2/items?cursor=0"}
             },
             "state": "deferred"
           },
@@ -2349,7 +2349,7 @@
               "cardStyle": "album",
               "cardSize": "m",
               "card": {"width": 300, "shape": "square", "height": 300, "aspect": "1/1"},
-              "more": {"url": "/api/v1/sdui/pages/home/sections/recent-3/items?cursor=0"}
+              "more": {"url": "/api/v2/screens/home/sections/recent-3/items?cursor=0"}
             },
             "state": "deferred"
           },
@@ -2361,7 +2361,7 @@
               "cardStyle": "photo",
               "cardSize": "m",
               "card": {"width": 300, "shape": "square", "height": 300, "aspect": "1/1"},
-              "more": {"url": "/api/v1/sdui/pages/home/sections/recent-4/items?cursor=0"}
+              "more": {"url": "/api/v2/screens/home/sections/recent-4/items?cursor=0"}
             },
             "state": "deferred"
           },
@@ -2469,11 +2469,11 @@
           {"id": "recent-4", "title": "Recently added in Photos"},
           {"id": "shuffle", "title": "Can't decide?"}
         ],
-        "url": "/api/v1/sdui/pages/home/personal"
+        "url": "/api/v2/screens/home/personal"
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-4662a8f74280a0de9dbd67a5bbf9e104\"",
+        "etag": "W/\"sha256-78fdc0de10c3f511d0d04bdaa10b8362\"",
         "source": "builtin",
         "ttlSeconds": 60
       }
