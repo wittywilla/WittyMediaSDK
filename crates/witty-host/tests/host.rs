@@ -2120,11 +2120,11 @@ async fn a_route_hears_who_is_asking_and_whether_they_gave_their_password() {
         }
         r.body(Body::empty()).unwrap()
     };
-    for (given, confirmed) in [(None, false), (Some(witty_host::PASSWORD), true)] {
-        let a = h.request(everyone.first(), post(given)).await.unwrap();
-        let said: Value = serde_json::from_slice(&to_bytes(a.into_body(), 1 << 10).await.unwrap()).unwrap();
-        assert_eq!(said, json!([confirmed, false]), "the module never sees the password");
-    }
+    let a = h.request(everyone.first(), post(Some(witty_host::PASSWORD))).await.unwrap();
+    let said: Value = serde_json::from_slice(&to_bytes(a.into_body(), 1 << 10).await.unwrap()).unwrap();
+    assert_eq!(said, json!([true, false]), "the module never sees the password");
+    let without = h.request(everyone.first(), post(None)).await.unwrap_err();
+    assert_eq!((without.status, without.code.as_str()), (403, "WM4062"), "the module isn't asked without it");
     let wrong = h.request(everyone.first(), post(Some("guess"))).await.unwrap_err();
     assert_eq!((wrong.status, wrong.code.as_str()), (403, "WM2011"));
     h.stop().await;

@@ -83,8 +83,10 @@ codes! {
     WM2002 "Capability not asked for" "The manifest uses something that needs a capability the module doesn't ask for. The host would refuse it." "Add the capability to permissions, with the reason an administrator will read."
     WM2004 "Process asks for more than the module" "A process lists a capability that isn't in the module's permissions, so no administrator was asked for it." "Add it to the module's permissions, or take it off the process."
     WM1090 "A player that plays nothing" "An extends.players entry has no view, no stream and not open, so nothing would happen when a person plays an item; or it has both stream and open, which are two answers to one question." "Give the entry a view, a stream (a GET route with item), or open: true, for which the module answers playOpen."
-    WM1091 "A setting that can't hold a view's picture host" "views.<name>.imageSettings names the settings whose address the view may load pictures from. Each must be in settings.json as a string of format uri that the server sets and that isn't secret, and its default, if it has one, an https address of a host on the internet. Another would let a person, or an address in the home network, into the view's content rules." "Make the setting {\"type\": \"string\", \"format\": \"uri\"} for the server, with an https default or an empty one, or take it out of imageSettings."
+    WM1091 "A setting that can't hold a view's picture host" "views.<name>.imageSettings names the settings whose address the view may load pictures from. Each must be in settings.json as a string of format uri or address-template that the server sets and that isn't secret, and its default, if it has one, an https address of a host on the internet. Another would let a person, or an address in the home network, into the view's content rules." "Make the setting {\"type\": \"string\", \"format\": \"uri\"} for the server, with an https default or an empty one, or take it out of imageSettings."
     WM1092 "A container image that can change unseen" "The permission containers lists an image with no tag, or with latest. The administrator agrees to what is listed, and such a name stands for another image tomorrow." "Name a tag that says the version, such as :1.4.2, or the image's digest (@sha256:...)."
+    WM1093 "An address template that isn't one" "A settings property with format address-template holds the address of a map's tiles or the like: https://, a host name on the internet, and {z}, {x} and {y} once each after it. The first part of the host may be a list, {s:a,b,c}, of 1 to 8 names to spread the calls over. It is a string the server sets, for an administrator chooses the host." "Make it {\"type\": \"string\", \"format\": \"address-template\"} without x-witty-scope person, with an empty default or one such as https://{s:a,b,c}.tiles.example.org/{z}/{x}/{y}.png."
+    WM1094 "A command and its route don't agree on the password" "A page command says reauth and the route it calls doesn't say x-witty-confirm, so the route would run without the password for anyone who asks it by itself; or the route says so and the command doesn't, so the app wouldn't ask and the route would refuse." "Give the command \"reauth\": true and its route \"x-witty-confirm\": true, or neither."
     WM1095 "Unknown parental switch" "A parental in witty.json or the screens file, or an x-witty-parental on a route, names no switch of declares.parental. Nobody could turn it off, so a host treats it as off for everyone and the part is never shown." "Use the id of a switch in declares.parental, add the switch there, or take the field out."
     WM1096 "A switch that guards nothing" "declares.parental has a switch that no parental or x-witty-parental names, so a host hides and refuses nothing when it is off. Only the module's own checks, if it has any, act on it." "Put parental on what the switch is for, or take the switch out. A switch the module only checks itself may stay."
     WM1097 "Guarded in one place, open in another" "A source, command or route is used only by parts a parental switch guards, and isn't guarded itself. It can still be asked for by itself while the switch is off." "Give the source or command parental, or the route x-witty-parental, with the same switch."
@@ -121,7 +123,7 @@ fn https_origin(s: &str) -> Result<(), &'static str> {
 /// (`views.<name>.imageSettings`), such as `https://tiles.example.com` for
 /// `https://tiles.example.com/{z}/{x}/{y}.png`: https only, a full host name, and never an address in
 /// numbers nor a name of the home network. Where a name leads is for the host to look at too
-/// (`witty_hostkit::egress::picture_host`).
+/// (`witty_hostkit::egress::picture_hosts`).
 ///
 /// # Errors
 /// Why the address can't be one, to go after the address in a sentence.
@@ -148,6 +150,76 @@ pub fn picture_origin(address: &str) -> Result<String, &'static str> {
         return Err("is a name of the home network, not of the internet");
     }
     Ok(origin)
+}
+
+/// The most names the `{s:…}` list of an address template may have.
+pub const MOST_TEMPLATE_NAMES: usize = 8;
+
+/// Reads the value of a setting of format `address-template`, such as
+/// `https://{s:a,b,c}.tiles.example.org/{z}/{x}/{y}.png`, and gives the origins it leads to: one, or one
+/// for each name of the `{s:…}` list, which may only be the first part of the host. `{z}`, `{x}` and
+/// `{y}` are each there once, after the host. Every origin is held to [`picture_origin`]'s rules.
+///
+/// # Errors
+/// Why it can't be one, to go after the address in a sentence.
+pub fn address_template(text: &str) -> Result<Vec<String>, &'static str> {
+    let a = text.trim();
+    if a.len() > 2048 || a.chars().any(|c| c.is_control() || c.is_whitespace()) {
+        return Err("is over 2048 characters, or has a space in it");
+    }
+    if !a.get(..8).is_some_and(|s| s.eq_ignore_ascii_case("https://")) {
+        return Err("isn't https: pictures from a host without https aren't allowed");
+    }
+    let rest = &a[8..];
+    let (names, rest) = match rest.strip_prefix("{s:") {
+        None => (vec![], rest),
+        Some(list) => {
+            let (list, rest) = list.split_once('}').ok_or("has a {s:…} list that doesn't end")?;
+            let names: Vec<String> = list.split(',').map(str::to_ascii_lowercase).collect();
+            let fine = |n: &String| {
+                (1..=63).contains(&n.len())
+                    && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+                    && !n.starts_with('-')
+                    && !n.ends_with('-')
+            };
+            let twice = names.iter().enumerate().any(|(i, n)| names[..i].contains(n));
+            if names.len() > MOST_TEMPLATE_NAMES || twice || !names.iter().all(fine) || !rest.starts_with('.') {
+                return Err("has a {s:…} list that isn't 1 to 8 different names before the rest of the host, as in {s:a,b,c}.example.org");
+            }
+            (names, rest)
+        }
+    };
+    let end = rest.find(['/', '?', '#', '\\']).unwrap_or(rest.len());
+    let (host, path) = rest.split_at(end);
+    if host.contains(['{', '}']) {
+        return Err("has a placeholder in its host, where only {s:…} may be, first");
+    }
+    if !path.starts_with('/') || path.contains(['#', '\\']) {
+        return Err("has no path after its host, or a # or a backslash in it");
+    }
+    let mut left = path.to_owned();
+    for p in ["{z}", "{x}", "{y}"] {
+        if path.matches(p).count() != 1 {
+            return Err("needs {z}, {x} and {y} once each after its host");
+        }
+        left = left.replace(p, "");
+    }
+    if left.contains(['{', '}']) {
+        return Err("has a placeholder other than {z}, {x}, {y} and {s:…}");
+    }
+    if names.is_empty() {
+        return Ok(vec![picture_origin(&format!("https://{host}"))?]);
+    }
+    names.iter().map(|n| picture_origin(&format!("https://{n}{host}"))).collect()
+}
+
+/// The origins of an address an administrator saved in one of `views.<name>.imageSettings`: of an
+/// address template, or of a plain address.
+///
+/// # Errors
+/// Why it can't be one, to go after the address in a sentence.
+pub fn picture_origins(address: &str, template: bool) -> Result<Vec<String>, &'static str> {
+    if template { address_template(address) } else { picture_origin(address).map(|o| vec![o]) }
 }
 
 /// Checks one SDUI document: the module's folder, and the document's path in it.
@@ -1081,8 +1153,9 @@ impl Checker<'_> {
         if p.is_null() {
             return Err("isn't a property of the module's settings".into());
         }
-        if p["type"] != "string" || p["format"] != "uri" {
-            return Err("isn't a string of format uri".into());
+        let template = p["format"] == "address-template";
+        if p["type"] != "string" || (p["format"] != "uri" && !template) {
+            return Err("isn't a string of format uri or address-template".into());
         }
         if p.get(witty_schemas::SCOPE).is_some_and(|s| *s != "server") {
             return Err("is set by each person, and only an administrator may choose the host".into());
@@ -1091,7 +1164,7 @@ impl Checker<'_> {
             return Err("is secret, and the view's content rules show it".into());
         }
         match p["default"].as_str().filter(|d| !d.is_empty()) {
-            Some(d) => picture_origin(d).map(drop).map_err(|why| format!("has a default that {why}")),
+            Some(d) => picture_origins(d, template).map(drop).map_err(|why| format!("has a default that {why}")),
             None => Ok(()),
         }
     }
@@ -1463,6 +1536,18 @@ impl Checker<'_> {
                         "/settings",
                         format!("reaching the address in the setting {k} needs the capability network or network.internet"),
                     );
+                }
+            }
+            if p["format"] == "address-template" {
+                let person = p.get(witty_schemas::SCOPE).and_then(Value::as_str) == Some(witty_schemas::SCOPE_PERSON);
+                let default = p["default"].as_str().filter(|d| !d.is_empty());
+                let why = match default.map(address_template) {
+                    _ if p["type"] != "string" || person => Some("an address template is a string the server sets".to_owned()),
+                    Some(Err(why)) => Some(format!("its default {why}")),
+                    _ => None,
+                };
+                if let Some(why) = why {
+                    self.bad_in(&WM1093, &file, &at, format!("{k}: {why}"));
                 }
             }
             if p["format"] == "library" {
@@ -2537,6 +2622,49 @@ mod tests {
             "https://*.example.org",
         ] {
             assert!(picture_origin(bad).is_err(), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn an_address_template_leads_only_to_names_on_the_internet() {
+        let one = "https://Tiles.example.org:8443/{z}/{x}/{y}.png?key=1";
+        assert_eq!(address_template(one).unwrap(), ["https://tiles.example.org:8443"]);
+        let two = "https://{s:a,b}.tiles.example.org/{z}/{y}/{x}";
+        assert_eq!(address_template(two).unwrap(), ["https://a.tiles.example.org", "https://b.tiles.example.org"]);
+        for bad in [
+            "",
+            "http://tiles.example.org/{z}/{x}/{y}",
+            "https://tiles.example.org/{z}/{x}",
+            "https://tiles.example.org/{z}/{x}/{y}/{y}",
+            "https://tiles.example.org/{z}/{x}/{y}/{q}",
+            "https://tiles.example.org/{z}/{x}/{y} b",
+            "https://tiles.example.org/{s:a,b}/{z}/{x}/{y}",
+            "https://tiles.{s:a,b}.example.org/{z}/{x}/{y}",
+            "https://{x}.example.org/{z}/{x}/{y}",
+            "https://{s:}.example.org/{z}/{x}/{y}",
+            "https://{s:a,a}.example.org/{z}/{x}/{y}",
+            "https://{s:a,b.evil}.example.org/{z}/{x}/{y}",
+            "https://{s:1,2,3,4,5,6,7,8,9}.example.org/{z}/{x}/{y}",
+            "https://{s:a,b/{z}/{x}/{y}",
+            "https://{s:a,b}/{z}/{x}/{y}",
+            "https://{s:192,193}.168.1.2/{z}/{x}/{y}",
+            "https://{s:a,b}.lan/{z}/{x}/{y}",
+            "https://me@tiles.example.org/{z}/{x}/{y}",
+            "https://10.0.0.1/{z}/{x}/{y}",
+        ] {
+            assert!(address_template(bad).is_err(), "{bad:?}");
+        }
+        let with = |setting: Value| {
+            let d = module(json!({"settings":"settings.json","views":{"home":{"root":"web","fallback":false,"imageSettings":["tiles"]}}}));
+            std::fs::write(d.path().join("settings.json"), json!({"type":"object","properties":{"tiles":setting}}).to_string()).unwrap();
+            codes(d.path()).into_iter().filter(|c| c.starts_with("WM109")).collect::<Vec<_>>()
+        };
+        assert!(with(json!({"type":"string","format":"address-template","default":two})).is_empty());
+        for bad in [
+            json!({"type":"string","format":"address-template","default":"https://10.0.0.1/{z}/{x}/{y}"}),
+            json!({"type":"string","format":"address-template","x-witty-scope":"person","default":""}),
+        ] {
+            assert_eq!(with(bad.clone()).len(), 2, "both the setting and the view that names it: {bad}");
         }
     }
 

@@ -8,7 +8,7 @@ A module asks for these in `permissions`, each with the reason an administrator 
 | --- | --- | --- | --- |
 | `library.read` | low | Read libraries and items, their facets and images, as the person (or library-wide for jobs and scans). | 7.0 |
 | `library.write` | medium | Change items and posters, keep held libraries, and start rescans. | 7.0 |
-| `library.files.write` | high | Write new files into the folder of a library it holds, or of one an administrator picks for it, and have the host scan them. It never replaces or reads a file, and takes away only files it wrote. | 7.0 |
+| `library.files.write` | high | Write new files into the folder of a library it holds, or of one an administrator picks for it, or, for a person, of one that person may add files to, and have the host scan them. It never replaces or reads a file, and takes away only files it wrote. | 7.0 |
 | `media.read` | medium | Open an item's files for reading. The person's access to the item is checked on every open. | 7.0 |
 | `transcode` | low | Hand the host an input and get a playable stream back. The host's encryption guards apply to every input. | 7.0 |
 | `notify` | low | Send notifications to people. | 7.0 |

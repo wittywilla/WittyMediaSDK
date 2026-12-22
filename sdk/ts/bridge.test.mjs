@@ -6,7 +6,7 @@
 
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { applyTokens, connect, WittyError } from './bridge.js'
+import { applyTokens, connect, tileAddress, WittyError } from './bridge.js'
 
 const TOKENS = { surface: '#111', surfaceRaised: '#222', text: '#eee', textMuted: '#999', accent: '#38f', onAccent: '#fff', border: '#333', field: '#181818', danger: '#e55', focus: '#8cf', radius: 8, font: 'system-ui' }
 
@@ -26,7 +26,7 @@ async function bridge(answer = () => ({})) {
     if (m.method === undefined) return toHost.push(m)
     asked.push({ method: m.method, params: m.params })
     const done = (x) => port2.postMessage({ jsonrpc: '2.0', id: m.id, ...x })
-    if (m.method === 'hello') return done({ result: { api: '7.0', module: 'm', view: 'v', person: { id: '2', name: 'Sam', profile: 'Sam', admin: false }, device: 'phone', theme: { mode: 'dark', tokens: TOKENS }, locale: 'en' } })
+    if (m.method === 'hello') return done({ result: { api: '7.0', module: 'm', view: 'v', person: { id: '2', name: 'Sam', profile: 'Sam', admin: false }, device: 'phone', can: ['share'], theme: { mode: 'dark', tokens: TOKENS }, locale: 'en' } })
     Promise.resolve()
       .then(() => answer(m.method, m.params ?? {}))
       .then((result) => done({ result }), (e) => done({ error: { code: -32000, message: e.message, data: e.problem } }))
@@ -209,9 +209,40 @@ test('hello says what the view runs on, and pickImage asks the host for a logo',
   const b = await bridge((m) => (m === 'pickImage' ? answers.shift() : {}))
   const w = b.witty
   assert.equal(w.hello.device, 'phone')
+  assert.deepEqual([w.can('share'), w.can('cast')], [true, false])
   assert.deepEqual(await w.pickImage({ kind: 'logo', query: 'sample' }), { ref: 'logo-1' })
   assert.deepEqual(await w.pickImage({ kind: 'logo' }), { none: true })
   assert.equal(await w.pickImage({ kind: 'logo' }), null, 'cancelled')
   assert.deepEqual(b.asked.filter((a) => a.method === 'pickImage').map((a) => a.params), [{ kind: 'logo', query: 'sample' }, { kind: 'logo' }, { kind: 'logo' }])
   b.close()
+})
+
+test('a view that is open already hears the params it is opened with again', async () => {
+  const b = await bridge()
+  const heard = []
+  b.witty.on('params', (p) => heard.push(p))
+  b.tell({ method: 'params', params: { params: { id: '5' } } })
+  await new Promise((r) => setTimeout(r, 20))
+  assert.deepEqual(heard, [{ id: '5' }])
+  assert.deepEqual(b.witty.params, { id: '5' })
+  b.close()
+})
+
+test('share takes an item or items, and cast one thing', async () => {
+  const no = (p) => p.then(() => 'it went', (e) => e.message)
+  const b = await bridge((m) => (m === 'share' ? { result: 'cancelled' } : {}))
+  const w = b.witty
+  assert.deepEqual(await w.share({ items: ['1', '2', '1'], title: 'Album' }), { result: 'cancelled' })
+  assert.deepEqual(b.asked.at(-1).params, { items: ['1', '2'], title: 'Album' })
+  assert.match(await no(w.share({})), /exactly one/)
+  assert.match(await no(w.share({ item: '1', items: ['2'] })), /exactly one/)
+  assert.match(await no(w.share({ items: [] })), /1 to 500/)
+  assert.match(await no(w.cast({ item: 'a', key: 'b' })), /not both/)
+  b.close()
+})
+
+test('a tile has its address, spread over the names', () => {
+  const t = 'https://{s:a,b}.tiles.example.org/{z}/{x}/{y}.png'
+  assert.equal(tileAddress(t, { z: 3, x: 1, y: 2 }), 'https://b.tiles.example.org/3/1/2.png')
+  assert.equal(tileAddress(t, { z: 3, x: 2, y: 2 }), 'https://a.tiles.example.org/3/2/2.png')
 })

@@ -643,6 +643,10 @@
         "description": {"description": "What it does.", "type": "string"},
         "body": {"description": "In a module's file: the request's body, with the same placeholders inside strings.", "type": "string"},
         "params": {"description": "Its parameters.", "type": "array", "items": {"$ref": "#/$defs/CommandParam"}},
+        "reauth": {
+          "description": "It runs only when the person has just given their password. The app asks for it, whatever the button says, and sends it as `params.confirm`; the server checks it, never passes it on, and refuses the command without it (WM4062). The route a `call` names says `x-witty-confirm`.",
+          "type": "boolean"
+        },
         "module": {"description": "The module it belongs to.", "type": "string"},
         "pending": {
           "description": "The server doesn't carry it out yet: the shape is agreed, and posting it answers 501 until it does.",

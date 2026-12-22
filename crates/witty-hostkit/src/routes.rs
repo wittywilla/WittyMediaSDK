@@ -156,9 +156,32 @@ pub fn limit(op: &Op, mut r: Request<Body>) -> Result<Request<Body>, Problem> {
 }
 
 /// Whether a route asks for the person's password with the request (`x-witty-confirm`). The host
-/// checks it, refuses a wrong one, and tells the module only that it was right.
+/// checks it, refuses the request without it or with a wrong one ([`confirmed`]), and tells the module
+/// only that it was right.
 pub fn confirms(op: &Op) -> bool {
     op.ext.get("x-witty-confirm").is_some_and(|v| *v == true)
+}
+
+/// Whether the person confirmed a request, for the module to hear (`RequestContext.confirmed`): true
+/// only when it needs their password and the host checked the one they gave. `given` is whether that was
+/// right, and `None` when there was none.
+///
+/// # Errors
+/// It needs the password, and none was given (WM4062) or a wrong one (WM2011). The module isn't called.
+pub fn confirmed(needs: bool, given: Option<bool>) -> Result<bool, Problem> {
+    match given {
+        _ if !needs => Ok(false),
+        Some(true) => Ok(true),
+        Some(false) => Err(Problem::new(403, "WM2011", "That password isn't right", "give the password of the account that is signed in")),
+        None => Err(unconfirmed()),
+    }
+}
+
+/// What is answered to a request that needs the person's password and came without it. An app asks for
+/// the password then, and sends the request again with it.
+pub fn unconfirmed() -> Problem {
+    Problem::new(403, "WM4062", "It needs your password", "this runs only when the person has just given their password")
+        .fix("Ask the person for their password in the app, and send the request again with it.")
 }
 
 /// The most time a route may take, from `x-witty-timeout`.

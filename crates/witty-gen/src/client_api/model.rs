@@ -195,6 +195,7 @@ fn inline(kind: &Kind, limits: &Limits, format: &str, keys: &[String], place: &s
             known(keys, &["$ref", "description"], place)?;
             return Ok((Type::Ref(name.clone()), none));
         }
+        Kind::Shared(name) => return Err(at(place, format!("{name} is a schema of another document"))),
         Kind::String | Kind::Time => {
             known(keys, &["type", "description", "format", "minLength", "maxLength"], place)?;
             match format {

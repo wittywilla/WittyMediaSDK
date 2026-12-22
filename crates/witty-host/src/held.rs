@@ -344,6 +344,8 @@ impl State {
     /// Forgets the files a library's folder was told about, with the library.
     pub(crate) fn forget_files(&mut self, library: &str) {
         self.written.retain(|(l, _)| l != library);
+        self.for_person.retain(|(l, _)| l != library);
+        self.file_ratings.retain(|(l, _, _)| l != library);
         self.scanning.retain(|(l, _, _)| l != library);
         self.folders.remove(library);
         self.read_only.remove(library);

@@ -736,6 +736,10 @@ mod tests {
             call("cast", json!({})),
             json!({"jsonrpc":"2.0","id":9,"method":"cast"}),
             call("cast", json!({"item":"1"})),
+            call("cast", json!({"key":"station/7"})),
+            call("share", json!({"item":"1"})),
+            call("share", json!({"items":["1","2"],"title":"Album"})),
+            json!({"jsonrpc":"2.0","method":"params","params":{"params":{"id":"5"}}}),
             call("cast", json!({"view":"player","params":{"a":1}})),
             call("image", json!({"item":"1","kind":"logo"})),
             call("pickImage", json!({"kind":"logo"})),
@@ -767,6 +771,11 @@ mod tests {
             call("save", json!({"name":"a.bin","type":"application/octet-stream","data":[1,2]})),
             call("save", json!({"name":"a.bin","type":"application/octet-stream","data":7})),
             call("navigate", json!({})),
+            call("cast", json!({"item":"1","key":"b"})),
+            call("share", json!({})),
+            call("share", json!({"item":"1","items":["1"]})),
+            call("share", json!({"items":[]})),
+            json!({"jsonrpc":"2.0","method":"params","params":{"id":"5"}}),
             call("navigate", json!({"view":"a","page":"b"})),
             call("navigate", json!({"item":"1"})),
             call("navigate", json!({"view":"../a"})),
@@ -1182,6 +1191,7 @@ mod tests {
         needs(&["endTranscode", "getTranscode"], "transcode");
         let hook = &parse(HOST_API)["webhooks"]["user.limits.changed"]["post"];
         assert_eq!(hook["x-witty-capability"], "users.read", "hearing whose limits changed needs users.read");
+        needs(&["listUsers", "getUserLimits"], "users.read");
         needs(&["startSession", "changeSession", "endSession"], "sessions");
         needs(&["addAudit", "listAudit"], "audit");
         let ticket = ops.iter().find(|o| o["operationId"] == "createTicket").expect("createTicket is a call");
@@ -1209,7 +1219,19 @@ mod tests {
             (Some("string"), Some(128))
         );
         assert_eq!(person["properties"]["maxAge"]["type"], "integer");
-        assert_eq!(person["properties"]["kindsOff"]["items"]["enum"], json!(["game", "video", "music", "read"]));
+        let all = &api["components"]["schemas"];
+        assert_eq!(all["PersonKindsOff"]["enum"], json!(["game", "video", "music", "read"]));
+        assert_eq!(all["PersonChannelsOff"]["enum"], json!(["library", "tuner"]));
+        // A person's limits alone are the same fields, and nothing else about the person.
+        let limits = &all["PersonLimits"];
+        let mut names: Vec<_> = limits["properties"].as_object().unwrap().keys().map(String::as_str).collect();
+        names.sort_unstable();
+        assert_eq!(names, ["channelsOff", "kindsOff", "limited", "limits", "maxAge"]);
+        for name in names {
+            assert_eq!(limits["properties"][name], person["properties"][name], "{name}");
+            let needs = |s: &Value| s["required"].as_array().unwrap().contains(&json!(name));
+            assert_eq!(needs(limits), needs(person), "{name}");
+        }
         let required: Vec<&str> = person["required"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
         assert!(required.contains(&"kindsOff") && !required.contains(&"maxAge"), "{required:?}");
         // No person id of the Host API is a number any more.

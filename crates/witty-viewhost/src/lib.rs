@@ -266,17 +266,34 @@ fn plain(v: &Value) -> String {
     v.as_str().map_or_else(|| v.to_string(), str::to_owned)
 }
 
-async fn call(State(d): Shares, Json(c): Json<Call>) -> Result<Response, Problem> {
+/// The password the app asked the person for, in the headers a route takes it in. It comes only from the
+/// app's own page: a view's call has no headers.
+fn password(from: &header::HeaderMap, r: &mut axum::http::Request<Body>) {
+    for k in [witty_host::CONFIRM_PASSWORD, witty_host::CONFIRM_CODE] {
+        if let Some(v) = from.get(k) {
+            r.headers_mut().insert(k, v.clone());
+        }
+    }
+}
+
+async fn call(State(d): Shares, headers: header::HeaderMap, Json(c): Json<Call>) -> Result<Response, Problem> {
     let h = running(&d)?;
     let (method, uri) = address(&h, &c)?;
     let body = if c.body.is_null() { Body::empty() } else { Body::from(c.body.to_string()) };
     let r = axum::http::Request::builder().method(method.as_str()).uri(uri).header(header::CONTENT_TYPE, "application/json").body(body);
-    answer(&h, &c.person, r.map_err(|e| Problem::mismatch(e.to_string()))?).await
+    let mut r = r.map_err(|e| Problem::mismatch(e.to_string()))?;
+    password(&headers, &mut r);
+    answer(&h, &c.person, r).await
 }
 
 /// What the bridge's `call` sends when its body is bytes: the body is the request's, streamed as
 /// it comes, and the rest is in the address, as JSON.
-async fn call_raw(State(d): Shares, Query(q): Query<BTreeMap<String, String>>, body: Body) -> Result<Response, Problem> {
+async fn call_raw(
+    State(d): Shares,
+    Query(q): Query<BTreeMap<String, String>>,
+    headers: header::HeaderMap,
+    body: Body,
+) -> Result<Response, Problem> {
     let h = running(&d)?;
     let json = |k: &str| q.get(k).map(|v| serde_json::from_str::<Value>(v)).transpose().map_err(|e| Problem::mismatch(format!("{k}: {e}")));
     let c = Call {
@@ -289,7 +306,9 @@ async fn call_raw(State(d): Shares, Query(q): Query<BTreeMap<String, String>>, b
     let (method, uri) = address(&h, &c)?;
     let r =
         axum::http::Request::builder().method(method.as_str()).uri(uri).header(header::CONTENT_TYPE, "application/octet-stream").body(body);
-    answer(&h, &c.person, r.map_err(|e| Problem::mismatch(e.to_string()))?).await
+    let mut r = r.map_err(|e| Problem::mismatch(e.to_string()))?;
+    password(&headers, &mut r);
+    answer(&h, &c.person, r).await
 }
 
 /// The method and address of a call: of an operation, with its path and query filled in.

@@ -153,7 +153,7 @@ object! {
     /// Work the host schedules.
     Job { id: String, label: String, process: String, every: String, after: String, at: String, at_start: bool, timeout: String, by_hand: bool, }
     /// The library kinds the module scans.
-    Scan { library_kinds: Vec<String>, process: String, describe: bool, identify: bool, batch: bool, extensions: Vec<String>, hashes: Vec<String>, facets: Vec<Facet>, }
+    Scan { library_kinds: Vec<String>, item_kinds: Vec<String>, process: String, describe: bool, identify: bool, batch: bool, extensions: Vec<String>, hashes: Vec<String>, facets: Vec<Facet>, }
     /// A question an administrator's diagnostics ask the module.
     Check { id: String, label: String, process: String, }
     /// Folders or files an administrator may have the module diagnose.
