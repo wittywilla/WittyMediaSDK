@@ -200,6 +200,33 @@ pub struct ItemPage {
     pub next: Option<String>,
 }
 
+/// ItemFacets
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ItemFacets {
+    /// How many items fit.
+    pub count: i64,
+    /// The facets asked for, in that order.
+    pub facets: Vec<ItemFacet>,
+}
+
+/// ItemFacet
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ItemFacet {
+    /// name
+    pub name: String,
+    /// The values there are, the most common first and the same ones by name; at most 500.
+    pub values: Vec<ItemFacetValue>,
+}
+
+/// ItemFacetValue
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ItemFacetValue {
+    /// value
+    pub value: String,
+    /// How many of the items have it.
+    pub count: i64,
+}
+
 /// Only the fields given change. Fields named for another module are refused.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct ItemPatch {
@@ -1787,6 +1814,16 @@ pub struct AuditEntry {
     pub person: Option<String>,
 }
 
+/// VersionReport
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct VersionReport {
+    /// works
+    pub works: bool,
+    /// What went wrong, for the administrator. Needed when it doesn't work.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
+
 /// One row of the module's audit trail.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct AuditRow {
@@ -2402,6 +2439,8 @@ pub struct ListItemsParams {
     pub library: Option<String>,
     /// kind
     pub kind: Option<String>,
+    /// Only the items of this kind of library.
+    pub library_kind: Option<String>,
     /// Words to search for.
     pub q: Option<String>,
     /// Only these items: their ids separated by commas, at most 500 (an id with a comma in it can't be asked for this way). The answer holds those the person may see, in the order asked, and leaves out unknown ids and those the person may not see, without saying which. The other parameters narrow it further.
@@ -2416,6 +2455,35 @@ pub struct ListItemsParams {
     pub watched_by: Option<String>,
     /// 1 or -1: only the items the person the call acts for liked, or disliked (0 is refused with 400 and WM4051). Needs the capability reactions.read and a person: without the capability the call is refused with 403 and WM2003, without a person with 400 and WM4050.
     pub reaction: Option<i64>,
+    /// Only the items with these facets: a JSON object of facet names, each with a value or a list of values of which one is enough, such as {"genre":"Drama","wittyplay.console":\["snes","nes"]}. At most 16 names. See listFacets for the names there are; another name is refused with 400 and WM4052.
+    pub r#where: Option<String>,
+    /// Only the items with at least this score, 0 to 10. An item without a score doesn't fit.
+    pub min_score: Option<f64>,
+    /// What the items are put in order by: title (from A), added (from the oldest), year (from the oldest) or score (from the lowest); another word is refused with 400. The same ones go by title, and an item without the value comes last, also with desc. Left out, the order is the server's own (with ids, the order asked).
+    pub sort: Option<String>,
+    /// true puts them the other way round: from Z, the newest or the highest. Needs sort.
+    pub desc: Option<bool>,
+    /// Starts after this many items, to show any part of a long list. Not with cursor.
+    pub offset: Option<i64>,
+}
+
+/// What a call of `listFacets` may say beyond its path.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ListFacetsParams {
+    /// The facets to count, separated by commas, at most 16. Another name is refused with 400 and WM4052.
+    pub by: String,
+    /// library
+    pub library: Option<String>,
+    /// kind
+    pub kind: Option<String>,
+    /// Only the items of this kind of library.
+    pub library_kind: Option<String>,
+    /// Words to search for.
+    pub q: Option<String>,
+    /// Only the items with these facets: a JSON object of facet names, each with a value or a list of values of which one is enough, such as {"genre":"Drama","wittyplay.console":\["snes","nes"]}. At most 16 names. See listFacets for the names there are; another name is refused with 400 and WM4052.
+    pub r#where: Option<String>,
+    /// Only the items with at least this score, 0 to 10. An item without a score doesn't fit.
+    pub min_score: Option<f64>,
 }
 
 /// What a call of `getItem` may say beyond its path.
@@ -2513,6 +2581,7 @@ pub const OPERATIONS: &[&Operation] = &[
     &HELLO,
     &RENEW_TOKEN,
     &GRANTS,
+    &REPORT_VERSION,
     &LIST_LIBRARIES,
     &CREATE_LIBRARY,
     &GET_LIBRARY_SCAN,
@@ -2521,6 +2590,7 @@ pub const OPERATIONS: &[&Operation] = &[
     &PUT_LIBRARY_FILE,
     &DELETE_LIBRARY_FILE,
     &LIST_ITEMS,
+    &LIST_FACETS,
     &GET_ITEM,
     &UPDATE_ITEM,
     &DELETE_ITEM,
@@ -2618,6 +2688,16 @@ pub const GRANTS: Operation = Operation {
     status: 200,
 };
 
+/// POST /v1/version
+pub const REPORT_VERSION: Operation = Operation {
+    id: "reportVersion",
+    method: "POST",
+    path: "/v1/version",
+    capability: "",
+    since: "7.0",
+    status: 204,
+};
+
 /// GET /v1/libraries
 pub const LIST_LIBRARIES: Operation = Operation {
     id: "listLibraries",
@@ -2693,6 +2773,16 @@ pub const LIST_ITEMS: Operation = Operation {
     id: "listItems",
     method: "GET",
     path: "/v1/items",
+    capability: "library.read",
+    since: "7.0",
+    status: 200,
+};
+
+/// GET /v1/facets
+pub const LIST_FACETS: Operation = Operation {
+    id: "listFacets",
+    method: "GET",
+    path: "/v1/facets",
     capability: "library.read",
     since: "7.0",
     status: 200,
@@ -3432,6 +3522,12 @@ impl HostClient {
         rt_call.json(None::<&()>).await
     }
 
+    /// Say whether this version of the module works.
+    pub async fn report_version(&self, body: &VersionReport) -> Result<(), Problem> {
+        let rt_call = self.0.call(&REPORT_VERSION, &[]);
+        rt_call.empty(Some(body)).await
+    }
+
     /// The libraries the token may see.
     ///
     /// Needs the capability `library.read`.
@@ -3500,6 +3596,9 @@ impl HostClient {
         if let Some(v) = &q.kind {
             rt_call = rt_call.query("kind", &v.to_string());
         }
+        if let Some(v) = &q.library_kind {
+            rt_call = rt_call.query("libraryKind", &v.to_string());
+        }
         if let Some(v) = &q.q {
             rt_call = rt_call.query("q", &v.to_string());
         }
@@ -3520,6 +3619,48 @@ impl HostClient {
         }
         if let Some(v) = &q.reaction {
             rt_call = rt_call.query("reaction", &v.to_string());
+        }
+        if let Some(v) = &q.r#where {
+            rt_call = rt_call.query("where", &v.to_string());
+        }
+        if let Some(v) = &q.min_score {
+            rt_call = rt_call.query("minScore", &v.to_string());
+        }
+        if let Some(v) = &q.sort {
+            rt_call = rt_call.query("sort", &v.to_string());
+        }
+        if let Some(v) = &q.desc {
+            rt_call = rt_call.query("desc", &v.to_string());
+        }
+        if let Some(v) = &q.offset {
+            rt_call = rt_call.query("offset", &v.to_string());
+        }
+        rt_call.json(None::<&()>).await
+    }
+
+    /// How many items there are of each genre, year or other facet.
+    ///
+    /// Needs the capability `library.read`.
+    pub async fn list_facets(&self, q: &ListFacetsParams) -> Result<ItemFacets, Problem> {
+        let mut rt_call = self.0.call(&LIST_FACETS, &[]);
+        rt_call = rt_call.query("by", &q.by.to_string());
+        if let Some(v) = &q.library {
+            rt_call = rt_call.query("library", &v.to_string());
+        }
+        if let Some(v) = &q.kind {
+            rt_call = rt_call.query("kind", &v.to_string());
+        }
+        if let Some(v) = &q.library_kind {
+            rt_call = rt_call.query("libraryKind", &v.to_string());
+        }
+        if let Some(v) = &q.q {
+            rt_call = rt_call.query("q", &v.to_string());
+        }
+        if let Some(v) = &q.r#where {
+            rt_call = rt_call.query("where", &v.to_string());
+        }
+        if let Some(v) = &q.min_score {
+            rt_call = rt_call.query("minScore", &v.to_string());
         }
         rt_call.json(None::<&()>).await
     }
@@ -4096,6 +4237,12 @@ pub trait HostApi: Send + Sync + 'static {
         async { Err(Problem::not_answered("grants")) }
     }
 
+    /// Say whether this version of the module works.
+    fn report_version(&self, ctx: Self::Ctx, body: VersionReport) -> impl Future<Output = Result<(), Problem>> + Send {
+        let _ = (ctx, body,);
+        async { Err(Problem::not_answered("reportVersion")) }
+    }
+
     /// The libraries the token may see.
     ///
     /// Needs the capability `library.read`.
@@ -4158,6 +4305,14 @@ pub trait HostApi: Send + Sync + 'static {
     fn list_items(&self, ctx: Self::Ctx, q: ListItemsParams) -> impl Future<Output = Result<ItemPage, Problem>> + Send {
         let _ = (ctx, q,);
         async { Err(Problem::not_answered("listItems")) }
+    }
+
+    /// How many items there are of each genre, year or other facet.
+    ///
+    /// Needs the capability `library.read`.
+    fn list_facets(&self, ctx: Self::Ctx, q: ListFacetsParams) -> impl Future<Output = Result<ItemFacets, Problem>> + Send {
+        let _ = (ctx, q,);
+        async { Err(Problem::not_answered("listFacets")) }
     }
 
     /// One item.
@@ -4690,6 +4845,14 @@ where
                 rt::json(&GRANTS, &api.grants(ctx).await?)
             }))
         }),
+        rt::on(&REPORT_VERSION, &api, &guard, |api, ctx, rt_call: Call| {
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                api.report_version(ctx, body).await?;
+                rt::empty(&REPORT_VERSION)
+            }))
+        }),
         rt::on(&LIST_LIBRARIES, &api, &guard, |api, ctx, _: Call| {
             Ok(Box::pin(async move {
                 rt::json(&LIST_LIBRARIES, &api.list_libraries(ctx).await?)
@@ -4742,6 +4905,7 @@ where
             let q = ListItemsParams {
                 library: rt_call.query("library")?,
                 kind: rt_call.query("kind")?,
+                library_kind: rt_call.query("libraryKind")?,
                 q: rt_call.query("q")?,
                 ids: rt_call.query("ids")?,
                 limit: rt_call.query("limit")?,
@@ -4749,9 +4913,28 @@ where
                 detail: rt_call.query("detail")?,
                 watched_by: rt_call.query("watchedBy")?,
                 reaction: rt_call.query("reaction")?,
+                r#where: rt_call.query("where")?,
+                min_score: rt_call.query("minScore")?,
+                sort: rt_call.query("sort")?,
+                desc: rt_call.query("desc")?,
+                offset: rt_call.query("offset")?,
             };
             Ok(Box::pin(async move {
                 rt::json(&LIST_ITEMS, &api.list_items(ctx, q).await?)
+            }))
+        }),
+        rt::on(&LIST_FACETS, &api, &guard, |api, ctx, rt_call: Call| {
+            let q = ListFacetsParams {
+                by: rt_call.query("by")?.ok_or_else(|| Problem::missing("by"))?,
+                library: rt_call.query("library")?,
+                kind: rt_call.query("kind")?,
+                library_kind: rt_call.query("libraryKind")?,
+                q: rt_call.query("q")?,
+                r#where: rt_call.query("where")?,
+                min_score: rt_call.query("minScore")?,
+            };
+            Ok(Box::pin(async move {
+                rt::json(&LIST_FACETS, &api.list_facets(ctx, q).await?)
             }))
         }),
         rt::on(&GET_ITEM, &api, &guard, |api, ctx, rt_call: Call| {

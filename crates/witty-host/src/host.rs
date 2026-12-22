@@ -3,7 +3,14 @@
 
 //! The Host API, from made-up people and items.
 
-use crate::{Kind, Options, Weak, disk::ScanBytes, failed, held::Held, made, people, transcode};
+use crate::{
+    Kind, Options, Weak,
+    disk::ScanBytes,
+    facets::{self, Wanted},
+    failed,
+    held::Held,
+    made, people, transcode,
+};
 use axum::{
     http::{HeaderMap, StatusCode, header},
     response::{IntoResponse, Response},
@@ -80,6 +87,9 @@ pub struct State {
     pub next_id: u64,
     /// Counts the ids the host gives to pictures a module sets, from 5000.
     pub next_picture: u64,
+    /// What the module said of its own version (reportVersion), oldest first.
+    #[serde(skip)]
+    pub reports: Vec<VersionReport>,
     /// The module's audit rows, oldest first.
     pub audit: Vec<AuditRow>,
     /// The transcode sessions that are running.
@@ -500,6 +510,20 @@ impl State {
             files,
             ..Default::default()
         });
+    }
+
+    /// Whether an item is one a call asks for.
+    fn fits(&self, item: &Item, n: &Narrow) -> bool {
+        n.library.as_ref().is_none_or(|l| *l == item.library)
+            && n.library_kind.as_ref().is_none_or(|k| self.kind_of_library(&item.library) == Some(k))
+            && n.kind.as_ref().is_none_or(|k| *k == item.kind)
+            && item.title.to_lowercase().contains(&n.text)
+            && (n.wanted.all() || n.wanted.fits(item, &self.detail(item)))
+    }
+
+    fn kind_of_library(&self, id: &str) -> Option<&String> {
+        let held = self.held.iter().map(|h| &h.library);
+        self.libraries.iter().chain(held).find(|l| l.id == id).map(|l| &l.kind)
     }
 
     /// What is known about an item: the made-up detail, with the disc a test gave it.
@@ -1266,6 +1290,16 @@ fn bad_reaction() -> Problem {
         .fix("Send -1, 0 or 1 (and ask for 1 or -1 in the reaction filter).")
 }
 
+/// Which items a call asks for.
+struct Narrow {
+    library: Option<String>,
+    library_kind: Option<String>,
+    kind: Option<String>,
+    /// In lower case.
+    text: String,
+    wanted: Wanted,
+}
+
 /// A page of a list: the cursor is how many came before it.
 fn page<T: Clone>(all: &[T], cursor: Option<&str>, limit: i64) -> Result<(Vec<T>, Option<String>), Problem> {
     let from: usize = cursor.unwrap_or("0").parse().map_err(|_| Problem::mismatch("cursor isn't one of the host's"))?;
@@ -1403,32 +1437,68 @@ impl HostApi for Api {
 
     async fn list_items(&self, c: Claims, q: ListItemsParams) -> Result<ItemPage, Problem> {
         let h = self.0.get().ok_or_else(gone)?;
-        let text = q.q.unwrap_or_default().to_lowercase();
-        let fits = |i: &&Item| {
-            q.library.as_ref().is_none_or(|l| *l == i.library)
-                && q.kind.as_ref().is_none_or(|k| *k == i.kind)
-                && i.title.to_lowercase().contains(&text)
+        if q.offset.is_some_and(|o| o < 0 || q.cursor.is_some()) {
+            return Err(Problem::mismatch("offset is 0 or more, and isn't given with cursor"));
+        }
+        if q.desc == Some(true) && q.sort.is_none() {
+            return Err(Problem::mismatch("desc needs sort"));
+        }
+        let sort = q.sort.as_deref().map(facets::Sort::named).transpose()?;
+        let narrow = Narrow {
+            library: q.library,
+            library_kind: q.library_kind,
+            kind: q.kind,
+            text: q.q.unwrap_or_default().to_lowercase(),
+            wanted: Wanted::read(q.r#where.as_deref(), q.min_score)?,
         };
         let state = h.state();
         let watched_by = watched_by(&state, &c, q.watched_by.as_deref())?;
         let reaction_of = reacting(&c).map(str::to_owned);
-        let wanted = reaction_filter(&c, q.reaction, reaction_of.as_deref())?;
-        let fits = |i: &&Item| fits(i) && wanted.is_none_or(|(p, v)| state.reaction(p, &i.id) == v);
-        let shown = |i: &Item| state.shown(i, q.detail == Some(true), &watched_by, reaction_of.as_deref());
-        let all: Vec<Item> = match q.ids.as_deref() {
-            None => state.all_items().filter(fits).map(shown).collect(),
+        let reacted = reaction_filter(&c, q.reaction, reaction_of.as_deref())?;
+        let fits = |i: &&Item| state.fits(i, &narrow) && reacted.is_none_or(|(p, v)| state.reaction(p, &i.id) == v);
+        let mut all: Vec<&Item> = match q.ids.as_deref() {
+            None => state.all_items().filter(fits).collect(),
             Some(ids) => {
                 let ids: Vec<&str> = ids.split(',').filter(|i| !i.is_empty()).collect();
                 if ids.len() > 500 {
                     return Err(Problem::mismatch("ids has more than 500 ids"));
                 }
                 // In the order asked; what the person may see is every item here.
-                ids.iter().filter_map(|id| state.item(id)).filter(fits).map(shown).collect()
+                ids.iter().filter_map(|id| state.item(id)).filter(fits).collect()
             }
         };
-        drop(state);
-        let (items, next) = page(&all, q.cursor.as_deref(), q.limit.unwrap_or(50))?;
-        Ok(ItemPage { items, next })
+        if let Some(by) = sort {
+            let mut known: Vec<_> = all.iter().map(|i| (*i, state.detail(i))).collect();
+            facets::sort(&mut known, by, q.desc == Some(true));
+            all = known.into_iter().map(|(i, _)| i).collect();
+        }
+        let from = q.offset.map(|o| o.to_string());
+        let (items, next) = page(&all, q.cursor.as_deref().or(from.as_deref()), q.limit.unwrap_or(50))?;
+        let shown = |i: &&Item| state.shown(i, q.detail == Some(true), &watched_by, reaction_of.as_deref());
+        Ok(ItemPage { items: items.iter().map(shown).collect(), next })
+    }
+
+    async fn list_facets(&self, _: Claims, q: ListFacetsParams) -> Result<ItemFacets, Problem> {
+        let h = self.0.get().ok_or_else(gone)?;
+        let by = facets::named(&q.by)?;
+        let narrow = Narrow {
+            library: q.library,
+            library_kind: q.library_kind,
+            kind: q.kind,
+            text: q.q.unwrap_or_default().to_lowercase(),
+            wanted: Wanted::read(q.r#where.as_deref(), q.min_score)?,
+        };
+        let state = h.state();
+        let items: Vec<_> = state.all_items().filter(|i| state.fits(i, &narrow)).map(|i| (i, state.detail(i))).collect();
+        Ok(ItemFacets { count: items.len() as i64, facets: facets::count(&by, &items) })
+    }
+
+    async fn report_version(&self, _: Claims, b: VersionReport) -> Result<(), Problem> {
+        if !b.works && b.reason.as_deref().is_none_or(|r| r.trim().is_empty()) {
+            return Err(Problem::mismatch("reason says what went wrong, and is needed when the version doesn't work"));
+        }
+        self.0.get().ok_or_else(gone)?.state().reports.push(b);
+        Ok(())
     }
 
     async fn get_item(&self, c: Claims, id: String, q: GetItemParams) -> Result<Item, Problem> {

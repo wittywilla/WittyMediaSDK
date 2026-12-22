@@ -8,6 +8,7 @@
 mod beside;
 mod browse;
 mod disk;
+mod facets;
 mod files;
 mod folders;
 mod gathered;
@@ -233,6 +234,12 @@ pub const CODES: &[Code] = &[
         title: "A reaction is -1, 0 or 1",
         explain: "A reaction is 1 (likes the item), -1 (dislikes it) or 0 (none, which takes it away). The reaction filter of listItems is 1 or -1. Another value is refused with 400 and changes nothing.",
         fix: "Send -1, 0 or 1, and ask for 1 or -1 when filtering.",
+    },
+    Code {
+        code: "WM4052",
+        title: "No such facet",
+        explain: "listFacets counts items by a facet, and the where of listItems filters by one: genre, studio, network, certificate, year, decade, kind, library, tag, or a module's own field as <module>.<name>. Another name is refused with 400.",
+        fix: "Use one of those names. A field of an item needs its module's id in front, such as wittyplay.console.",
     },
     Code {
         code: "WM4033",
@@ -2197,6 +2204,11 @@ impl WittyHost {
         let mut s = self.state();
         s.secrets.insert(name.into(), value.into());
         s.save()
+    }
+
+    /// What the module said of its own version (`reportVersion`), oldest first.
+    pub fn version_reports(&self) -> Vec<api::VersionReport> {
+        self.state().reports.clone()
     }
 
     /// Sets what a person reacted to an item as they would (1 likes, -1 dislikes, 0 takes it

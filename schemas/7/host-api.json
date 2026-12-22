@@ -98,6 +98,35 @@
         }
       }
     },
+    "/v1/version": {
+      "post": {
+        "operationId": "reportVersion",
+        "summary": "Say whether this version of the module works.",
+        "description": "For what the server can't see itself: works: true after something that proves it (a game started, a tuner answered), works: false with the reason when this version can't do its job. The server already counts a process that crashes or doesn't start. Three failures in a day, with nothing that worked since the first, make the server put back the version before, as when a new version doesn't start. A failure of the network, a device or one file isn't one of the version.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "host"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VersionReport"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/v1/libraries": {
       "get": {
         "operationId": "listLibraries",
@@ -393,6 +422,15 @@
             "required": false
           },
           {
+            "name": "libraryKind",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Only the items of this kind of library.",
+            "required": false
+          },
+          {
             "name": "q",
             "in": "query",
             "schema": {
@@ -457,6 +495,55 @@
             },
             "required": false,
             "description": "1 or -1: only the items the person the call acts for liked, or disliked (0 is refused with 400 and WM4051). Needs the capability reactions.read and a person: without the capability the call is refused with 403 and WM2003, without a person with 400 and WM4050."
+          },
+          {
+            "name": "where",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Only the items with these facets: a JSON object of facet names, each with a value or a list of values of which one is enough, such as {\"genre\":\"Drama\",\"wittyplay.console\":[\"snes\",\"nes\"]}. At most 16 names. See listFacets for the names there are; another name is refused with 400 and WM4052.",
+            "required": false
+          },
+          {
+            "name": "minScore",
+            "in": "query",
+            "schema": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 10
+            },
+            "description": "Only the items with at least this score, 0 to 10. An item without a score doesn't fit.",
+            "required": false
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "What the items are put in order by: title (from A), added (from the oldest), year (from the oldest) or score (from the lowest); another word is refused with 400. The same ones go by title, and an item without the value comes last, also with desc. Left out, the order is the server's own (with ids, the order asked).",
+            "required": false
+          },
+          {
+            "name": "desc",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "true puts them the other way round: from Z, the newest or the highest. Needs sort.",
+            "required": false
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            },
+            "description": "Starts after this many items, to show any part of a long list. Not with cursor.",
+            "required": false
           }
         ],
         "responses": {
@@ -466,6 +553,98 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ItemPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/v1/facets": {
+      "get": {
+        "operationId": "listFacets",
+        "summary": "How many items there are of each genre, year or other facet.",
+        "description": "Counts the items the person may see, by what they have in common: what a filter offers, and what a page of consoles says it holds. The facets are genre, studio, network, certificate, year, decade (such as 1990), kind, library, tag, and any of a module's own fields, as <module>.<name>. An item with several values of a facet counts for each. where, listItems' own, takes the same names.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "library"
+        ],
+        "x-witty-capability": "library.read",
+        "parameters": [
+          {
+            "name": "by",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "The facets to count, separated by commas, at most 16. Another name is refused with 400 and WM4052.",
+            "required": true
+          },
+          {
+            "name": "library",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          },
+          {
+            "name": "libraryKind",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Only the items of this kind of library.",
+            "required": false
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Words to search for.",
+            "required": false
+          },
+          {
+            "name": "where",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Only the items with these facets: a JSON object of facet names, each with a value or a list of values of which one is enough, such as {\"genre\":\"Drama\",\"wittyplay.console\":[\"snes\",\"nes\"]}. At most 16 names. See listFacets for the names there are; another name is refused with 400 and WM4052.",
+            "required": false
+          },
+          {
+            "name": "minScore",
+            "in": "query",
+            "schema": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 10
+            },
+            "description": "Only the items with at least this score, 0 to 10. An item without a score doesn't fit.",
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemFacets"
                 }
               }
             }
@@ -3918,6 +4097,66 @@
           "items"
         ]
       },
+      "ItemFacets": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many items fit."
+          },
+          "facets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemFacet"
+            },
+            "description": "The facets asked for, in that order."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "count",
+          "facets"
+        ]
+      },
+      "ItemFacet": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemFacetValue"
+            },
+            "description": "The values there are, the most common first and the same ones by name; at most 500."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "values"
+        ]
+      },
+      "ItemFacetValue": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many of the items have it."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "value",
+          "count"
+        ]
+      },
       "ItemPatch": {
         "type": "object",
         "properties": {
@@ -6862,6 +7101,24 @@
           "action"
         ],
         "description": "Something an administrator should be able to see later."
+      },
+      "VersionReport": {
+        "type": "object",
+        "properties": {
+          "works": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string",
+            "description": "What went wrong, for the administrator. Needed when it doesn't work.",
+            "minLength": 1,
+            "maxLength": 1000
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "works"
+        ]
       },
       "AuditRow": {
         "type": "object",

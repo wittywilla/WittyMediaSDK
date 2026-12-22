@@ -2923,3 +2923,75 @@ async fn a_reaction_is_kept_with_the_host_for_the_next_time() {
     assert_eq!(h.client(Some(&sam)).get_item("1", &GetItemParams::default()).await.unwrap().reaction, Some(1));
     h.stop().await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn items_are_filtered_sorted_and_counted_by_what_they_have_in_common() {
+    let (_d, h) = start(&everything(), json!({}), |_| {});
+    let c = h.client(None);
+    let ids = |p: ItemPage| p.items.into_iter().map(|i| i.id).collect::<Vec<_>>();
+    let all = c.list_items(&ListItemsParams { detail: Some(true), limit: Some(500), ..Default::default() }).await.unwrap().items;
+    let field = |v: Value| ItemPatch { fields: [("test.console".to_owned(), v)].into(), ..Default::default() };
+    c.update_item("1", &field(json!("snes"))).await.unwrap();
+    c.update_item("2", &field(json!(["nes", "snes"]))).await.unwrap();
+    let wanted = |w: Value| ListItemsParams { r#where: Some(w.to_string()), ..Default::default() };
+
+    // By a module's own field, by several values of it, and by several facets at once.
+    assert_eq!(ids(c.list_items(&wanted(json!({"test.console": "snes"}))).await.unwrap()), ["1", "2"]);
+    assert_eq!(ids(c.list_items(&wanted(json!({"test.console": ["nes", "gb"]}))).await.unwrap()), ["2"]);
+    let genre = all.iter().find(|i| i.id == "1").and_then(|i| i.detail.clone()).unwrap().genres[0].clone();
+    assert_eq!(ids(c.list_items(&wanted(json!({"test.console": "snes", "genre": genre}))).await.unwrap()), ["1"]);
+    assert_eq!(refused(c.list_items(&wanted(json!({"colour": "red"}))).await), (400, "WM4052".into()));
+    assert_eq!(refused(c.list_items(&wanted(json!(["genre"]))).await).0, 400);
+
+    // By score, best first, from any place in the list.
+    let best = |p: ListItemsParams| ListItemsParams { sort: Some("score".into()), desc: Some(true), min_score: Some(6.0), ..p };
+    let scored = c.list_items(&ListItemsParams { detail: Some(true), ..best(Default::default()) }).await.unwrap().items;
+    let scores: Vec<f64> = scored.iter().map(|i| i.detail.as_ref().unwrap().score.unwrap()).collect();
+    assert!(!scores.is_empty() && scores.iter().all(|s| *s >= 6.0) && scores.is_sorted_by(|a, b| a >= b), "{scores:?}");
+    let second = c.list_items(&best(ListItemsParams { offset: Some(1), limit: Some(1), ..Default::default() })).await.unwrap();
+    assert_eq!(second.items[0].id, scored[1].id);
+    // One without a year comes last both ways round.
+    let undated = all.iter().filter(|i| i.year.is_none()).count();
+    for desc in [false, true] {
+        let by_year = ListItemsParams { sort: Some("year".into()), desc: Some(desc), limit: Some(500), ..Default::default() };
+        let years: Vec<_> = c.list_items(&by_year).await.unwrap().items.iter().map(|i| i.year).collect();
+        assert!(years[..years.len() - undated].iter().all(Option::is_some), "{years:?}");
+        assert!(years[..years.len() - undated].is_sorted_by(|a, b| if desc { a >= b } else { a <= b }), "{years:?}");
+    }
+    assert_eq!(refused(c.list_items(&ListItemsParams { desc: Some(true), ..Default::default() }).await).0, 400);
+    assert_eq!(refused(c.list_items(&ListItemsParams { sort: Some("colour".into()), ..Default::default() }).await).0, 400);
+    let both = ListItemsParams { offset: Some(1), cursor: Some("1".into()), ..Default::default() };
+    assert_eq!(refused(c.list_items(&both).await).0, 400);
+
+    // By the kind of the library an item is in.
+    let library = c.list_libraries().await.unwrap().libraries.remove(0);
+    let of_kind = ListItemsParams { library_kind: Some(library.kind.clone()), limit: Some(500), ..Default::default() };
+    let found = c.list_items(&of_kind).await.unwrap().items;
+    assert!(!found.is_empty() && found.len() < all.len() && found.iter().any(|i| i.library == library.id));
+
+    // Counting: the most common first, an item with two values counts for both.
+    let by = |by: &str| ListFacetsParams { by: by.into(), ..Default::default() };
+    let f = c.list_facets(&by("test.console,kind")).await.unwrap();
+    assert_eq!(f.count as usize, all.len());
+    assert_eq!(
+        json!(f.facets[0]),
+        json!({"name": "test.console", "values": [{"value": "snes", "count": 2}, {"value": "nes", "count": 1}]})
+    );
+    assert_eq!(f.facets[1].values.iter().map(|v| v.count).sum::<i64>() as usize, all.len());
+    let f = c.list_facets(&ListFacetsParams { r#where: Some(json!({"test.console": "nes"}).to_string()), ..by("decade") }).await.unwrap();
+    assert_eq!(f.count, 1);
+    assert_eq!(refused(c.list_facets(&by("colour")).await), (400, "WM4052".into()));
+    assert_eq!(refused(c.list_facets(&by("")).await).0, 400);
+    assert_eq!(refused(h.client_with(None, &caps(&["audit"])).list_facets(&by("genre")).await).0, 403);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_module_says_whether_its_version_works() {
+    let (_d, h) = start(&everything(), json!({}), |_| {});
+    let c = h.client(None);
+    let failed = VersionReport { works: false, reason: Some("the emulator doesn't start".into()) };
+    c.report_version(&VersionReport { works: true, reason: None }).await.unwrap();
+    c.report_version(&failed).await.unwrap();
+    assert_eq!(refused(c.report_version(&VersionReport { works: false, reason: None }).await).0, 400);
+    assert_eq!(h.version_reports(), [VersionReport { works: true, reason: None }, failed]);
+}

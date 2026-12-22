@@ -63,6 +63,8 @@ as a checklist: each one becomes a Rust test, or a `witty test` case, with the s
 | a player's address with the server's own sign-in | a `ticket` route and `createTicket` (see [EXTENSION-POINTS.md](EXTENSION-POINTS.md)) |
 | what a profile may see, from the profile | `itemsAllowed`; `listItems` and `getItem` take `detail=true` for typed details and `watchedBy` (with `history.read`) for what a person has watched |
 | a module's own libraries and items in the server's database | held libraries: `createLibrary`, `putLibraryItems`, `putItemPicture`… under `library.write`; the kind's page is the module's through screens takeover |
+| the items query, `Facets`, `Counts` and `CountsIn` | `listItems` with `libraryKind`, `where`, `minScore`, `sort`, `desc` and `offset`; `listFacets` counts any facet, also a module's own field |
+| `Report` | `reportVersion` |
 | now playing, screen time and the audit page | `startSession`, `changeSession`, `endSession` (capability `sessions`, event `session.stopped`) and `addAudit`, `listAudit` (capability `audit`) |
 | a page saving a file it made (`<a download>`) | `witty.save` of the view bridge, since a view's frame can't download |
 | WittyInk, the kit that handed a reader a `ReaderHost` | `sdk/ts/reader.js`: `readerHost(witty)` makes the part about the book (`key`, `book`, `pdf`, `comic`, `epub`, `saveProgress`, `report`...) from `witty.reader.*`, and WittyInk's `adaptHost(witty, host)` adds `annotations`, `settings` and `define` from the module's own routes. See [VIEWS.md](VIEWS.md#the-reader-kit). |
