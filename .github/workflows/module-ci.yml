@@ -9,6 +9,10 @@ on:
         description: The Rust toolchain to check with. Empty means the module's rust-toolchain.toml, else the SDK's own Rust, so a newer lint never fails a module that passes at home.
         type: string
         default: ""
+      linux-packages:
+        description: More Ubuntu packages the module's crates need to build on Linux, separated by spaces (such as libudev-dev). A module whose Cargo.lock has a system webview (wry or webkit2gtk) gets libwebkit2gtk-4.1-dev and libgtk-3-dev without asking.
+        type: string
+        default: ""
 
 permissions: {}
 
@@ -42,9 +46,25 @@ jobs:
             rustup default "$RUST"
           fi
       # Linux packages are static (musl): dependencies that compile C (ring, aws-lc) need musl-gcc.
-      - name: A C compiler for musl
+      # And the system libraries the module's own crates say they need: a webview's, or the input's.
+      - name: A C compiler for musl, and system libraries
         if: runner.os == 'Linux'
-        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends musl-tools
+        env:
+          MORE: ${{ inputs.linux-packages }}
+        run: |
+          packages="musl-tools"
+          if [ -f Cargo.lock ] && grep -qE '^name = "(wry|webkit2gtk|webkit2gtk-sys)"$' Cargo.lock; then
+            packages="$packages libwebkit2gtk-4.1-dev libgtk-3-dev"
+          fi
+          for p in $MORE; do
+            case "$p" in
+              *[!a-z0-9.+-]*|-*) echo "::error::linux-packages has $p, which isn't an Ubuntu package name"; exit 1 ;;
+            esac
+            packages="$packages $p"
+          done
+          sudo apt-get update -q
+          # shellcheck disable=SC2086 # one word for each package
+          sudo apt-get install -y -q --no-install-recommends $packages
       # A module that confines its own children (user, network and IPC namespaces) is tested with
       # them: Ubuntu's AppArmor refuses them to ordinary users unless this is off.
       - name: Namespaces for ordinary users
@@ -83,6 +103,43 @@ jobs:
 
   # A change to the module needs a new version, because a tag never moves. This compares with the
   # tag of the version in witty.json, so the tags are fetched.
+  # A module whose package.json has a "browser" script checks its views in a real browser:
+  # headless Chrome, with CHROME set to it, and never a sound (CHROME_FLAGS mutes it). Under CI
+  # the scripts may pass --no-sandbox, as a container has no room for Chrome's own sandbox.
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Has it browser checks?
+        id: has
+        run: |
+          if [ -f package.json ] && node -e 'process.exit(require("./package.json").scripts?.browser ? 0 : 1)'; then
+            echo "browser=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "The module has no browser script in package.json, so there is nothing to check in a browser."
+          fi
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        if: steps.has.outputs.browser == 'true'
+        with:
+          node-version: 22
+      - name: Build the views and check them in Chrome
+        if: steps.has.outputs.browser == 'true'
+        env:
+          CI: "true"
+          CHROME_FLAGS: --headless=new --mute-audio --autoplay-policy=user-gesture-required --no-first-run
+        run: |
+          CHROME="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium)"
+          if [ -z "$CHROME" ]; then echo "::error::No Chrome on this runner"; exit 1; fi
+          export CHROME
+          if [ -f package-lock.json ]; then npm ci --ignore-scripts --no-audit --no-fund; else npm install --ignore-scripts --no-audit --no-fund; fi
+          if node -e 'process.exit(require("./package.json").scripts?.build ? 0 : 1)'; then npm run build; fi
+          npm run browser
+
   needs-bump:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest

@@ -41,9 +41,10 @@ pub const TEMPLATES: &[Template] = &[
 ];
 
 /// What calls the reusable workflows of WittySDK, which every module has, and where it goes.
-pub const WORKFLOWS: [(&str, &str); 2] = [
+pub const WORKFLOWS: [(&str, &str); 3] = [
     (".github/workflows/ci.yml", include_str!("../../../templates/workflows/ci.yml")),
     (".github/workflows/release.yml", include_str!("../../../templates/workflows/release.yml")),
+    (".github/workflows/withdraw.yml", include_str!("../../../templates/workflows/withdraw.yml")),
 ];
 
 /// The view bridge, which a view's page loads.
@@ -191,6 +192,8 @@ mod tests {
         assert!(ci.contains("wittywilla/WittyModule/.github/workflows/module-ci.yml@"));
         let release = std::fs::read_to_string(m.join(".github/workflows/release.yml")).unwrap();
         assert!(release.contains("/module-release.yml@") && release.contains("permissions: {}"));
+        let withdraw = std::fs::read_to_string(m.join(".github/workflows/withdraw.yml")).unwrap();
+        assert!(withdraw.contains("/module-withdraw.yml@") && withdraw.contains("permissions: {}"));
     }
 
     #[test]
@@ -203,7 +206,7 @@ mod tests {
         std::fs::write(m.join(".github/workflows/other.yml"), "other\n").unwrap();
         let mut wrote = workflows(&m, false).unwrap();
         wrote.sort();
-        assert_eq!(wrote, [".github/workflows/ci.yml", ".github/workflows/release.yml"]);
+        assert_eq!(wrote, [".github/workflows/ci.yml", ".github/workflows/release.yml", ".github/workflows/withdraw.yml"]);
         assert_eq!(std::fs::read_to_string(m.join(".gitignore")).unwrap(), "mine\n");
         assert_eq!(std::fs::read_to_string(m.join(".github/workflows/other.yml")).unwrap(), "other\n");
         assert_eq!(std::fs::read_to_string(m.join("witty.json")).unwrap(), "{}");
@@ -225,7 +228,7 @@ mod tests {
         assert_eq!((std::fs::read_to_string(&ci).unwrap(), m.join(".gitignore").exists()), ("mine\n".to_owned(), false));
         let mut wrote = workflows(&m, true).unwrap();
         wrote.sort();
-        assert_eq!(wrote, [".github/workflows/ci.yml", ".github/workflows/release.yml", ".gitignore"]);
+        assert_eq!(wrote, [".github/workflows/ci.yml", ".github/workflows/release.yml", ".github/workflows/withdraw.yml", ".gitignore"]);
         assert_eq!(std::fs::read_to_string(&ci).unwrap(), WORKFLOWS[0].1);
     }
 }
