@@ -108,7 +108,8 @@ try {
     const p = m.params
     if (m.method === 'Runtime.exceptionThrown') bad.push(p.exceptionDetails.exception?.description ?? p.exceptionDetails.text)
     if (m.method === 'Log.entryAdded' && p.entry.level === 'error') bad.push(`${p.entry.text} ${p.entry.url ?? ''}`)
-    if (m.method === 'Runtime.executionContextCreated') frames.set(p.context.auxData.frameId, { session: m.sessionId, context: p.context.id })
+    // The page's own world only: the browser may make others, which see its elements and none of its variables.
+    if (m.method === 'Runtime.executionContextCreated' && p.context.auxData.isDefault) frames.set(p.context.auxData.frameId, { session: m.sessionId, context: p.context.id })
     if (m.method === 'Target.attachedToTarget') ready(p.sessionId).catch(() => {}) // it may be gone already
   }
   const { targetInfos } = await send('Target.getTargets')
