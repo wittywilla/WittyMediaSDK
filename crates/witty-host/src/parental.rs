@@ -51,7 +51,10 @@ impl WittyHost {
 
     /// A screens file of the module's as a person gets it.
     pub fn screens_for(&self, person: &Person, screens: &Value) -> Value {
-        self.0.guards.screens_for(screens, self.limits_now(&person.id).as_deref())
+        let mut s = self.0.guards.screens_for(screens, self.limits_now(&person.id).as_deref());
+        let allowed: Vec<&str> = self.manifest().launches.iter().map(|l| l.android.as_str()).collect();
+        witty_screens::launch::clean(&mut s, &allowed);
+        s
     }
 
     /// Resolves when one of these parts goes off for the person, to end what is open of it. `None`

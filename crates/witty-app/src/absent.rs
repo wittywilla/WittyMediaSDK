@@ -9,8 +9,8 @@ use serde_json::{Map, Value, json};
 use witty_screens::{Action, Menu, Node, PropsExt, SectionItems, command_module};
 
 /// The kinds an action has. A prop that is an object of one of them is an action.
-const ACTIONS: [&str; 12] =
-    ["navigate", "play", "native", "external", "back", "copy", "download", "overview", "pause", "command", "upload", "submit"];
+const ACTIONS: [&str; 13] =
+    ["navigate", "play", "native", "external", "back", "copy", "download", "overview", "pause", "command", "upload", "submit", "launch"];
 
 /// The commands of a server an app has too. The others are about a server's own things.
 const COMMANDS: [&str; 8] =
@@ -60,6 +60,8 @@ impl Core {
             // One the app has no address or no player for is refused, like a server's own.
             "play" if !a.url.is_empty() => a.as_stream().is_some_and(|s| self.serves(&s.url)),
             "play" if a.item.is_empty() => a.params.text("module") == self.setup.manifest.id && self.opens_keys(),
+            // Only an app the module's witty.json lists, with values that are safe to hand it.
+            "launch" => witty_screens::launch::opens(a).is_some_and(|p| self.setup.manifest.launches.iter().any(|l| l.android == p)),
             "command" | "upload" => match command_module(&a.op) {
                 "" => match a.op.as_str() {
                     "control.open" => matches!(a.params.text("control"), "jump" | "sort" | "filter"),

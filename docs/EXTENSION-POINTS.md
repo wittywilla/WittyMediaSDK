@@ -341,6 +341,30 @@ library. It is false until they do.
 - `h.scan_identify` sends the files with the manifest's `batch` and `hashes`, refuses an answer of the wrong length, and
   records the pictures a result names: `h.artwork()`.
 
+## Opening another app: `launches`
+
+A module whose person needs another app on their device, such as a player of its own kind of stream, lists it in
+`witty.json` and offers a `launch` action:
+
+```json
+"launches": [ { "android": "com.example.player", "why": "Plays the stream from your own computer" } ]
+```
+
+```json
+{ "type": "launch", "url": "https://example.org/store-page",
+  "params": { "android": { "package": "com.example.player", "activity": ".Start", "extras": { "host": "10.0.0.2" } } } }
+```
+
+- An administrator is shown each entry with its `why`, at most 8.
+- A host takes out every `launch` of a package that isn't listed, and every one that isn't sound, before an app sees
+  it, with the button or row that only did that. `witty check` says `WM1098` for one written in a screens file.
+- `extras` are at most 16, each a text of at most 1 KB, a number, or yes or no. A text that begins `file:` or
+  `content:` is refused: an app is never handed a file of the device's or another app's content.
+- `url` is `https` only: the store's page, opened when the app isn't installed.
+- **The app says which app opens** before it leaves.
+- **Android and Android TV only.** Elsewhere the action is left out of the page. There is no `params.desktop`: a
+  desktop app can't be started this way.
+
 ## People
 
 Every call that acts for a person carries them in `Witty-Context` (`Cx::person()`):

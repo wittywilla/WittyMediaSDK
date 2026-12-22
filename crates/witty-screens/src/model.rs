@@ -496,8 +496,8 @@ wire! {
 wire! {
     /// What an app does when a node is activated.
     Action {
-        /// navigate, play, native, external, back, command, upload, download, copy, overview or
-        /// pause.
+        /// navigate, play, native, external, back, command, upload, download, copy, overview,
+        /// pause or launch.
         #[serde(rename = "type")]
         kind: String,
         ;
@@ -511,7 +511,8 @@ wire! {
         /// The command.
         op: String,
         /// More values, by kind: {"resume": true} for play, or the rest of its [`crate::Stream`]; {"text"} for copy; {"filename"} for
-        /// download; {"name", "accept", "maxMb"} for upload, whose `name` is its name on its screen
+        /// download; {"android": {"package", "activity", "extras"}} for launch (see [`crate::launch`]),
+        /// with the store's page as url; {"name", "accept", "maxMb"} for upload, whose `name` is its name on its screen
         /// (the app sends the file to the server's uploads route with `action=<screen>/<name>`).
         params: Props,
         /// "layer" shows the place over the screen.

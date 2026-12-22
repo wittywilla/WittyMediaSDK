@@ -30,6 +30,7 @@ mod frame;
 #[cfg(feature = "scene")]
 pub mod guide;
 mod keys;
+pub mod launch;
 mod layout;
 mod live;
 mod look;

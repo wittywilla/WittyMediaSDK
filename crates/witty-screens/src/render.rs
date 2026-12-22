@@ -348,6 +348,9 @@ pub fn render(page: &Page, ctx: &RenderContext<'_>) -> Result<Document, RenderEr
     parts::legend_keys(&mut root);
     apply_tv_level(&mut root, &page, &r.route(), &r.l.form_factor);
     crate::controls::judge(&mut root);
+    if !crate::launch::platform(&ctx.platform) {
+        crate::launch::prune(&mut root);
+    }
     focus::stamp(&mut root);
     for s in info.iter_mut().flat_map(|i| &mut i.sections) {
         s.empty = !s.hidden && !shown.contains(s.id.as_str());
@@ -535,6 +538,16 @@ pub fn render_section(page: &Page, node: &str, offset: usize, season: &str, ctx:
     }
     n.children.iter_mut().for_each(|c| ungrouped(c, node));
     out.items = n.children;
+    if !crate::launch::platform(&ctx.platform) {
+        let mut held = Node {
+            children: std::mem::take(&mut out.items),
+            props: std::mem::take(&mut out.props),
+            action: out.action.take(),
+            ..Node::default()
+        };
+        crate::launch::prune(&mut held);
+        (out.items, out.props, out.action) = (held.children, held.props, held.action);
+    }
     Ok(out)
 }
 

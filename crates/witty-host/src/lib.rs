@@ -2141,7 +2141,12 @@ impl WittyHost {
         }
         let name = self.0.o.manifest.main().unwrap_or("main");
         let l = self.process("")?.acquire().await?;
-        l.client(&self.asked(person, name, Duration::from_secs(30)))?.ui_source(id, r).await
+        let mut got = l.client(&self.asked(person, name, Duration::from_secs(30)))?.ui_source(id, r).await?;
+        let allowed = self.launchable();
+        let mut items = Value::Array(got.items.into_iter().map(|i| Value::Object(i.into_iter().collect())).collect());
+        witty_screens::launch::clean(&mut items, &allowed);
+        got.items = serde_json::from_value(items).unwrap_or_default();
+        Ok(got)
     }
 
     /// Asks the module whether each file belongs to it, as a server does in a scan, in `library` of `kind`,
@@ -2591,7 +2596,14 @@ impl WittyHost {
         if let Some(id) = upload {
             self.state().upload_answered(id);
         }
-        answer_of(name, answer?)
+        let mut answer = Value::Object(answer?.into_iter().collect());
+        witty_screens::launch::clean(&mut answer, &self.launchable());
+        answer_of(name, serde_json::from_value(answer).unwrap_or_default())
+    }
+
+    /// The packages `witty.json` lists in `launches`: all a `launch` action of the module's may open.
+    fn launchable(&self) -> Vec<&str> {
+        self.manifest().launches.iter().map(|l| l.android.as_str()).collect()
     }
 
     /// Keeps a file as if a person had uploaded it to the server for one of the module's page

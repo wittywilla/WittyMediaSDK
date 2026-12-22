@@ -188,6 +188,31 @@
     "declares": {
       "$ref": "#/$defs/declares"
     },
+    "launches": {
+      "description": "The installed apps a launch action of the module may open. An administrator is shown each with its why. A launch of any other package is taken out before an app sees it.",
+      "type": "array",
+      "maxItems": 8,
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["android", "why"],
+        "properties": {
+          "android": {
+            "description": "The app's package on Android and Android TV.",
+            "type": "string",
+            "maxLength": 255,
+            "pattern": "^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+$"
+          },
+          "why": {
+            "description": "What the module opens it for, as an administrator reads it.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        }
+      }
+    },
     "provides": {
       "type": "array",
       "maxItems": 16,

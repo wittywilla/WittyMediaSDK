@@ -90,6 +90,7 @@ codes! {
     WM1095 "Unknown parental switch" "A parental in witty.json or the screens file, or an x-witty-parental on a route, names no switch of declares.parental. Nobody could turn it off, so a host treats it as off for everyone and the part is never shown." "Use the id of a switch in declares.parental, add the switch there, or take the field out."
     WM1096 "A switch that guards nothing" "declares.parental has a switch that no parental or x-witty-parental names, so a host hides and refuses nothing when it is off. Only the module's own checks, if it has any, act on it." "Put parental on what the switch is for, or take the switch out. A switch the module only checks itself may stay."
     WM1097 "Guarded in one place, open in another" "A source, command or route is used only by parts a parental switch guards, and isn't guarded itself. It can still be asked for by itself while the switch is off." "Give the source or command parental, or the route x-witty-parental, with the same switch."
+    WM1098 "An app the module doesn't list" "A launch action in a screens file opens a package that launches doesn't list, so a host takes it out and nobody sees it." "List the package in launches, with why the module opens it."
     WM2005 "Capability asked for twice" "The same capability is in permissions more than once, so it isn't clear which reason and limits count." "Keep one entry for each capability."
     WM2008 "Ports without the home network" "A network permission lists ports, but it only reaches the listed hosts. Ports to bind belong to a module that reaches the home network: network.listen.lan, or network with any." "Put the ports on a network.listen.lan permission, or ask for network with any."
     WM3010 "Bad API document" "A routes document isn't an OpenAPI 3.1 document, or a feature's contract isn't in the form of schemas/7/feature.json (witty schema feature), so no client can be made from it." "Correct what the message names. The routes of a module made with witty new show the form."
@@ -357,6 +358,7 @@ pub fn check_with(dir: &Path, o: CheckOptions) -> Checked {
     c.workflows();
     c.rest(ui);
     c.parental(routes.as_ref());
+    c.launches();
     let found = c.found;
     Checked { manifest: Some(m), routes, found }
 }
@@ -623,6 +625,26 @@ impl Checker<'_> {
             d = d.locate(&std::fs::read_to_string(self.dir.join(file)).unwrap_or_default());
         }
         self.found.push(d);
+    }
+
+    /// Every `launch` written in a screens file opens a package the manifest lists.
+    fn launches(&mut self) {
+        for (file, screens) in crate::parental::screens(self.dir, self.m) {
+            let mut todo = vec![(String::new(), &screens)];
+            while let Some((at, v)) = todo.pop() {
+                match v {
+                    serde_json::Value::Object(o) => {
+                        let package = v["params"]["android"]["package"].as_str().unwrap_or_default();
+                        if v["type"] == "launch" && !self.m.launches.iter().any(|l| l.android == package) {
+                            self.bad_in(&WM1098, &file, &at, format!("{package:?} isn't in launches"));
+                        }
+                        todo.extend(o.iter().map(|(k, v)| (format!("{at}/{}", k.replace('~', "~0").replace('/', "~1")), v)));
+                    }
+                    serde_json::Value::Array(a) => todo.extend(a.iter().enumerate().map(|(i, v)| (format!("{at}/{i}"), v))),
+                    _ => {}
+                }
+            }
+        }
     }
 
     /// What the parental switches guard, and what they should.
