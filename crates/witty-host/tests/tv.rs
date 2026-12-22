@@ -16,9 +16,9 @@ use std::{
 use witty::{
     Cx, Module, Problem,
     host::{
-        AllowedRequest, AuditEntry, Encoder, EncoderApi, GetItemParams, HistoryPut, ItemPage, ItemReaction, LibraryEntry, LibraryNew,
-        LibraryRename, ListAuditParams, ListItemsParams, PlayChange, PlayStart, ReadItemFileParams, ReadScanFileParams, SettingsPut,
-        StorePut, TaskNew, TaskPatch, TaskPatchState, TicketRequest, TranscodeRequest,
+        AllowedRequest, AuditEntry, Encoder, EncoderApi, GetItemParams, HistoryPut, ItemPage, ItemPatch, ItemReaction, LibraryEntry,
+        LibraryNew, LibraryRename, ListAuditParams, ListFacetsParams, ListItemsParams, PlayChange, PlayStart, ReadItemFileParams,
+        ReadScanFileParams, SettingsPut, StorePut, TaskNew, TaskPatch, TaskPatchState, TicketRequest, TranscodeRequest, VersionReport,
     },
     web::{HeaderMap, IntoResponse, Response, Router, StatusCode, get, header},
 };
