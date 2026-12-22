@@ -201,6 +201,7 @@
               "preview": {"mode": "last", "settleMs": 600, "sound": true, "bar": "under", "corner": true},
               "start": 1794425400,
               "end": 1794430800,
+              "day": "Wednesday 11 November",
               "now": 1794425400,
               "ticks": [{"at": 1794425400, "label": "19:30"}, {"at": 1794427200, "label": "20:00"}, {"at": 1794429000, "label": "20:30"}],
               "count": 4
@@ -485,7 +486,7 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-0d5c364cf7eb92ef9bb626dd1a92f199\"",
+        "etag": "W/\"sha256-5bf132831cc37dad9d3b6b8a12ee4e3a\"",
         "source": "builtin",
         "ttlSeconds": 300
       }

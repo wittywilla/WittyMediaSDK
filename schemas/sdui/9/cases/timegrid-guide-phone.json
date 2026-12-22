@@ -184,6 +184,7 @@
               "look": {"name": "modern"},
               "start": 1794425400,
               "end": 1794430800,
+              "day": "Wednesday 11 November",
               "now": 1794425400,
               "ticks": [{"at": 1794425400, "label": "7:30 PM"}, {"at": 1794427200, "label": "8:00 PM"}, {"at": 1794429000, "label": "8:30 PM"}],
               "count": 4
@@ -417,7 +418,7 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-f7e266d1ec2966480545cebe3b45edc6\"",
+        "etag": "W/\"sha256-04fe4a30d5a800bef01810b378ed3af6\"",
         "source": "builtin",
         "ttlSeconds": 300
       }
