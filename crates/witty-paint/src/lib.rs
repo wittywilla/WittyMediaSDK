@@ -325,9 +325,12 @@ fn paint(
                 });
             }
             Paint::Icon { name, color: ink } => {
-                if let Some(outline) =
-                    witty_screens::catalogue::icon(name).and_then(|icon| BezPath::from_svg(&icon.path).ok())
-                {
+                // A name can also be an outline of the app's own, on the same grid: a profile's picture.
+                let path = match name.strip_prefix("outline:") {
+                    Some(path) => Some(path),
+                    None => witty_screens::catalogue::icon(name).map(|icon| icon.path.as_str()),
+                };
+                if let Some(outline) = path.and_then(|path| BezPath::from_svg(path).ok()) {
                     let side = rect.w.min(rect.h);
                     let corner = (rect.x + (rect.w - side) / 2.0, rect.y + (rect.h - side) / 2.0);
                     let place = Affine::translate((f64::from(corner.0), f64::from(corner.1)))
