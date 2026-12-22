@@ -4,7 +4,7 @@
 // The app in a browser or a web view. The app lays every page out with the renderer all apps share, and this puts what it
 // says where it says, turns what is selected into calls, and moves focus. It works out no layout itself.
 
-import { ask, connect, saveAs } from './bridge.js'
+import { ask, connect, saveAs, takes } from './bridge.js'
 
 const $ = (id) => document.getElementById(id)
 const app = $('app')
@@ -159,7 +159,6 @@ class Player {
       return [v, el('p', { className: 'on', 'aria-live': 'polite' }, this.title, this.subtitle), el('div', { className: 'ends' }, this.before, this.after, button('Close', () => end()))]
     }).then(() => this.close())
     v.closest('.box').classList.add('plays')
-    for (const [name, by] of [['previoustrack', -1], ['nexttrack', 1]]) navigator.mediaSession?.setActionHandler(name, () => this.go(by))
   }
 
   /** Takes what the app says to play: a stream, and the queue it is in when there is one, in the order it plays. */
@@ -302,15 +301,79 @@ class Player {
     this.video.pause()
     this.video.removeAttribute('src')
     this.video.load()
-    if (navigator.mediaSession) {
-      navigator.mediaSession.metadata = null
-      for (const name of ['previoustrack', 'nexttrack']) navigator.mediaSession.setActionHandler(name, null)
-    }
+    if (navigator.mediaSession) navigator.mediaSession.metadata = null
+    systemButtons()
   }
 }
 
 /** Plays what the app says to, in the one player. */
-const plays = (what) => (player ??= new Player()).take(what)
+const plays = (what) => {
+  player ??= new Player()
+  systemButtons()
+  player.take(what)
+}
+
+// ---- What a view takes control of
+
+/** How far Rewind and Fast-forward go, in seconds. */
+const SKIP = 10
+
+/** The view that is asked for an action: the one furthest in front that takes it. */
+function controlled(action) {
+  for (const p of [...layers].reverse().concat(base ?? [])) {
+    for (const v of p.views.values()) if (v.link && takes(v.controls, state.players.includes(v.name), action)) return v
+  }
+}
+
+/** Asks that view. Only what it takes is sent. */
+async function control(action, value) {
+  const v = controlled(action)
+  if (!v) return
+  v.last = action
+  if ((await v.link.asks('control', { action, ...(value !== undefined && { value }) })) === 'refused') note({ text: `${state.views[v.name]?.title || v.name} can’t do that now.` })
+}
+
+/** The media keys. One key for both plays or pauses, whichever the view takes now; with both, the other of the last. */
+const MEDIA_KEYS = {
+  MediaPlay: () => ['play'],
+  MediaPause: () => ['pause'],
+  MediaPlayPause: () => {
+    const v = controlled('pause')
+    return [v && !(v.last === 'pause' && v === controlled('play')) ? 'pause' : 'play']
+  },
+  MediaStop: () => ['stop'],
+  MediaTrackNext: () => ['next'],
+  MediaTrackPrevious: () => ['previous'],
+  MediaRewind: () => ['skip', -SKIP],
+  MediaFastForward: () => ['skip', SKIP],
+}
+
+/** Gives a media key to the view that takes it. Says whether there is one; the player's own keys are its own. */
+function mediaKey(key) {
+  const [action, value] = MEDIA_KEYS[key]?.() ?? []
+  if (!action || player || !controlled(action)) return false
+  control(action, value)
+  return true
+}
+
+/** The system's now-playing buttons: the player's while there is one, else what the views take. */
+function systemButtons() {
+  const session = navigator.mediaSession
+  if (!session) return
+  const all = {
+    play: () => ['play'], pause: () => ['pause'], stop: () => ['stop'], nexttrack: () => ['next'], previoustrack: () => ['previous'],
+    seekto: (d) => ['seek', Math.max(0, d.seekTime ?? 0)], seekforward: (d) => ['skip', d.seekOffset || SKIP], seekbackward: (d) => ['skip', -(d.seekOffset || SKIP)],
+  }
+  for (const [name, what] of Object.entries(all)) {
+    const by = { previoustrack: -1, nexttrack: 1 }[name]
+    const does = player ? by && (() => player?.go(by)) : controlled(what({})[0]) && ((d) => control(...what(d)))
+    try {
+      session.setActionHandler(name, does || null)
+    } catch {
+      // A browser that doesn't know this button.
+    }
+  }
+}
 
 const copy = async (text) => {
   try {
@@ -425,6 +488,7 @@ class Place {
     clearTimeout(this.timer)
     for (const v of this.views.values()) v.link?.end()
     this.views.clear()
+    systemButtons()
   }
 
   // -- Painting
@@ -1022,15 +1086,18 @@ class Place {
   // -- The module's views
 
   link(frame, view, size) {
-    const held = { frame, link: null, name: view.name }
+    const held = { frame, link: null, name: view.name, controls: null }
     frame.addEventListener('load', () => {
       held.link?.end()
+      held.controls = null
       held.link = connect(frame, {
         state, view, theme: viewLook, note, go: (route) => go({ to: route }), play: (s) => plays({ stream: s }),
         plays: async (what) => { const done = await ask('/app/play', what); if (done.note) throw new Error(done.note.text || done.note.title); await top().done(done) },
-        key: (k) => { if (['Escape', 'GoBack', 'BrowserBack'].includes(k)) back(true) }, size,
+        key: (k) => { if (['Escape', 'GoBack', 'BrowserBack'].includes(k)) back(true); else mediaKey(k) }, size,
+        controls: (actions) => { held.controls = actions; systemButtons() },
         close: (result) => this.closed(result),
       })
+      systemButtons()
     })
     return held
   }
@@ -1066,6 +1133,7 @@ class Place {
       v.link?.end()
       v.frame.remove()
       this.views.delete(node)
+      systemButtons()
     }
   }
 
@@ -1110,10 +1178,21 @@ class Place {
   }
 
   /**
-   * Whether the views here may be closed: each is asked to stop first, and one that still saves stays open
-   * unless the person closes it all the same.
+   * Whether the views here may be closed: each is asked to stop first, and one that still saves, or that
+   * says nothing for 15 seconds, stays open unless the person closes it all the same. While they are asked,
+   * a second Back or link does nothing.
    */
   async stopped() {
+    if (this.stopping) return false
+    this.stopping = true
+    try {
+      return await this.mayClose()
+    } finally {
+      this.stopping = false
+    }
+  }
+
+  async mayClose() {
     const anyway = () => sure('This isn’t finished, and what isn’t saved is lost. Close it anyway?', 'Close anyway')
     for (const v of this.views.values()) {
       if (!v.link) continue
@@ -1125,6 +1204,12 @@ class Place {
           return el('div', {}, el('p', { role: 'status' }, 'It is finishing what it was doing.'), el('div', { className: 'ends' }, button('Keep open', () => end('stay')), button('Close anyway', () => end('ask'))))
         })
         if (said === undefined || said === 'stay') return false
+      }
+      if (said === 'silent') {
+        const title = `${state.views[v.name]?.title || state.name} isn’t answering`
+        const close = await box(title, (end) => el('div', {}, el('p', { role: 'alert' }, 'What it hasn’t saved may be lost if you close it.'),
+          el('div', { className: 'ends' }, button('Keep open', () => end(false), true), button('Close anyway', () => end(true)))))
+        if (!close) return false
       }
       if ((said === 'refused' || said === 'ask') && !(await anyway())) return false
     }
@@ -1171,7 +1256,7 @@ async function relook() {
 
 /** Opens a place: over the page as a layer, in place of this one, or as the next. */
 async function go({ to, as = '' }) {
-  if (only) return leave(to, as)
+  if (only) return (await base.stopped()) && leave(to, as)
   const view = /^\/view\/([^/?]+)/.exec(to)?.[1]
   const layer = as === 'layer' || (view && state.views[decodeURIComponent(view)]?.display === 'dialog')
   try {
@@ -1179,7 +1264,7 @@ async function go({ to, as = '' }) {
     // What a layer leads to is under it, unless it goes on inside it.
     if (as === 'replace' && layers.length) {
       const l = layers.at(-1)
-      return await l.open(to)
+      return (await l.stopped()) && (await l.open(to))
     }
     for (const p of [...layers, base]) if (!(await p.stopped())) return
     while (layers.length) closeLayer(layers.at(-1))
@@ -1330,6 +1415,8 @@ addEventListener('keydown', (e) => {
     }
     return
   }
+  // In a guide these go through its pages and days.
+  if (!typing && !(top().d?.guide && GUIDE_KEYS.includes(e.key)) && mediaKey(e.key)) return e.preventDefault()
   const own = PAGE_KEYS[e.key]
   if (own && !typing) {
     e.preventDefault()
@@ -1367,7 +1454,11 @@ addEventListener('keydown', (e) => {
 let agreed = false
 addEventListener('popstate', async (e) => {
   if (!base) return
-  if (!agreed && !(await base.stopped())) return history.pushState({ n: (e.state?.n ?? 0) + 1 }, '')
+  const stay = async () => {
+    for (const p of [...layers].reverse().concat(base)) if (!(await p.stopped())) return true
+    return false
+  }
+  if (!agreed && (await stay())) return history.pushState({ n: (e.state?.n ?? 0) + 1 }, '')
   agreed = false
   comeBack(e.state)
 })

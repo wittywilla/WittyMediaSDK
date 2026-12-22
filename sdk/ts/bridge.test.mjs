@@ -205,6 +205,26 @@ test('back and control are asked of the view, which says whether it handled them
   b.close()
 })
 
+test('controls says what the view takes, and the buttons of the system follow it', async () => {
+  const set = new Map()
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { mediaSession: { setActionHandler: (n, f) => { if (n === 'seekto') throw new TypeError('unknown'); set.set(n, f) } } } })
+  const b = await bridge()
+  const seen = []
+  b.witty.on('control', (c) => (seen.push(c), true))
+  b.witty.controls(['pause', 'skip', 'seek'])
+  assert.deepEqual([...set.keys()], ['pause', 'seekforward', 'seekbackward'], 'and one the browser lacks is left out')
+  set.get('pause')({})
+  set.get('seekbackward')({ seekOffset: 5 })
+  await new Promise((r) => setTimeout(r, 20))
+  assert.deepEqual(seen, [{ action: 'pause' }, { action: 'skip', value: -5 }])
+  b.witty.controls([])
+  assert.deepEqual([...set.values()], [null, null, null])
+  for (const bad of [undefined, 'play', ['play', 'play'], ['rewind']]) assert.throws(() => b.witty.controls(bad), WittyError)
+  await new Promise((r) => setTimeout(r, 20))
+  assert.deepEqual(b.asked.filter((m) => m.method === 'controls').map((m) => m.params.actions), [['pause', 'skip', 'seek'], []])
+  b.close()
+})
+
 test('call answers an ArrayBuffer as it is given', async () => {
   const b = await bridge(() => new Uint8Array([137, 80, 78, 71]).buffer)
   const got = await b.witty.call('logo')

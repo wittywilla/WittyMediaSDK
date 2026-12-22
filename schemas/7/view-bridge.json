@@ -18,6 +18,9 @@
     },
     {
       "$ref": "#/$defs/hostRequest"
+    },
+    {
+      "$ref": "#/$defs/viewNotification"
     }
   ],
   "$defs": {
@@ -876,23 +879,14 @@
       ]
     },
     "controlParams": {
-      "description": "What the person asked of the player (a remote's key, the lock screen, a headset): while the view is the active player. value is seconds for seek (to that time), seconds for skip (from where it is: negative goes back, as a remote's Rewind does), 0 to 1 for volume, and not there for the rest.",
+      "description": "What the person asked of the player (a remote's key, the lock screen, a headset): only an action the view said it takes (controls), and stop before the app closes any view. value is seconds for seek (to that time), seconds for skip (from where it is: negative goes back, as a remote's Rewind does), 0 to 1 for volume, and not there for the rest.",
       "type": "object",
       "required": [
         "action"
       ],
       "properties": {
         "action": {
-          "enum": [
-            "play",
-            "pause",
-            "seek",
-            "skip",
-            "stop",
-            "next",
-            "previous",
-            "volume"
-          ]
+          "$ref": "#/$defs/controlAction"
         },
         "value": {
           "type": "number"
@@ -2468,6 +2462,57 @@
           "type": "object",
           "x-witty-max-bytes": 16384,
           "description": "What hello's params would be."
+        }
+      },
+      "additionalProperties": false
+    },
+    "controlAction": {
+      "enum": [
+        "play",
+        "pause",
+        "seek",
+        "skip",
+        "stop",
+        "next",
+        "previous",
+        "volume"
+      ]
+    },
+    "controlsParams": {
+      "description": "What the view takes control of now, each at most once. It replaces the last list. An empty list, or none since the view loaded, takes nothing; a view that an extends.players entry opens takes every action until it sends a list.",
+      "type": "object",
+      "required": [
+        "actions"
+      ],
+      "properties": {
+        "actions": {
+          "type": "array",
+          "maxItems": 8,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/controlAction"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "viewNotification": {
+      "description": "View to host: told, not asked.",
+      "type": "object",
+      "required": [
+        "jsonrpc",
+        "method",
+        "params"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "const": "2.0"
+        },
+        "method": {
+          "const": "controls"
+        },
+        "params": {
+          "$ref": "#/$defs/controlsParams"
         }
       },
       "additionalProperties": false

@@ -1048,6 +1048,12 @@ What to do: List the kinds the module gives items in extends.scan.itemKinds.
 
 What to do: Leave the item as it is.
 
+## WM4066
+
+**An administrator chose the rating.** updateItem gave a rating to an item whose rating an administrator set by hand. That one stays.
+
+What to do: Leave the item as it is.
+
 ## WM5001
 
 **The process didn't start.** The program ended, or didn't answer that it was ready, before its time was up.

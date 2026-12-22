@@ -445,7 +445,8 @@ async fn a_view_shares_and_plays_only_what_the_host_lets_the_person() {
         ("/api/view/play", json!({"person": "1", "key": "nothing-plays-it"})),
         ("/api/view/play", json!({"person": "nobody", "key": "k"})),
     ] {
-        assert!((400..500).contains(&page_call(&r, "POST", uri, body.clone()).await.0), "{uri} {body}");
+        let (status, said) = page_call(&r, "POST", uri, body.clone()).await;
+        assert!((400..500).contains(&status), "{uri} {body}: {status} {said}");
     }
 }
 

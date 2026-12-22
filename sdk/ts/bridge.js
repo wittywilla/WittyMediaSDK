@@ -23,7 +23,8 @@
 /** @typedef {{ mode: 'light' | 'dark', tokens: ThemeTokens }} Theme */
 /** @typedef {{ id: string, name: string, profile?: string, admin: boolean }} Person */
 /** What a view or page is opened with: at most 4 KB written out. @typedef {Record<string, string | number | boolean>} ViewParams */
-/** What the player is asked to do while the view is the active player. @typedef {{ action: 'play' | 'pause' | 'seek' | 'stop' | 'next' | 'previous' | 'volume', value?: number }} Control */
+/** @typedef {'play' | 'pause' | 'seek' | 'skip' | 'stop' | 'next' | 'previous' | 'volume'} ControlAction */
+/** What the view is asked to do, of what it takes control of. @typedef {{ action: ControlAction, value?: number }} Control */
 
 /** What `connect()` answers. @typedef {Awaited<ReturnType<typeof connect>>} Witty */
 
@@ -43,6 +44,18 @@ const MAX_STORAGE_VALUE = 64 * 1024
 const MAX_PARAMS = 4096
 const utf8 = (v) => new TextEncoder().encode(JSON.stringify(v) ?? '').length
 const refuse = (message) => Promise.reject(new WittyError({ message }))
+const CONTROLS = ['play', 'pause', 'seek', 'skip', 'stop', 'next', 'previous', 'volume']
+/** The system's now-playing buttons, as the browser names them, and what each asks for. */
+const SYSTEM = {
+  play: () => ({ action: 'play' }),
+  pause: () => ({ action: 'pause' }),
+  stop: () => ({ action: 'stop' }),
+  nexttrack: () => ({ action: 'next' }),
+  previoustrack: () => ({ action: 'previous' }),
+  seekto: (d) => ({ action: 'seek', value: Math.max(0, d.seekTime ?? 0) }),
+  seekforward: (d) => ({ action: 'skip', value: d.seekOffset || 10 }),
+  seekbackward: (d) => ({ action: 'skip', value: -(d.seekOffset || 10) }),
+}
 const KEBAB = (k) => k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)
 
 /**
@@ -136,6 +149,23 @@ export async function connect({ timeout = 10000 } = {}) {
     if (!waiting.delete(m.id)) return
     if (m.error) w.reject(new WittyError(m.error))
     else w.resolve(m.result)
+  }
+  /** The system's buttons this bridge set, which are the only ones it takes away. */
+  const mine = new Set()
+  /** A browser gives the system's buttons to the frame that plays, so they are heard here and not by the app. */
+  const systemButtons = (actions) => {
+    const session = globalThis.navigator?.mediaSession
+    if (!session) return
+    for (const [name, asks] of Object.entries(SYSTEM)) {
+      const on = actions.includes(asks({}).action)
+      if (!on && !mine.has(name)) continue
+      try {
+        session.setActionHandler(name, on ? (d) => void handled('control', asks(d)) : null)
+        on ? mine.add(name) : mine.delete(name)
+      } catch {
+        /* a browser that doesn't know this button */
+      }
+    }
   }
   const ask = (method, params, transfer = []) =>
     new Promise((resolve, reject) => {
@@ -321,6 +351,18 @@ export async function connect({ timeout = 10000 } = {}) {
     /** Asks for a height, for a view inside another page. */
     resize: (height) => ask('resize', { height: Math.round(height) }),
     /**
+     * Says what the view takes control of now: the media keys, a remote and the system's now-playing
+     * buttons ask for these, as `control`. It replaces the last list, so send it again when it changes:
+     * `pause` while something plays, `play` while it is paused, `next` while there is one. An empty list
+     * takes nothing. `stop` is asked before the app closes any view, listed or not.
+     * @param {ControlAction[]} actions each at most once
+     */
+    controls: (actions) => {
+      if (!Array.isArray(actions) || new Set(actions).size !== actions.length || !actions.every((a) => CONTROLS.includes(a))) throw new WittyError({ message: `controls takes a list of ${CONTROLS.join(', ')}, each at most once` })
+      port.postMessage({ jsonrpc: '2.0', method: 'controls', params: { actions: [...actions] } })
+      systemButtons(actions)
+    },
+    /**
      * Closes the view. A view that gives something (`views.<name>.gives` in the manifest) says
      * what it gave as `result`: any JSON, at most 64 KB written out, which the host hands to
      * whoever opened the view. A view that gives `"folders"` closes with `{ folders: [paths] }`.
@@ -464,12 +506,12 @@ export async function connect({ timeout = 10000 } = {}) {
     /**
      * Hears what the host says. `theme.changed`, `visibility`, `settings` (`{ values }`) and
      * `message` are told. `back` (the person went back) and `control` (`{ action, value? }`:
-     * play, pause, seek, skip, stop, next, previous or volume, while the view is the active player,
+     * play, pause, seek, skip, stop, next, previous or volume, of what the view said with `controls`,
      * and `stop` before the app closes any view) are asked, for a value or a promise of one: `true`
      * when the view did it, and the host does nothing more; anything else and the host does it
      * itself. For `control`, `'refused'` says that it is the view's and can't be done now: the app
      * keeps the view open and says so. The host waits a second, and 15 seconds for `stop`, so a view
-     * may save first; no answer by then counts as `'refused'`. Returns a function that stops it.
+     * may save first; one that hasn't answered by then stays open, and the app offers to close it anyway. Returns a function that stops it.
      * @param {'theme.changed' | 'visibility' | 'settings' | 'params' | 'message' | 'back' | 'control'} name
      * @param {(params: any) => unknown} f
      */

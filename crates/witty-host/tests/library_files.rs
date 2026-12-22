@@ -365,9 +365,9 @@ async fn writing_files_is_a_capability_of_its_own() {
     let limited = h.client_with(None, &without);
     assert_eq!(refused(write(&limited, &lib.id, "a.bin", vec![1]).await), (403, "WM2003".into()));
     assert_eq!(refused(limited.delete_library_file(&lib.id, "a.bin").await), (403, "WM2003".into()));
-    // Not for a person who isn't an administrator either, as for the rest of what changes a library.
+    // Nor for a person who may not add files there.
     let sam = people()[1].clone();
-    assert_eq!(refused(write(&h.client(Some(&sam)), &lib.id, "a.bin", vec![1]).await), (403, "WM2003".into()));
+    assert_eq!(refused(write(&h.client(Some(&sam)), &lib.id, "a.bin", vec![1]).await), (403, "WM4048".into()));
     assert!(write(&h.client(Some(&people()[0])), &lib.id, "a.bin", vec![1]).await.is_ok());
     h.stop().await;
 }

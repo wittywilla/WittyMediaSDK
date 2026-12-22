@@ -88,16 +88,16 @@ A module's `settings.json` properties marked `"x-witty-scope": "person"` are set
 `witty.on('back', fn)` and `witty.on('control', fn)` are asked, not told: the host sends a request and waits for the view's answer, which may be a promise. It waits a second, and 15 seconds for `control` with `stop`.
 
 - **`back`**: the person went back (a back button, a remote's back key, a swipe). A listener that returns `true` (or a promise of `true`) says the view handled it (it closed a panel, say), and the host does nothing more. Anything else, or no listener, and the host goes back itself.
-- **`control`**: `fn({ action, value? })` with `action` one of `play`, `pause`, `seek`, `skip`, `stop`, `next`, `previous`, `volume`, while the view is the **active player**: from a remote, a headset, the lock screen. `value` is seconds for `seek` (to that time, 0 or more), seconds for `skip` (from where it is, negative to go back, as Rewind and Fast-forward send), and 0 to 1 for `volume`, and is left out for the rest. Before the app closes any view it asks `stop`, too.
+- **`control`**: `fn({ action, value? })` with `action` one of `play`, `pause`, `seek`, `skip`, `stop`, `next`, `previous`, `volume`, from a remote, a media key, a headset, the lock screen: only what the view said it takes, with [`witty.controls`](#what-a-view-takes-control-of-wittycontrols). `value` is seconds for `seek` (to that time, 0 or more), seconds for `skip` (from where it is, negative to go back, as Rewind and Fast-forward send), and 0 to 1 for `volume`, and is left out for the rest. Before the app closes any view it asks `stop`, too.
 
 | The answer to `control` | What the app does |
 | --- | --- |
 | `true` | The view did it. Nothing more |
 | `false`, anything else, or no listener | It isn't the view's: the app may act itself. After `stop` it closes the view |
 | `'refused'` | It is the view's, and can't be done now. The app keeps the view open and says so |
-| No answer in time | As `false`, and after `stop` as `'refused'`: a view that still saves is never closed |
+| No answer in time | As `false`. After `stop` the view stays open, the app says that it isn't answering, and offers **Close anyway** |
 
-While the app waits for `stop` it shows that it is busy. The person can always close the view by hand, after a warning.
+The app asks `stop` however the view is left: Back, a link to another place, a play queue that goes on, or its layer's Close. While it waits it shows that it is busy. The person can always close the view by hand, after a warning. A view with no `control` listener is closed at once.
 
 ```js
 witty.on('control', ({ action, value }) => {
@@ -108,7 +108,23 @@ witty.on('control', ({ action, value }) => {
 })
 ```
 
-**Keys the view doesn't use** go back to the app. A keydown of Escape, the Back keys (`GoBack`, `BrowserBack`) or a media key (`MediaPlayPause`, `MediaTrackNext`, `MediaRewind` and the rest) whose default the view didn't prevent is sent to the host (`key`), after every handler of the page has had it: Escape and Back are then the app's own Back, without asking the view `back` again, and the media keys go to the app's player. A view that uses a key calls `event.preventDefault()` on it.
+### What a view takes control of: `witty.controls`
+
+```js
+witty.controls(playing ? ['pause', 'seek', 'skip', 'next'] : ['play', 'seek'])
+```
+
+`witty.controls(actions)` tells the app which `control` actions the view takes now, each at most once. It works for every open view, with or without an `extends.players` entry.
+
+- Each call **replaces** the last list, so call it when something changes: `pause` while it plays, `play` while it is paused. For the one key that does both, an app sends whichever is listed; with both, `pause` first and then the other of the last one.
+- An empty list, or no call since the view loaded, takes nothing. Only a view of an `extends.players` entry takes every action until it sends a list.
+- The app sends only what is listed. `stop` is the exception: it is always asked before a view is closed. List it when a stop button should stop what plays, too.
+- With more than one view open, the one furthest in front that takes the action is asked. While the app's own player is open, the keys are the player's.
+- The system's now-playing buttons follow the list. A browser gives them to the frame that plays, so the bridge hears them in the view and calls the same `control` listener. Set `navigator.mediaSession.metadata` in the view for the title and the picture.
+
+WittyStudio shows the list under the view, and lets only what is in it be asked.
+
+**Keys the view doesn't use** go back to the app. A keydown of Escape, the Back keys (`GoBack`, `BrowserBack`) or a media key (`MediaPlayPause`, `MediaTrackNext`, `MediaRewind` and the rest) whose default the view didn't prevent is sent to the host (`key`), after every handler of the page has had it: Escape and Back are then the app's own Back, without asking the view `back` again, and the media keys go to the app's player, or without one to the view that takes them. A view that uses a key calls `event.preventDefault()` on it.
 
 **Addresses in a view are relative.** The app opens a view at a signed address of its files that is good for up to an hour, so `src="witty.js"` and `href="style.css"` work and an absolute `/api/v2/modules/...` path doesn't. `witty check` says WM7001 for a path that starts with `/`.
 
@@ -204,7 +220,7 @@ A map needs its tile servers. List their origins in the manifest:
 - They are added to that view's `img-src` and to nothing else: scripts, styles, fonts, frames and `fetch` still can't leave.
 - When the **owner chooses the host**, such as a map's tile server, name the setting instead: `"imageSettings": ["tiles"]`, at most 4. It is a server setting of `"format": "uri"` or `"format": "address-template"` (WM1091), and the view may load pictures from the origin of the address an administrator saves there. Only https and only a name on the internet: an address in numbers, in the home network or on the server is refused when it is saved (WM4057). Only an administrator changes it, never the module itself. The view reads the address with `witty.settings`, or from its module.
 - **`"format": "address-template"`** is the whole address of a map's tiles in one setting: `https://{s:a,b,c}.tiles.example.org/{z}/{x}/{y}.png?key=…`. `{z}`, `{x}` and `{y}` are each there once, after the host. The first part of the host may be a list, `{s:a,b,c}`, of 1 to 8 names, and the view may load from each. The same rules hold as for any `imageSettings` address, on every name: https, and a host on the internet. A default that breaks them is WM1093, and a saved value WM4057. `tileAddress(template, { z, x, y })` of `bridge.js` makes a tile's address.
-- They let the person's browser reach outside, so they are shown to an administrator with the module's permissions when it is installed, as `network` hosts are. A catalogue lists them in `viewImages` of each version, so a store can show them before anything is downloaded.
+- They let the person's browser reach outside, so they are shown to an administrator with the module's permissions when it is installed, as `network` hosts are. A catalogue lists them in `viewImages` of each version, so a store can show them before anything is downloaded. `viewImageSettings` lists what the `imageSettings` are called.
 
 ## What a view is given: `params`
 

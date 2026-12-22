@@ -1063,8 +1063,9 @@ fn signal(pid: u32, s: rustix::process::Signal) {
     }
 }
 
+/// Asks a program that leads a process group, and what it started, to stop.
 #[cfg(unix)]
-fn terminate(pid: u32) {
+pub fn terminate(pid: u32) {
     signal(pid, rustix::process::Signal::TERM);
 }
 

@@ -106,6 +106,10 @@ pub struct Version {
     /// The outside hosts its views load pictures from, sorted: shown with what it asks for.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub view_images: Vec<String>,
+    /// What the settings are called whose address its views load pictures from too, sorted: whoever
+    /// installs it chooses those hosts.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub view_image_settings: Vec<String>,
     /// The ports it may bind on the home network, sorted: shown with what it asks for.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ports: Vec<Port>,
@@ -432,6 +436,7 @@ mod tests {
             status_note: None,
             capabilities: vec!["network".into()],
             view_images: vec!["https://tiles.example.org".into()],
+            view_image_settings: vec!["Map tiles".into()],
             ports: vec![Port { protocol: "udp".into(), from: 47998, to: 48000 }],
             published: "2026-12-01T10:00:00Z".into(),
             changelog: Some("- First.".into()),

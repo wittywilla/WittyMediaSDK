@@ -5,6 +5,11 @@ What changed in WittyMediaSDK (WittyModule before), newest first. What changed b
 
 ## 0.10.0-alpha (not released)
 
+- **`witty.controls([...])`:** any open view says which `control` actions it takes, and the media keys and the system's now-playing buttons follow it. A view that gives no answer to `stop` within 15 seconds stays open, and the app offers "Close anyway". Links out of a layer, out of a window of its own and the browser's Back ask `stop` too.
+- **`witty test` opens every view** in a headless, muted browser when the computer has one, and fails one that throws, writes an error to the console or asks for a file that isn't there (`views.load`). It starts and stops the module's own programs (`programs.start`).
+- **`ItemPatch.rating`:** a module rates its own items; an administrator's rating stays (`WM4066`).
+- **Room for sessions:** `Options::most_sessions` bounds a `WittyHost`'s transcodes. A warm one nobody asked for yet makes room for one that is played.
+- A catalogue lists `viewImageSettings`, what the settings are called whose address a module's views load pictures from. WittyStudio sends an open view its new `params` in place of opening it again. A wait after wrong passwords outlives a restart.
 - **Guessing a password:** wrong passwords given to confirm something are counted for the person, and past five each has to wait longer (429 `WM2013`). A page can't put a password of its own in a command.
 - **`witty-visualizer-shader`:** an effect someone added becomes WGSL (`own_effect_wgsl`) in a crate of its own, so a native app needs no build tool and nothing else carries naga. It takes only an `EffectFile`, which `parse_effect` alone makes and always checks (its fields are now `info()` and `source()`); a loop's body can no longer change its counter.
 - **Parental switches say what they guard:** `parental` on views, menu entries, actions, players, readers, the visualizer, settings pages and, in the screens file, pages, sources, commands, menu entries, settings and inserts, and `x-witty-parental` on routes. The host refuses before the module is asked; `witty check` has `WM1095` to `WM1097`; new refusal `WM2012`. The module's runtime refuses the same things by the same reading of its files, and a socket or stream that is open ends when its switch goes off.

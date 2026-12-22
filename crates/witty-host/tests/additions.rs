@@ -207,6 +207,7 @@ fn start(more: Value, change: impl FnOnce(Options) -> Options) -> (tempfile::Tem
         std::fs::write(dir.path().join(name), text).unwrap();
     }
     let c = witty_manifest::check(dir.path(), None);
+    assert!(c.manifest.is_some(), "{}", c.found.iter().map(ToString::to_string).collect::<String>());
     let exe = std::env::current_exe().unwrap().to_string_lossy().into_owned();
     let commands = BTreeMap::from([("main".to_owned(), [&exe, "--exact", "child", "--nocapture"].map(String::from).into())]);
     let o = Options::new(dir.path(), c.manifest.unwrap(), c.routes, commands);
@@ -1007,6 +1008,15 @@ async fn a_person_s_limits_are_the_module_s_own_and_right_after_they_change() {
         }
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
+    // No answer about somebody is every limit there is.
+    h.send("user.limits.changed", json!({"user": "nobody"}));
+    for _ in 0..500 {
+        if std::fs::read_to_string(&said).is_ok_and(|t| t.contains("limits Some(0) true")) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert!(std::fs::read_to_string(&said).unwrap().contains("limits Some(0) true"));
     let told = std::fs::read_to_string(&said).unwrap();
     assert!(told.contains("limits Some(9) true"), "the module sees the new ones when it hears of it: {told}");
     // A kind of channel alone is a limit too.
@@ -1085,6 +1095,75 @@ async fn a_warm_session_is_one_like_any_other() {
     assert_eq!((h.session_warm(&session), h.sessions().len()), (Some(true), 1), "it counts");
     assert_eq!(refused(c.transcode(&ask(json!({"still": true}))).await).0, 400);
     assert_eq!(h.end_idle_sessions(std::time::Instant::now() + Duration::from_secs(120)), 1, "nobody asked for it");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_somebody_plays_goes_before_what_is_warm() {
+    let (_d, h) = start(json!({}), |o| o.most_sessions(2));
+    let c = h.client(None);
+    let ask = |warm: bool| serde_json::from_value::<TranscodeRequest>(json!({"item": "1", "profile": "auto", "warm": warm})).unwrap();
+    let first = c.transcode(&ask(true)).await.unwrap().session.unwrap();
+    let second = c.transcode(&ask(true)).await.unwrap().session.unwrap();
+    assert_eq!(refused(c.transcode(&ask(true)).await), (503, "WM4053".into()), "warm ones are bounded");
+    let played = c.transcode(&ask(false)).await.unwrap().session.unwrap();
+    assert!(!h.sessions().contains(&first) && h.sessions().contains(&second), "the oldest nobody asked for makes room");
+    c.transcode(&ask(false)).await.unwrap();
+    assert!(!h.sessions().contains(&second) && h.sessions().contains(&played));
+    assert_eq!(refused(c.transcode(&ask(false)).await), (503, "WM4053".into()), "what plays isn't ended for another");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_module_rates_its_own_items_and_the_age_limit_holds_at_once() {
+    let (_d, h) = start(json!({}), |o| o.identified(&["1", "3"]).admin_rating("3"));
+    let [_, sam, _] = people();
+    let (c, kid) = (h.client(None), h.client(Some(&sam)));
+    let to = |value: &str| serde_json::from_value::<ItemPatch>(json!({"rating": {"system": "us-tv", "value": value}})).unwrap();
+    kid.get_item("1", &GetItemParams::default()).await.unwrap();
+    assert_eq!(refused(c.update_item("2", &to("TV-G")).await), (403, "WM4009".into()), "not one it identified: no way round a limit");
+    let other = h.client_as_module("another", &["library.write".into()]);
+    assert_eq!(refused(other.update_item("1", &to("TV-G")).await), (403, "WM4009".into()));
+    assert_eq!(refused(c.update_item("3", &to("TV-G")).await), (409, "WM4066".into()), "an administrator's stays");
+    assert_eq!(refused(c.update_item("1", &to("")).await).0, 400);
+    c.update_item("1", &to("TV-MA")).await.unwrap();
+    assert_eq!(refused(kid.get_item("1", &GetItemParams::default()).await).0, 404, "over their age");
+    c.update_item("1", &to("TV-G")).await.unwrap();
+    kid.get_item("1", &GetItemParams::default()).await.unwrap();
+    c.update_item("1", &to("made-up")).await.unwrap();
+    assert_eq!(refused(kid.get_item("1", &GetItemParams::default()).await).0, 404, "one nobody knows hides it");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn guesses_count_for_the_person_who_is_signed_in_and_a_restart_keeps_them() {
+    let keep = tempfile::tempdir().unwrap();
+    let kept = keep.path().to_owned();
+    let (d, h) = start(json!({}), |o| Options { keep: Some(kept.clone()), ..o });
+    let [alex, sam, _] = people();
+    let wipe = |h: &WittyHost, who: Option<&witty::module::Person>, password: &str| {
+        let params = BTreeMap::from([("confirm".to_owned(), json!({"password": password, "person": "1", "user": "1"}))]);
+        let (h, who) = (h.clone(), who.cloned());
+        async move { h.command(who.as_ref(), "wipe", &CommandRequest { params, ..Default::default() }).await }
+    };
+    for _ in 0..5 {
+        assert_eq!(refused(wipe(&h, Some(&sam), "guess").await), (403, "WM2011".into()));
+    }
+    for _ in 0..8 {
+        assert_eq!(refused(wipe(&h, None, "guess").await).0, 403, "without a person there is nobody to count it for");
+    }
+    assert_eq!(refused(wipe(&h, Some(&sam), PASSWORD).await), (429, "WM2013".into()));
+    wipe(&h, Some(&alex), PASSWORD).await.expect("nobody is locked out by somebody else's guesses");
+    h.stop().await;
+
+    // The wait goes on, whatever starts again.
+    let c = witty_manifest::check(d.path(), None);
+    let mut o = Options::new(d.path(), c.manifest.unwrap(), c.routes, BTreeMap::new());
+    o.keep = Some(kept);
+    let again = WittyHost::start(o).unwrap();
+    // The wait may be over by now, which takes a second; the count isn't, so the next one waits longer.
+    let mut soon = 0;
+    for _ in 0..3 {
+        soon += usize::from(refused(wipe(&again, Some(&sam), "guess").await).0 == 429);
+    }
+    assert!(soon >= 2, "a restart gives no new guesses");
 }
 
 #[tokio::test(flavor = "multi_thread")]
