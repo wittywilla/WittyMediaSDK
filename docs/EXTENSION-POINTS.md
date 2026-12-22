@@ -407,6 +407,25 @@ What it doesn't do:
 - The runtime (`witty`) refuses the same again as a second line: commands, sources, routes, sockets, a book reader's routes and `playOpen`, by the same reading of the module's files as the host's (`witty_doc::parental`).
 - A socket, a media stream or a route's answer that is still going when the switch is turned off is ended: the socket closes with 1008 and `WM2012`, the stream stops.
 
+### What is for some kinds: `kinds`
+
+An entry of `extends.players`, `readers`, `menus` or `actions` may say `kinds`: the library or media kinds it is for,
+of the server's own (such as `games`, `movie` or `books`) or the module's `declares`. `witty check` says `WM1099` for
+any other. A profile's limits turn kinds off as `game`, `video`, `music` (which has radio, podcasts and audiobooks)
+and `read`.
+
+- An entry whose every such kind is off for the person isn't offered to them, and asking for it directly is refused by
+  the host and by the module's runtime, exactly as for a switch. A kind no profile switch is about, such as a module's
+  own, doesn't keep an entry that also names one that is off.
+- A view, page or route that **only** entries with `kinds` open or call is for those kinds too. What something for
+  everyone also opens (another entry, a command, a menu entry of the screens file, a settings page) stays.
+- Limits the host doesn't know are all off.
+- A player whose `kinds` are all the module's own goes by its `mediaKinds` for limits: one for `rig` libraries that
+  plays `game` items goes for a person with games off.
+- **A player or reader competes only for its kinds.** Among those that take an item, one that names the library's kind
+  beats one that names the item's kind, which beats one with no `kinds`; among equals the administrator's order
+  decides.
+
 `witty check`: `WM1095` a switch that isn't declared, `WM1096` (warning) a switch that guards nothing, `WM1097` (warning) a source, command or route that only guarded things use and isn't guarded itself. A module that uses none of this is as before.
 
 ## Reactions

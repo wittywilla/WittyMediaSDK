@@ -255,6 +255,7 @@ In `menus`:
 | Field | Type | Required | |
 | --- | --- | --- | --- |
 | `menu` | `"account"`, `"add"`, `"admin"` | yes |  |
+| `kinds` | list of string | no | The library or media kinds the entry is for. It isn't offered to a person whose profile has all of them off, what only such entries open or call is refused for them too, and a player or reader competes only for these kinds. |
 | `parental` | [localId](#localid) | no | A switch of declares.parental. While it is off for a person, the entry isn't there. An entry that opens or calls something guarded is guarded with it. |
 
 In `actions`:
@@ -265,6 +266,7 @@ In `actions`:
 | `mediaKinds` | list of string | no |  |
 | `libraryKinds` | list of string | no |  |
 | `confirm` | string | no | A question asked before it runs. |
+| `kinds` | list of string | no | The library or media kinds the entry is for. It isn't offered to a person whose profile has all of them off, what only such entries open or call is refused for them too, and a player or reader competes only for these kinds. |
 | `parental` | [localId](#localid) | no | A switch of declares.parental. While it is off for a person, the entry isn't there. An entry that opens or calls something guarded is guarded with it. |
 
 In `playerControls`:
@@ -343,6 +345,7 @@ In `players`:
 | `view` | [localId](#localid) | no |  |
 | `stream` | [operationId](#operationid) | no | The operationId of a GET route of the module that streams the item the person chose: it takes `item` (as a query parameter or in its path) and a Range, as a file does. The app's own player plays it, so playback goes on when the view closes; the view, if there is one, is the player's screen while it is open, and witty.play(item) hands the item over to it. The route's x-witty-auth is user or ticket. |
 | `open` | boolean | no | The host asks the module what to play (playOpen): the stream, its title and picture, whether it is live, and what comes next. For items of mediaKinds, and for the module's own keys such as a radio station. It needs no view, and isn't given together with stream. |
+| `kinds` | list of string | no | The library or media kinds the entry is for. It isn't offered to a person whose profile has all of them off, what only such entries open or call is refused for them too, and a player or reader competes only for these kinds. |
 | `parental` | [localId](#localid) | no | A switch of declares.parental. While it is off for a person, nothing plays or opens through this entry. |
 
 In `readers`:
@@ -352,6 +355,7 @@ In `readers`:
 | `formats` | list of string | yes |  |
 | `view` | [localId](#localid) | yes |  |
 | `book` | boolean | no | The module takes books apart for the reader bridge: the host asks it for the item's info, pages, chapters and search, and the view only draws them. Needs the routes readerInfo (GET /reader/{item}/info), readerPage (GET /reader/{item}/pages/{n}), readerChapter (GET /reader/{item}/chapter, query path) and readerSearch (GET /reader/{item}/search, query q), each with x-witty-auth host. |
+| `kinds` | list of string | no | The library or media kinds the entry is for. It isn't offered to a person whose profile has all of them off, what only such entries open or call is refused for them too, and a player or reader competes only for these kinds. |
 | `parental` | [localId](#localid) | no | A switch of declares.parental. While it is off for a person, nothing plays or opens through this entry. |
 
 In `setup`:

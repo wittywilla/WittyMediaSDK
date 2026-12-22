@@ -8,7 +8,7 @@
 use crate::Manifest;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
-pub use witty_doc::parental::{FIELD, Part, ROUTE_FIELD, Screens, Switches};
+pub use witty_doc::parental::{FIELD, KINDS, Limits, Part, ROUTE_FIELD, Screens, Switches, kind_group, kinds_off};
 
 /// Something wrong with how a module uses its switches.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -63,7 +63,7 @@ impl Guards {
     }
 
     /// The manifest as a person with these limits gets it: what is guarded is in no list.
-    pub fn manifest_for(&self, m: &Manifest, limits: Option<&[String]>) -> Manifest {
+    pub fn manifest_for(&self, m: &Manifest, limits: Option<&Limits>) -> Manifest {
         let mut m = m.clone();
         let shown = |part: Part, name: &str| !self.hidden(part, name, limits);
         m.views.retain(|name, _| shown(Part::View, name));
@@ -300,8 +300,69 @@ mod tests {
 
     const SAM: &[&str] = &["tv.dvr"];
 
-    fn off(l: &[&str]) -> Vec<String> {
-        l.iter().map(|s| (*s).to_owned()).collect()
+    fn off(l: &[&str]) -> Limits {
+        Limits { switches: l.iter().map(|s| (*s).to_owned()).collect(), kinds_off: Vec::new() }
+    }
+
+    fn kinds(l: &[&str]) -> Limits {
+        Limits { switches: Vec::new(), kinds_off: l.iter().map(|s| (*s).to_owned()).collect() }
+    }
+
+    fn for_kinds() -> Manifest {
+        serde_json::from_value(json!({
+            "id": "tv",
+            "views": {"pad": {"root": "p"}, "watch": {"root": "w"}},
+            "extends": {
+                "menus": [{"id": "pads", "label": "Pads", "menu": "account", "kinds": ["games"], "run": {"page": "pads"}},
+                          {"id": "both", "label": "Both", "menu": "account", "kinds": ["game", "movie"], "run": {"view": "watch"}},
+                          {"id": "home", "label": "Home", "menu": "account", "run": {"page": "home"}}],
+                "actions": [{"id": "go", "label": "Go", "on": "item", "kinds": ["game"], "run": {"call": "start"}}],
+                "players": [{"mediaKinds": ["game"], "kinds": ["games"], "view": "pad"}, {"mediaKinds": ["movie"], "view": "watch"}],
+                "readers": [{"formats": ["epub"], "kinds": ["books"], "view": "watch"}]
+            }
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn what_is_for_kinds_that_are_off_goes_and_so_does_what_only_it_opens() {
+        let g = Guards::new(&for_kinds(), None, &[]);
+        let none = kinds(&["game"]);
+        let m = g.manifest_for(&for_kinds(), Some(&none));
+        assert_eq!(m.extends.menus.iter().map(|x| x.id.as_str()).collect::<Vec<_>>(), ["both", "home"]);
+        assert!(m.extends.actions.is_empty());
+        assert_eq!(m.extends.players.len(), 1);
+        assert_eq!(m.extends.readers.len(), 1);
+        assert_eq!(m.views.keys().collect::<Vec<_>>(), ["watch"]);
+        for (part, name) in [(Part::Page, "pads"), (Part::Route, "start"), (Part::View, "pad"), (Part::Player, "0")] {
+            assert!(g.hidden(part, name, Some(&none)), "{name}");
+            assert!(!g.hidden(part, name, Some(&kinds(&["video", "read"]))), "{name}");
+        }
+    }
+
+    #[test]
+    fn every_kind_has_to_be_off_and_what_anybody_opens_stays() {
+        let g = Guards::new(&for_kinds(), None, &[]);
+        assert!(!g.hidden(Part::Menu, "both", Some(&kinds(&["game"]))));
+        assert!(g.hidden(Part::Menu, "both", Some(&kinds(&["game", "video"]))));
+        // The view is also a player's with no kinds, so it isn't only for some.
+        assert!(!g.hidden(Part::View, "watch", Some(&kinds(&["game", "video", "read"]))));
+        assert!(!g.hidden(Part::Page, "home", Some(&kinds(&["game"]))));
+    }
+
+    #[test]
+    fn limits_nobody_knows_leave_out_what_is_for_kinds() {
+        let g = Guards::new(&for_kinds(), None, &[]);
+        assert!(g.hidden(Part::Menu, "pads", None) && g.hidden(Part::Reader, "0", None) && !g.hidden(Part::Menu, "home", None));
+    }
+
+    #[test]
+    fn a_kind_no_profile_switch_is_about_does_not_keep_a_game_for_those_with_games_off() {
+        assert!(kinds_off(["rigs", "games"], Some(&kinds(&["game"]))));
+        assert!(!kinds_off(["rigs"], Some(&kinds(&["game"]))) && kinds_off(["rigs"], None));
+        let m = json!({"id": "r", "extends": {"players": [{"mediaKinds": ["game"], "kinds": ["rig"], "view": "play"}]}});
+        let m: Manifest = serde_json::from_value(m).unwrap();
+        assert!(Guards::new(&m, None, &[]).hidden(Part::Player, "0", Some(&kinds(&["game"]))));
     }
 
     #[test]

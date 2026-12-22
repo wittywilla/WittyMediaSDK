@@ -86,3 +86,23 @@ async fn what_is_open_ends_when_its_switch_goes_off() {
     drop(on);
     assert!(read.await.unwrap().is_err(), "a stream that is on its way stops");
 }
+
+#[tokio::test]
+async fn what_is_for_games_is_refused_to_someone_with_games_off() {
+    let d = tempfile::tempdir().unwrap();
+    let manifest = serde_json::from_value(json!({
+        "id": "pc", "name": "PC", "version": "1.0.0", "api": "7",
+        "processes": {"main": {"run": "native"}},
+        "views": {"pad": {"root": "p"}},
+        "extends": {
+            "players": [{"mediaKinds": ["game"], "kinds": ["games"], "view": "pad"}],
+            "menus": [{"id": "pads", "label": "Pads", "menu": "account", "kinds": ["game"], "run": {"view": "pad"}}]
+        }
+    }))
+    .unwrap();
+    let h = WittyHost::start(Options::new(d.path(), manifest, None, BTreeMap::new())).unwrap();
+    let (admin, robin) = (people()[0].clone(), people()[2].clone());
+    assert!(h.may_open(&admin, "pad").is_ok());
+    assert!(h.may_open(&robin, "pad").is_err());
+    assert!(h.manifest_for(&robin).extends.menus.is_empty() && h.manifest_for(&robin).extends.players.is_empty());
+}

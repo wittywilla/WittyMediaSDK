@@ -165,7 +165,11 @@ impl WittyHost {
                         s.may_play(&person, group)?;
                     }
                     let kept = s.history.get(&person.id).and_then(|h| h.get(id)).filter(|r| r.done != Some(true)).and_then(|r| r.position);
-                    (kept, players.any(|p| p.media_kinds.contains(&kind)))
+                    let library = s.item_for(Some(&person), id)?.library.clone();
+                    let library = s.kind_of_library(&library).cloned().unwrap_or_default();
+                    let takes =
+                        players.any(|p| p.media_kinds.contains(&kind) && witty_manifest::kinds_rank(&p.kinds, &kind, &library).is_some());
+                    (kept, takes)
                 }
                 Err(key) => (s.kept.get(&person.id).and_then(|k| k.get(key)).copied(), players.next().is_some()),
             };

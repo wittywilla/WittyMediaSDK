@@ -91,6 +91,7 @@ codes! {
     WM1096 "A switch that guards nothing" "declares.parental has a switch that no parental or x-witty-parental names, so a host hides and refuses nothing when it is off. Only the module's own checks, if it has any, act on it." "Put parental on what the switch is for, or take the switch out. A switch the module only checks itself may stay."
     WM1097 "Guarded in one place, open in another" "A source, command or route is used only by parts a parental switch guards, and isn't guarded itself. It can still be asked for by itself while the switch is off." "Give the source or command parental, or the route x-witty-parental, with the same switch."
     WM1098 "An app the module doesn't list" "A launch action in a screens file opens a package that launches doesn't list, so a host takes it out and nobody sees it." "List the package in launches, with why the module opens it."
+    WM1099 "Unknown kind" "The kinds of an entry of players, readers, menus or actions name neither a library or media kind of the server's nor one the module declares, so who it is for can't be told." "Use one of the server's kinds, such as games or movie, or declare it in declares.libraryKinds or declares.mediaKinds."
     WM2005 "Capability asked for twice" "The same capability is in permissions more than once, so it isn't clear which reason and limits count." "Keep one entry for each capability."
     WM2008 "Ports without the home network" "A network permission lists ports, but it only reaches the listed hosts. Ports to bind belong to a module that reaches the home network: network.listen.lan, or network with any." "Put the ports on a network.listen.lan permission, or ask for network with any."
     WM3010 "Bad API document" "A routes document isn't an OpenAPI 3.1 document, or a feature's contract isn't in the form of schemas/7/feature.json (witty schema feature), so no client can be made from it." "Correct what the message names. The routes of a module made with witty new show the form."
@@ -359,6 +360,7 @@ pub fn check_with(dir: &Path, o: CheckOptions) -> Checked {
     c.rest(ui);
     c.parental(routes.as_ref());
     c.launches();
+    c.kinds();
     let found = c.found;
     Checked { manifest: Some(m), routes, found }
 }
@@ -625,6 +627,25 @@ impl Checker<'_> {
             d = d.locate(&std::fs::read_to_string(self.dir.join(file)).unwrap_or_default());
         }
         self.found.push(d);
+    }
+
+    /// Every `kinds` names a kind there is.
+    fn kinds(&mut self) {
+        let m = self.m;
+        let own = m.declares.library_kinds.iter().chain(&m.declares.media_kinds);
+        let known: HashSet<&str> = crate::parental::KINDS.into_iter().chain(own.map(|k| k.id.as_str())).collect();
+        let e = &m.extends;
+        let entries = [("menus", &e.menus), ("actions", &e.actions)];
+        let mut said: Vec<(&str, usize, &Vec<String>)> =
+            entries.iter().flat_map(|(key, l)| l.iter().enumerate().map(move |(i, x)| (*key, i, &x.kinds))).collect();
+        for (key, l) in [("players", &e.players), ("readers", &e.readers)] {
+            said.extend(l.iter().enumerate().map(|(i, x)| (key, i, &x.kinds)));
+        }
+        for (key, i, kinds) in said {
+            for (j, k) in kinds.iter().enumerate().filter(|(_, k)| !known.contains(k.as_str())) {
+                self.bad(&WM1099, &pointer!["extends", key, i, "kinds", j], format!("there is no kind {k:?}"));
+            }
+        }
     }
 
     /// Every `launch` written in a screens file opens a package the manifest lists.
@@ -1757,6 +1778,24 @@ mod tests {
 
     fn codes(d: &Path) -> Vec<String> {
         check(d, None).found.into_iter().map(|d| format!("{} {}", d.code, d.pointer)).collect()
+    }
+
+    #[test]
+    fn kinds_are_ones_there_are_and_a_launch_is_of_a_listed_app() {
+        let menu = |kind: &str| {
+            json!({"declares":{"libraryKinds":[{"id":"rig","label":"PC"}]},
+            "extends":{"menus":[{"id":"m","label":"M","menu":"account","kinds":[kind],"run":{"page":"p"}}]}})
+        };
+        for good in ["rig", "games", "movie"] {
+            assert!(!codes(module(menu(good)).path()).iter().any(|c| c.starts_with("WM1099")), "{good}");
+        }
+        assert!(codes(module(menu("gmaes")).path()).contains(&"WM1099 /extends/menus/0/kinds/0".to_owned()));
+        let d = module(json!({"launches":[{"android":"com.example.one","why":"Plays"}]}));
+        let page = |p: &str| format!(r#"{{"pages":[{{"a":{{"type":"launch","params":{{"android":{{"package":"{p}"}}}}}}}}]}}"#);
+        put(d.path(), "screens.json", &page("com.example.one"));
+        assert!(!codes(d.path()).iter().any(|c| c.starts_with("WM1098")));
+        put(d.path(), "screens.json", &page("com.example.two"));
+        assert!(codes(d.path()).contains(&"WM1098 /pages/0/a".to_owned()));
     }
 
     fn put(d: &Path, f: &str, text: &str) {
