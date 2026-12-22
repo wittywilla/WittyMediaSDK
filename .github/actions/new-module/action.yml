@@ -22,6 +22,7 @@ runs:
           "$witty" verify "made$t"/dist/*.wmod
         done
         # The test finds Chrome or Chromium itself, and fails when there is none.
-        if [ "$RUNNER_OS" = Linux ]; then
+        # GitHub's ARM machines have none.
+        if [ "$RUNNER_OS-$RUNNER_ARCH" = Linux-X64 ]; then
           node "$WITTY_SDK/crates/witty-studio/tests/page.mjs" "$witty" madeview
         fi

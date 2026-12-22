@@ -190,6 +190,9 @@ try {
   assert.ok((await plays(clip)) > 0 || (await run("document.createElement('video').canPlayType('video/mp4; codecs=\"avc1.42E01E\"')", view)) === '', 'a view plays its item clip')
   assert.equal(await plays(clip.replace('/5/', '/4/')), 0, 'and not one for another item')
   bad.length = 0 // the refused pictures were on purpose
+  // The log starts again with the module, which the next parts restart.
+  await open('activity')
+  await until('the log has the call the view made', async () => /GET \/hello → 200/.test(await text()))
 
   // A dialog that gives folders: what it is given reaches it, and what it closes with shows, or is refused.
   const original = readFileSync(join(resolve(module), 'witty.json'), 'utf8')
@@ -384,7 +387,6 @@ try {
   bad.length = 0 // the view was just refused, on purpose
   assert.match(await text(), /a chapter could not be loaded/, 'what a reader reports is in the host\'s log')
 
-  assert.match(await text(), /GET \/hello → 200/)
   await shot('activity')
   await open('manifest')
   await run("(() => { const t = document.querySelector('textarea'); t.value = '{'; t.dispatchEvent(new Event('input', { bubbles: true })) })()")
