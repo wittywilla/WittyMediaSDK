@@ -720,7 +720,8 @@
             "cardSize": "m",
             "card": {"width": 250, "shape": "poster", "height": 375, "aspect": "2/3"},
             "total": 2
-          }
+          },
+          "replace": true
         }
       }
     ]

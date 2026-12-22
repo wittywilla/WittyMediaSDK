@@ -3069,6 +3069,7 @@
             "seeAllCard": true,
             "seeAll": {"route": "/library/1", "label": "See all"}
           },
+          "replace": true,
           "next": "/api/v2/screens/home/sections/recent-1/items?cursor=12"
         }
       },
@@ -3304,7 +3305,8 @@
             "cardSize": "m",
             "card": {"width": 250, "shape": "poster", "height": 375, "aspect": "2/3"},
             "total": 5
-          }
+          },
+          "replace": true
         }
       }
     ]
