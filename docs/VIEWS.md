@@ -336,7 +336,7 @@ The change in WittyEbook is small: where it had `frame.contentDocument` it has `
 
 ### The reader kit
 
-`sdk/ts/reader.js` (copy it next to `witty.js`) builds the object WittyInk's readers were written against, from these calls:
+`sdk/ts/reader.js` (copy it next to `witty.js`) makes one object of the book the view was opened for:
 
 ```js
 import { connect } from './witty.js'
@@ -344,12 +344,16 @@ import { readerHost } from './witty-reader.js'
 const host = await readerHost(await connect())
 ```
 
-`host` has `key`, `book`, `format`, `reading`, `start`, `saveProgress`, `annotations`, `pdf`, `comic`, `epub`, `define`, `toast`, `close`, `report` and `settings` as `ReaderHost` did, with these differences:
+- `key`, `book`, `format`, `reading` and `start` are the view's params.
+- One of these is there, by what `reader.info` says the book is made of and not by its format's name (so a CBR is a `comic` and an FB2 is an `epub`):
+  - `comic`: `{ pages, pageUrl(n) }`.
+  - `epub`: `{ info: { spine, toc, words, language }, chapterUrl(path), chapterHtml(path), search(q) }`. `chapterHtml` is the chapter's HTML, to put in a shadow root (see "Loading a chapter"); it asks again once if the address ran out.
+  - `pdf`: `{ url }`, for pdf.js. `wasmUrl` and `iccUrl` are the reader's own files.
+- `pageUrl` and `chapterUrl` answer a promise. Addresses run out and are made per page, so the kit keeps each one for 8 minutes and asks only once at a time.
+- `failure` (`{ message, code, status, fix }`) is there in their place when the book can't be read: show it.
+- `saveProgress(position, total)` saves a moment after the last turn, and at once when the page is hidden or the book closes. `flushProgress()` saves now.
+- `toast`, `close` and `report` are the bridge's, with no promise to wait for.
 
-- **`comic.pageUrl(n)` and `epub.chapterUrl(path)` answer a promise.** Addresses run out and are made per page, so the kit keeps each one for 8 minutes and asks only once at a time; a reader writes `await host.comic.pageUrl(n)`, or draws a page when its promise settles.
-- `epub.chapterHtml(path)` is new: the chapter's HTML, to put in a shadow root (see "Loading a chapter"). It asks again once if the address ran out.
-- `pdf` has only `url`; `wasmUrl` and `iccUrl` are the reader's own files.
-- `settings.get` answers at once, from what the kit read when it was made. `settings.save(module, values)` merges. The `module` argument isn't used: the settings are shared.
-- `define` is only there when the host has a dictionary.
+A person's notes, the reader settings and definitions are the module's routes (above). WittyInk's `adaptHost(witty, host)` adds them to this object as `annotations`, `settings` and `define`.
 
 `witty dev` and WittyStudio run a made-up library of one book of each format (a comic of five pictures drawn by code, a PDF of a few hundred bytes, an EPUB of two chapters), and the Views page has a list, "Open as a reader for", for a view that `extends.readers` names. Progress and reports are kept for the people of the test host; annotations and settings are the module's own. The test host's chapter sanitiser is a few lines for its own made-up chapters; a real host's is stricter.

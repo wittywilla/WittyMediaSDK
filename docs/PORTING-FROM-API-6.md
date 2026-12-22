@@ -65,7 +65,7 @@ as a checklist: each one becomes a Rust test, or a `witty test` case, with the s
 | a module's own libraries and items in the server's database | held libraries: `createLibrary`, `putLibraryItems`, `putItemPicture`… under `library.write`; the kind's page is the module's through screens takeover |
 | now playing, screen time and the audit page | `startSession`, `changeSession`, `endSession` (capability `sessions`, event `session.stopped`) and `addAudit`, `listAudit` (capability `audit`) |
 | a page saving a file it made (`<a download>`) | `witty.save` of the view bridge, since a view's frame can't download |
-| WittyInk, the kit that handed a reader a `ReaderHost` | `sdk/ts/reader.js`: `readerHost(witty)` builds the same object (`key`, `book`, `annotations`, `pdf`, `comic`, `epub`, `define`, `settings`, `report`...) from the view bridge's `witty.reader.*` calls, so a reader (comics, PDF, EPUB) keeps its React code; two calls of it are asynchronous, see "Readers" in [VIEWS.md](VIEWS.md) |
+| WittyInk, the kit that handed a reader a `ReaderHost` | `sdk/ts/reader.js`: `readerHost(witty)` makes the part about the book (`key`, `book`, `pdf`, `comic`, `epub`, `saveProgress`, `report`...) from `witty.reader.*`, and WittyInk's `adaptHost(witty, host)` adds `annotations`, `settings` and `define` from the module's own routes. See [VIEWS.md](VIEWS.md#the-reader-kit). |
 
 ## The web part
 

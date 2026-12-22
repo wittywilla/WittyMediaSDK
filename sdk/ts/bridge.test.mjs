@@ -2,7 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 
 // Tests of the bridge's calls and events, with a fake host on the other end of the port.
-// Run: node --test sdk/ts/
+// Run: node --test sdk/ts/*.test.mjs
 
 import assert from 'node:assert/strict'
 import { test } from 'node:test'

@@ -2055,6 +2055,11 @@
             "type": "integer",
             "minimum": 0
           }
+        },
+        "language": {
+          "description": "The book's language as a BCP 47 tag, when it says one: for hyphenation, reading aloud and a dictionary.",
+          "type": "string",
+          "maxLength": 64
         }
       }
     },

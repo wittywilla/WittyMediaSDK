@@ -127,6 +127,8 @@ jobs:
           "$witty" -C madeservice workflows
           cd "$GITHUB_WORKSPACE"
           "$(go env GOPATH)/bin/actionlint" -color .github/workflows/*.yml "$RUNNER_TEMP"/madeservice/.github/workflows/*.yml
+      - name: The view bridge and the reader kit
+        run: node --test sdk/ts/*.test.mjs
       - name: One ref everywhere
         run: |
           refs="$(grep -rhoE 'wittywilla/WittyModule[A-Za-z/._-]*@[A-Za-z0-9/._-]+' .github/workflows/module-*.yml templates/workflows | sed 's/.*@//' | sort -u)"

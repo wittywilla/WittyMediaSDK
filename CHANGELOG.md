@@ -5,6 +5,7 @@ What changed in WittyModule, newest first. What changed before it had a reposito
 
 ## 0.10.0-alpha (not released)
 
+- **The reader kit is about the book only**, for every format a module opens: `comic`, `epub` or `pdf` by what the book is made of, `failure` when it can't be read, the book's `language`, and a place that is saved a moment after the last turn. `witty.reader.annotations`, `settings` and `define` are gone from the bridge: they are the module's routes.
 - **Seven additions module ports asked for:**
   - `programs` names the module's own programs: one of its processes, a cargo binary or `build` entry, or a file under `bundled/<os>-<arch>/`. witty builds and packs them, and `listTools` says where each is.
   - A cache folder (`witty::cache()`, `WITTY_CACHE`), never in a backup.

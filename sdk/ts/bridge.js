@@ -5,10 +5,6 @@
 // asks, and the host makes the call as the person looking at it.
 
 /**
- * A bookmark, highlight or ink stroke. `chapter` is a chapter in an EPUB and a page in a PDF or a comic.
- * @typedef {{ id: number, kind: 'bookmark' | 'highlight' | 'ink', chapter: number, pos: number, quote: string, prefix: string, suffix: string, color: string, note: string, data?: string, created: number }} Ann
- */
-/**
  * What a reader shows about its book.
  * @typedef {{ title: string, author?: string, year?: number | null }} BookMeta
  */
@@ -17,8 +13,7 @@
  * @typedef {{ item: string, format: string, reading?: 'ltr' | 'rtl' | 'webtoon', start: number, key: string, book: BookMeta }} ReaderParams
  */
 /** @typedef {{ chapter: number, snippet: string, quote: string, prefix: string }} SearchHit */
-/** @typedef {{ word?: string, phonetic?: string, meanings?: { partOfSpeech: string, definitions: { definition: string, example?: string }[] }[] }} Definition */
-/** @typedef {{ pages?: number, spine?: string[], toc?: { title: string, href: string }[], words?: number[] }} ReaderInfo */
+/** @typedef {{ pages?: number, spine?: string[], toc?: { title: string, href: string }[], words?: number[], language?: string }} ReaderInfo */
 
 /**
  * The design tokens of the look, which every host gives: colours as CSS colour strings, `radius` in
@@ -351,7 +346,8 @@ export async function connect({ timeout = 10000 } = {}) {
      * `witty.params`: `{ item, format, reading?, start, key, book }`). They are about that book
      * only, and a view that isn't a reader, or a book its entry doesn't claim, is answered with an
      * error (code WM4015 or WM4019). Addresses are short-lived and for one page, chapter or file:
-     * ask again when one has run out.
+     * ask again when one has run out. Notes, bookmarks, reader settings and a dictionary are the
+     * module's own: its routes, called with `witty.call`.
      */
     reader: {
       /** What the book has: a comic's `pages`; an EPUB's `spine` (the paths `chapter` takes), `toc` and `words` per chapter. @returns {Promise<ReaderInfo>} */
@@ -382,25 +378,6 @@ export async function connect({ timeout = 10000 } = {}) {
        * @returns {Promise<{ hits: SearchHit[] }>}
        */
       search: (q) => ask('reader.search', { q }),
-      annotations: {
-        /** This person's annotations in this book. @returns {Promise<{ annotations: Ann[] }>} */
-        list: () => ask('reader.annotations.list'),
-        /**
-         * Adds one. The host makes its `id` and `created`. At most 10,000 per book and person, and
-         * `data` (ink) at most 256 KB; over that is WM4018.
-         * @param {Partial<Omit<Ann, 'id' | 'created'>> & { kind: Ann['kind'] }} annotation
-         * @returns {Promise<{ annotation: Ann }>}
-         */
-        add: (annotation) => ask('reader.annotations.add', { annotation }),
-        /**
-         * @param {number} id
-         * @param {Partial<Omit<Ann, 'id' | 'kind' | 'created'>>} patch
-         * @returns {Promise<{}>}
-         */
-        update: (id, patch) => ask('reader.annotations.update', { id, patch }),
-        /** @param {number} id @returns {Promise<{}>} */
-        remove: (id) => ask('reader.annotations.remove', { id }),
-      },
       /**
        * Saves where the person is: the chapter or page plus how far into it as a fraction (it is
        * `params.start` next time), and how many there are. The host keeps every call, so the view
@@ -410,26 +387,6 @@ export async function connect({ timeout = 10000 } = {}) {
        * @returns {Promise<{}>}
        */
       progress: (position, total) => ask('reader.progress', { position, total }),
-      /**
-       * A word's definitions. A host with no dictionary answers with an error (code WM4017): leave
-       * the define button out then.
-       * @param {string} word
-       * @returns {Promise<{ definitions: Definition[] }>}
-       */
-      define: (word) => ask('reader.define', { word }),
-      settings: {
-        /** The reader settings of this person, shared by every reader module. @returns {Promise<{ values: Record<string, unknown> }>} */
-        get: () => ask('reader.settings.get'),
-        /**
-         * Saves them: at most 16 KB written out. They replace what was saved.
-         * @param {Record<string, unknown>} values
-         * @returns {Promise<{}>}
-         */
-        save: (values) => {
-          if (new TextEncoder().encode(JSON.stringify(values) ?? '').length > 16 * 1024) return Promise.reject(new WittyError({ message: 'The settings are more than 16 KB' }))
-          return ask('reader.settings.save', { values })
-        },
-      },
       /**
        * A line for the host's log about the reader. `message` is at most 200 characters (longer is
        * cut) and fixed text, such as "a chapter could not be loaded": never anything from the book,

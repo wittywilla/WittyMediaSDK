@@ -1934,30 +1934,7 @@ async fn every_reader_call_works_for_the_item_the_view_was_opened_with() {
     // The rest: progress and a report.
     ok("11", "reader.progress", json!({"position": 1.5, "total": 2}));
     assert_eq!(h.reader_open(&sam, "read", "11").unwrap()["start"], 1.5, "it starts where the person stopped");
-    assert_eq!(h.readers().progress(2, "11"), Some((1.5, 2.0)));
     assert_eq!(h.readers().progress("2", "11"), Some((1.5, 2.0)));
-    let a = ok(
-        "11",
-        "reader.annotations.add",
-        json!({"annotation": {"kind": "highlight", "chapter": 1, "pos": 0.3, "quote": "the fog", "color": "yellow"}}),
-    );
-    let id = a["annotation"]["id"].as_i64().unwrap();
-    assert_eq!((a["annotation"]["note"].as_str(), a["annotation"]["prefix"].as_str()), (Some(""), Some("")), "what is left out is empty");
-    ok("11", "reader.annotations.update", json!({"id": id, "patch": {"note": "mine", "color": "green"}}));
-    let list = ok("11", "reader.annotations.list", json!({}))["annotations"].clone();
-    assert_eq!(
-        (list[0]["note"].as_str(), list[0]["color"].as_str(), list[0]["quote"].as_str()),
-        (Some("mine"), Some("green"), Some("the fog"))
-    );
-    ok("11", "reader.annotations.remove", json!({"id": id}));
-    assert_eq!(ok("11", "reader.annotations.list", json!({}))["annotations"], json!([]));
-    assert_eq!(call(&h, 1, "read", Some("11"), "reader.annotations.remove", json!({"id": id})).unwrap_err().status, 404);
-    assert_eq!(ok("11", "reader.settings.get", json!({})), json!({"values": {}}));
-    ok("11", "reader.settings.save", json!({"values": {"font": "serif", "size": 18}}));
-    assert_eq!(ok("11", "reader.settings.get", json!({}))["values"]["size"], 18);
-    let d = ok("11", "reader.define", json!({"word": "Lantern"}));
-    assert!(d["definitions"][0]["meanings"][0]["definitions"][0]["definition"].as_str().unwrap().contains("light"), "{d}");
-    assert_eq!(ok("11", "reader.define", json!({"word": "zebra"})), json!({"definitions": []}));
     ok("11", "reader.report", json!({"level": "warn", "message": "a chapter could not be loaded", "detail": {"page": "2"}}));
     let reports = h.readers().reports();
     assert_eq!(

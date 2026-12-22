@@ -251,11 +251,7 @@ pub struct Report {
 
 #[derive(Debug)]
 struct Shared {
-    progress: BTreeMap<(i64, String), (f64, f64)>,
-    annotations: BTreeMap<(String, String), Vec<Ann>>,
-    next: i64,
     progress: BTreeMap<(String, String), (f64, f64)>,
-    settings: BTreeMap<String, Value>,
     reports: Vec<Report>,
 }
 
@@ -280,16 +276,6 @@ impl Readers {
     /// Where a person stopped in a book: the position and the total they last saved.
     pub fn progress(&self, person: &str, item: &str) -> Option<(f64, f64)> {
         self.get().progress.get(&(person.to_owned(), item.to_owned())).copied()
-    }
-
-    /// How many annotations a person has in a book.
-    pub fn annotations(&self, person: &str, item: &str) -> usize {
-        self.get().annotations.get(&(person.to_owned(), item.to_owned())).map_or(0, Vec::len)
-    }
-
-    /// The reader settings a person saved.
-    pub fn settings(&self, person: &str) -> Value {
-        self.get().settings.get(person).cloned().unwrap_or_else(|| json!({}))
     }
 
     /// What readers reported, oldest first.
@@ -640,18 +626,6 @@ impl WittyHost {
             }
             "reader.progress" => {
                 r.get().progress.insert(key, (p["position"].as_f64().unwrap_or_default(), p["total"].as_f64().unwrap_or_default()));
-                Ok(json!({}))
-            }
-            "reader.define" => {
-                if !r.get().dictionary {
-                    return Err(Problem::new(404, CODE_NO_DICTIONARY, "No dictionary", "this host has no dictionary to define words from")
-                        .fix("Hide the define button when the call is answered with this code."));
-                }
-                Ok(json!({"definitions": dictionary(p["word"].as_str().unwrap_or_default())}))
-            }
-            "reader.settings.get" => Ok(json!({"values": r.settings(&person.id)})),
-            "reader.settings.save" => {
-                r.get().settings.insert(person.id.clone(), p["values"].clone());
                 Ok(json!({}))
             }
             _ => {
