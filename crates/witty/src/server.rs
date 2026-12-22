@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-use crate::{Boot, Cx, HostToken, Problem, env, module::*, socket, sockets};
+use crate::{Boot, Cx, HostToken, Problem, env, module::*, parental, socket, sockets};
 use axum::{
     Router,
     body::Body,
@@ -75,6 +75,7 @@ pub struct Module {
     uninstall: Option<Handler<Uninstall, ()>>,
     export: Option<Handler<(), Body>>,
     sockets: HashMap<String, sockets::Handler>,
+    package: Option<std::path::PathBuf>,
 }
 
 impl std::fmt::Debug for Module {
@@ -125,6 +126,13 @@ impl Module {
     /// Adds the module's own routes: those of its routes document, at the same paths.
     pub fn routes(mut self, r: Router) -> Self {
         self.routes = self.routes.merge(r);
+        self
+    }
+
+    /// Where the module's package is, when it isn't the folder the process runs in, which is what
+    /// a host makes it. What the parental switches guard is read from `witty.json` there.
+    pub fn package(mut self, dir: impl Into<std::path::PathBuf>) -> Self {
+        self.package = Some(dir.into());
         self
     }
 
@@ -324,8 +332,10 @@ impl Module {
     fn router(mut self, cx: Cx, secret: String, ended: tokio::sync::watch::Receiver<bool>) -> Router {
         let routes = std::mem::take(&mut self.routes);
         let handlers = std::mem::take(&mut self.sockets);
-        let sockets = Arc::new(sockets::Sockets { handlers, ended });
-        let api = module::router(Arc::new(Answers { m: self, seen: Mutex::default(), diagnosing: Arc::default() }), |_, p| {
+        let shut = Arc::new(parental::Shut::load(&self.package.take().unwrap_or_else(|| ".".into())));
+        let routes = routes.layer(middleware::from_fn_with_state(shut.clone(), parental::guard));
+        let sockets = Arc::new(sockets::Sockets { handlers, ended, shut: shut.clone() });
+        let api = module::router(Arc::new(Answers { m: self, seen: Mutex::default(), diagnosing: Arc::default(), shut }), |_, p| {
             Ok(p.extensions.get::<Cx>().cloned().expect("added for every request below"))
         });
         api.nest("/http", routes)
@@ -401,6 +411,7 @@ struct Answers {
     seen: Mutex<Seen>,
     /// The diagnoses going on, by task, to stop when one is cancelled.
     diagnosing: Arc<Mutex<HashMap<String, tokio::task::AbortHandle>>>,
+    shut: Arc<parental::Shut>,
 }
 
 /// The most checks a diagnose report may have.
@@ -471,10 +482,12 @@ impl ModuleApi for Answers {
         needed(self.m.checks.get(&check), &format!("the check {check}"), cx, ()).await
     }
     async fn ui_command(&self, cx: Cx, command: String, body: CommandRequest) -> Result<CommandAnswer, Problem> {
+        // Off for this person: the same answer as for one that isn't there.
         let h = self
             .m
             .commands
             .get(&command)
+            .filter(|_| !self.shut.command(cx.person(), &command))
             .ok_or_else(|| Problem::new(404, "WM4001", "It isn't there", format!("this module has no command {command:?}")))?;
         let answer = h(cx, body).await?;
         match serde_json::to_value(&answer) {
@@ -483,7 +496,8 @@ impl ModuleApi for Answers {
         }
     }
     async fn ui_source(&self, cx: Cx, source: String, body: SourceRequest) -> Result<SourceAnswer, Problem> {
-        needed(self.m.sources.get(&source), &format!("the source {source}"), cx, body).await
+        let found = self.m.sources.get(&source).filter(|_| !self.shut.source(cx.person(), &source));
+        needed(found, &format!("the source {source}"), cx, body).await
     }
     async fn answer_feature(&self, cx: Cx, name: String, call: String, body: FeatureCall) -> Result<FeatureAnswer, Problem> {
         let id = format!("{name}/{call}");
@@ -563,7 +577,8 @@ impl ModuleApi for Answers {
         optional(&self.m.restoring, cx, ()).await
     }
     async fn play_open(&self, cx: Cx, body: PlayOpen) -> Result<Playing, Problem> {
-        needed(self.m.play.as_ref(), "playing this", cx, body).await
+        let play = self.m.play.as_ref().filter(|_| !self.shut.play(cx.person()));
+        needed(play, "playing this", cx, body).await
     }
     async fn lifecycle_restore(&self, cx: Cx) -> Result<(), Problem> {
         optional(&self.m.restore, cx, ()).await

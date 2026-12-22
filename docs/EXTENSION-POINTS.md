@@ -353,6 +353,37 @@ asks). `witty-host` keeps these: a key is in `set` once `putSettings` or `h.set_
 gives the same to a test with `Options::people(...)`, and its made-up people are Alex `"1"` (administrator), Sam `"2"`
 (`maxAge` 12) and Robin `"3"` (`maxAge` 15, games off).
 
+### Parental switches: `declares.parental` and what each guards
+
+A module lists its switches in `declares.parental` (`id`, `label`, at most 4), and a profile's limits can turn each off. A thing says which switch guards it:
+
+| Where | Field |
+|---|---|
+| `witty.json`: `views.<name>`, `extends.menus[]`, `actions[]`, `playerControls[]`, `players[]`, `readers[]`, `visualizer`, `settingsPages[]` | `parental` |
+| screens file: `pages[]`, `sources[]`, `commands[]`, `navigation[]`, `settings[]`, `inserts[]` | `parental` |
+| routes document: an operation (a socket and an upload are one) | `x-witty-parental` |
+
+Each names one switch, by its id. A thing also takes over the switches of what it opens or calls: an entry, those of its `run`'s route, page or view; a command, its route's; a player or reader, its view's and its stream's; a menu entry of `navigation`, its page's; a settings page with `launch`, that page's; a view's `fallback` page, the view's.
+
+Not guarded, and why: `extends.setup`, `jobs`, `scan`, `checks`, `diagnose` and `doctor` are the administrator's or the server's, with nobody's limits; `declares.libraryKinds` and `mediaKinds` are names, and who sees a library is the server's to say; `notifyKinds` are sent by the module, which asks `cx` first; `provides` is called by modules, not people; `presets`, `components`, `cardStyles` and `theme` are what pages are made of, and the sources and commands in them are guarded themselves; `routes` of the screens file and `corner` follow their page and view.
+
+While a switch is off for the person:
+
+- The host refuses **before the module is asked**.
+- A page, view, menu entry, action, player, source or command is in **no list**, and asking for it directly answers **exactly like one that doesn't exist**, so its name isn't given away. Sections, buttons and actions that show or open it are left out wherever they are, the server's own pages too.
+- A route or socket answers **403 `WM2012`**.
+- It holds for every way in: a direct address, links between pages, search, sections put on other pages, a signed view address (checked when it is signed **and again when it is used**), sockets, uploads, and a page left open while the switch changes (`user.limits.changed`).
+- A host that doesn't know the person's limits treats every switch as off. So does it a switch that `declares.parental` doesn't have.
+
+What it doesn't do:
+
+- **An older host can't guard anything.** It refuses a `witty.json` with a field it doesn't know, and ignores `x-witty-parental`: set `server` to a range that starts at a release that knows these, and keep the module's own check (the person's `limits` in `cx`) for anything that matters.
+- **A call with no person** (a job, an event) isn't guarded. A job that acts for someone asks for their limits itself.
+- **A view's own calls** aren't known to the host by the view: put `x-witty-parental` on the routes that only a guarded view calls.
+- The runtime (`witty`) refuses again as a second line for what names itself: commands, sources, routes, sockets and `playOpen`, read from the module's files.
+
+`witty check`: `WM1095` a switch that isn't declared, `WM1096` (warning) a switch that guards nothing, `WM1097` (warning) a source, command or route that only guarded things use and isn't guarded itself. A module that uses none of this is as before.
+
 ## Reactions
 
 A module that likes and dislikes items (favourites, a thumbs up) uses two capabilities, each of medium risk:

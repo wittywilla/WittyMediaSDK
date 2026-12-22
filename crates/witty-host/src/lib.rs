@@ -18,6 +18,7 @@ mod hooks;
 mod host;
 mod made;
 mod native;
+mod parental;
 mod picture;
 mod play;
 mod reader;
@@ -65,7 +66,7 @@ use witty_hostkit::{
     socket::{self as sockets, Sockets, Wanted},
     token::{self, Claims, Signer},
 };
-use witty_manifest::Manifest;
+use witty_manifest::{Manifest, parental::Part};
 
 /// The most files of one folder in a scanIdentifyBatch call.
 const MOST_BATCH: usize = 512;
@@ -77,6 +78,12 @@ pub const CODES: &[Code] = &[
         title: "WittyHost couldn't start",
         explain: "The host that runs the module on this computer couldn't open its folder or its sockets.",
         fix: "Read the message for what it couldn't open. witty doctor checks this computer.",
+    },
+    Code {
+        code: "WM2012",
+        title: "Turned off for this profile",
+        explain: "A parental switch of the module's (declares.parental) is off for the person, and the route or socket is one the switch guards (x-witty-parental). The module isn't asked.",
+        fix: "Turn the switch on in the profile's limits, or don't offer the person what calls this: everything guarded is already left out of the lists.",
     },
     Code {
         code: "WM4004",
@@ -846,6 +853,7 @@ struct Inner {
     o: Options,
     processes: BTreeMap<String, Process>,
     routes: Option<Routes>,
+    guards: witty_manifest::parental::Guards,
     signer: Arc<Signer>,
     record: Record,
     /// Every event the host sends, for whoever shows it: see [`WittyHost::heard`].
@@ -1024,12 +1032,15 @@ impl WittyHost {
             };
             processes.insert(name.clone(), Process::new(c));
         }
+        let screens = witty_manifest::parental::screens(&o.dir, &o.manifest);
+        let guards = witty_manifest::parental::Guards::new(&o.manifest, o.routes.as_ref(), &screens);
         let routes = o.routes.clone().map(Routes::new);
         let sockets_limits = o.sockets.clone();
         let h = Self(Arc::new(Inner {
             o,
             processes,
             routes,
+            guards,
             signer: signer.clone(),
             record,
             heard: tokio::sync::broadcast::channel(256).0,
@@ -1289,6 +1300,9 @@ impl WittyHost {
         let r = routes::limit(op, r)?;
         // A ticket made for a person acts for them, when nobody signed in.
         let person = person.cloned().or_else(|| given.flatten());
+        if self.hidden(person.as_ref(), Part::Route, &op.id) {
+            return Err(parental::turned_off(&op.id));
+        }
         // The process that answers it: the main one, or the one x-witty-process names, started on the call.
         let name = match routes::process(op) {
             "" => self.0.o.manifest.main().unwrap_or("main"),
@@ -1630,7 +1644,11 @@ impl WittyHost {
     pub fn socket_url(&self, base: &str, person: &Person, w: &Wanted) -> Result<String, Problem> {
         let routes = self.0.routes.as_ref().ok_or_else(|| Problem::not_answered("any route: the manifest has no routes"))?;
         if !self.0.o.manifest.views.contains_key(&w.view) {
-            return Err(Problem::mismatch(format!("there is no view {:?}", w.view)));
+            return Err(parental::no_view(&w.view));
+        }
+        self.may_open(person, &w.view)?;
+        if self.hidden(Some(person), Part::Route, &w.operation) {
+            return Err(parental::turned_off(&w.operation));
         }
         let ticket = self.0.sockets.ticket(&self.0.signer, &self.0.o.manifest.id, routes, person, w)?;
         let rest = base.trim_end_matches('/');
@@ -1648,6 +1666,10 @@ impl WittyHost {
     pub async fn open_socket(&self, ticket: &str, operation: &str, from: Option<&str>) -> Result<sockets::Opened, Problem> {
         let id = &self.0.o.manifest.id;
         let (person, w) = self.0.sockets.read(&self.0.signer, id, ticket, operation, from)?;
+        self.may_open(&person, &w.view)?;
+        if self.hidden(Some(&person), Part::Route, operation) {
+            return Err(parental::turned_off(operation));
+        }
         let routes = self.0.routes.as_ref().ok_or_else(|| Problem::not_answered("any route: the manifest has no routes"))?;
         let op = routes.named(operation).filter(|o| sockets::is_socket(o)).ok_or_else(|| Problem::not_answered(operation))?;
         let slot = self.0.sockets.slot()?;
@@ -1733,7 +1755,11 @@ impl WittyHost {
     pub fn media_url(&self, base: &str, person: &Person, w: &Wanted) -> Result<String, Problem> {
         let routes = self.0.routes.as_ref().ok_or_else(|| Problem::not_answered("any route: the manifest has no routes"))?;
         if !self.0.o.manifest.views.contains_key(&w.view) {
-            return Err(Problem::mismatch(format!("there is no view {:?}", w.view)));
+            return Err(parental::no_view(&w.view));
+        }
+        self.may_open(person, &w.view)?;
+        if self.hidden(Some(person), Part::Route, &w.operation) {
+            return Err(parental::turned_off(&w.operation));
         }
         let ticket = self.0.sockets.media_ticket(&self.0.signer, &self.0.o.manifest.id, routes, person, w)?;
         Ok(format!("{}/api/media/{}?ticket={ticket}", base.trim_end_matches('/'), witty_api::rt::escape(&w.operation)))
@@ -1751,6 +1777,10 @@ impl WittyHost {
     ) -> Result<Response<Body>, Problem> {
         let id = &self.0.o.manifest.id;
         let (person, w) = self.0.sockets.read_media(&self.0.signer, id, ticket, operation, from)?;
+        self.may_open(&person, &w.view)?;
+        if self.hidden(Some(&person), Part::Route, operation) {
+            return Err(parental::turned_off(operation));
+        }
         let routes = self.0.routes.as_ref().ok_or_else(|| Problem::not_answered("any route: the manifest has no routes"))?;
         let op = routes.named(operation).ok_or_else(|| Problem::not_answered(operation))?;
         let target = sockets::Sockets::address(op, &w)?;
@@ -1885,6 +1915,9 @@ impl WittyHost {
 
     /// Asks the module for a page of one of its SDUI sources, as a person.
     pub async fn source(&self, person: Option<&Person>, id: &str, r: &module::SourceRequest) -> Result<module::SourceAnswer, Problem> {
+        if self.hidden(person, Part::Source, &format!("{}.{id}", self.0.o.manifest.id)) {
+            return Err(Problem::not_answered(&format!("the source {id}")));
+        }
         let name = self.0.o.manifest.main().unwrap_or("main");
         let l = self.process("")?.acquire().await?;
         l.client(&self.asked(person, name, Duration::from_secs(30)))?.ui_source(id, r).await
@@ -2259,6 +2292,9 @@ impl WittyHost {
     /// ([`Durations`]).
     pub async fn command(&self, person: Option<&Person>, name: &str, r: &module::CommandRequest) -> Result<witty_screens::Answer, Problem> {
         let main = self.0.o.manifest.main().unwrap_or("main");
+        if self.hidden(person, Part::Command, &format!("{}:{name}", self.0.o.manifest.id)) {
+            return Err(Problem::new(404, "WM4001", "It isn't there", format!("this module has no command {name:?}")));
+        }
         let upload = r.params.get("upload").and_then(Value::as_str);
         if let Some(id) = upload {
             self.state().give_upload(id, &self.0.o.manifest.id);

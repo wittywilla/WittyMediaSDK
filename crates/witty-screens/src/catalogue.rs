@@ -164,6 +164,9 @@ wire! {
         module: String,
         /// Whether a module offers it for the tvOS Top Shelf.
         top_shelf: bool,
+        /// In a module's file: the switch of its `declares.parental` that guards this. A host leaves
+        /// it out while the switch is off for the person.
+        parental: String,
     }
 }
 
@@ -266,6 +269,9 @@ wire! {
         /// The server doesn't carry it out yet: the shape is agreed, and posting it answers 501
         /// until it does.
         pending: bool,
+        /// In a module's file: the switch of its `declares.parental` that guards this. A host leaves
+        /// it out while the switch is off for the person.
+        parental: String,
     }
 }
 

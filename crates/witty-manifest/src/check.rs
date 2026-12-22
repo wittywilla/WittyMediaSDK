@@ -85,6 +85,9 @@ codes! {
     WM1090 "A player that plays nothing" "An extends.players entry has no view, no stream and not open, so nothing would happen when a person plays an item; or it has both stream and open, which are two answers to one question." "Give the entry a view, a stream (a GET route with item), or open: true, for which the module answers playOpen."
     WM1091 "A setting that can't hold a view's picture host" "views.<name>.imageSettings names the settings whose address the view may load pictures from. Each must be in settings.json as a string of format uri that the server sets and that isn't secret, and its default, if it has one, an https address of a host on the internet. Another would let a person, or an address in the home network, into the view's content rules." "Make the setting {\"type\": \"string\", \"format\": \"uri\"} for the server, with an https default or an empty one, or take it out of imageSettings."
     WM1092 "A container image that can change unseen" "The permission containers lists an image with no tag, or with latest. The administrator agrees to what is listed, and such a name stands for another image tomorrow." "Name a tag that says the version, such as :1.4.2, or the image's digest (@sha256:...)."
+    WM1095 "Unknown parental switch" "A parental in witty.json or the screens file, or an x-witty-parental on a route, names no switch of declares.parental. Nobody could turn it off, so a host treats it as off for everyone and the part is never shown." "Use the id of a switch in declares.parental, add the switch there, or take the field out."
+    WM1096 "A switch that guards nothing" "declares.parental has a switch that no parental or x-witty-parental names, so a host hides and refuses nothing when it is off. Only the module's own checks, if it has any, act on it." "Put parental on what the switch is for, or take the switch out. A switch the module only checks itself may stay."
+    WM1097 "Guarded in one place, open in another" "A source, command or route is used only by parts a parental switch guards, and isn't guarded itself. It can still be asked for by itself while the switch is off." "Give the source or command parental, or the route x-witty-parental, with the same switch."
     WM2005 "Capability asked for twice" "The same capability is in permissions more than once, so it isn't clear which reason and limits count." "Keep one entry for each capability."
     WM2008 "Ports without the home network" "A network permission lists ports, but it only reaches the listed hosts. Ports to bind belong to a module that reaches the home network: network.listen.lan, or network with any." "Put the ports on a network.listen.lan permission, or ask for network with any."
     WM3010 "Bad API document" "A routes document isn't an OpenAPI 3.1 document, or a feature's contract isn't in the form of schemas/7/feature.json (witty schema feature), so no client can be made from it." "Correct what the message names. The routes of a module made with witty new show the form."
@@ -281,6 +284,7 @@ pub fn check_with(dir: &Path, o: CheckOptions) -> Checked {
     c.events();
     c.workflows();
     c.rest(ui);
+    c.parental(routes.as_ref());
     let found = c.found;
     Checked { manifest: Some(m), routes, found }
 }
@@ -547,6 +551,33 @@ impl Checker<'_> {
             d = d.locate(&std::fs::read_to_string(self.dir.join(file)).unwrap_or_default());
         }
         self.found.push(d);
+    }
+
+    /// What the parental switches guard, and what they should.
+    fn parental(&mut self, routes: Option<&Doc>) {
+        use crate::parental::Finding;
+        let screens = crate::parental::screens(self.dir, self.m);
+        for f in crate::parental::findings(self.m, routes, &screens) {
+            match f {
+                Finding::Unknown { file, at, said } => {
+                    let why = format!("there is no switch {said:?} in declares.parental");
+                    if file == FILE { self.bad(&WM1095, &at, why) } else { self.bad_in(&WM1095, &file, &at, why) }
+                }
+                Finding::GuardsNothing { place, id } => {
+                    let d = Diagnostic::new(&WM1096, format!("the switch {id:?} guards nothing"));
+                    self.found.push(d.at(FILE, pointer!["declares", "parental", place]).locate(self.text).warning());
+                }
+                Finding::Unguarded { part, name, switches, users } => {
+                    let switches = switches.into_iter().collect::<Vec<_>>().join(", ");
+                    let why = format!(
+                        "the {} {name} is used only by what the switch {switches} guards ({}), and isn't guarded by it",
+                        format!("{part:?}").to_lowercase(),
+                        users.join(", ")
+                    );
+                    self.found.push(Diagnostic::new(&WM1097, why).at(FILE, "/declares/parental").locate(self.text).warning());
+                }
+            }
+        }
     }
 
     fn permissions(&mut self) {
@@ -2933,6 +2964,14 @@ mod tests {
         let found = check(d.path(), None).found;
         assert_eq!(found[0].code, "WM1002");
         assert!(found[0].message.contains("dependentRequired"), "{}", found[0].message);
+    }
+
+    #[test]
+    fn a_parental_switch_names_one_the_module_declares_and_guards_something() {
+        let d = module(json!({"declares": {"parental": [{"id": "dvr", "label": "Recording"}]}}));
+        put(d.path(), "screens.json", r#"{"commands":[{"op":"m:rec","label":"Record","parental":"nope"}]}"#);
+        let found: Vec<_> = codes(d.path()).into_iter().filter(|c| c.starts_with("WM109")).collect();
+        assert_eq!(found, ["WM1095 /commands/0/parental", "WM1096 /declares/parental/0"]);
     }
 
     #[test]

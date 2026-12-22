@@ -101,12 +101,16 @@ impl WittyHost {
             return Err(Problem::mismatch("at is 0 or more"));
         }
         let person = self.known(person);
+        // Entries a parental switch turns off for them are as if they weren't there.
+        let off: Vec<bool> = (0..self.manifest().extends.players.len())
+            .map(|i| self.hidden(Some(&person), witty_manifest::parental::Part::Player, &i.to_string()))
+            .collect();
         let session = format!("play-{}", &witty_hostkit::secret()[..8]);
         let kept = {
             let mut s = self.state();
             // What the kind is is known once the module answers; the rest needn't wait for it.
             s.may_play(&person, "")?;
-            let mut players = self.manifest().extends.players.iter().filter(|p| p.open);
+            let mut players = self.manifest().extends.players.iter().zip(&off).filter(|(p, off)| p.open && !**off).map(|(p, _)| p);
             let (kept, takes) = match which {
                 Ok(id) => {
                     let kind = s.item_for(Some(&person), id)?.kind.clone();

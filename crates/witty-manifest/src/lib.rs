@@ -15,5 +15,7 @@ pub use check::{
 };
 pub use types::*;
 
+pub mod parental;
+
 /// The manifest's name, at the root of a module and of its package.
 pub const FILE: &str = "witty.json";

@@ -126,6 +126,7 @@ object! {
         image_settings: Vec<String>,
         display: String,
         gives: String,
+        parental: String,
     }
     /// What an entry does when picked: one of the three.
     Run { call: Option<String>, page: Option<String>, view: Option<String>, }
@@ -147,6 +148,7 @@ object! {
         confirm: String,
         before: String,
         saves: Vec<String>,
+        parental: String,
     }
     /// Work the host schedules.
     Job { id: String, label: String, process: String, every: String, after: String, at: String, at_start: bool, timeout: String, by_hand: bool, }
@@ -161,7 +163,7 @@ object! {
     /// A way to group and filter the library, filled in by the module's `scanDescribe`.
     Facet { id: String, label: String, }
     /// A player or reader: a view for media kinds or file formats. A player may have no view.
-    Opens { media_kinds: Vec<String>, formats: Vec<String>, view: String, stream: String, open: bool, book: bool, }
+    Opens { media_kinds: Vec<String>, formats: Vec<String>, view: String, stream: String, open: bool, book: bool, parental: String, }
     /// What the module adds to the host's extension points.
     Extends {
         menus: Vec<Contribution>,
@@ -182,11 +184,11 @@ object! {
     /// A log topic, with the label a log filter shows.
     LogTopic { id: String, label: String, description: String, }
     /// A page of the module's settings, drawn by the server.
-    SettingsPage { id: String, title: String, after: String, keywords: Vec<String>, notes: Vec<Note>, admin: bool, launch: String, hidden: bool, }
+    SettingsPage { id: String, title: String, after: String, keywords: Vec<String>, notes: Vec<Note>, admin: bool, launch: String, hidden: bool, parental: String, }
     /// A note on a settings page.
     Note { label: String, text: String, }
     /// Files for the apps' visualizer.
-    Visualizer { effects: String, library: String, transitions: String, palettes: String, guard: String, }
+    Visualizer { effects: String, library: String, transitions: String, palettes: String, guard: String, parental: String, }
     /// Facts a host reads without running anything.
     Declares {
         library_kinds: Vec<Named>,
