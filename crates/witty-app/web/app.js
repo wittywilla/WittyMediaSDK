@@ -162,19 +162,10 @@ class Player {
     for (const [name, by] of [['previoustrack', -1], ['nexttrack', 1]]) navigator.mediaSession?.setActionHandler(name, () => this.go(by))
   }
 
-  /** Takes what the app says to play: a stream, and the queue it is in when there is one. */
-  take({ stream, queue = [], start = 0, shuffle = false }) {
+  /** Takes what the app says to play: a stream, and the queue it is in when there is one, in the order it plays. */
+  take({ stream, queue = [], start = 0 }) {
     this.queue = queue
     this.place = start
-    if (shuffle) {
-      const rest = queue.filter((_, i) => i !== start)
-      for (let i = rest.length - 1; i > 0; i--) {
-        const k = Math.floor(Math.random() * (i + 1));
-        [rest[i], rest[k]] = [rest[k], rest[i]]
-      }
-      this.queue = queue.length ? [queue[start], ...rest] : []
-      this.place = 0
-    }
     this.load(stream)
   }
 
@@ -225,9 +216,11 @@ class Player {
     try {
       if (to.url) this.load(to)
       else {
-        const done = await ask('/app/play', typeof to === 'string' ? { item: to } : to)
+        // The app gets the queue too, as a view of the module's may play this one, and the queue goes on after it.
+        const done = await ask('/app/play', this.queue.length ? { queue: this.queue, start: this.place + by } : to)
         if (this.over) return true
         if (!done.play) {
+          this.handed = true
           this.end()
           await top().done(done)
           return true
@@ -302,6 +295,9 @@ class Player {
     clearInterval(this.news)
     clearTimeout(this.renewal)
     this.tell({ closed: true })
+    // Closed before its end, the queue waits: with this one, or with the next when this one was over.
+    const start = this.place + (this.done ? 1 : 0)
+    if (!this.handed && start < this.queue.length && this.queue.length > 1) ask('/app/queue', { do: 'keep', queue: this.queue, start }).catch(() => {})
     this.changing = true
     this.video.pause()
     this.video.removeAttribute('src')
@@ -774,6 +770,26 @@ class Place {
     }
   }
 
+  /** Goes through the guide the focus is in. Says whether the key did anything there. */
+  async guide(k, shift) {
+    const at = this.focus
+    if (at?.area !== 'page') return false
+    const went = await this.say('guide', { node: at.node, key: k, shift })
+    if (!went) return false
+    if (went.act) {
+      await this.act(went.act, at)
+      return true
+    }
+    this.at.page = went.to.page
+    this.scrolls.scrollTo({ top: went.to.page, behavior: 'auto' })
+    this.focus = went.to
+    if (!this.focusOn(went.to)) {
+      await this.redraw()
+      this.focusOn(went.to)
+    }
+    return true
+  }
+
   scrolled() {
     const y = this.scrolls.scrollTop
     this.at.page = y
@@ -1060,8 +1076,11 @@ class Place {
 
   async closed(result) {
     if (only && !this.layer) return leave()
+    const next = this.layer ? null : await after(this)
     if (this.layer) closeLayer(this)
+    else if (next?.go) return go({ ...next.go, as: 'replace' })
     else back(true, true)
+    if (next) await top().done(next)
     // The folders a view found are added as if they were chosen one by one.
     for (const path of result?.folders ?? []) await base.act({ type: 'command', op: 'wittyapp:add', params: { values: { path } } }, { node: '', part: '' })
   }
@@ -1162,8 +1181,21 @@ function keepPlace() {
   history.replaceState({ n: history.state?.n ?? 0, visit: base.id, route: base.route, at: base.at, focus: base.focus }, '')
 }
 
+/** Tells the app that a view which played or read something is closed, and gives what comes next in its queue. */
+async function after(p) {
+  if (only || !p.d?.view?.whole || !p.route) return null
+  const next = await ask('/app/closed', { route: p.route }).catch(() => null)
+  return next && Object.keys(next).length ? next : null
+}
+
 async function comeBack(s) {
   while (layers.length) closeLayer(layers.at(-1))
+  const next = await after(base)
+  await shows(s)
+  if (next) await base.done(next)
+}
+
+async function shows(s) {
   if (!s?.route) return base.open('/').catch(failed)
   Object.assign(base, { id: s.visit, at: s.at, focus: s.focus })
   base.asked.clear()
@@ -1254,6 +1286,16 @@ const PAGE_KEYS = {
   MediaPlay: 'play', MediaPlayPause: 'play', Info: 'info', ContextMenu: 'menu',
 }
 
+/** The keys that go through a guide by pages, by days and to now, which the app knows the way of. */
+const GUIDE_KEYS = ['PageUp', 'PageDown', 'ChannelUp', 'ChannelDown', 'Home', 'End', 'MediaRewind', 'MediaFastForward', 'MediaTrackPrevious', 'MediaTrackNext', 'Guide']
+
+/** What a key does to a page that has no guide around the focus. */
+const scrollBy = (p, k) => {
+  const s = p.scrolls
+  const top = { PageUp: s.scrollTop - s.clientHeight * 0.9, PageDown: s.scrollTop + s.clientHeight * 0.9, Home: 0, End: s.scrollHeight }[k]
+  if (top !== undefined) s.scrollTo({ top, behavior: still.matches ? 'auto' : 'smooth' })
+}
+
 addEventListener('keydown', (e) => {
   if (e.defaultPrevented || !base) return
   const boxed = document.querySelector('dialog[open]:not(.layer)')
@@ -1276,6 +1318,14 @@ addEventListener('keydown', (e) => {
     const p = top()
     const at = p.focus ?? { area: 'page', node: '', part: '' }
     p.say('key', { node: at.area === 'page' ? at.node : '', key: own }).then((action) => action && p.act(action, at)).catch(failed)
+    return
+  }
+  const guided = GUIDE_KEYS.includes(e.key) || (e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight'))
+  if (guided && !typing && !e.altKey && !e.ctrlKey && !e.metaKey && top().d?.guide) {
+    e.preventDefault()
+    const p = top()
+    const { key: k, shiftKey } = e
+    p.moving ??= p.guide(k, shiftKey).then((did) => did || scrollBy(p, k)).catch(failed).finally(() => (p.moving = null))
     return
   }
   const arrow = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' }[e.key]
@@ -1354,6 +1404,20 @@ function scan(n) {
   else if (Date.now() - refreshed > 5000) changed(500)
 }
 
+/** The queue that stopped before its end: how much is left, a way to go on, and one to let it go. */
+function queue(waiting) {
+  const box = $('queue')
+  box.hidden = !waiting
+  if (!waiting) return box.replaceChildren()
+  const does = (what) => ask('/app/queue', { do: what }).then((done) => top().done(done)).catch(failed)
+  const rest = waiting.left > 1 ? `${waiting.left} left in the queue` : 'The last of the queue'
+  box.replaceChildren(
+    el('p', {}, el('b', {}, waiting.title || 'Queue'), el('span', {}, rest)),
+    button('Continue', () => does('go'), true),
+    button('Clear', () => does('forget')),
+  )
+}
+
 function gone(why) {
   news.close()
   base?.end()
@@ -1373,6 +1437,7 @@ function listen() {
     else if (n.type === 'changed') changed(100)
     else if (n.type === 'live') everything('tick')
     else if (n.type === 'note') note(n)
+    else if (n.type === 'queue') { if (!only) queue(n.waiting) }
     else if (n.type === 'go') { if (!only) go({ to: n.route, as: n.as }) }
     else if (n.type === 'look') (state.look = n.look, relook())
     else if (n.type === 'quit' && !n.asked) gone(`${state.name} has stopped`)
@@ -1390,6 +1455,7 @@ async function start() {
   state = await r.json()
   document.title = state.name
   listen()
+  if (!only) queue(state.queue)
   const root = el('div', { className: 'place' })
   app.append(root)
   base = new Place(root, false)

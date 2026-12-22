@@ -10,6 +10,7 @@ use crate::{
     event::{Event, Events, Note},
     own, paths,
     play::Running,
+    queue::Line,
     visit::Visits,
 };
 use axum::{
@@ -123,6 +124,8 @@ pub(crate) struct Core {
     pub visits: Visits,
     /// What the module plays in the app's own player, by session.
     pub running: Mutex<HashMap<String, Running>>,
+    /// The queue that goes on when a view of the module's closes, or waits to be gone on with.
+    pub line: Mutex<Option<Line>>,
     /// What the live sections of the pages that were opened follow, and when it last happened.
     topics: Mutex<HashMap<String, f64>>,
     /// Where the person stopped in each book.
@@ -248,6 +251,7 @@ impl App {
             notes: Mutex::new(notes),
             cursors: Mutex::default(),
             running: Mutex::default(),
+            line: Mutex::default(),
             topics: Mutex::default(),
             news: broadcast::channel(256).0,
             waiting: Mutex::default(),

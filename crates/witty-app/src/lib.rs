@@ -47,6 +47,7 @@ mod own;
 pub mod paths;
 mod place;
 mod play;
+mod queue;
 mod shelf;
 mod visit;
 
@@ -56,12 +57,13 @@ pub use crate::{
     core::{App, Setup},
     data::{FORMAT, FileIs, Kept, KeptItem, Of, Reached, Taken, VERSION, file_is},
     door::Door,
-    draw::{Drawn, Look, Moved, Picked, Seen},
+    draw::{Drawn, Guided, Look, Moved, Picked, Seen},
     event::{Event, Events, Note},
     lock::{Lock, Refused, hand_over},
     marks::{Mark, Stroke, Tool},
     place::{Done, Download, Place, Ticked},
     play::Play,
+    queue::Waiting,
     shelf::Entry,
     visit::Shows,
 };

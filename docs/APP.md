@@ -102,15 +102,35 @@ A `Place` is a page or a view that is open. Keep it to come back to: what was ty
 The app has one player, for what the module gives a stream of and no view: a page's `play` action, a queue, or an item or a key
 the module answers `playOpen` for. A module's view for an item is a place to go to, as before.
 
-- `Done::play` is what to play: `stream` (`witty_screens::Stream`), and the `queue` with `start` and `shuffle` when it is in one.
+- `Done::play` is what to play: `stream` (`witty_screens::Stream`), and the `queue` with `start` when it is in one. A shuffled queue
+  comes in the order it plays.
   `App::get` gives the bytes of its addresses.
 - At the end, and for Next and Previous, comes the one beside it in the queue, else the stream's `next` or `previous`. One that is
-  a stream plays as it is; an item or a key goes to `App::play`, which gives a `Done` again.
+  a stream plays as it is; an item of a queue goes to `App::play_in` with the whole queue, and anything else to `App::play`. Each
+  gives a `Done` again.
+- A queue may hold items that a view of the module's plays or shows: then `Done::go` leads there. Say `App::closed(route)` when that
+  place closes, by itself or by the person. When its item is finished the answer is the next of the queue; when it isn't, the
+  queue stops and waits. `App::queue()` and `Event::Queue` say what waits, `App::go_on()` goes on with it from where it was left,
+  `App::forget_queue()` lets it go, and `App::keep_queue()` is for a player that was closed before the end of its queue.
 - `renew` gives the whole stream again with fresh addresses: get it `RENEW_BEFORE_SEC` before `ttl` runs out, or when an address is
   refused, and go on where it was. `now_playing` gives the title, subtitle and picture of now: get it every `NOW_PLAYING_SEC`.
 - `App::played` every ten seconds or so, on a pause and at the end keeps where the person is, for what says `keep`. `App::stopped`
   when the player closes or plays something else ends the session.
 - `Place::plays()` is what a place plays as it opens: a file with no view for it but a stream. Do it with `act`.
+
+### Guides
+
+`Place::key` does what a page gives the colour keys, Play, Info and Menu. In a guide, `GuideMove::of_key` says which way a key goes and
+`Place::guide` where that leads: another row to focus, with where the page is scrolled to, or an action that brings another time. When
+it gives nothing, the key does what it usually does.
+
+| Key | In a guide |
+| --- | --- |
+| Page up, Page down, Channel up, Channel down | As many rows as the window shows |
+| Home, End | The first and the last row |
+| Shift with Left or Right, Rewind, Fast forward | The time before and after |
+| Shift with Page up or Page down, Previous track, Next track | The same time a day before and after |
+| Shift with Home, Guide | Now |
 
 ### Books
 
