@@ -32,6 +32,10 @@ jobs:
       - name: Rust
         shell: bash
         run: |
+          if [ "$RUNNER_ENVIRONMENT" = self-hosted ] && [ "$RUNNER_OS" = Linux ]; then
+            export PATH="$HOME/.cargo/bin:$PATH"
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          fi
           rustup toolchain install 1.96 --profile minimal --component clippy,rustfmt
           echo "RUSTUP_TOOLCHAIN=1.96" >> "$GITHUB_ENV"
           if [ "$RUNNER_ENVIRONMENT" = self-hosted ] && command -v sccache >/dev/null; then
@@ -63,6 +67,10 @@ jobs:
       - name: Rust
         shell: bash
         run: |
+          if [ "$RUNNER_ENVIRONMENT" = self-hosted ] && [ "$RUNNER_OS" = Linux ]; then
+            export PATH="$HOME/.cargo/bin:$PATH"
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          fi
           rustup toolchain install 1.96 --profile minimal --component clippy
           echo "RUSTUP_TOOLCHAIN=1.96" >> "$GITHUB_ENV"
           if [ "$RUNNER_ENVIRONMENT" = self-hosted ] && command -v sccache >/dev/null; then

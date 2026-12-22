@@ -41,6 +41,10 @@ jobs:
         env:
           RUST: ${{ inputs.rust }}
         run: |
+          if [ "$RUNNER_ENVIRONMENT" = self-hosted ] && [ "$RUNNER_OS" = Linux ]; then
+            export PATH="$HOME/.cargo/bin:$PATH"
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          fi
           if [ -z "$RUST" ] && { [ -f rust-toolchain.toml ] || [ -f rust-toolchain ]; }; then
             rustup show active-toolchain || rustup toolchain install
             rustup component add clippy rustfmt

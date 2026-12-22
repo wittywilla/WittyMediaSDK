@@ -32,6 +32,13 @@ runs:
       env:
         SDK: ${{ github.action_path }}
       run: |
+        if [ "$RUNNER_ENVIRONMENT" = self-hosted ] && [ "$RUNNER_OS" = Linux ]; then
+          export PATH="$HOME/.cargo/bin:$PATH"
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+        fi
+        if [ "$RUNNER_ENVIRONMENT" = self-hosted ] && [ -z "$RUSTC_WRAPPER" ] && command -v sccache >/dev/null; then
+          export RUSTC_WRAPPER=sccache SCCACHE_DIR="$HOME/WittyDev/cache/sccache" CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=6
+        fi
         rm -rf "$RUNNER_TEMP/witty"
         cargo install --quiet --locked --path "$SDK/crates/witty-cli" --root "$RUNNER_TEMP/witty"
         echo "$RUNNER_TEMP/witty/bin" >> "$GITHUB_PATH"
