@@ -7,11 +7,16 @@ What changed in WittyMediaSDK (WittyModule before), newest first. What changed b
 
 - **Parental switches say what they guard:** `parental` on views, menu entries, actions, players, readers, the visualizer, settings pages and, in the screens file, pages, sources, commands, menu entries, settings and inserts, and `x-witty-parental` on routes. The host refuses before the module is asked; `witty check` has `WM1095` to `WM1097`; new refusal `WM2012`. The module's runtime refuses the same things by the same reading of its files, and a socket or stream that is open ends when its switch goes off.
 - **Modules for every system the server runs on:** `linux-armv7`, `linux-x86` and `freebsd-x64` join the six platforms, for `witty pack`, `bundled` lists, `native.json` and the shared workflows (which take `platforms` to pack fewer).
+=======
+- **Stopping a view:** a view answers `control` with `'refused'` when it can't do it now, and has 15 seconds for `stop`. An app asks `stop` before it closes a view, and never closes one that is still saving unless the person says so.
+- **Where a device came in:** `RequestContext.reached` and `cx.reached()`, on requests and sockets.
 - **Transcoding for discs:** `media` with `route` reads the media's bytes from a route of the module (WM4063), and `warm` makes the first segment at once.
 - **An item's kind:** `updateItem` takes `kind`, one of those `extends.scan.itemKinds` lists (WM4064, WM4065).
 - **A person's limits:** `Person.channelsOff` (`library`, `tuner`), and `getUserLimits` with the limits alone, for jobs and streams that run on. `cx.limits_of()` treats no answer as every limit. `transcode.ended` is sent for live streams too, as its text now says.
 - **Actions that need the password:** a page command says `reauth: true` and a route `x-witty-confirm`. The app asks, the server checks, and the module and the view never have the password. Without it the answer is 403 WM4062 and the module isn't called; before, it was called with `cx.confirmed()` false.
 - **What a host can do:** `hello` has `can` (`cast`, `share`, `people`) for modules and views, and `witty.can()` asks it.
+||||||| c9b8003
+- **Modules for every system the server runs on:** `linux-armv7`, `linux-x86` and `freebsd-x64` join the six platforms, for `witty pack`, `bundled` lists, `native.json` and the shared workflows (which take `platforms` to pack fewer).
 - **The SDKs live in WittyMediaSDK.** The address is said once, in the workspace's Cargo.toml; templates and `witty new` take it from there.
 - **Larger modules:** a module's screens may have 96 pages and 256 commands, not 32 and 64, and a store lists every page (`limits::MODULE_PAGES`, `limits::MODULE_COMMANDS` in `witty-screens`).
 - **The guide follows the theme:** without a look of its own it takes the chosen theme's `tvTheme`, then the app look's, and was always modern before. `tv_look` (`tvLook` in the browser) says it for everything that shows channels.

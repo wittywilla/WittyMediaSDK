@@ -1314,12 +1314,16 @@
           },
           "away": {
             "type": "boolean",
-            "description": "The request came from outside the server's own network."
+            "description": "The request came from outside the server's own network. It is there on requests and on the opening of sockets."
           },
           "signIn": {
             "type": "string",
             "maxLength": 128,
             "description": "A name for the sign-in the request came with, the same until the person signs out. It isn't the session's token and opens nothing."
+          },
+          "reached": {
+            "$ref": "#/components/schemas/Reached",
+            "description": "The host and port the device used to reach the server, on requests and on the opening of sockets: for an address the module gives the same device, such as one for a second screen. Absent when it isn't known. The server says only an address it accepts itself, by its own checks of the Host header and of the proxies it trusts, and never what a header said unchecked. It comes from the device all the same: never decide with it what somebody may do."
           }
         },
         "additionalProperties": false,
@@ -1899,6 +1903,29 @@
         "required": [
           "limited",
           "kindsOff"
+        ]
+      },
+      "Reached": {
+        "type": "object",
+        "description": "Where a device reached the server.",
+        "properties": {
+          "host": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255,
+            "description": "A name or an address, an IPv6 one without brackets."
+          },
+          "port": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1,
+            "maximum": 65535
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "host",
+          "port"
         ]
       }
     },

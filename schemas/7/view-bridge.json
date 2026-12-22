@@ -656,7 +656,7 @@
       ]
     },
     "success": {
-      "description": "The answer to a request, either way round. A view's answer to a host request (back, control) is true or false. The answer to call is JSON, or an ArrayBuffer (callResult).",
+      "description": "The answer to a request, either way round. A view's answer to a host request is true or false, and for control also refused. The answer to call is JSON, or an ArrayBuffer (callResult).",
       "type": "object",
       "required": [
         "jsonrpc",
@@ -805,7 +805,7 @@
       ]
     },
     "hostRequest": {
-      "description": "Host to view, a request the view answers with {id, result: true | false}: back (the person went back: true says the view handled it, and the host does not go back itself) and control (a play, pause, seek and the rest, while the view is the active player: true says it handled it). A view with no listener, or one that doesn't answer within a second, is taken as false.",
+      "description": "Host to view, a request the view answers with {id, result}. back: the person went back; true says the view handled it, and the host does not go back itself. control: a play, pause, seek and the rest, while the view is the active player, and stop before the app closes any view. Its answer is true (done), false (not the view's: the app may act itself) or refused (the view's, and it can't be done now: the app keeps the view open and says so). The host waits a second for the answer, and 15 seconds for control with stop, showing that it is busy. A view with no listener answers false. No answer in time is false, and after stop it is refused, so that a view that still saves isn't closed. The person can always close it by hand, after a warning.",
       "type": "object",
       "required": [
         "jsonrpc",

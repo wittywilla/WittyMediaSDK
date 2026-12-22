@@ -359,6 +359,7 @@ let castTo = ''
 let hostAsked = ''
 // Asks the open view something: set by bridge().
 let askView = async () => false
+const said = (answer) => (answer === 'refused' ? 'refused, it can’t now' : answer ? 'handled' : 'not handled')
 
 /** The look of each mode, as the tokens of witty-schemas' themeTokens, for a view to set as CSS variables. */
 const THEMES = {
@@ -445,9 +446,9 @@ function views() {
         DEVICES.map((d) => el('option', { value: d.id, selected: d.id === castTo }, d.name)))),
       el('button', { type: 'button', id: 'ask-back', onclick: async () => { hostAsked = `back: ${(await askView('back')) ? 'the view handled it' : 'not handled, the host goes back'}`; $('host-asked').textContent = hostAsked } }, 'Go back'),
       ['play', 'pause', 'stop', 'next', 'previous'].map((action) =>
-        el('button', { type: 'button', className: 'control', onclick: async () => { hostAsked = `${action}: ${(await askView('control', { action })) ? 'handled' : 'not handled'}`; $('host-asked').textContent = hostAsked } }, action)),
-      el('button', { type: 'button', className: 'control', onclick: async () => { hostAsked = `seek 30: ${(await askView('control', { action: 'seek', value: 30 })) ? 'handled' : 'not handled'}`; $('host-asked').textContent = hostAsked } }, 'seek 30 s'),
-      el('button', { type: 'button', className: 'control', onclick: async () => { hostAsked = `volume 0.5: ${(await askView('control', { action: 'volume', value: 0.5 })) ? 'handled' : 'not handled'}`; $('host-asked').textContent = hostAsked } }, 'volume 50%')),
+        el('button', { type: 'button', className: 'control', onclick: async () => { hostAsked = `${action}: ${said(await askView('control', { action }))}`; $('host-asked').textContent = hostAsked } }, action)),
+      el('button', { type: 'button', className: 'control', onclick: async () => { hostAsked = `seek 30: ${said(await askView('control', { action: 'seek', value: 30 }))}`; $('host-asked').textContent = hostAsked } }, 'seek 30 s'),
+      el('button', { type: 'button', className: 'control', onclick: async () => { hostAsked = `volume 0.5: ${said(await askView('control', { action: 'volume', value: 0.5 }))}`; $('host-asked').textContent = hostAsked } }, 'volume 50%')),
     el('p', { id: 'host-asked', className: 'quiet', role: 'status' }, hostAsked),
     v.display === 'dialog' || v.gives
       ? el('p', { className: 'quiet' }, `It opens as a dialog${v.gives ? ` and gives ${v.gives}` : ''}.`)
@@ -639,12 +640,13 @@ function bridge(f, name) {
   }
   // The reader calls go to the host, with the book the page opened the view for: a view can't name another.
   for (const method of READER_CALLS) does[method] = (p) => ask('POST', '/api/reader', { person, view: name, item: reading[name] ?? null, method, params: p })
-  // The host asks the view (back, control), and the view answers true when it handled it. A view that
-  // doesn't answer within a second is taken as not having handled it.
+  // The host asks the view (back, control), and the view answers true when it handled it, or to control
+  // 'refused' when it can't now. One that doesn't answer in time didn't handle it, and refused a stop.
   askView = (method, params) => new Promise((ok) => {
     const id = ++last
-    const late = setTimeout(() => (waiting.delete(id), ok(false)), 1000)
-    waiting.set(id, (r) => (clearTimeout(late), ok(r === true)))
+    const stop = method === 'control' && params?.action === 'stop'
+    const late = setTimeout(() => (waiting.delete(id), ok(stop ? 'refused' : false)), stop ? 15000 : 1000)
+    waiting.set(id, (r) => (clearTimeout(late), ok(method === 'control' && r === 'refused' ? r : r === true)))
     port.postMessage({ jsonrpc: '2.0', id, method, ...(params && { params }) })
   })
   port.onmessage = async ({ data: q }) => {
