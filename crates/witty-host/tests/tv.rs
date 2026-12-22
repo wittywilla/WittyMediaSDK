@@ -17,11 +17,12 @@ use witty::{
     Cx, Module, Problem,
     host::{
         AllowedRequest, AuditEntry, GetItemParams, HistoryPut, LibraryEntry, LibraryNew, LibraryRename, ListAuditParams, ListItemsParams,
-        PlayChange, PlayStart, ReadItemFileParams, ReadScanFileParams, SettingsPut, StorePut, TicketRequest, TranscodeRequest,
+        PlayChange, PlayStart, ReadItemFileParams, ReadScanFileParams, SettingsPut, StorePut, TaskNew, TaskPatch, TaskPatchState,
+        TicketRequest, TranscodeRequest,
     },
     web::{HeaderMap, IntoResponse, Response, Router, StatusCode, get, header},
 };
-use witty_host::{Options, WittyHost, people};
+use witty_host::{Options, TaskState, WittyHost, people};
 use witty_hostkit::process::State as ProcessState;
 
 /// Not a test: the module. Without the variable it does nothing.
@@ -53,11 +54,40 @@ async fn child() {
             Ok::<_, Problem>(json!({"text": text, "length": text.len()}))
         })
         .identify(|cx: Cx, f| async move {
-            // Reads the first four bytes of the file it is asked about, and names it by them.
+            // Reads the first four bytes of the file it is asked about, and names it by them. The hashes it
+            // was sent are the group, and a movie has its poster beside it.
+            let group = f.hashes.as_ref().map(|h| serde_json::to_string(h).unwrap_or_default());
+            let artwork =
+                f.path.ends_with(".movie").then(|| witty::module::Artwork { poster: Some("cover.png".into()), ..Default::default() });
             let q = ReadScanFileParams { library: f.library, path: f.path, range: "bytes=0-3".into() };
             let part = cx.host().read_scan_file(&q, HeaderMap::new()).await?;
             let bytes = to_bytes(part.into_body(), 16).await.unwrap_or_default();
-            Ok(witty::module::Identified { claim: true, title: Some(String::from_utf8_lossy(&bytes).into_owned()), ..Default::default() })
+            let title = Some(String::from_utf8_lossy(&bytes).into_owned());
+            Ok(witty::module::Identified { claim: true, title, group, artwork, ..Default::default() })
+        })
+        .scan_identify_batch(|_, b: witty::module::IdentifyBatch| async move {
+            // Names each file by its path, and says in the group the folder, how many files came in the call
+            // and the hashes it was sent. A library named short or long answers one result too few or too many.
+            let (folder, count) = (b.folder.clone(), b.files.len());
+            let mut results: Vec<witty::module::Identified> = b
+                .files
+                .iter()
+                .map(|f| {
+                    let hashes = f.hashes.as_ref().map(|h| serde_json::to_string(h).unwrap_or_default()).unwrap_or_default();
+                    witty::module::Identified {
+                        claim: true,
+                        title: Some(f.path.clone()),
+                        group: Some(format!("{folder}|{count}|{hashes}")),
+                        ..Default::default()
+                    }
+                })
+                .collect();
+            match b.library.as_str() {
+                "short" => drop(results.pop()),
+                "long" => results.push(Default::default()),
+                _ => {}
+            }
+            Ok(witty::module::IdentifiedBatch { results })
         })
         .event("session.stopped", |cx: Cx, e| async move {
             cx.host().put_store("stopped", &Default::default(), &StorePut { value: e.data }).await.map(drop)
@@ -79,6 +109,14 @@ async fn child() {
         .event("activity.changed", |cx: Cx, e| async move {
             let key = format!("activity-{}", e.data["playing"]);
             cx.host().put_store(&key, &Default::default(), &StorePut { value: e.data }).await.map(drop)
+        })
+        .event("library.scan.started", |_, _| async { Ok(()) })
+        .event("library.scan.progress", |_, _| async { Ok(()) })
+        .event("library.scan.finished", |_, _| async { Ok(()) })
+        .event("task.cancelled", |cx: Cx, e| async move {
+            // It must still end the task.
+            let end = TaskPatch { state: Some(TaskPatchState::Failed), result: Some("cancelled".into()), ..Default::default() };
+            cx.host().patch_task(e.data["id"].as_str().unwrap_or_default(), &end).await
         })
         .event("wake.due", |cx: Cx, e| async move {
             let key = format!("woke-{}", e.data["key"].as_str().unwrap_or_default());
@@ -991,7 +1029,9 @@ async fn held_libraries_are_there_next_time() {
     drop(h);
     let (_e, h) = start(&everything(), json!({}), |o| o.keep = Some(k.clone()));
     let c = h.client(None);
-    assert!(c.list_libraries().await.unwrap().libraries.contains(&lib));
+    let back = c.list_libraries().await.unwrap().libraries.into_iter().find(|l| l.id == lib.id).unwrap();
+    assert_eq!((back.name.as_str(), back.kind.as_str(), back.created_at), (lib.name.as_str(), lib.kind.as_str(), lib.created_at));
+    assert!(back.item_count > 0, "it counts its items");
     assert_eq!(c.get_item(&ids[0].id, &GetItemParams::default()).await.unwrap().title, "One");
     let again = c.put_library_items(&lib.id, &vec![entry("tv://one", "One")]).await.unwrap();
     assert_eq!(again[0].id, ids[0].id);
@@ -1850,6 +1890,10 @@ async fn the_server_says_where_it_is_and_what() {
     let s = h.client_with(None, &[]).get_server().await.unwrap();
     assert_eq!((s.name.as_str(), s.version.as_str()), ("witty-host", env!("CARGO_PKG_VERSION")));
     assert!(s.address.starts_with("witty-host://") && !s.address.contains(['\\', ' ']), "{}", s.address);
+    assert!(!s.logo_consent, "a new server hasn't agreed to download logos");
+    h.stop().await;
+    let (_d, h) = start(&everything(), json!({}), |o| o.logo_consent = true);
+    assert!(h.client_with(None, &[]).get_server().await.unwrap().logo_consent);
     h.stop().await;
 }
 
@@ -2119,5 +2163,291 @@ async fn a_module_reads_the_files_beside_a_sheet_it_was_asked_about() {
     assert_eq!(scan_part(&c, &part("game/Twin.bin")).await.unwrap().2, b"ONE!", "the exact name first");
     assert_eq!(refused(scan_part(&c, &part("game/twin.BIN")).await), (404, "WM4001".into()), "two could be meant");
     assert_eq!(refused(scan_part(&c, &part("GAME/disc.bin")).await), (404, "WM4001".into()), "only the name, not the folder");
+    h.stop().await;
+}
+
+fn with_scans() -> Vec<Value> {
+    let mut all = everything();
+    all.extend([permission("scans.read"), permission("tasks")]);
+    all
+}
+
+/// The events of a module that follows scans and tasks.
+fn hears_scans() -> Value {
+    json!({"events": {"subscribe": ["library.scan.started", "library.scan.progress", "library.scan.finished", "task.cancelled"]}})
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_scan_is_told_as_it_goes_and_asked_after() {
+    let (_d, h) = start(&with_scans(), hears_scans(), |_| {});
+    let _running = h.process("").unwrap().acquire().await.unwrap();
+    let c = h.client(None);
+    let idle = c.get_library_scan("101").await.unwrap();
+    assert_eq!((idle.running, idle.scan, idle.done, idle.found, idle.started_at), (false, None, 0, 0, None));
+    assert_eq!(refused(c.get_library_scan("nope").await), (404, "WM4001".into()));
+    assert!(c.list_libraries().await.unwrap().libraries.iter().all(|l| !l.read_nfo), "a library reads no .nfo unless it is turned on");
+
+    let scan = h.scan_started("101").unwrap();
+    let now = c.get_library_scan("101").await.unwrap();
+    assert_eq!((now.running, now.scan.as_deref(), now.done, now.found), (true, Some(scan.as_str()), 0, 0));
+    assert!(now.started_at.is_some());
+    assert_eq!(delivered(&h, "library.scan.started", 1).await, [json!({"library": "101", "scan": scan})]);
+    assert!(h.scan_started("101").is_err(), "one scan at a time in a library");
+    assert_eq!(h.scan_started("nope").unwrap_err().code, "WM4001");
+
+    // At most one progress a second for each scan: the numbers are always there to ask for.
+    h.scan_progress("101", 10, 2).unwrap();
+    h.scan_progress("101", 20, 4).unwrap();
+    let now = c.get_library_scan("101").await.unwrap();
+    assert_eq!((now.done, now.found), (20, 4));
+    assert_eq!(delivered(&h, "library.scan.progress", 1).await, [json!({"library": "101", "scan": scan, "done": 10, "found": 2})]);
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(delivered(&h, "library.scan.progress", 1).await.len(), 1, "the second came within the second");
+    h.advance(Duration::from_secs(1));
+    h.scan_progress("101", 30, 6).unwrap();
+    let told = delivered(&h, "library.scan.progress", 2).await;
+    assert_eq!(told[1], json!({"library": "101", "scan": scan, "done": 30, "found": 6}));
+    assert_eq!(h.scan_progress("102", 1, 1).unwrap_err().code, "WM4001", "no scan is running there");
+
+    // It ends with its id, and then nothing runs.
+    h.scan_finished("101").unwrap();
+    let ended = delivered(&h, "library.scan.finished", 1).await;
+    assert_eq!(ended, [json!({"library": "101", "scan": scan, "added": 6, "changed": 0, "removed": 0})]);
+    assert!(!c.get_library_scan("101").await.unwrap().running);
+    assert_eq!(h.scan_finished("101").unwrap_err().code, "WM4001");
+
+    // The library says so too: its folders to a module that may write libraries, and when it was last scanned.
+    let libs = c.list_libraries().await.unwrap().libraries;
+    let films = libs.iter().find(|l| l.id == "101").unwrap();
+    assert_eq!(films.paths, ["/media/films"]);
+    assert!(!films.scanning && films.last_scan_at.is_some() && films.created_at.as_second() > 0);
+    assert!(libs.iter().any(|l| l.item_count > 0));
+    assert!(libs.iter().find(|l| l.id == "102").unwrap().last_scan_at.is_none(), "never scanned");
+    h.scan_started("102").unwrap();
+    assert!(c.list_libraries().await.unwrap().libraries.iter().find(|l| l.id == "102").unwrap().scanning);
+    let reader = h.client_with(None, &caps(&["library.read"]));
+    assert!(reader.list_libraries().await.unwrap().libraries.iter().all(|l| l.paths.is_empty()), "no folders without library.write");
+
+    // Asking needs library.read.
+    let without = h.client_with(None, &caps(&["tasks"]));
+    assert_eq!(refused(without.get_library_scan("101").await), (403, "WM2003".into()));
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_module_cancels_the_scan_of_a_library_it_holds_and_no_other() {
+    let (_d, h) = start(&with_scans(), hears_scans(), |_| {});
+    let _running = h.process("").unwrap().acquire().await.unwrap();
+    let c = h.client(None);
+    let mine = c.create_library(&LibraryNew { name: "Mine".into(), kind: "channels".into() }).await.unwrap();
+    let scan = h.scan_started(&mine.id).unwrap();
+    h.scan_started("101").unwrap();
+    // Not for a library of the server's own, which goes on; not for one that isn't there.
+    assert_eq!(refused(c.cancel_library_scan("101").await), (403, "WM4009".into()));
+    assert!(c.get_library_scan("101").await.unwrap().running);
+    assert_eq!(refused(c.cancel_library_scan("nope").await), (404, "WM4001".into()));
+    // It needs library.write.
+    let reader = h.client_with(None, &caps(&["library.read"]));
+    assert_eq!(refused(reader.cancel_library_scan(&mine.id).await), (403, "WM2003".into()));
+    assert!(c.get_library_scan(&mine.id).await.unwrap().running);
+
+    c.cancel_library_scan(&mine.id).await.unwrap();
+    assert!(!c.get_library_scan(&mine.id).await.unwrap().running);
+    let ended = delivered(&h, "library.scan.finished", 1).await;
+    assert_eq!((ended[0]["library"].as_str(), ended[0]["scan"].as_str()), (Some(mine.id.as_str()), Some(scan.as_str())));
+    // With nothing running there is nothing to cancel.
+    assert_eq!(refused(c.cancel_library_scan(&mine.id).await), (404, "WM4001".into()));
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_folder_goes_in_one_batch_with_the_hashes_asked_for() {
+    let scan = json!({"libraryKinds": ["games"], "process": "main", "identify": true, "batch": true, "hashes": ["crc32", "md5", "sha1"]});
+    let (_d, h) = start(&everything(), json!({"extends": {"scan": scan}}), |_| {});
+    // What a batch's group says: the folder, how many files came in the call, and the hashes sent.
+    let group = |g: &str| {
+        let mut p = g.splitn(3, '|');
+        (
+            p.next().unwrap().to_owned(),
+            p.next().unwrap().to_owned(),
+            serde_json::from_str::<Value>(p.next().unwrap()).unwrap_or(Value::Null),
+        )
+    };
+    let abc = json!({"crc32": "352441c2", "md5": "900150983cd24fb0d6963f7d28e17f72", "sha1": "a9993e364706816aba3e25717850c26c9cd0d89d"});
+    let nothing =
+        json!({"crc32": "00000000", "md5": "d41d8cd98f00b204e9800998ecf8427e", "sha1": "da39a3ee5e6b4b0d3255bfef95601890afd80709"});
+    // One call for each folder, and the answers come back in the order the files were given.
+    let files: [(&str, &[u8]); 3] = [("a/1.bin", b"abc"), ("b/2.bin", b"abc"), ("a/3.bin", b"")];
+    let named = h.scan_identify("games", "games", &files).await.unwrap();
+    let titles: Vec<_> = named.iter().map(|i| i.title.as_deref().unwrap()).collect();
+    assert_eq!(titles, ["a/1.bin", "b/2.bin", "a/3.bin"]);
+    let groups: Vec<_> = named.iter().map(|i| group(i.group.as_deref().unwrap())).collect();
+    assert_eq!(groups[0], ("a".to_owned(), "2".to_owned(), abc.clone()), "a/1.bin and a/3.bin came together");
+    assert_eq!(groups[1], ("b".to_owned(), "1".to_owned(), abc), "b/2.bin came alone");
+    assert_eq!(groups[2], ("a".to_owned(), "2".to_owned(), nothing), "a file of no bytes has hashes too");
+
+    // At most 512 files in a call: a larger folder comes in several.
+    let many: Vec<(String, Vec<u8>)> = (0..600).map(|n| (format!("big/{n}.bin"), vec![(n % 251) as u8])).collect();
+    let many: Vec<(&str, &[u8])> = many.iter().map(|(p, b)| (p.as_str(), b.as_slice())).collect();
+    let named = h.scan_identify("games", "games", &many).await.unwrap();
+    let counts: Vec<String> = named.iter().map(|i| group(i.group.as_deref().unwrap()).1).collect();
+    assert_eq!(
+        (named.len(), counts[0].as_str(), counts[511].as_str(), counts[512].as_str(), counts[599].as_str()),
+        (600, "512", "512", "88", "88")
+    );
+    assert_eq!(named[599].title.as_deref(), Some("big/599.bin"));
+
+    // One result for each file, or the host refuses the answer.
+    for library in ["short", "long"] {
+        let p = h.scan_identify(library, "games", &files).await.unwrap_err();
+        assert_eq!((p.status, p.code.as_str()), (400, "WM3002"), "{library}");
+        assert!(p.detail.contains("one answer for each file"), "{}", p.detail);
+    }
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn only_the_hashes_a_scan_asks_for_are_sent_with_each_file() {
+    let hashes = |g: Option<&str>| -> Value { g.map_or(json!("none"), |g| serde_json::from_str(g).unwrap()) };
+    // Without batch: one scanIdentify call for each file, with just the md5.
+    let scan = json!({"libraryKinds": ["games"], "process": "main", "identify": true, "hashes": ["md5"]});
+    let (_d, h) = start(&everything(), json!({"extends": {"scan": scan}}), |_| {});
+    let named = h.scan_identify("games", "games", &[("a.bin", b"abc"), ("b.bin", b"a")]).await.unwrap();
+    assert_eq!(hashes(named[0].group.as_deref()), json!({"md5": "900150983cd24fb0d6963f7d28e17f72"}));
+    assert_eq!(hashes(named[1].group.as_deref()), json!({"md5": "0cc175b9c0f1b6a831c399e269772661"}));
+    h.stop().await;
+    // With none asked for, none are sent.
+    let scan = json!({"libraryKinds": ["games"], "process": "main", "identify": true});
+    let (_d, h) = start(&everything(), json!({"extends": {"scan": scan}}), |_| {});
+    let named = h.scan_identify("games", "games", &[("a.bin", b"abc")]).await.unwrap();
+    assert_eq!(named[0].group, None);
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_picture_an_identified_file_names_is_taken_in_when_it_is_there() {
+    let scan = json!({"libraryKinds": ["shows"], "process": "main", "identify": true});
+    let (_d, h) = start(&everything(), json!({"extends": {"scan": scan}}), |_| {});
+    // The poster is named in lower case, and lies beside the file in capitals: the one file that differs only so.
+    h.scan_folder_file("shows", "show/COVER.PNG", &png(10));
+    h.scan_identify("shows", "shows", &[("show/a.movie", b"MOVIE")]).await.unwrap();
+    let taken = h.artwork();
+    assert_eq!(taken.len(), 1, "{taken:?}");
+    let a = &taken[0];
+    assert_eq!(
+        (a.library.as_str(), a.path.as_str(), a.kind.as_str(), a.file.as_str(), a.size),
+        ("shows", "show/a.movie", "poster", "show/COVER.PNG", 18)
+    );
+
+    // A picture that isn't beside it, and one that isn't a picture, are skipped without a word.
+    h.scan_folder_file("shows", "text/cover.png", b"not a picture at all");
+    h.scan_identify("shows", "shows", &[("other/b.movie", b"MOVIE"), ("text/c.movie", b"MOVIE")]).await.unwrap();
+    assert_eq!(h.artwork(), taken);
+    h.stop().await;
+}
+
+/// Waits until a task is no longer running.
+async fn ended(h: &WittyHost, id: &str) -> witty_host::Task {
+    for _ in 0..250 {
+        let t = h.tasks().into_iter().find(|t| t.id == id).unwrap();
+        if t.state != TaskState::Running {
+            return t;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    panic!("it never ended: {:?}", h.record().since(0));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_task_runs_is_told_to_stop_and_ends_with_a_result() {
+    let (_d, h) = start(&with_scans(), hears_scans(), |_| {});
+    let _running = h.process("").unwrap().acquire().await.unwrap();
+    let c = h.client(None);
+    let new = |title: &str, cancellable: bool| TaskNew { title: title.into(), detail: None, cancellable: Some(cancellable) };
+    let patch = |v: Value| -> TaskPatch { serde_json::from_value(v).unwrap() };
+
+    let id = c.create_task(&TaskNew { detail: Some("starting".into()), ..new("Importing", true) }).await.unwrap().id;
+    let t = h.tasks().into_iter().find(|t| t.id == id).unwrap();
+    assert_eq!(
+        (t.title.as_str(), t.detail.as_deref(), t.cancellable, t.state, t.progress, t.process.as_str()),
+        ("Importing", Some("starting"), true, TaskState::Running, None, "main")
+    );
+    c.patch_task(&id, &patch(json!({"progress": 0.5, "detail": "half"}))).await.unwrap();
+    let t = &h.tasks()[0];
+    assert_eq!((t.progress, t.detail.as_deref(), t.state), (Some(0.5), Some("half"), TaskState::Running));
+    c.patch_task(&id, &patch(json!({"state": "running"}))).await.unwrap();
+    assert_eq!(h.tasks()[0].state, TaskState::Running);
+
+    // What doesn't fit.
+    let (long, longer) = ("x".repeat(81), "x".repeat(201));
+    for (what, bad) in [("no title", new("", false)), ("a long title", new(&long, false))] {
+        assert_eq!(refused(c.create_task(&bad).await), (400, "WM3002".into()), "{what}");
+    }
+    assert_eq!(refused(c.create_task(&TaskNew { detail: Some(longer.clone()), ..new("A", false) }).await), (400, "WM3002".into()));
+    for (what, bad) in [
+        ("progress over 1", json!({"progress": 1.5})),
+        ("progress under 0", json!({"progress": -0.5})),
+        ("a long detail", json!({"detail": longer})),
+        ("a long result", json!({"result": "x".repeat(201)})),
+    ] {
+        assert_eq!(refused(c.patch_task(&id, &patch(bad)).await), (400, "WM3002".into()), "{what}");
+    }
+    c.create_task(&new(&"T".repeat(80), false)).await.unwrap();
+    assert_eq!(h.tasks().len(), 2);
+
+    // It ends, and then it can't be changed.
+    c.patch_task(&id, &patch(json!({"state": "done", "result": "Imported 3 files"}))).await.unwrap();
+    let t = &h.tasks()[0];
+    assert_eq!((t.state, t.result.as_deref()), (TaskState::Done, Some("Imported 3 files")));
+    assert_eq!(refused(c.patch_task(&id, &patch(json!({"progress": 1.0}))).await), (404, "WM4001".into()));
+    assert_eq!(refused(c.patch_task("task-99", &patch(json!({"progress": 1.0}))).await), (404, "WM4001".into()));
+
+    // Another module's tasks aren't this one's to see or change, and don't count against its 16.
+    let other = h.client_as_module("other", &caps(&["tasks"]));
+    let theirs = other.create_task(&new("Theirs", false)).await.unwrap().id;
+    assert_eq!(refused(c.patch_task(&theirs, &patch(json!({"state": "done"}))).await), (404, "WM4001".into()));
+    assert_eq!(h.tasks().into_iter().find(|t| t.id == theirs).unwrap().state, TaskState::Running);
+    assert_eq!(refused(other.patch_task(&id, &patch(json!({"progress": 0.1}))).await), (404, "WM4001".into()));
+
+    // It needs the capability.
+    let without = h.client_with(None, &caps(&["library.read"]));
+    assert_eq!(refused(without.create_task(&new("A", false)).await), (403, "WM2003".into()));
+    assert_eq!(refused(without.patch_task(&id, &patch(json!({"progress": 0.1}))).await), (403, "WM2003".into()));
+
+    // At most 16 open: one more is refused, and a task that ended frees its place.
+    let open = h.tasks().iter().filter(|t| t.module == "test" && t.state == TaskState::Running).count();
+    let mut ids = vec![];
+    for _ in open..16 {
+        ids.push(c.create_task(&new("Busy", false)).await.unwrap().id);
+    }
+    assert_eq!(refused(c.create_task(&new("One too many", false)).await), (429, "WM4033".into()));
+    c.patch_task(&ids[0], &patch(json!({"state": "failed", "result": "No luck"}))).await.unwrap();
+    ids.push(c.create_task(&new("Room again", false)).await.unwrap().id);
+    assert_eq!(refused(c.create_task(&new("One too many", false)).await), (429, "WM4033".into()));
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_cancel_from_the_tasks_page_tells_the_module_which_still_ends_the_task() {
+    let (_d, h) = start(&with_scans(), hears_scans(), |_| {});
+    let _running = h.process("").unwrap().acquire().await.unwrap();
+    let c = h.client(None);
+    let id = c.create_task(&TaskNew { title: "Importing".into(), detail: None, cancellable: Some(true) }).await.unwrap().id;
+    let fixed = c.create_task(&TaskNew { title: "Can't stop".into(), detail: None, cancellable: None }).await.unwrap().id;
+    assert_eq!(h.cancel_task(&fixed).unwrap_err().status, 400, "a task that wasn't made cancellable");
+    assert_eq!(h.cancel_task("task-99").unwrap_err().code, "WM4001");
+
+    h.cancel_task(&id).unwrap();
+    assert_eq!(delivered(&h, "task.cancelled", 1).await, [json!({"id": id})]);
+    // The module, told, ended the task itself: the host doesn't.
+    let t = ended(&h, &id).await;
+    assert_eq!((t.state, t.result.as_deref()), (TaskState::Failed, Some("cancelled")));
+    assert_eq!(h.cancel_task(&id).unwrap_err().code, "WM4001", "it has ended");
+
+    // What the process left open fails when it stops.
+    assert_eq!(h.tasks().iter().find(|t| t.id == fixed).unwrap().state, TaskState::Running);
+    h.processes()["main"].stop().await;
+    let t = h.tasks().into_iter().find(|t| t.id == fixed).unwrap();
+    assert_eq!((t.state, t.result.as_deref()), (TaskState::Failed, Some("the module stopped")));
     h.stop().await;
 }

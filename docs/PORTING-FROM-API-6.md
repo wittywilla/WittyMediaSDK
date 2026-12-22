@@ -115,7 +115,7 @@ with `witty_hostkit::catalog::read_catalog`, and a module's withdrawals with `wi
 
 ## Checking a port
 
-- `witty check --strict` and `witty test` pass, on the low-end profile.
+- `witty check --strict` and `witty test` pass: idle near zero (a failure otherwise), and any busy warning either fixed or explained.
 - Every old Go test has its Rust test, and the module's rows in the parity inventory (WittyMediaServer's
   `docs/plans/PARITY.md`) are each marked with the test that proves them.
 - No `.go` file is left in the repository.

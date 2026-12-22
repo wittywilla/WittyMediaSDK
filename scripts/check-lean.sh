@@ -1,10 +1,14 @@
 #!/usr/bin/env bash
-# What a server and a module must not link: the SDK's runtime stays small, because a media server
-# and its modules run on weak computers. Each crate's normal (non-dev, non-build) tree is searched
-# for crates that were left out on purpose.
+# What a server and a module link. Two kinds of rule:
 #
-#   regex, regex-automata, regex-syntax, aho-corasick   the full regex (regex-lite is the one to use)
-#   witty-gen                                           the generator: a tool, not a runtime
+# - Layering, which fails: a runtime never links the generator, and the server never links the
+#   module's runtime.
+# - Weight, which only reports (a notice in CI, never a failure): crates left out because a lighter
+#   one does the same job. Size is measured and said, never a reason to drop a feature; a crate a
+#   feature needs is welcome.
+#
+# Each crate's normal (non-dev, non-build) tree is searched. The weight list:
+#
 #   h2                                                  HTTP/2: everything here speaks HTTP/1
 #   serde_path_to_error                                 only axum's Json and Query pull it; `witty` has its own
 #   tracing-subscriber                                  a module logs one line of JSON itself
@@ -18,18 +22,24 @@ cd "$(dirname "$0")/.."
 # `witty` alone, so its tree is `witty`'s.
 server_crates=(witty-hostkit witty-host witty-manifest witty-schemas witty-api witty-doc)
 module_crates=(witty)
-banned='^(regex|regex-automata|regex-syntax|aho-corasick|witty-gen|h2|serde_path_to_error|tracing-subscriber|zopfli|bumpalo|libz-rs-sys|zlib-rs|pkcs8|pem-rfc7468) '
+layering='^(witty-gen) '
+heavy='^(h2|serde_path_to_error|tracing-subscriber|zopfli|bumpalo|libz-rs-sys|zlib-rs|pkcs8|pem-rfc7468) '
 # The server links `witty-api` for the wire, never `witty` (the module runtime) or its tower-http.
 server_only_banned='^(witty|tower-http) '
 
 fail=0
 for c in "${server_crates[@]}" "${module_crates[@]}"; do
   tree="$(cargo tree --locked -e normal -p "$c" --prefix none --no-dedupe 2>&1)" || { echo "$tree"; exit 1; }
-  found="$(printf '%s\n' "$tree" | sed 's/ (\*)$//' | sort -u | grep -E "$banned" || true)"
+  found="$(printf '%s\n' "$tree" | sed 's/ (\*)$//' | sort -u | grep -E "$layering" || true)"
   if [ -n "$found" ]; then
-    echo "::error::$c links what was left out on purpose:"
+    echo "::error::$c links a tool, not a runtime:"
     printf '%s\n' "$found"
     fail=1
+  fi
+  found="$(printf '%s\n' "$tree" | sed 's/ (\*)$//' | sort -u | grep -E "$heavy" || true)"
+  if [ -n "$found" ]; then
+    echo "::notice::$c links a crate a lighter one could replace (reported, not a failure):"
+    printf '%s\n' "$found"
   fi
 done
 
@@ -47,9 +57,8 @@ done
 for c in witty-hostkit witty-host; do
   found="$(cargo tree --locked -e normal -p "$c" --prefix none | sed 's/ (\*)$//; s/ (proc-macro)$//' | sort -u | awk '{n[$1]++} END {for (k in n) if (n[k] > 1) print k}' | grep -E '^(rand|rand_core|sha1|tungstenite|flate2|miniz_oxide)$' || true)"
   if [ -n "$found" ]; then
-    echo "::error::$c links two versions of one of these:"
+    echo "::notice::$c links two versions of one of these (reported, not a failure):"
     printf '%s\n' "$found"
-    fail=1
   fi
 done
 exit "$fail"

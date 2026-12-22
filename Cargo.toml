@@ -43,6 +43,9 @@ regex = "1"
 schemars = { version = "1.2", features = ["preserve_order", "jiff02"] }
 thiserror = "2"
 sha2 = "0.10"
+sha1 = "0.10"
+md-5 = "0.10"
+crc32fast = "1"
 tokio = { version = "1", default-features = false }
 axum = { version = "0.8", default-features = false }
 hyper = { version = "1", features = ["client", "http1"] }
@@ -72,7 +75,7 @@ tokio-stream = { version = "0.1", features = ["sync"] }
 tokio-tungstenite = { version = "0.29", default-features = false, features = ["handshake"] }
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 
-# The browser's frame (witty-screens-wasm): built for speed, like the rest.
+# The browser's frame (witty-screens-wasm): built for speed; its size is measured and reported.
 [profile.wasm]
 inherits = "release"
 opt-level = 3

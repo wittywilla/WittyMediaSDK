@@ -661,6 +661,12 @@
             "disk": {
               "description": "Quota of the module's data folder.",
               "$ref": "#/$defs/size"
+            },
+            "reason": {
+              "description": "Why the process needs this much while it works (converting a large book, say), shown to administrators. A process with a reason isn't counted in the module's low-end total; its memory limit still holds it, and with nothing to do it must still use next to nothing.",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
             }
           }
         }
@@ -949,6 +955,10 @@
               "description": "The host sends files to scanIdentify during a scan. Without it, only describe is used, for files the host itself claims.",
               "type": "boolean"
             },
+            "batch": {
+              "description": "The host sends the files of a folder in one scanIdentifyBatch call, 1 to 512 at a time, in place of one scanIdentify call for each. The module answers each file, in the same order. Needs identify.",
+              "type": "boolean"
+            },
             "extensions": {
               "description": "File name endings, lower case, that the module recognises beyond the host's own. The host sends only files with these endings, or of the library kinds listed, to scanIdentify.",
               "type": "array",
@@ -957,6 +967,21 @@
               "items": {
                 "type": "string",
                 "pattern": "^\\.[a-z0-9]{1,10}$"
+              }
+            },
+            "hashes": {
+              "description": "Hashes of each file the host sends to scanIdentify, in Identify.hashes, in lower case hex: crc32, md5 and sha1, one to three of them, once each. The host reads the file once and caches them by path, size and modified time. Needs identify.",
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 3,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "enum": [
+                  "crc32",
+                  "md5",
+                  "sha1"
+                ]
               }
             },
             "facets": {

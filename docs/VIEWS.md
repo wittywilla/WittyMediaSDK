@@ -21,7 +21,7 @@ const witty = await connect()
 | `witty.image(item, { kind, width })` | The address of an item's picture, below. |
 | `witty.pickImage({ kind: "logo", query? })` | Opens the host's logo chooser, below. |
 | `witty.save({ name, type, data })` | Saves a file the view made, below. |
-| `witty.storage.get/set/remove/keys` | What the view keeps on this device, below. |
+| `witty.storage.get/set/remove/keys` | What the module keeps for the person, below. |
 | `witty.settings.get/save`, `witty.on('settings', fn)` | The person's own settings of the module, below. |
 | `witty.socket(operation, { path, query })` | Opens a WebSocket to one of the module's routes, below. |
 | `witty.media(operation, { path, query })` | The address of audio or video one of the module's routes streams, below. |
@@ -56,11 +56,11 @@ img.src = URL.createObjectURL(new Blob([png], { type: 'image/png' }))
 
 ## What a view keeps: `witty.storage`
 
-`witty.storage.get(key)`, `.set(key, value)`, `.remove(key)` and `.keys()` keep small things for the view on this device (its last filter, a collapsed panel), scoped to **the device, the person, the module and the view**: no other view or person sees them.
+`witty.storage.get(key)`, `.set(key, value)`, `.remove(key)` and `.keys()` keep small things for the person (a last filter, a collapsed panel), scoped to **the person and the module**: every view of the module shares them, and no other module or person sees them. The server keeps them, so they follow the person to each device. Prefix a key with the view's name when only one view should use it.
 
 - A key is 1 to 128 characters. A value is any JSON (`get` answers `undefined` for a key that isn't kept).
-- A view keeps at most **64 KB in all**: every key and value, written out as JSON. A `set` that would go over is refused with **WM4021** and changes nothing; the bridge also refuses a single value of more than 64 KB before it sends it.
-- It is not synchronised between devices and may be cleared with the app's data. Keep what matters in the module (a route) or in settings.
+- A value is at most **64 KiB**, and a module keeps at most **1 MiB for each person**: every key and value, written out as JSON. A `set` that would go over is refused with **WM4021** and changes nothing; the bridge also refuses a single value of more than 64 KiB before it sends it.
+- In WittyMediaServer it lives at the server's `/api/v2/modules/<id>/storage/`, so a module's own routes can't start with `storage/` (WM1032). It goes when the module is removed. Keep what the module itself needs in the module (a route), not here.
 - WittyStudio keeps it in memory, for the person chosen above the view, until Studio stops.
 
 ## The person's settings: `witty.settings`
@@ -113,7 +113,7 @@ A view can't open connections itself, so a live page (a chat, a player's progres
 
 How it works, and what is held to:
 
-- The bridge answers `{ url }`, a `ws://` or `wss://` address on the host, signed for that person, view and route. It works for **60 seconds to connect**, and the open connection lasts on. The view's `connect-src` allows exactly that address's prefix and nothing else.
+- The bridge answers `{ url }`, a `ws://` or `wss://` address of the module's own route under `/api/v2/modules/<id>/`, signed for that person, view and route. It works for **60 seconds and one connection**, and the open connection lasts on: an address seen later in a log can't be used again. The view's `connect-src` allows exactly that address's prefix and nothing else.
 - The host passes the frames both ways to the module's process: an HTTP/1.1 upgrade over the module's local socket (a Unix socket, a named pipe on Windows), made by `witty-hostkit`, which WittyHost and the media server share.
 - A message is at most **1 MB** (the host closes the socket with code 1009 and WM5008). A module has at most **64 sockets open** (WM5007). The host pings, and closes a socket with nothing heard for **30 seconds** (code 1001, WM5009). A connection with a wrong, changed, expired or another person's address is refused (WM2009).
 - A module whose process stops or crashes closes its sockets (code 1011). A socket that is open counts as busy: the process isn't stopped for being idle.
@@ -128,7 +128,7 @@ video.src = await witty.media('clip', { path: { id: 4 } })
 ```
 
 - The operation is a **GET** route of the module's own, not a socket, that streams the bytes and **answers a `Range`** as a file does (`206`, `Content-Range`, `Accept-Ranges: bytes`), so the player can seek. `x-witty-auth` is `user` or `ticket`; a route for administrators is refused to anyone else.
-- The address is signed for that person, view and route and **works for about 10 minutes**: ask again when it has run out (a media element that fails to load is the time). The host passes the request, with its `Range`, `If-Range` and `If-None-Match`, to the module's process and the answer back **as it comes**, so nothing is held whole. The process isn't stopped while a stream is open.
+- The address is the module's own route under `/api/v2/modules/<id>/`, signed for that person, view and route, and **works for up to an hour**: ask again when it has run out (a media element that fails to load is the time). The host passes the request, with its `Range`, `If-Range` and `If-None-Match`, to the module's process and the answer back **as it comes**, so nothing is held whole. The process isn't stopped while a stream is open.
 - The view's `media-src` (and `img-src`, so the address works for an image too) allow exactly that address's prefix, and `blob:`. Nothing else outside the view.
 - A mismatched, changed, expired or another person's address is refused (WM2009). `witty dev` does the same for the made-up person chosen above the view.
 
@@ -154,7 +154,7 @@ A view's content rules allow its own files and nothing from outside, so the serv
 
 - `kind` is `"poster"` (the poster or cover, the default), `"backdrop"`, `"logo"` or `"thumbnail"` (the title's logo, which a module may set with `putItemPicture`). `width` is at most 4096.
 - `kind: "motion"` is the item's motion clip, the video of a live photo, for a `<video>`'s `src` (`width` is ignored): `video.src = (await witty.image(item.id, { kind: 'motion' })).url`. An item with no clip is answered with an error, code `WM4008`, not an address, so catch it and leave the Live button out. The view's `media-src` has the server's address for it and nothing else outside the view.
-- The address serves that item's picture to this view, for the person looking, and only if they may see the item. In WittyMediaServer it is the server's own `/api/items/{id}/image` with a signed ticket. It works for at most 10 minutes, so ask again when it has run out (an `<img>` that fails to load is the time).
+- The address serves that item's picture to this view, for the person looking, and only if they may see the item. In WittyMediaServer it is the server's signed image address. It works for up to an hour, so ask again when it has run out (an `<img>` that fails to load is the time).
 - The server's address is in the view's `img-src`, so `img.src = url` works with no more in the manifest.
 
 ```js

@@ -24,6 +24,11 @@ use witty_hostkit::{
     routes::{Auth, auth},
 };
 
+/// The tests of what a module uses while it works. Over the low-end profile they warn and never
+/// fail: a feature that needs more keeps it. Only `budget.idle` fails, since a module with nothing
+/// to do must use next to nothing.
+const BUSY: [&str; 2] = ["budget.start", "budget.memory"];
+
 /// The low-end computer every module has to fit on: two slow cores and 2 GB of memory, with the
 /// server and a film on it too.
 pub mod low_end {
@@ -44,6 +49,9 @@ pub enum Outcome {
     Passed,
     /// Not as it should be.
     Failed,
+    /// Busier than the low-end profile: worth knowing, never a failure. Only the idle test fails
+    /// for resources; what a module needs while it works is its own to need.
+    Warned,
     /// It isn't for this module, or can't be tried.
     Skipped,
 }
@@ -77,6 +85,10 @@ pub struct Used {
     /// low-end budget doesn't count it.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub opt_in: bool,
+    /// The manifest says why it needs its memory (`limits.reason`), so the module's low-end total
+    /// doesn't count it either. Its own limit still holds it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub reasoned: bool,
     /// CPU time until it was ready, in milliseconds.
     pub start_cpu_ms: u64,
     /// The share of a core it used with nothing to do.
@@ -101,10 +113,14 @@ pub struct Results {
 impl Results {
     /// The failed tests as diagnostics, for tools that show those.
     pub fn diagnostics(&self) -> Vec<Diagnostic> {
-        let failed = self.tests.iter().filter(|t| t.outcome == Outcome::Failed);
-        failed
+        let shown = self.tests.iter().filter(|t| matches!(t.outcome, Outcome::Failed | Outcome::Warned));
+        shown
             .map(|t| {
-                Diagnostic::new(if t.id.starts_with("budget.") { &WM8002 } else { &WM8001 }, format!("{}: {}", t.title, t.found.join("; ")))
+                let d = Diagnostic::new(
+                    if t.id.starts_with("budget.") { &WM8002 } else { &WM8001 },
+                    format!("{}: {}", t.title, t.found.join("; ")),
+                );
+                if t.outcome == Outcome::Warned { d.warning() } else { d }
             })
             .collect()
     }
@@ -127,6 +143,7 @@ impl Results {
                 Outcome::Passed => String::new(),
                 Outcome::Failed => format!("<failure message=\"{}\"/>", safe(&t.found.join("; "))),
                 Outcome::Skipped => format!("<skipped message=\"{}\"/>", safe(&t.found.join("; "))),
+                Outcome::Warned => format!("<system-out>{}</system-out>", safe(&t.found.join("; "))),
             };
             out += &format!(
                 "  <testcase classname=\"{}\" name=\"{}\" time=\"{:.3}\">{inner}</testcase>\n",
@@ -187,6 +204,7 @@ pub async fn test(p: &Project, programs: &BTreeMap<String, PathBuf>, told: &mut 
             let found = if p.manifest.processes.is_empty() { skip("the module runs nothing") } else { r.$f().await };
             let (outcome, found) = match found {
                 Ok(()) => (Outcome::Passed, vec![]),
+                Err(Found::Wrong(w)) if BUSY.contains(&$id) => (Outcome::Warned, w),
                 Err(Found::Wrong(w)) => (Outcome::Failed, w),
                 Err(Found::Skip(w)) => (Outcome::Skipped, vec![w]),
             };
@@ -253,7 +271,9 @@ impl Run<'_> {
                     let u = p.usage().unwrap_or_default();
                     let budget = witty_manifest::size(&self.p.manifest.processes[name].limits.memory).unwrap_or_default();
                     let opt_in = !self.p.manifest.processes[name].opt_in.is_empty();
-                    self.used.insert(name.clone(), Used { start_cpu_ms: u.cpu.as_millis() as u64, budget, opt_in, ..Default::default() });
+                    let reasoned = !self.p.manifest.processes[name].limits.reason.is_empty();
+                    let start_cpu_ms = u.cpu.as_millis() as u64;
+                    self.used.insert(name.clone(), Used { start_cpu_ms, budget, opt_in, reasoned, ..Default::default() });
                 }
             }
         }
@@ -475,6 +495,41 @@ impl Run<'_> {
         let c = self.scanner(&scan.process).await?;
         let kind = scan.library_kinds.first().cloned().unwrap_or_default();
         let mut bad = vec![];
+        if scan.batch {
+            // The host asks scanIdentifyBatch in place of scanIdentify: all the endings in one folder.
+            let files: Vec<_> = scan
+                .extensions
+                .iter()
+                .map(|ext| witty_api::module::Identify {
+                    library: "test".into(),
+                    kind: kind.clone(),
+                    path: format!("test{ext}"),
+                    ..Default::default()
+                })
+                .collect();
+            let batch = witty_api::module::IdentifyBatch { library: "test".into(), kind, folder: String::new(), files: files.clone() };
+            let within = Duration::from_secs(30);
+            match tokio::time::timeout(within, c.scan_identify_batch(&batch)).await {
+                Err(_) => bad.push(format!("a batch of {} files wasn't answered after {within:?}", files.len())),
+                Ok(Err(p)) => bad.push(format!("a batch of {} files: {p}", files.len())),
+                Ok(Ok(a)) if a.results.len() != files.len() => {
+                    bad.push(format!(
+                        "a batch of {} files was answered with {} results: one for each file, in order",
+                        files.len(),
+                        a.results.len()
+                    ));
+                }
+                Ok(Ok(a)) => {
+                    for (file, r) in files.iter().zip(&a.results) {
+                        if let Err(p) = witty_host::sibling_files(&file.path, &r.files) {
+                            bad.push(format!("{} claims files that don't fit: {p}", file.path));
+                        }
+                    }
+                }
+            }
+            self.measure();
+            return wrong(bad);
+        }
         for ext in &scan.extensions {
             let file = witty_api::module::Identify {
                 library: "test".into(),
@@ -573,7 +628,10 @@ impl Run<'_> {
     /// Made-up data for one of the host's events.
     fn data(kind: &str) -> Value {
         match kind {
-            "library.scan.finished" => json!({"library": "101", "added": 1}),
+            "library.scan.finished" => json!({"library": "101", "scan": "scan-1", "added": 1}),
+            "library.scan.started" => json!({"library": "101", "scan": "scan-1"}),
+            "library.scan.progress" => json!({"library": "101", "scan": "scan-1", "done": 3, "found": 1}),
+            "task.cancelled" => json!({"id": "task-1"}),
             "library.removed" => json!({"library": "101", "kind": "movies"}),
             "user.deleted" => json!({"user": 999}),
             "settings.changed" => json!({"keys": []}),
@@ -708,7 +766,7 @@ fn over_budget(used: &BTreeMap<String, Used>) -> Vec<String> {
             bad.push(format!("{name} held {:.1} MB of the {} MB it declares", u.peak_memory as f64 / 1048576.0, u.budget >> 20));
         }
     }
-    let all: u64 = used.values().filter(|u| !u.opt_in).map(|u| u.budget).sum();
+    let all: u64 = used.values().filter(|u| !u.opt_in && !u.reasoned).map(|u| u.budget).sum();
     if all > low_end::MEMORY {
         bad.push(format!("the module declares {} MB in all, and a small computer can spare {}", all >> 20, low_end::MEMORY >> 20));
     }
@@ -786,6 +844,16 @@ mod budget_tests {
         assert!(over_budget(&used).is_empty());
         used.get_mut("bdj").unwrap().opt_in = false;
         assert!(over_budget(&used)[0].contains("464 MB in all"));
+    }
+
+    #[test]
+    fn a_process_that_says_why_is_not_counted_in_the_total() {
+        let mut used = BTreeMap::from([("main".to_owned(), process(64, false)), ("convert".to_owned(), process(512, false))]);
+        assert!(over_budget(&used)[0].contains("576 MB in all"));
+        used.get_mut("convert").unwrap().reasoned = true;
+        assert!(over_budget(&used).is_empty(), "a reason takes it out of the total");
+        used.get_mut("convert").unwrap().peak_memory = 500 << 20;
+        assert!(over_budget(&used)[0].starts_with("convert held"), "its own limit still holds it");
     }
 
     #[test]

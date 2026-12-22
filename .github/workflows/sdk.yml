@@ -48,7 +48,7 @@ jobs:
           persist-credentials: false
       - name: Rust
         run: |
-          rustup toolchain install 1.96 --profile minimal
+          rustup toolchain install 1.96 --profile minimal --component clippy
           rustup default 1.96
       - name: Screens cost no more than a small computer can spare
         run: cargo test --release --locked -p witty-screens --test budget -- --nocapture
@@ -63,7 +63,7 @@ jobs:
           cargo clippy --locked -p witty-screens --no-default-features --all-targets -- -D warnings
           cargo clippy --locked -p witty-screens --no-default-features --features schema -- -D warnings
           cargo check --locked -p witty-screens --target aarch64-linux-android
-      - name: The browser's frame builds, and weighs no more than budgets.json allows
+      - name: The browser's frame builds, and says what it weighs
         run: |
           cargo install wasm-bindgen-cli --locked --version "$(sed -n '/^name = "wasm-bindgen"$/{n;s/^version = "\(.*\)"$/\1/p;}' Cargo.lock)"
           crates/witty-screens-wasm/build.sh

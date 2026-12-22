@@ -132,6 +132,14 @@ Say whether a file belongs to the module, and what it is.
 
 Takes `Identify`. Answers 200: `Identified`.
 
+## scanIdentifyBatch
+
+`POST /v1/scan/identify-batch`
+
+Say whether each file of a folder belongs to the module, and what it is, all at once.
+
+Takes `IdentifyBatch`. Answers 200: `IdentifiedBatch`.
+
 ## scanDescribe
 
 `POST /v1/scan/describe`

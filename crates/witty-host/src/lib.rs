@@ -7,6 +7,7 @@
 
 mod browse;
 mod folders;
+mod hashes;
 mod held;
 mod host;
 mod made;
@@ -19,7 +20,7 @@ mod transcode;
 
 pub use transcode::Limits as SessionLimits;
 
-pub use host::{Activity, Wake};
+pub use host::{Activity, ScanArtwork, Task, TaskState, Wake};
 pub use reader::{Asset, BOOKS, Book, Readers, Report};
 pub use record::{Entry, Kind, Record};
 pub use stats::Viewers;
@@ -54,6 +55,9 @@ use witty_hostkit::{
     token::{self, Claims, Signer},
 };
 use witty_manifest::Manifest;
+
+/// The most files of one folder in a scanIdentifyBatch call.
+const MOST_BATCH: usize = 512;
 
 /// What WittyHost can report.
 pub const CODES: &[Code] = &[
@@ -179,9 +183,9 @@ pub const CODES: &[Code] = &[
     },
     Code {
         code: "WM4021",
-        title: "The view's storage is full",
-        explain: "A view keeps at most 64 KB with witty.storage, for each device, person, module and view, counting every key and value written out as JSON. A set that would go over is refused and changes nothing. A key is 1 to 128 characters.",
-        fix: "Remove what the view no longer needs with storage.remove, or keep less.",
+        title: "The module's storage is full",
+        explain: "witty.storage keeps at most 1 MiB for each person and module, shared by all the module's views and synchronised between the person's devices, counting every key and value written out as JSON, and at most 64 KiB a value. A set that would go over is refused and changes nothing. A key is 1 to 128 characters.",
+        fix: "Remove what the module's views no longer need with storage.remove, or keep less.",
     },
     Code {
         code: "WM4022",
@@ -200,6 +204,12 @@ pub const CODES: &[Code] = &[
         title: "Library not installed",
         explain: "findLibrary: the module lists the library in its libraries permission, but the host found no installed copy in the system's library locations.",
         fix: "Install the library on the server's computer, or let the module do without it.",
+    },
+    Code {
+        code: "WM4033",
+        title: "Too many tasks",
+        explain: "A module may have at most 16 tasks open (running) on the host's Tasks page at once (createTask). A call that would make a 17th is refused with 429 and changes nothing. A task that has ended with done or failed no longer counts.",
+        fix: "End a task with patchTask (state done or failed) first, or show one task for several things.",
     },
     Code {
         code: "WM4020",
@@ -254,6 +264,9 @@ pub struct Options {
     pub provided_routes: Vec<ProvidedRoute>,
     /// How many play sessions are active on the server at the start, made by [`playing`](Self::playing).
     pub playing: u32,
+    /// Whether the server's owner agreed to download logos, which `getServer` says, made by
+    /// [`logo_consent`](Self::logo_consent). No, by default, as on a new server.
+    pub logo_consent: bool,
 }
 
 /// The id of the made-up module that provides the features [`Options::provide`] makes.
@@ -329,6 +342,7 @@ impl Options {
             provided: vec![],
             provided_routes: vec![],
             playing: 0,
+            logo_consent: false,
         }
     }
 
@@ -423,6 +437,13 @@ impl Options {
     #[must_use]
     pub fn playing(mut self, n: u32) -> Self {
         self.playing = n;
+        self
+    }
+
+    /// Says the server's owner agreed (or not) to download logos, as `getServer` answers.
+    #[must_use]
+    pub fn logo_consent(mut self, agreed: bool) -> Self {
+        self.logo_consent = agreed;
         self
     }
 
@@ -565,7 +586,9 @@ impl WittyHost {
                     if matches!(state, State::Stopped | State::Waiting | State::Disabled)
                         && let Some(h) = this.get().and_then(Weak::get)
                     {
-                        h.state().activities.retain(|_, a| a.process != changed.1);
+                        let mut s = h.state();
+                        s.activities.retain(|_, a| a.process != changed.1);
+                        s.fail_open_tasks(&changed.1);
                     }
                 }),
             };
@@ -719,12 +742,22 @@ impl WittyHost {
 
     /// Like [`client`](Self::client), with these capabilities and no others.
     pub fn client_with(&self, person: Option<&Person>, capabilities: &[String]) -> api::HostClient {
+        self.client_of(&self.0.o.manifest.id, person, capabilities)
+    }
+
+    /// A client as another module's process would be, with these capabilities: for trying what the
+    /// module may not touch of another's, such as its tasks.
+    pub fn client_as_module(&self, module: &str, capabilities: &[String]) -> api::HostClient {
+        self.client_of(module, None, capabilities)
+    }
+
+    fn client_of(&self, module: &str, person: Option<&Person>, capabilities: &[String]) -> api::HostClient {
         let name = self.0.o.manifest.main().unwrap_or("main").to_owned();
         let mut capabilities = capabilities.to_vec();
         if let Some(p) = person {
             capabilities.retain(|c| p.admin || !["library.write", "users.read"].contains(&c.as_str()));
         }
-        let claims = Claims { module: self.0.o.manifest.id.clone(), process: name, person: person.map(|p| self.known(p)), capabilities };
+        let claims = Claims { module: module.to_owned(), process: name, person: person.map(|p| self.known(p)), capabilities };
         let t = self.0.signer.mint(claims, token::PROCESS).0;
         let bearer = witty_api::rt::bearer(&t).expect("a token is a header");
         api::HostClient(witty_api::rt::Caller::new(witty_api::rt::Http::new(&self.0.at), bearer))
@@ -1161,28 +1194,141 @@ impl WittyHost {
         l.client(&self.asked(person, name, Duration::from_secs(30)))?.ui_source(id, r).await
     }
 
-    /// Asks the module whether each file belongs to it, as a server does in a scan: one scanIdentify
-    /// call per `(path, bytes)` of `files`, in order, in `library` of `kind`. For ten minutes after
-    /// each call the module may read that path's bytes with `readScanFile`, and the files that [`scan_folder_file`](Self::scan_folder_file) put directly beside it.
+    /// Asks the module whether each file belongs to it, as a server does in a scan, in `library` of `kind`,
+    /// and gives the answers in the order of `files`. For ten minutes after a file is sent the module may read its
+    /// bytes with `readScanFile`, and the files that [`scan_folder_file`](Self::scan_folder_file) put directly beside it.
+    ///
+    /// - Without `extends.scan.batch` in the manifest, that is one scanIdentify call for each
+    ///   `(path, bytes)`, in order.
+    /// - With it, the files of each folder go in scanIdentifyBatch calls of at most 512 files, in place
+    ///   of those, and an answer that doesn't have one result for each file is a WM3002.
+    /// - With `extends.scan.hashes`, each file is sent with those hashes of its bytes.
+    /// - The pictures a result names in `artwork` are taken in, as the item's: see [`artwork`](Self::artwork).
+    ///
     /// The first call that fails ends it with its problem.
     pub async fn scan_identify(&self, library: &str, kind: &str, files: &[(&str, &[u8])]) -> Result<Vec<module::Identified>, Problem> {
         let name = self.0.o.manifest.main().unwrap_or("main");
         let l = self.process("")?.acquire().await?;
         let c = l.client(&self.asked(None, name, Duration::from_secs(30)))?;
-        let mut found = vec![];
-        for (path, bytes) in files {
-            // Recorded before the call: the module reads the file while it identifies it.
-            self.state().send_scan_file(library, path, bytes.to_vec());
-            let file = module::Identify {
-                library: library.into(),
-                kind: kind.into(),
-                path: (*path).into(),
-                size: Some(bytes.len() as i64),
-                ..Default::default()
-            };
-            found.push(c.scan_identify(&file).await?);
+        let scan = self.0.o.manifest.extends.scan.clone().unwrap_or_default();
+        let file = |path: &str, bytes: &[u8]| module::Identify {
+            library: library.into(),
+            kind: kind.into(),
+            path: path.into(),
+            size: Some(bytes.len() as i64),
+            hashes: (!scan.hashes.is_empty()).then(|| hashes::of(bytes, &scan.hashes)),
+            ..Default::default()
+        };
+        let mut found: Vec<Option<module::Identified>> = vec![None; files.len()];
+        if scan.batch {
+            // A folder at a time, in the order its first file came.
+            let mut folders: Vec<(String, Vec<usize>)> = vec![];
+            for (i, (path, _)) in files.iter().enumerate() {
+                let folder = path.rsplit_once('/').map_or("", |(f, _)| f);
+                match folders.iter_mut().find(|(f, _)| f == folder) {
+                    Some((_, at)) => at.push(i),
+                    None => folders.push((folder.to_owned(), vec![i])),
+                }
+            }
+            for (folder, at) in folders {
+                for part in at.chunks(MOST_BATCH) {
+                    for &i in part {
+                        self.state().send_scan_file(library, files[i].0, files[i].1.to_vec());
+                    }
+                    let batch = module::IdentifyBatch {
+                        library: library.into(),
+                        kind: kind.into(),
+                        folder: folder.clone(),
+                        files: part.iter().map(|&i| file(files[i].0, files[i].1)).collect(),
+                    };
+                    let answer = c.scan_identify_batch(&batch).await?;
+                    if answer.results.len() != part.len() {
+                        return Err(Problem::mismatch(format!(
+                            "scanIdentifyBatch answered {} files for the {} it was sent in {folder:?}: one answer for each file, in order",
+                            answer.results.len(),
+                            part.len()
+                        )));
+                    }
+                    for (&i, r) in part.iter().zip(answer.results) {
+                        found[i] = Some(r);
+                    }
+                }
+            }
+        } else {
+            for (i, (path, bytes)) in files.iter().enumerate() {
+                // Recorded before the call: the module reads the file while it identifies it.
+                self.state().send_scan_file(library, path, bytes.to_vec());
+                found[i] = Some(c.scan_identify(&file(path, bytes)).await?);
+            }
+        }
+        let found: Vec<module::Identified> = found.into_iter().flatten().collect();
+        let mut s = self.state();
+        for ((path, _), r) in files.iter().zip(&found) {
+            if let Some(art) = &r.artwork {
+                s.take_artwork(library, path, art);
+            }
         }
         Ok(found)
+    }
+
+    /// The pictures that identified files named in `artwork` and the host took in as their items'
+    /// pictures, oldest first. A name that matched no file, or a file that isn't a picture, is not here.
+    pub fn artwork(&self) -> Vec<ScanArtwork> {
+        self.state().artwork.clone()
+    }
+
+    /// Every task the module's processes made with createTask, oldest first, with how each stands:
+    /// running, or ended. What a process left open is failed when it stops or crashes.
+    pub fn tasks(&self) -> Vec<Task> {
+        self.state().tasks.clone()
+    }
+
+    /// Cancels a task as an administrator does from the Tasks page: the module is sent the event
+    /// `task.cancelled` with the task's id, and must still end the task itself. A task that isn't
+    /// running, or wasn't made with `cancellable`, is refused.
+    pub fn cancel_task(&self, id: &str) -> Result<(), Problem> {
+        let s = self.state();
+        let t = s.tasks.iter().find(|t| t.id == id && t.state == TaskState::Running);
+        let t = t.ok_or_else(|| Problem::new(404, "WM4001", "It isn't there", format!("there is no running task {id:?}")))?;
+        if !t.cancellable {
+            return Err(Problem::mismatch(format!("the task {id:?} can't be cancelled")));
+        }
+        drop(s);
+        self.send(api::events::TASK_CANCELLED, json!({"id": id}));
+        Ok(())
+    }
+
+    /// Says that a scan of a library started, as the server does: the library has a scan running
+    /// that `getLibraryScan` tells of, and the event `library.scan.started` is sent. Gives the scan's id.
+    /// A library that isn't there is 404, and one that is being scanned already is refused.
+    pub fn scan_started(&self, library: &str) -> Result<String, Problem> {
+        let scan = self.state().begin_scan(library)?;
+        self.send(api::events::LIBRARY_SCAN_STARTED, json!({"library": library, "scan": scan}));
+        Ok(scan)
+    }
+
+    /// Says how far a scan has got: `done` files looked at, `found` of them taken in. `getLibraryScan`
+    /// tells it at once, and the event `library.scan.progress` is sent at most once a second for
+    /// each scan (by the host's clock: [`advance`](Self::advance) moves it), so a faster call changes
+    /// the numbers and sends nothing. A library with no scan running is 404.
+    pub fn scan_progress(&self, library: &str, done: i64, found: i64) -> Result<(), Problem> {
+        let told = self.state().progress_scan(library, done, found)?;
+        if let Some(scan) = told {
+            self.send(api::events::LIBRARY_SCAN_PROGRESS, json!({"library": library, "scan": scan, "done": done, "found": found}));
+        }
+        Ok(())
+    }
+
+    /// Says that a library's scan finished: the scan stops running, and the event
+    /// `library.scan.finished` is sent with its id and what it found as added. A library with no scan
+    /// running is 404.
+    pub fn scan_finished(&self, library: &str) -> Result<(), Problem> {
+        let run = self.state().end_scan(library)?;
+        self.send(
+            api::events::LIBRARY_SCAN_FINISHED,
+            json!({"library": library, "scan": run.id, "added": run.found, "changed": 0, "removed": 0}),
+        );
+        Ok(())
     }
 
     /// Puts a file in a library's folder without sending it to scanIdentify, as the data file a sheet

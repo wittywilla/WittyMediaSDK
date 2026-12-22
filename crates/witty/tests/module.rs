@@ -20,8 +20,8 @@ use tokio::sync::oneshot;
 use witty::{
     Boot, Cx, Module, Problem, Timestamp, headers, host,
     module::{
-        CommandRequest, Describe, Described, Event, Identified, Identify, JobRun, Migrate, ModuleClient, Person, RequestContext,
-        SourceAnswer, SourceRequest,
+        CommandRequest, Describe, Described, Event, Identified, IdentifiedBatch, Identify, IdentifyBatch, JobRun, Migrate, ModuleClient,
+        Person, RequestContext, SourceAnswer, SourceRequest,
     },
     rt::{self, Caller, Http},
     socket,
@@ -248,12 +248,24 @@ async fn scan_hooks_and_checks_answer_and_are_missing_when_left_out() {
     let m = Module::new()
         .check("up", |_| async { Ok(witty::module::CheckResult { ok: true, ..Default::default() }) })
         .identify(|_, f: Identify| async move { Ok(Identified { claim: f.path.ends_with(".rom"), ..Default::default() }) })
+        .scan_identify_batch(|_, b: IdentifyBatch| async move {
+            let results = b.files.iter().map(|f| Identified { claim: f.path.ends_with(".rom"), ..Default::default() }).collect();
+            Ok(IdentifiedBatch { results })
+        })
         .describe(|_, _: Describe| async {
             Ok(Described { fields: [("console".to_owned(), serde_json::json!("x"))].into(), ..Default::default() })
         });
     let r = start(m, Duration::from_secs(900)).await;
     let file = Identify { library: "l".into(), kind: "games".into(), path: "a.rom".into(), ..Default::default() };
     assert!(r.client.scan_identify(&file).await.unwrap().claim);
+    let two = IdentifyBatch {
+        library: "l".into(),
+        kind: "games".into(),
+        folder: String::new(),
+        files: vec![file.clone(), Identify { path: "b.txt".into(), ..file.clone() }],
+    };
+    let claims: Vec<bool> = r.client.scan_identify_batch(&two).await.unwrap().results.iter().map(|i| i.claim).collect();
+    assert_eq!(claims, [true, false], "one answer for each file, in order");
     assert!(r.client.run_check("up").await.unwrap().ok);
     assert_eq!(r.client.run_check("down").await.unwrap_err().code, "WM3001");
     let item = Describe { item: "i".into(), library: "l".into(), kind: "games".into() };
@@ -262,6 +274,7 @@ async fn scan_hooks_and_checks_answer_and_are_missing_when_left_out() {
     let r = start(Module::new(), Duration::from_secs(900)).await;
     assert_eq!(r.client.run_check("up").await.unwrap_err().code, "WM3001");
     assert_eq!(r.client.scan_identify(&file).await.unwrap_err().code, "WM3001");
+    assert_eq!(r.client.scan_identify_batch(&two).await.unwrap_err().code, "WM3001");
 }
 
 #[tokio::test]

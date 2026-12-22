@@ -57,6 +57,7 @@ pub struct Module {
     events: HashMap<String, Handler<Event, ()>>,
     features: HashMap<String, Handler<Value, Value>>,
     identify: Option<Handler<Identify, Identified>>,
+    identify_batch: Option<Handler<IdentifyBatch, IdentifiedBatch>>,
     describe: Option<Handler<Describe, Described>>,
     install: Option<Handler<Install, ()>>,
     upgrade: Option<Handler<Upgrade, ()>>,
@@ -217,6 +218,18 @@ impl Module {
         migrate: Migrate => ();
         /// The module is being removed.
         uninstall: Uninstall => ();
+    }
+
+    /// Says, for the files of one folder at once, whether each belongs to the module and what it is: the
+    /// answer of `extends.scan.batch`, which the host asks in place of [`identify`](Self::identify).
+    /// The answer has one [`Identified`] for each file sent, in the same order.
+    pub fn scan_identify_batch<F, R>(mut self, f: F) -> Self
+    where
+        F: Fn(Cx, IdentifyBatch) -> R + Send + Sync + 'static,
+        R: Future<Output = Result<IdentifiedBatch, Problem>> + Send + 'static,
+    {
+        self.identify_batch = Some(boxed(f));
+        self
     }
 
     /// Answers the host until it says stop. Its result is the program's.
@@ -415,6 +428,9 @@ impl ModuleApi for Answers {
     }
     async fn scan_identify(&self, cx: Cx, body: Identify) -> Result<Identified, Problem> {
         needed(self.m.identify.as_ref(), "scan.identify", cx, body).await
+    }
+    async fn scan_identify_batch(&self, cx: Cx, body: IdentifyBatch) -> Result<IdentifiedBatch, Problem> {
+        needed(self.m.identify_batch.as_ref(), "scan.identify-batch", cx, body).await
     }
     async fn scan_describe(&self, cx: Cx, body: Describe) -> Result<Described, Problem> {
         needed(self.m.describe.as_ref(), "scan.describe", cx, body).await

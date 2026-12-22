@@ -103,6 +103,11 @@ impl State {
         }
     }
 
+    /// Whether a library is one the module holds: Ok, 404 for one that isn't there, 403 with WM4009 for one that isn't the module's.
+    pub fn check_held(&self, id: &str) -> Result<(), Problem> {
+        self.held_at(id).map(drop)
+    }
+
     /// Gives the next number for a library or an item the module makes. Numbers start above
     /// every made-up library and item, so they never meet one.
     fn take_id(&mut self) -> u64 {
@@ -118,7 +123,13 @@ impl State {
                 "a library has a name of 1 to 100 characters and a kind of lowercase letters, digits and dashes",
             ));
         }
-        let library = Library { id: self.take_id().to_string(), name: name.into(), kind: b.kind.clone() };
+        let library = Library {
+            id: self.take_id().to_string(),
+            name: name.into(),
+            kind: b.kind.clone(),
+            created_at: jiff::Timestamp::now(),
+            ..Default::default()
+        };
         self.held.push(Held { library: library.clone(), items: vec![] });
         self.save()?;
         Ok(library)
