@@ -90,7 +90,15 @@ Puts params.text on the clipboard and says Copied; where the clipboard can't be 
 
 ## overview
 
-Client-handled, from the Read more and Show less button under a title's overview: shows all of the overview of the node with this ID, or its first lines again. No request.
+Client-handled, from the Read more and Show less button under a title's overview: shows all of the overview of the node with this ID, or its first lines again; the same for the covered text of a Code. No request.
+
+| Name | Type | What it does |
+|---|---|---|
+| `to` (required) | string | The node's ID |
+
+## pause
+
+Client-handled, from the Pause and Resume button of a live section: stops asking for the node with this ID again, or lets it go on. No request.
 
 | Name | Type | What it does |
 |---|---|---|

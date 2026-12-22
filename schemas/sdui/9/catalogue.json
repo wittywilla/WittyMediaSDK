@@ -36,6 +36,7 @@
     "music": true,
     "placeholders": {"type": "array", "items": {"$ref": "#/$defs/EnumOption"}},
     "repeats": {"type": "array", "items": {"$ref": "#/$defs/EnumOption"}},
+    "liveTopics": {"type": "array", "items": {"type": "string"}},
     "formFactors": {"type": "array", "items": {"type": "string"}},
     "platforms": {"type": "array", "items": {"type": "string"}},
     "profileKinds": {"type": "array", "items": {"type": "string"}},
@@ -88,6 +89,7 @@
     "music",
     "placeholders",
     "repeats",
+    "liveTopics",
     "formFactors",
     "platforms",
     "profileKinds",
@@ -117,11 +119,14 @@
       "type": "object",
       "properties": {
         "type": {
-          "description": "navigate, play, native, external, back or command.",
+          "description": "navigate, play, native, external, back, command, upload, download, copy, overview or pause.",
           "type": "string",
-          "enum": ["navigate", "play", "native", "external", "back", "command", "upload", "download", "copy", "overview"]
+          "enum": ["navigate", "play", "native", "external", "back", "command", "upload", "download", "copy", "overview", "pause"]
         },
-        "to": {"description": "The route (navigate) or the app's own screen (native).", "type": "string"},
+        "to": {
+          "description": "The route (navigate), the app's own screen (native) or the node it is about (overview, pause).",
+          "type": "string"
+        },
         "item": {"description": "The title to play, or to act on.", "type": "string"},
         "url": {"description": "The web address (external).", "type": "string"},
         "op": {"description": "The command.", "type": "string"},
@@ -979,6 +984,11 @@
                 "ListItem",
                 "Form",
                 "QR",
+                "Table",
+                "LogView",
+                "Progress",
+                "Code",
+                "Countdown",
                 "NativeView"
               ]
             },
@@ -991,6 +1001,14 @@
         "repeat": {"description": "Makes one copy for each of something.", "anyOf": [{"$ref": "#/$defs/Repeat"}, {"type": "null"}]},
         "scope": {"description": "A theme scope for it alone.", "type": "string"},
         "locked": {"description": "Keeps profiles from hiding or moving it.", "type": "boolean"},
+        "live": {
+          "description": "It is asked for again while it is seen, so what it shows stays as it is now.",
+          "anyOf": [{"$ref": "#/$defs/LiveUpdate"}, {"type": "null"}]
+        },
+        "showIf": {
+          "description": "It is on the page only while this holds of the page's own controls: a switch kept on the page (`keep`) that shows or hides it.",
+          "anyOf": [{"$ref": "#/$defs/ControlCondition"}, {"type": "null"}]
+        },
         "children": {"description": "The sections inside it.", "type": "array", "items": {"$ref": "#/$defs/Section"}}
       },
       "additionalProperties": false,
@@ -1125,6 +1143,26 @@
           "then": {"properties": {"props": {"$ref": "#/$defs/QRSettings"}}}
         },
         {
+          "if": {"properties": {"component": {"const": "Table"}}, "required": ["component"]},
+          "then": {"properties": {"props": {"$ref": "#/$defs/TableSettings"}}}
+        },
+        {
+          "if": {"properties": {"component": {"const": "LogView"}}, "required": ["component"]},
+          "then": {"properties": {"props": {"$ref": "#/$defs/LogViewSettings"}}}
+        },
+        {
+          "if": {"properties": {"component": {"const": "Progress"}}, "required": ["component"]},
+          "then": {"properties": {"props": {"$ref": "#/$defs/ProgressSettings"}}}
+        },
+        {
+          "if": {"properties": {"component": {"const": "Code"}}, "required": ["component"]},
+          "then": {"properties": {"props": {"$ref": "#/$defs/CodeSettings"}}}
+        },
+        {
+          "if": {"properties": {"component": {"const": "Countdown"}}, "required": ["component"]},
+          "then": {"properties": {"props": {"$ref": "#/$defs/CountdownSettings"}}}
+        },
+        {
           "if": {"properties": {"component": {"const": "NativeView"}}, "required": ["component"]},
           "then": {"properties": {"props": {"$ref": "#/$defs/NativeViewSettings"}}}
         }
@@ -1162,7 +1200,15 @@
       "description": "Makes a section once per thing.",
       "type": "object",
       "properties": {
-        "over": {"description": "What it goes over: libraries, pinnedViews, collections and the catalogue's others.", "type": "string"},
+        "over": {
+          "description": "What it goes over: libraries, pinnedViews, collections and the catalogue's others, or `items`, the items its own `source` gives.",
+          "type": "string"
+        },
+        "source": {
+          "description": "For `items`: where they come from. An item's ID stands for $each and its title for {each}.",
+          "type": "object",
+          "additionalProperties": true
+        },
         "kinds": {
           "description": "Keeps only libraries, or groups of search results, of these kinds.",
           "type": "array",
@@ -1172,6 +1218,37 @@
       },
       "additionalProperties": false,
       "required": ["over"]
+    },
+    "LiveUpdate": {
+      "description": "How a section is kept as it is now. The app asks for it again while it is on the screen, and not while it is scrolled away, its window is hidden or the person paused it.",
+      "type": "object",
+      "properties": {
+        "everySec": {
+          "description": "Asks again this many seconds after the last answer: 1 to 300. 0: only when its topic says.",
+          "type": "integer"
+        },
+        "topic": {
+          "description": "Asks again when the server says this changed: one of the catalogue's liveTopics, or a module's own `<module>.<name>`.",
+          "type": "string"
+        },
+        "pausable": {
+          "description": "The person may stop it for a while: it has a Pause button, and Resume once it is stopped.",
+          "type": "boolean"
+        },
+        "url": {"description": "Where a rendered section is asked for again. The server writes it.", "type": "string"}
+      },
+      "additionalProperties": false
+    },
+    "ControlCondition": {
+      "description": "A condition between controls: the control named, in the same List or Form, has the value `equals`, or without it any value that isn't empty, false or 0. `not` turns it round.",
+      "type": "object",
+      "properties": {
+        "name": {"description": "The control's name.", "type": "string"},
+        "equals": {"description": "The value it must have."},
+        "not": {"description": "It must not.", "type": "boolean"}
+      },
+      "additionalProperties": false,
+      "required": ["name"]
     },
     "Match": {
       "description": "Narrows a page. A field left out matches anything.",
@@ -1544,6 +1621,11 @@
           "default": "m"
         },
         "showTitles": {"type": "boolean", "description": "Off draws the pictures alone.", "default": true},
+        "groups": {
+          "type": "boolean",
+          "description": "Puts a heading over each run of cards that have the same group: an item's group, from its source. The source gives the items of one group one after another.",
+          "default": false
+        },
         "maxItems": {
           "type": "integer",
           "description": "How many cards the first page holds. 0 uses the device's own limit.",
@@ -1607,6 +1689,7 @@
             "close",
             "collection",
             "comic",
+            "copy",
             "devices",
             "disc",
             "download",
@@ -1628,8 +1711,10 @@
             "live",
             "mic",
             "more",
+            "move",
             "movie",
             "music",
+            "pause",
             "photo",
             "play",
             "plug",
@@ -1889,14 +1974,19 @@
       "additionalProperties": false
     },
     "KeyLegendSettings": {
-      "description": "A line of key hints (\"OK Select\", \"Menu Options\") in glyphs matched to the input in use: a keyboard's key caps, a game pad's buttons, a remote's. Hidden when only touch or a mouse is in use. Normally the last thing in a Dock.",
+      "description": "A line of key hints (\"OK Select\", \"Menu Options\") in glyphs matched to the input in use: a keyboard's key caps, a game pad's buttons, a remote's. Hidden when only touch or a mouse is in use. Normally the last thing in a Dock. What the page's guides and its own keys do is added to it.",
       "type": "object",
       "properties": {
         "actions": {
           "type": "array",
-          "items": {"type": "string", "enum": ["select", "back", "options", "search", "tabs", "page", "top", "dock", "help"]},
+          "items": {"type": "string", "enum": ["select", "back", "options", "search", "tabs", "page", "day", "play", "top", "dock", "help"]},
           "description": "Which actions are shown, in order. The glyphs come from the input table in themes/tokens.json for the device in use.",
           "default": ["select", "back", "options"]
+        },
+        "keys": {
+          "type": "array",
+          "items": {"type": "object"},
+          "description": "What a key does on this page: each has a key (red, green, yellow, blue, play, info or menu), a label, and one of to, native, op and copy. They are in the legend, and can be pressed there."
         }
       },
       "additionalProperties": false
@@ -2041,6 +2131,15 @@
           "$ref": "#/$defs/Action",
           "description": "What runs when the person moves past either edge, or asks for now or another day: the app adds params.at, the new left edge in seconds since 1970, or \"now\". Usually a navigate to the same page with ?at=."
         },
+        "keys": {
+          "type": "array",
+          "items": {"type": "object"},
+          "description": "What a key does while focus is on this: each has a key (red, green, yellow, blue, play, info or menu), a label for the key legend, and one of to, native, op and copy. {item} in an address is the highlighted slot, {row} its row, and a command without an item is about the slot and has params.row. Without one for play, Play plays the highlighted row."
+        },
+        "chooseSet": {
+          "$ref": "#/$defs/Action",
+          "description": "What runs when the person chooses another set of channels, with params.set added (in the address of a navigate): the sets are the source's options.sets ({value, label} each) and options.set is the one shown."
+        },
         "rowsPerPage": {
           "type": "integer",
           "description": "How many rows a page asks its source for: 25, 50, 75 or 100. Else all.",
@@ -2069,6 +2168,16 @@
         "showProgress": {"type": "boolean", "description": "Progress on what is on", "default": true},
         "episodeNames": {"type": "boolean", "description": "Episode names", "default": true},
         "logos": {"type": "boolean", "description": "Channel logos", "default": true},
+        "logoLook": {
+          "type": "string",
+          "enum": ["auto", "colour", "mono", "plate"],
+          "description": "Mono draws each logo in one colour that reads on its row, whatever the theme; plate draws it in its own colours on a light plate. A row with no logo gets one drawn from its name.",
+          "default": "auto"
+        },
+        "showNames": {
+          "type": "boolean",
+          "description": "On: under the logo. Off: the logo alone. Left out: beside the logo, where there is room."
+        },
         "art": {"type": "boolean", "description": "In the layouts that have one: Modern and Outline.", "default": true},
         "preview": {
           "type": "string",
@@ -2127,6 +2236,7 @@
             "close",
             "collection",
             "comic",
+            "copy",
             "devices",
             "disc",
             "download",
@@ -2148,8 +2258,10 @@
             "live",
             "mic",
             "more",
+            "move",
             "movie",
             "music",
+            "pause",
             "photo",
             "play",
             "plug",
@@ -2180,8 +2292,8 @@
         "to": {"type": "string", "description": "A place in the app, such as /library/3 or /page/family-night."},
         "native": {
           "type": "string",
-          "enum": ["settings", "profiles", "downloads", "remote", "nowPlaying", "pair", "collections", "player"],
-          "description": "A screen the app draws itself."
+          "enum": ["settings", "profiles", "downloads", "remote", "nowPlaying", "pair", "collections", "player", "moduleSettings"],
+          "description": "A screen the app draws itself. moduleSettings opens the settings of the module in item, or of the module the page belongs to."
         }
       },
       "additionalProperties": false
@@ -2224,6 +2336,7 @@
             "close",
             "collection",
             "comic",
+            "copy",
             "devices",
             "disc",
             "download",
@@ -2245,8 +2358,10 @@
             "live",
             "mic",
             "more",
+            "move",
             "movie",
             "music",
+            "pause",
             "photo",
             "play",
             "plug",
@@ -2275,8 +2390,8 @@
         "to": {"type": "string", "description": "A place in the app, such as /library/3 or /page/family-night."},
         "native": {
           "type": "string",
-          "enum": ["settings", "profiles", "downloads", "remote", "nowPlaying", "pair", "collections", "player"],
-          "description": "A screen the app draws itself."
+          "enum": ["settings", "profiles", "downloads", "remote", "nowPlaying", "pair", "collections", "player", "moduleSettings"],
+          "description": "A screen the app draws itself. moduleSettings opens the settings of the module in item, or of the module the page belongs to."
         },
         "url": {"type": "string", "description": "An http or https address, opened in the browser. Left out on a television."},
         "op": {
@@ -2458,6 +2573,7 @@
             "close",
             "collection",
             "comic",
+            "copy",
             "devices",
             "disc",
             "download",
@@ -2479,8 +2595,10 @@
             "live",
             "mic",
             "more",
+            "move",
             "movie",
             "music",
+            "pause",
             "photo",
             "play",
             "plug",
@@ -2509,8 +2627,8 @@
         "to": {"type": "string", "description": "A place in the app, such as /library/3 or /page/family-night."},
         "native": {
           "type": "string",
-          "enum": ["settings", "profiles", "downloads", "remote", "nowPlaying", "pair", "collections", "player"],
-          "description": "A screen the app draws itself."
+          "enum": ["settings", "profiles", "downloads", "remote", "nowPlaying", "pair", "collections", "player", "moduleSettings"],
+          "description": "A screen the app draws itself. moduleSettings opens the settings of the module in item, or of the module the page belongs to."
         },
         "url": {"type": "string", "description": "An http or https address, opened in the browser. Left out on a television."},
         "op": {
@@ -2677,6 +2795,7 @@
             "close",
             "collection",
             "comic",
+            "copy",
             "devices",
             "disc",
             "download",
@@ -2698,8 +2817,10 @@
             "live",
             "mic",
             "more",
+            "move",
             "movie",
             "music",
+            "pause",
             "photo",
             "play",
             "plug",
@@ -2728,8 +2849,8 @@
         "to": {"type": "string", "description": "A place in the app, such as /library/3 or /page/family-night."},
         "native": {
           "type": "string",
-          "enum": ["settings", "profiles", "downloads", "remote", "nowPlaying", "pair", "collections", "player"],
-          "description": "A screen the app draws itself."
+          "enum": ["settings", "profiles", "downloads", "remote", "nowPlaying", "pair", "collections", "player", "moduleSettings"],
+          "description": "A screen the app draws itself. moduleSettings opens the settings of the module in item, or of the module the page belongs to."
         },
         "url": {"type": "string", "description": "An http or https address, opened in the browser. Left out on a television."},
         "op": {
@@ -2875,6 +2996,99 @@
         },
         "label": {"type": "string", "description": "Under the code.", "maxLength": 80},
         "size": {"type": "string", "enum": ["s", "m", "l"], "description": "Size", "default": "m"}
+      },
+      "additionalProperties": false
+    },
+    "TableSettings": {
+      "description": "Rows of facts under column headings, drawn from a source: devices, sessions, files. The source gives each item its cells by the column's key, written for people. A heading can sort the whole table, not just what is on the screen.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "The heading above it. Placeholders such as {library} and {each} are filled in.",
+          "maxLength": 120
+        },
+        "columns": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/TableColumn"},
+          "description": "From the first to the last, at most 12: the first names the row."
+        },
+        "sort": {"type": "string", "description": "The key of a sortable column, until the person chooses another.", "maxLength": 32},
+        "desc": {"type": "boolean", "description": "From the last to the first", "default": false},
+        "maxItems": {"type": "integer", "description": "0 uses the device's own limit.", "minimum": 0, "maximum": 200},
+        "empty": {
+          "type": "string",
+          "enum": ["hide", "message"],
+          "description": "Leave the section out, or keep it with a message.",
+          "default": "hide"
+        },
+        "emptyText": {"type": "string", "description": "Shown in place of the rows when there are none.", "maxLength": 200}
+      },
+      "additionalProperties": false
+    },
+    "LogViewSettings": {
+      "description": "Lines as they are written, the newest last, in a box that scrolls by itself: a log, what a conversion says. With live it goes on by itself and can be paused.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "The heading above it. Placeholders such as {library} and {each} are filled in.",
+          "maxLength": 120
+        },
+        "follow": {"type": "boolean", "description": "While the person hasn't scrolled up.", "default": true},
+        "rows": {"type": "integer", "description": "Else 16 (10 on a phone).", "minimum": 3, "maximum": 60},
+        "keep": {"type": "integer", "description": "The oldest are dropped.", "default": 500, "minimum": 10, "maximum": 2000},
+        "emptyText": {"type": "string", "description": "Shown in place of the rows when there are none.", "maxLength": 200}
+      },
+      "additionalProperties": false
+    },
+    "ProgressSettings": {
+      "description": "How far something is: a scan, a copy, a conversion. Written by hand, or from a source: its first item's title, subtitle (the step it is at), progress (0 to 1; none while nobody knows) and tone. With no item there is nothing in progress, and the section is left out.",
+      "type": "object",
+      "properties": {
+        "label": {"type": "string", "description": "What is in progress", "maxLength": 120},
+        "phase": {"type": "string", "description": "The step it is at", "maxLength": 200},
+        "value": {"type": "integer", "description": "Left out while nobody knows.", "minimum": 0},
+        "max": {"type": "integer", "description": "What it goes to", "default": 100, "minimum": 1},
+        "tone": {"type": "string", "enum": ["info", "success", "warning", "danger"], "description": "The colour of the bar; else the accent."}
+      },
+      "additionalProperties": false
+    },
+    "CodeSettings": {
+      "description": "A code to read off the screen or copy: a pairing code, a key, a command. A short one is large, a longer one a block of typewriter text. With a link it has a QR code beside it. From a source: the first item's title is the code, its subtitle what it is for and its link what the QR code holds.",
+      "type": "object",
+      "properties": {
+        "text": {"type": "string", "description": "Left out when the section has a source.", "maxLength": 4000},
+        "label": {"type": "string", "description": "What it is for", "maxLength": 120},
+        "link": {
+          "type": "string",
+          "description": "A place in the app or an https address a phone opens instead of typing the code.",
+          "maxLength": 500
+        },
+        "copyable": {"type": "boolean", "description": "Copy button", "default": false},
+        "covered": {
+          "type": "boolean",
+          "description": "Dots, and a button that shows it. For what others in the room shouldn't read; it is still on the page.",
+          "default": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "CountdownSettings": {
+      "description": "The time left until something: a code runs out, a console goes to sleep. To a moment, or for so many seconds from when the page came. When it reaches nothing it runs what expired says, once. From a source: the first item's at and title.",
+      "type": "object",
+      "properties": {
+        "label": {"type": "string", "description": "What it is until", "maxLength": 120},
+        "seconds": {"type": "integer", "description": "From when the page came.", "minimum": 1, "maximum": 356400},
+        "until": {
+          "type": "string",
+          "description": "In seconds since 1970, or a placeholder such as {params.until}; in place of seconds.",
+          "maxLength": 64
+        },
+        "expired": {
+          "type": "object",
+          "description": "What runs at nothing: one of to (a route), native, op (a command, with item and params) and back."
+        }
       },
       "additionalProperties": false
     },
@@ -5382,7 +5596,7 @@
         "name": {"type": "string", "description": "The upload's name on its screen"},
         "accept": {
           "type": "array",
-          "items": {"type": "object"},
+          "items": {"type": "string"},
           "description": "What files it takes: types (video/*, image/png) or endings (.zip)"
         },
         "maxMb": {"type": "integer", "description": "The largest file, in megabytes"}
@@ -5413,6 +5627,21 @@
         "text": {"type": "string", "description": "Words on the background"}
       },
       "additionalProperties": false
+    },
+    "TableColumn": {
+      "description": "One column of a Table.",
+      "type": "object",
+      "properties": {
+        "key": {"type": "string", "description": "The name its cells have in an item's cells"},
+        "label": {"type": "string", "description": "Heading"},
+        "align": {"type": "string", "enum": ["start", "center", "end"], "description": "Where its words stand", "default": "start"},
+        "sortable": {"type": "boolean", "description": "The table can be sorted by it"},
+        "descFirst": {"type": "boolean", "description": "Sorted from the last to the first when it is first pressed"},
+        "sorted": {"type": "string", "enum": ["asc", "desc"], "description": "The table is sorted by it now. Made by the server."},
+        "action": {"$ref": "#/$defs/Action", "description": "Sorts by it. Made by the server."}
+      },
+      "additionalProperties": false,
+      "required": ["key", "label"]
     }
   },
   "$id": "https://schemas.wittymediaserver.com/sdui/9/catalogue.json"
