@@ -424,7 +424,11 @@ impl Shell {
                 window.set_theme(Some(if dark { Theme::Dark } else { Theme::Light }));
             }
             #[cfg(target_os = "macos")]
-            tint_title_bar(window.as_ref(), _colours[0]);
+            tint_title_bar(
+                window.as_ref(),
+                [_colours[0], _colours[1]],
+                (!self.options.own_frame).then_some(&self.title),
+            );
             #[cfg(windows)]
             {
                 use winit::platform::windows::{Color, WindowExtWindows};
@@ -586,6 +590,9 @@ impl Shell {
             window.set_title(&title);
         }
         self.title = title;
+        // A Mac's title is written with the colours.
+        #[cfg(target_os = "macos")]
+        self.dress();
     }
 
     #[cfg_attr(any(target_os = "android", target_os = "ios", target_os = "tvos"), expect(unused_variables))]
@@ -2123,17 +2130,63 @@ mod tests {
     }
 }
 
-/// The Mac's title bar takes the page's background: it is made see-through over a window of that colour, and its words
-/// follow the light or dark that the window already has. Linux has no way to colour a title bar it draws itself.
+/// The Mac's title bar takes the page's background: it is made see-through over a window of that colour. The title is
+/// written here, in the app's own colour for it: the system's is white or black, and so pale while another window is in
+/// front that it can hardly be read on a coloured bar. No title for an app that draws its own bar. Linux has no way to
+/// colour a title bar it draws itself.
 #[cfg(target_os = "macos")]
-fn tint_title_bar(window: &dyn winit::window::Window, ground: witty_scene::Rgba) {
+fn tint_title_bar(window: &dyn winit::window::Window, [ground, words]: [witty_scene::Rgba; 2], title: Option<&String>) {
+    use objc2_app_kit::{
+        NSAccessibility, NSAutoresizingMaskOptions, NSColor, NSFont, NSLineBreakMode, NSTextField, NSWindowButton,
+    };
+    use objc2_foundation::{NSPoint, NSRect, NSSize, NSString};
     use raw_window_handle::RawWindowHandle;
     let Ok(handle) = window.window_handle() else { return };
     let RawWindowHandle::AppKit(handle) = handle.as_raw() else { return };
     // SAFETY: winit gives the window's own view, which lives as long as the window, and this is the main thread.
     let view: &objc2_app_kit::NSView = unsafe { handle.ns_view.cast().as_ref() };
     let Some(window) = view.window() else { return };
-    let [r, g, b, _] = ground.0.map(|part| f64::from(part) / 255.0);
+    let colour = |colour: witty_scene::Rgba| {
+        let [r, g, b, _] = colour.0.map(|part| f64::from(part) / 255.0);
+        NSColor::colorWithSRGBRed_green_blue_alpha(r, g, b, 1.0)
+    };
     window.setTitlebarAppearsTransparent(true);
-    window.setBackgroundColor(Some(&objc2_app_kit::NSColor::colorWithSRGBRed_green_blue_alpha(r, g, b, 1.0)));
+    window.setBackgroundColor(Some(&colour(ground)));
+
+    /// Which of the bar's views is the title written here.
+    const TITLE: isize = 0x7469_746c;
+    let (Some(title), Some(on_main)) = (title, objc2::MainThreadMarker::new()) else { return };
+    let Some(last) = window.standardWindowButton(NSWindowButton::ZoomButton) else { return };
+    // SAFETY: the button is in the window's bar, which holds it.
+    let Some(bar) = (unsafe { last.superview() }) else { return };
+    let title = NSString::from_str(title);
+    let label = match bar.viewWithTag(TITLE).and_then(|view| view.downcast::<NSTextField>().ok()) {
+        Some(label) => {
+            label.setStringValue(&title);
+            label
+        }
+        None => {
+            let label = NSTextField::labelWithString(&title, on_main);
+            label.setTag(TITLE);
+            label.setFont(Some(&NSFont::titleBarFontOfSize(0.0)));
+            label.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
+            // A screen reader has the window's own title.
+            label.setAccessibilityElement(false);
+            label.sizeToFit();
+            let (button, whole, high) = (last.frame(), bar.bounds().size, label.frame().size.height);
+            let left = button.origin.x + button.size.width + 14.0;
+            let foot = button.origin.y + (button.size.height - high) / 2.0;
+            label.setFrame(NSRect::new(
+                NSPoint::new(left, foot),
+                NSSize::new((whole.width - left - 14.0).max(0.0), high),
+            ));
+            label.setAutoresizingMask(
+                NSAutoresizingMaskOptions::ViewWidthSizable | NSAutoresizingMaskOptions::ViewMinYMargin,
+            );
+            bar.addSubview(&label);
+            window.setTitleVisibility(objc2_app_kit::NSWindowTitleVisibility::Hidden);
+            label
+        }
+    };
+    label.setTextColor(Some(&colour(words)));
 }
