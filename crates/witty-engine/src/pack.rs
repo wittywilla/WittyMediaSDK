@@ -39,8 +39,12 @@ pub fn pack(p: &Project, to: Platform, say: &mut dyn FnMut(&str)) -> Result<Path
     let mut files = Files::new();
     let mut linked: BTreeSet<(PathBuf, Option<&'static str>)> = BTreeSet::new();
     for (name, built) in build::built(p, to, true, say)? {
-        let process = &p.manifest.processes[&name];
-        let at = format!("{}/{}", process.folder(&to.to_string()), to.file(process.program(&name)));
+        let at = match p.manifest.processes.get(&name) {
+            Some(process) => format!("{}/{}", process.folder(&to.to_string()), to.file(process.program(&name))),
+            // It is packed where it is, with the rest of that folder.
+            None if built.program.starts_with(p.dir.join(witty_manifest::BUNDLED)) => continue,
+            None => format!("bin/{to}/{}", to.file(&name)),
+        };
         files.insert(at, std::fs::read(&built.program).map_err(io(&built.program))?);
         linked.extend(built.cargo);
     }
@@ -331,6 +335,29 @@ mod tests {
         let first = std::fs::read(&p).unwrap();
         assert_eq!(first, std::fs::read(package(d.path())).unwrap());
         assert_eq!(read(&p).keys().collect::<Vec<_>>(), ["CREDITS.md", DIGESTS, "credits.json", "i.svg", "witty.json"]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn packs_the_other_programs_a_module_starts() {
+        let d = tempfile::tempdir().unwrap();
+        let here = Platform::here();
+        let program = |names: Value| {
+            json!({"id":"hello","name":"H","version":"1.0.0-alpha","publisher":"someone","license":"MIT","status":"stable",
+            "api":"7","server":">=0.10.0-alpha",
+            "permissions": [{"capability": "programs", "why": "Runs games.", "programs": names}],
+            "build": {"runner": {"kind": "command", "command": ["sh", "-c", "printf runner > \"$WITTY_OUT\""]}}})
+        };
+        let project = |m: Value| Project { dir: d.path().into(), manifest: witty_manifest::parse(&m.to_string()).unwrap(), routes: None };
+        std::fs::write(d.path().join(FILE), "{}").unwrap();
+        let there = d.path().join(format!("bundled/{here}"));
+        std::fs::create_dir_all(&there).unwrap();
+        std::fs::write(there.join("agent"), "agent").unwrap();
+        let files = read(&pack(&project(program(json!(["runner", "agent", "tool:ffmpeg"]))), here, &mut |_| {}).unwrap());
+        assert_eq!(files[&format!("bin/{here}/runner")], b"runner");
+        assert_eq!(files[&format!("bundled/{here}/agent")], b"agent");
+        assert!(!files.contains_key(&format!("bin/{here}/agent")), "once");
+        assert_eq!(code(pack(&project(program(json!(["runner", "nowhere"]))), here, &mut |_| {})), "WM6002");
     }
 
     /// A module with a helper put in by hand and a bundled library for this platform and another.

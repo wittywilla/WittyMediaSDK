@@ -465,6 +465,7 @@ impl State {
             path: path.clone(),
             size: bytes.len() as i64,
             mime: Some("application/octet-stream".into()),
+            modified: Some(made::modified()),
         });
         let files: Vec<ItemFile> = files.collect();
         self.given.retain(|(id, _), _| *id != f.id);
@@ -2067,12 +2068,11 @@ impl HostApi for Api {
     async fn list_tools(&self, _: Claims) -> Result<Tools, Problem> {
         let h = self.0.get().ok_or_else(gone)?;
         let asked = h.manifest().permission("programs").map(|p| p.programs.clone()).unwrap_or_default();
-        let find = |name: &str| {
-            let file = if cfg!(windows) { format!("{name}.exe") } else { name.to_owned() };
-            let path = std::env::split_paths(&std::env::var_os("PATH")?).map(|d| d.join(&file)).find(|p| p.is_file())?;
-            Some(Tool { name: name.into(), version: None, path: path.to_string_lossy().into_owned() })
+        let one = |name: &String| {
+            let path = h.program(name)?.to_string_lossy().into_owned();
+            Some(Tool { name: name.strip_prefix("tool:").unwrap_or(name).into(), version: None, path })
         };
-        Ok(Tools { tools: asked.iter().filter_map(|p| p.strip_prefix("tool:")).filter_map(find).collect() })
+        Ok(Tools { tools: asked.iter().filter_map(one).collect() })
     }
 }
 

@@ -38,7 +38,13 @@ pub fn libraries() -> Vec<Library> {
 }
 
 fn file(i: i64, name: &str, path: &str) -> ItemFile {
-    ItemFile { index: i, name: name.into(), path: path.into(), size: FILE_SIZE, mime: Some("application/octet-stream".into()) }
+    let mime = Some("application/octet-stream".into());
+    ItemFile { index: i, name: name.into(), path: path.into(), size: FILE_SIZE, mime, modified: Some(modified()) }
+}
+
+/// When every made-up file was last changed: the same each time, as files that stay as they are.
+pub fn modified() -> jiff::Timestamp {
+    jiff::Timestamp::from_second(1_767_225_600).expect("the first of January 2026")
 }
 
 /// The folder each made-up library reads from. The host never lets a write folder be one of

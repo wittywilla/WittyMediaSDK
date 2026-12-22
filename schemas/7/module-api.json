@@ -985,13 +985,18 @@
           },
           "kind": {
             "type": "string"
+          },
+          "path": {
+            "type": "string",
+            "description": "Where the item is, relative to the library's folder, with / between names: its file, or the folder of an item made of several files."
           }
         },
         "additionalProperties": false,
         "required": [
           "item",
           "library",
-          "kind"
+          "kind",
+          "path"
         ]
       },
       "Described": {

@@ -249,6 +249,7 @@ impl State {
             path: path.to_owned(),
             size: i64::try_from(size).unwrap_or(i64::MAX),
             mime: Some("application/octet-stream".into()),
+            modified: Some(jiff::Timestamp::now()),
         };
         let item = Item {
             id: self.take_id().to_string(),

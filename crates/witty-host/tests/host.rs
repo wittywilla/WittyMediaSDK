@@ -53,6 +53,8 @@ async fn child() {
                 }
                 json!({"name": u.name, "type": u.content_type, "length": u.length, "bytes": bytes})
             }
+            "tools" => json!(h.list_tools().await?),
+            "folders" => json!([witty::data(), witty::cache()]),
             "module-id" => json!([cx.module_id(), witty::module_id(), witty::routes_base(), std::env::var(witty::env::MODULE).ok()]),
             w if w.starts_with("native-verify-") => json!(h.verify_native(&NativeFile { file: hex(&w[14..]) }).await?),
             w if w.starts_with("native-remove-") => json!(h.remove_native(&hex(&w[14..])).await?),
@@ -464,6 +466,52 @@ async fn jobs_and_events() {
 
     h.delete_person("2");
     wait(&h, "deleted").await;
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_module_finds_its_own_programs_and_its_cache_folder() {
+    let programs = json!({"+permissions": [
+        {"capability": "programs", "why": "Starts its workers.", "programs": ["main", "runner", "gone", "tool:no-such-tool"]}]});
+    let me = std::env::current_exe().unwrap();
+    let (_d, h) = start(programs, |o| drop(o.programs.insert("runner".into(), me.clone())));
+    let (_, v) = ask(&h, 1, "tools").await;
+    let found: Vec<_> = v["tools"].as_array().unwrap().iter().map(|t| (t["name"].as_str().unwrap(), t["path"].as_str().unwrap())).collect();
+    let me = me.to_str().unwrap();
+    assert_eq!(found, [("main", me), ("runner", me)], "one that isn't there isn't listed");
+    let (_, v) = ask(&h, 1, "folders").await;
+    assert_eq!(v, json!([h.data(), h.cache()]));
+    assert!(h.cache().is_dir() && !h.cache().starts_with(h.data()), "a copy of the data folder has none of it");
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn changes_of_items_come_together_and_only_of_the_kinds_asked_for() {
+    let subscribe = json!({"events": {"subscribe": [
+        {"type": "library.items.changed", "wake": true, "kinds": ["comic"]}, {"type": "library.item.added", "wake": true, "kinds": ["comic"]}]}});
+    let gather = Duration::from_millis(300);
+    let (_d, h) = start(subscribe, |o| o.durations = witty_host::Durations { gather, ..Default::default() });
+    let heard = || -> Vec<Value> {
+        h.record().since(0).into_iter().filter(|e| e.kind == Kind::Event).map(|e| json!([e.data["type"], e.data["data"]])).collect()
+    };
+    for i in 0..3 {
+        h.send("library.item.added", json!({"item": format!("song-{i}"), "library": "2", "kind": "song"}));
+    }
+    tokio::time::sleep(gather * 3).await;
+    assert!(heard().is_empty() && h.record().since(0).iter().all(|e| e.kind != Kind::State), "songs don't start it: {:?}", heard());
+    h.send("library.item.removed", json!({"item": "old", "library": "1", "kind": "comic"}));
+    for i in ["a", "b"] {
+        h.send("library.item.added", json!({"item": i, "library": "1", "kind": "comic"}));
+    }
+    for _ in 0..250 {
+        if heard().len() >= 3 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let one = |i: &str| json!(["library.item.added", {"item": i, "library": "1", "kind": "comic"}]);
+    let all = json!(["library.items.changed", {"library": "1", "kind": "comic", "added": ["a", "b"], "changed": [], "removed": ["old"]}]);
+    assert_eq!(heard(), [one("a"), one("b"), all]);
     h.stop().await;
 }
 

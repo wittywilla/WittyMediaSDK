@@ -5,6 +5,13 @@ What changed in WittyModule, newest first. What changed before it had a reposito
 
 ## 0.10.0-alpha (not released)
 
+- **Seven additions module ports asked for:**
+  - `programs` names the module's own programs: one of its processes, a cargo binary or `build` entry, or a file under `bundled/<os>-<arch>/`. witty builds and packs them, and `listTools` says where each is.
+  - A cache folder (`witty::cache()`, `WITTY_CACHE`), never in a backup.
+  - `ItemFile.modified`, and `path` in what `scanDescribe` is given.
+  - `library.items.changed`: added, changed and removed items gathered into one event every 5 seconds, and `kinds` on a subscription, so a module isn't started for items of other kinds (WM1076).
+  - `x-witty-enum-labels`: what people read for each value of a setting (WM1077).
+  - `tool` in a screen's condition: whether the server can start a program.
 - **`witty test` sets a route up first:** `x-witty-test-setup: <operationId>` on a route that has nothing to give yet. The route has to answer a 4xx its document lists, then the setup is called with its example, then the route has to answer well (WM1075 for a setup that can't be). A body of bytes is tried when its content has an `example`: text, or a `data:` address with base64.
 - **Limits for each program a module starts:** `programLimits` beside `programs` says what one run may use. The host measures and holds each run by itself, outside the limits of the process that started it, and over its memory ends that run alone (WM5012). `Policy::of` takes the manifest and the process's name; `Process::programs()` gives what each uses. WM1074 for a name `programs` doesn't list.
 - `witty` re-exports `Action` and `Node` beside `Answer`, and the whole SDUI crate as `witty::screens`, so a module needs no direct witty-screens dependency.

@@ -773,6 +773,7 @@ impl Run<'_> {
             item: "1".into(),
             library: "test".into(),
             kind: scan.library_kinds.first().cloned().unwrap_or_default(),
+            path: format!("test{}", scan.extensions.first().map_or("", String::as_str)),
         };
         let within = Duration::from_secs(30);
         let described = match tokio::time::timeout(within, c.scan_describe(&item)).await {
@@ -791,6 +792,7 @@ impl Run<'_> {
             "library.scan.started" => json!({"library": "101", "scan": "scan-1"}),
             "library.scan.progress" => json!({"library": "101", "scan": "scan-1", "done": 3, "found": 1}),
             "task.cancelled" => json!({"id": "task-1"}),
+            "library.items.changed" => json!({"library": "101", "kind": "movie", "added": ["1"], "changed": [], "removed": []}),
             "library.removed" => json!({"library": "101", "kind": "movies"}),
             "user.deleted" => json!({"user": "999"}),
             "item.reaction.changed" => json!({"item": "1", "person": "adult", "value": 1}),
@@ -808,11 +810,15 @@ impl Run<'_> {
         }
         let mut bad = vec![];
         for s in host {
+            let mut data = Self::data(&s.r#type);
+            if let Some(k) = s.kinds.first() {
+                data["kind"] = json!(k);
+            }
             let e = witty_api::module::Event {
                 id: format!("test-{}", s.r#type),
                 r#type: s.r#type.clone(),
                 source: "host".into(),
-                data: Self::data(&s.r#type),
+                data,
                 ..Default::default()
             };
             for time in ["first", "second"] {

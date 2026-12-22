@@ -89,6 +89,14 @@ pub fn data() -> Option<std::path::PathBuf> {
     std::env::var_os(env::DATA).filter(|v| !v.is_empty()).map(Into::into)
 }
 
+/// The module's cache folder, which it has with the `data` capability: for files it can make
+/// again, such as unpacked pages. It is never in a backup, it goes when the module is removed, and
+/// the host may empty it whenever the module isn't running. Keep it small: nothing trims it while
+/// the module runs.
+pub fn cache() -> Option<std::path::PathBuf> {
+    std::env::var_os(env::CACHE).filter(|v| !v.is_empty()).map(Into::into)
+}
+
 /// What a helper process (`helper: true` in `witty.json`) loads: the module's bundled native files
 /// and the library an administrator supplied. Only a helper gets these; the module's other
 /// programs reach a helper over a socket between its processes, and never load native code.
