@@ -12,7 +12,7 @@ use gilrs::ff::{BaseEffect, BaseEffectType, Effect, EffectBuilder, Replay, Ticks
 use gilrs::{Axis, Button as Pad, Gilrs, PowerInfo};
 use winit::keyboard::NamedKey;
 
-use crate::{Button, Held, Rumble, Waker};
+use crate::{Button, Held, RIGHT_CONFIRMS, Rumble, Waker};
 
 /// How far a stick is moved before it is a direction.
 const FAR: f32 = 0.6;
@@ -22,8 +22,6 @@ const AGAIN: Duration = Duration::from_millis(110);
 /// On Windows reading controllers takes a timer for as long as they are open, so the thread looks this often whether the
 /// window has lost focus, and closes them. Elsewhere it sleeps until something happens.
 const LOOK: Option<Duration> = if cfg!(windows) { Some(Duration::from_secs(1)) } else { None };
-/// The maker whose controllers confirm with the button on the right.
-const RIGHT_CONFIRMS: u16 = 0x057e;
 /// The maker whose controllers have shapes on them.
 const SHAPES: u16 = 0x054c;
 
@@ -308,7 +306,7 @@ fn read(pads: &mut Gilrs, shared: &Shared, waker: &Waker) {
         for (_, pad) in pads.gamepads() {
             let stick = (pad.value(Axis::LeftStickX), pad.value(Axis::LeftStickY));
             let before = down.len();
-            held(|button| pad.is_pressed(button), stick, pad.vendor_id() == Some(RIGHT_CONFIRMS), &mut down);
+            held(|button| pad.is_pressed(button), stick, (pad.vendor_id() == Some(RIGHT_CONFIRMS)) != crate::confirm_swapped(), &mut down);
             if down.len() > before {
                 shared.maker.store(pad.vendor_id().unwrap_or_default(), Ordering::Relaxed);
             }

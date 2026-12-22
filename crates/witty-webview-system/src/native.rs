@@ -18,7 +18,7 @@ use std::time::Instant;
 use raw_window_handle::{HandleError, HasWindowHandle, RawWindowHandle, WindowHandle};
 use wry::dpi::{LogicalPosition, LogicalSize};
 use wry::http::{Request, Response};
-use wry::{NewWindowResponse, PermissionResponse, WebView, WebViewBuilder};
+use wry::{NewWindowResponse, PermissionKind, PermissionResponse, WebView, WebViewBuilder};
 
 #[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
 use crate::pads::{self, Pads};
@@ -111,7 +111,8 @@ enum Kind {
     /// A module's view, in a frame of its own, over the bridge.
     View(Box<Runtime>),
     /// A page of the server itself, which says only that the person went back.
-    Page(Receiver<()>),
+    /// Heard from it: the person went back, focus went past an edge, or a film started or stopped.
+    Page(Receiver<Event>),
 }
 
 /// A window of its own that holds a web view, where the app's window can't (a Wayland one: see [`build_web`]).
@@ -318,6 +319,15 @@ impl WebHost {
         }
     }
 
+    /// An arrow or OK that reached the app while the view has its focus.
+    pub fn nav(&mut self, key: &str, way: &str) {
+        if let Some(shown) = self.shown.get(key)
+            && let Err(error) = shown.web.evaluate_script(&witty_webview::nav_script(way))
+        {
+            log::warn!("A view couldn't be moved about: {error}");
+        }
+    }
+
     /// Reads what the views said and what the server answered; what is left is the app's to do.
     pub fn pump(&mut self, now: Instant) -> Vec<(String, Event)> {
         #[cfg(any(target_os = "linux", target_os = "freebsd"))]
@@ -339,8 +349,8 @@ impl WebHost {
             match &mut shown.kind {
                 Kind::View(runtime) => all.extend(runtime.pump(now).into_iter().map(|event| (key.clone(), event))),
                 Kind::Page(heard) => {
-                    while heard.try_recv().is_ok() {
-                        all.push((key.clone(), Event::BackKey));
+                    while let Ok(said) = heard.try_recv() {
+                        all.push((key.clone(), said));
                     }
                 }
             }
@@ -530,14 +540,15 @@ impl WebHost {
             self.pads_tried = true;
             self.pads = Pads::new();
         }
-        let keys = format!(
-            "addEventListener('keydown',function(e){{if(e.key==='Escape'||e.key==='GoBack'||e.key==='BrowserBack'){{window.ipc.postMessage('{nonce}')}}}},true)"
-        );
+        // Besides back and the edges: when a film of the page starts and stops, so that the app's bar and music can make
+        // way.
+        let keys = witty_webview::page::page_script(&nonce) + &witty_webview::page::media_script(&nonce);
         let builder = WebViewBuilder::new()
             .with_url_and_headers(url, headers)
             .with_initialization_script(script(keys))
             .with_ipc_handler(move |request| {
-                if request.body() == &nonce && told.send(()).is_ok() {
+                let Some(said) = witty_webview::page::said_by_page(&nonce, request.body()) else { return };
+                if told.send(said).is_ok() {
                     wake();
                 }
             })
@@ -552,8 +563,17 @@ impl WebHost {
                         .strip_prefix(&inside)
                         .is_some_and(|rest| rest.is_empty() || rest.starts_with(['/', '?', '#']))
             })
-            .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
-            .with_permission_handler(|_| PermissionResponse::Deny)
+            // A link of the page that asks for a window of its own, to the web or to mail, goes to the system's program.
+            .with_new_window_req_handler(|url, _| {
+                open_outside(&url);
+                NewWindowResponse::Deny
+            })
+            // The page is the server's own and can't leave it, so it may hold the mouse for a game. Camera,
+            // microphone, location and the rest are refused.
+            .with_permission_handler(|kind| match kind {
+                PermissionKind::PointerLock => PermissionResponse::Allow,
+                _ => PermissionResponse::Deny,
+            })
             // A file the page offers for saving, from the server and no one else, goes to the downloads folder.
             .with_download_started_handler(move |url, path| {
                 let Some(folder) = save_to.as_deref().filter(|_| url.starts_with(&from)) else { return false };
@@ -629,4 +649,14 @@ fn response(served: Served) -> Response<Vec<u8>> {
         builder = builder.header(name.as_str(), value.as_str());
     }
     builder.body(served.body).unwrap_or_else(|_| Response::new(Vec::new()))
+}
+
+fn open_outside(url: &str) {
+    if !["https://", "http://", "mailto:"].iter().any(|kind| url.starts_with(kind)) {
+        return;
+    }
+    #[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
+    if let Err(error) = open::that_detached(url) {
+        log::warn!("The link couldn't be opened: {error}");
+    }
 }

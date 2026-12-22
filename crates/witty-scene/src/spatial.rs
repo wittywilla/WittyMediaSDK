@@ -14,7 +14,13 @@ pub struct Weights {
     pub leaves_line: [f32; 4],
 }
 
-/// `nav.weights` of the tokens. Along a line, staying on it matters most; up and down, the eye shifts sideways gladly.
+impl Default for Weights {
+    fn default() -> Self {
+        WEIGHTS
+    }
+}
+
+/// `nav.weights` of the tokens, for a theme that sends none. Along a line, staying on it matters most; up and down, the eye shifts sideways gladly.
 pub const WEIGHTS: Weights = Weights {
     off_line: [1.2, 1.2, 4.0, 4.0],
     off_centre: [0.3, 0.3, 0.1, 0.1],
@@ -42,7 +48,7 @@ fn aside(from: &Rect, to: &Rect, direction: Direction) -> f32 {
 }
 
 /// How far one place is from another in a direction, smaller being better. `None` when it isn't that way at all.
-pub fn score(from: &Rect, to: &Rect, direction: Direction) -> Option<f32> {
+pub fn score(from: &Rect, to: &Rect, direction: Direction, weights: &Weights) -> Option<f32> {
     let way = at(direction)?;
     let middle = |rect: &Rect| (rect.x + rect.w / 2.0, rect.y + rect.h / 2.0);
     let ((x, y), (to_x, to_y)) = (middle(from), middle(to));
@@ -55,8 +61,8 @@ pub fn score(from: &Rect, to: &Rect, direction: Direction) -> Option<f32> {
         _ => (to_y < y - 1.0, from.y - to.bottom(), off(x, to.x, to.right())),
     };
     let aside = aside(from, to, direction);
-    let leaves = if aside > 0.0 { WEIGHTS.leaves_line[way] } else { 0.0 };
-    ahead.then(|| gap.max(0.0) + aside * WEIGHTS.off_line[way] + leaves + centre * WEIGHTS.off_centre[way])
+    let leaves = if aside > 0.0 { weights.leaves_line[way] } else { 0.0 };
+    ahead.then(|| gap.max(0.0) + aside * weights.off_line[way] + leaves + centre * weights.off_centre[way])
 }
 
 /// The group a stop is in.
@@ -106,7 +112,7 @@ pub fn nearest(
     let mut best: Option<(bool, f32, NodeId)> = None;
     for node in scene.nodes.iter().filter(|node| node.focus.is_some() && node.id != from && may(node)) {
         let there = scene.on_screen(node).0;
-        let Some(score) = score(&here, &there, direction) else { continue };
+        let Some(score) = score(&here, &there, direction, &scene.weights) else { continue };
         if there.is_empty() || sideways && !strays && aside(&here, &there, direction) > 0.0 {
             continue;
         }
@@ -156,7 +162,7 @@ pub fn enter(
     let fits = |id: &NodeId| {
         scene.node(*id).is_some_and(|node| {
             group(node) == Some(row)
-                && score(&here, &scene.on_screen(node).0, direction).is_some()
+                && score(&here, &scene.on_screen(node).0, direction, &scene.weights).is_some()
                 && !hidden(scene, node, start.scroller)
         })
     };

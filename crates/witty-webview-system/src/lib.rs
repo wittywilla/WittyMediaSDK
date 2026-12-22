@@ -50,6 +50,10 @@ impl Host for WebHost {
         WebHost::focus(self, key, into);
     }
 
+    fn nav(&mut self, key: &str, way: &str) {
+        WebHost::nav(self, key, way);
+    }
+
     fn pump(&mut self, now: Instant) -> Vec<(String, Event)> {
         WebHost::pump(self, now)
     }

@@ -77,6 +77,9 @@ pub struct Options {
     /// Opens full screen, as [`App::closing`] was told it was; `size` and `position` are then where it goes back to.
     /// Not on a phone or TV, which are always full screen.
     pub fullscreen: bool,
+    /// The app draws its own title bar ([`App::title_bar`]), and the system's is taken away. A Mac keeps its three
+    /// buttons, over the app's bar. The window's edges are still pulled to size it. Not on a phone or TV.
+    pub own_frame: bool,
 }
 
 /// Opens a window and runs an app in it until it quits. On a phone or TV this never returns.
@@ -138,6 +141,8 @@ pub fn run(
         focused: None,
         rows: HashMap::new(),
         ok: None,
+        #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
+        arrow: None,
         hand: Hand::Pointer,
         typed_here: false,
         tv,
@@ -152,6 +157,8 @@ pub fn run(
         drag: None,
         bare: false,
         small: None,
+        title_bar: 0.0,
+        edge: None,
         wants_keyboard: cfg!(not(any(target_os = "android", target_os = "ios", target_os = "tvos"))),
         layout: true,
         retry: None,
@@ -201,6 +208,11 @@ impl Press {
 }
 
 struct Shell {
+    /// How tall the app's title bar was when the screen was last laid out.
+    title_bar: f32,
+    /// The edge of a window without the system's frame that the pointer is over.
+    #[cfg_attr(any(target_os = "ios", target_os = "tvos"), expect(dead_code, reason = "a phone's window has no edges"))]
+    edge: Option<winit::window::ResizeDirection>,
     #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
     pads: crate::pads::Pads,
     #[cfg(target_os = "android")]
@@ -239,6 +251,9 @@ struct Shell {
     rows: HashMap<(NodeId, String), NodeId>,
     /// OK is held down on this, and when that asks what can be done with it.
     ok: Option<(NodeId, Instant)>,
+    /// The last arrow of a controller, and when: the same again at once is one held down.
+    #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
+    arrow: Option<(NamedKey, Instant)>,
     /// What the person used last.
     hand: Hand,
     /// Something was typed on a keyboard since the field got focus.
@@ -356,7 +371,7 @@ impl Shell {
             size: (points(size.width), points(size.height)),
             scale,
             insets: Insets {
-                top: points(covered.top).max(end),
+                top: points(covered.top).max(end).max(self.app.title_bar()),
                 right: points(covered.right).max(side),
                 bottom: points(covered.bottom).max(end),
                 left: points(covered.left).max(side),
@@ -394,6 +409,35 @@ impl Shell {
         }
         if let Some(on) = ask.fullscreen {
             self.set_fullscreen(on);
+        }
+        #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))]
+        if let (Some(what), Some(window)) = (ask.frame, self.window.clone()) {
+            match what {
+                crate::FrameDo::Drag => {
+                    // The system takes the button from here on: its release may never be heard.
+                    self.press = None;
+                    if let Err(error) = window.drag_window() {
+                        log::warn!("The window can't be moved: {error}");
+                    }
+                }
+                crate::FrameDo::Minimize => window.set_minimized(true),
+                crate::FrameDo::ToggleMaximize => match double_click() {
+                    DoubleClick::Zoom => window.set_maximized(!window.is_maximized()),
+                    DoubleClick::Minimise => window.set_minimized(true),
+                    DoubleClick::Nothing => {}
+                },
+                crate::FrameDo::Close => {
+                    let mut ask = Ask::default();
+                    if self.app.may_close(&mut ask) {
+                        self.close(event_loop);
+                    } else {
+                        self.after(ask, event_loop);
+                    }
+                }
+            }
+        }
+        if ask.paste {
+            self.paste(event_loop);
         }
         if let Some(url) = ask.link
             && let Err(error) = crate::system::open_link(&url)
@@ -542,7 +586,7 @@ impl Shell {
                 }
             } else if let Some(place) = self.small.take() {
                 window.set_window_level(WindowLevel::Normal);
-                window.set_decorations(true);
+                window.set_decorations(cfg!(target_os = "macos") || !self.options.own_frame);
                 let (width, height) = place.size;
                 let _ = window.request_surface_size(LogicalSize::new(width, height).into());
                 if let Some((x, y)) = place.position {
@@ -849,6 +893,10 @@ impl Shell {
                 shell.tell(Event::Key { key, ctrl, shift, alt }, event_loop);
             }
         };
+        // Paste goes into the field that has focus.
+        if command && self.field().is_some() && matches!(key, Key::Character(c) if c.eq_ignore_ascii_case("v")) {
+            return self.paste(event_loop);
+        }
         // Shortcuts are the app's, whatever has focus.
         if command {
             if matches!(key, Key::Character(letter) if letter.eq_ignore_ascii_case("v"))
@@ -865,7 +913,9 @@ impl Shell {
             match typed {
                 Some(words) if self.takes(words).is_some() => self.typed(words, event_loop),
                 Some(" ") if !own => self.confirm(event_loop),
-                Some("c" | "C") if !own && !self.modifiers.alt_key() => {
+                Some("c" | "C")
+                    if !own && !self.modifiers.alt_key() && !self.focused.is_some_and(|id| self.app.long_list(id)) =>
+                {
                     self.tell(Event::Customise, event_loop);
                 }
                 _ if self.field().is_none() => tell(self, plain),
@@ -876,7 +926,18 @@ impl Shell {
         match named {
             NamedKey::ArrowUp => self.go(Direction::Up, Some(Event::Up), event_loop),
             NamedKey::ArrowDown => self.go(Direction::Down, Some(Event::Down), event_loop),
-            NamedKey::ArrowLeft => self.go(Direction::Left, Some(Event::Left), event_loop),
+            NamedKey::ArrowLeft => {
+                let before = self.focused;
+                if held && let Some(from) = before.filter(|id| self.next(Direction::Left).is_none_or(|to| to == *id)) {
+                    let mut ask = Ask::default();
+                    let taken = self.app.held_left(from, &mut ask);
+                    self.after(ask, event_loop);
+                    if taken {
+                        return;
+                    }
+                }
+                self.go(Direction::Left, Some(Event::Left), event_loop);
+            }
             NamedKey::ArrowRight => self.go(Direction::Right, Some(Event::Right), event_loop),
             NamedKey::Tab if self.modifiers.shift_key() => self.go(Direction::Previous, None, event_loop),
             NamedKey::Tab => self.go(Direction::Next, None, event_loop),
@@ -934,6 +995,29 @@ impl Shell {
         }
     }
 
+    /// Types the words of the clipboard, on one line, as a field takes them.
+    fn paste(&mut self, event_loop: &dyn ActiveEventLoop) {
+        if self.field().is_none() {
+            return;
+        }
+        match crate::system::paste() {
+            Ok(words) => {
+                let words: String = words.chars().filter(|c| !c.is_control()).collect();
+                if !words.is_empty() {
+                    self.typed(&words, event_loop);
+                }
+            }
+            Err(error) => log::info!("Nothing to paste: {error}"),
+        }
+    }
+
+    /// Whether the window has no frame of the system's and may be sized by its edges now.
+    #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))]
+    fn pullable(&self) -> Option<&Arc<dyn Window>> {
+        let free = self.options.own_frame && self.small.is_none();
+        self.window.as_ref().filter(|window| free && !window.is_maximized() && window.fullscreen().is_none())
+    }
+
     /// Asks the app what can be done with what has focus. `false` when it has nothing to say to that.
     fn context(&mut self, event_loop: &dyn ActiveEventLoop) -> bool {
         self.focused.is_some_and(|id| self.tell(Event::Context(id), event_loop))
@@ -982,7 +1066,15 @@ impl Shell {
         for press in self.pads.take() {
             self.used(Hand::Pad(self.pads.kind()));
             match press {
-                crate::pads::Press::Key(key) => self.key(&Key::Named(key), None, false, event_loop),
+                crate::pads::Press::Key(key) => {
+                    // The same arrow again this soon is one that is held down.
+                    let now = Instant::now();
+                    let again = self.arrow.replace((key, now)).is_some_and(|(before, at)| {
+                        before == key && now.duration_since(at) < Duration::from_millis(450)
+                    });
+                    let held = again && !matches!(key, NamedKey::Enter | NamedKey::Escape);
+                    self.key(&Key::Named(key), None, held, event_loop);
+                }
                 crate::pads::Press::LetGo => self.let_go(event_loop),
                 crate::pads::Press::Button(button) => self.button(button, event_loop),
             }
@@ -1416,6 +1508,8 @@ impl ApplicationHandler for Shell {
                     None => attributes,
                 }
             };
+            #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))]
+            let attributes = if self.options.own_frame { crate::frame::framed(attributes) } else { attributes };
             let window: Arc<dyn Window> = match event_loop.create_window(attributes) {
                 Ok(window) => window.into(),
                 Err(error) => {
@@ -1542,10 +1636,12 @@ impl ApplicationHandler for Shell {
             WindowEvent::ModifiersChanged(modifiers) => self.modifiers = modifiers.state(),
             WindowEvent::KeyboardInput { device_id, ref event, .. }
                 if self.game_key(device_id, event, event_loop) => {}
-            WindowEvent::KeyboardInput { event, is_synthetic: false, .. } if event.state == ElementState::Pressed => {
+            WindowEvent::KeyboardInput { device_id: _device, event, is_synthetic: false, .. }
+                if event.state == ElementState::Pressed =>
+            {
                 self.asked = Some(Instant::now());
                 #[cfg(target_os = "android")]
-                if let Some(press) = crate::keys::pad_button(&event.logical_key) {
+                if let Some(press) = pad_press(event_loop, _device, &event.logical_key) {
                     self.used(Hand::Pad(crate::Pad::Letters));
                     return match press {
                         crate::keys::PadPress::Key(key) => self.key(&Key::Named(key), None, event.repeat, event_loop),
@@ -1558,10 +1654,12 @@ impl ApplicationHandler for Shell {
                 }
                 self.key(&event.logical_key, event.text.as_deref(), event.repeat, event_loop);
             }
-            WindowEvent::KeyboardInput { event, is_synthetic: false, .. } => {
+            WindowEvent::KeyboardInput { device_id, event, is_synthetic: false, .. } => {
+                #[cfg(not(target_os = "android"))]
+                let _ = device_id;
                 #[cfg(target_os = "android")]
                 let ok = matches!(
-                    crate::keys::pad_button(&event.logical_key),
+                    pad_press(event_loop, device_id, &event.logical_key),
                     Some(crate::keys::PadPress::Key(NamedKey::Enter))
                 );
                 #[cfg(not(target_os = "android"))]
@@ -1571,6 +1669,17 @@ impl ApplicationHandler for Shell {
                 }
             }
             WindowEvent::Ime(Ime::Commit(words)) => self.typed(&words, event_loop),
+            #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))]
+            WindowEvent::PointerButton { state, position, button: ButtonSource::Mouse(MouseButton::Left), .. }
+                if state == ElementState::Pressed && self.edge.is_some() && self.pullable().is_some() =>
+            {
+                self.pointer = position;
+                if let (Some(edge), Some(window)) = (self.edge, self.pullable())
+                    && let Err(error) = window.drag_resize_window(edge)
+                {
+                    log::warn!("The window can't be sized: {error}");
+                }
+            }
             WindowEvent::PointerMoved { position, ref source, .. }
                 if self.game_finger(moved_by(source), position, Phase::Moved, event_loop) => {}
             WindowEvent::PointerButton { state, position, ref button, .. }
@@ -1604,6 +1713,21 @@ impl ApplicationHandler for Shell {
                 self.after(ask, event_loop);
             }
             WindowEvent::PointerMoved { position, primary: true, source, .. } => {
+                #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))]
+                if self.options.own_frame && matches!(source, PointerSource::Mouse) {
+                    let scale = self.scale();
+                    let edge = self.pullable().and_then(|window| {
+                        let size = window.surface_size();
+                        let at = (position.x / scale, position.y / scale);
+                        crate::frame::edge(at, (f64::from(size.width) / scale, f64::from(size.height) / scale))
+                    });
+                    if edge != self.edge {
+                        self.edge = edge;
+                        if let Some(window) = &self.window {
+                            window.set_cursor(crate::frame::pointer(edge).into());
+                        }
+                    }
+                }
                 if let (PointerSource::Touch { .. }, None) = (&source, &self.press) {
                     return;
                 }
@@ -1707,6 +1831,13 @@ impl ApplicationHandler for Shell {
 
     fn about_to_wait(&mut self, event_loop: &dyn ActiveEventLoop) {
         self.bare();
+        // The title bar comes and goes with what is on the screen, which is then laid out again.
+        let title_bar = self.app.title_bar();
+        if title_bar != self.title_bar {
+            self.title_bar = title_bar;
+            self.layout = true;
+            self.redraw();
+        }
         let alarm = self.app.alarm();
         if alarm.is_some_and(|alarm| alarm <= Instant::now() + Duration::from_millis(1)) {
             let mut ask = Ask::default();
@@ -1819,6 +1950,24 @@ fn moved_by(source: &PointerSource) -> u64 {
     }
 }
 
+/// What a controller's button is, with A and B the other way round where that controller's maker or the person wants it.
+#[cfg(target_os = "android")]
+fn pad_press(
+    event_loop: &dyn ActiveEventLoop,
+    device: Option<winit::event::DeviceId>,
+    key: &Key,
+) -> Option<crate::keys::PadPress> {
+    use crate::keys::PadPress;
+    use winit::platform::android::ActiveEventLoopExtAndroid;
+    let press = crate::keys::pad_button(key)?;
+    let PadPress::Key(named @ (NamedKey::Enter | NamedKey::GoBack)) = press else { return Some(press) };
+    let maker = device.and_then(|device| crate::android_pads::maker(event_loop.android_app(), device.into_raw()));
+    if (maker == Some(crate::RIGHT_CONFIRMS)) == crate::confirm_swapped() {
+        return Some(press);
+    }
+    Some(PadPress::Key(if named == NamedKey::Enter { NamedKey::GoBack } else { NamedKey::Enter }))
+}
+
 /// Which finger went down or up. `None` for the mouse's other buttons.
 fn pressed_by(button: &ButtonSource) -> Option<u64> {
     match button {
@@ -1826,6 +1975,33 @@ fn pressed_by(button: &ButtonSource) -> Option<u64> {
         ButtonSource::Mouse(MouseButton::Left) => Some(MOUSE),
         _ => None,
     }
+}
+
+/// What a double click of the title bar does.
+#[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))]
+enum DoubleClick {
+    Zoom,
+    #[cfg_attr(not(target_os = "macos"), expect(dead_code, reason = "only a Mac lets it be chosen"))]
+    Minimise,
+    #[cfg_attr(not(target_os = "macos"), expect(dead_code, reason = "only a Mac lets it be chosen"))]
+    Nothing,
+}
+
+/// A Mac does what its System Settings say; others maximise, or restore.
+#[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))]
+fn double_click() -> DoubleClick {
+    #[cfg(target_os = "macos")]
+    {
+        use objc2_foundation::{NSString, NSUserDefaults};
+        let chosen = NSUserDefaults::standardUserDefaults()
+            .stringForKey(&NSString::from_str("AppleActionOnDoubleClick"));
+        match chosen.map(|chosen| chosen.to_string()).as_deref() {
+            Some("Minimize") => return DoubleClick::Minimise,
+            Some("None") => return DoubleClick::Nothing,
+            _ => {}
+        }
+    }
+    DoubleClick::Zoom
 }
 
 #[cfg(test)]

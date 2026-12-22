@@ -7,6 +7,7 @@ use std::sync::Mutex;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use ed25519_dalek::{Signer, SigningKey};
+use ring::hmac;
 use serde_json::{Value, json};
 use tiny_http::Request;
 
@@ -14,6 +15,11 @@ use super::{NAME, State, body, reply, say, signed_in_as};
 
 /// A code that signs a device in, once.
 pub const REDEEM_CODE: &str = "K7MP2QRS4T";
+/// What that code becomes, worked out with another program: the key it is found by, and the one that proves knowing it.
+const FIND: &str = "7d856b6f1dbc7118aaf73653452fb4db7930e4fc7b127f21d7c3a131435064db";
+const PROVES: &str = "e110ca00bc6007d84040eb8797f096194792fe4d8c87a3f3fd6b3ee07f29000e";
+/// The server's own random bytes, which are always the same here.
+const NONCE: [u8; 32] = [7; 32];
 /// The PIN the other device shows.
 pub const DEVICE_PIN: &str = "246810";
 /// The code the server makes to type on another device.
@@ -21,6 +27,7 @@ pub const MADE_CODE: &str = "WXYZ2-34567";
 /// The code of a device that waits to be approved.
 pub const DEVICE_CODE: &str = "135790";
 const DEVICE: &str = "made-up-device";
+const INVITE: &str = "made-up-invite";
 const SIGNED: &str = "WittyMediaServer identity v1";
 pub(crate) const SERVER_ID: &str = "made-up-server";
 
@@ -46,7 +53,14 @@ pub(crate) struct Link {
     image_mark: bool,
     redeem_failure: Option<(u16, String)>,
     redeemed: Vec<String>,
+    /// How often it was asked whether a code is its own.
+    asked: usize,
+    /// It says it made a code that it can't prove.
+    lies_of_code: bool,
     used: bool,
+    /// The made code was used, and by which device, and whether it was taken back.
+    made_used: Option<String>,
+    taken_back: bool,
     answers: Vec<(String, bool)>,
     /// Nobody approves the code a device shows.
     waits: bool,
@@ -68,7 +82,11 @@ impl Default for Link {
             image_mark: false,
             redeem_failure: None,
             redeemed: Vec::new(),
+            asked: 0,
+            lies_of_code: false,
             used: false,
+            made_used: None,
+            taken_back: false,
             answers: Vec::new(),
             waits: false,
             needs_confirm: false,
@@ -89,6 +107,19 @@ impl Kept {
 
     pub(crate) fn redeemed(&self) -> Vec<String> {
         self.0.lock().unwrap().redeemed.clone()
+    }
+
+    pub(crate) fn asked(&self) -> usize {
+        self.0.lock().unwrap().asked
+    }
+
+    pub(crate) fn taken_back(&self) -> bool {
+        self.0.lock().unwrap().taken_back
+    }
+
+    /// The password was given again, so approving goes on.
+    pub(crate) fn confirm(&self) {
+        self.0.lock().unwrap().needs_confirm = false;
     }
 
     pub(crate) fn waits(&self) -> bool {
@@ -160,6 +191,14 @@ impl Link {
         self.redeem_failure = failure.map(|(status, code)| (status, code.to_owned()));
     }
 
+    pub(crate) fn set_lies_of_code(&mut self, lies: bool) {
+        self.lies_of_code = lies;
+    }
+
+    pub(crate) fn set_made_used(&mut self, device: Option<&str>) {
+        self.made_used = device.map(str::to_owned);
+    }
+
     pub(crate) fn set_confirm(&mut self, needed: bool) {
         self.needs_confirm = needed;
     }
@@ -167,13 +206,42 @@ impl Link {
 
 /// Whether these addresses are answered before anyone signs in.
 pub(crate) fn opens(path: &str) -> bool {
-    matches!(path, "/api/v2/identity" | "/api/v2/pairings/redeem" | "/api/v2/server/logo")
+    matches!(
+        path,
+        "/api/v2/identity"
+            | "/api/v2/pairings/redeem"
+            | "/api/v2/pairings/challenge"
+            | "/api/v2/pairings/prove"
+            | "/api/v2/server/logo"
+    )
 }
 
 /// Whether these are answered once someone has signed in.
 pub(crate) fn handles(path: &str) -> bool {
     matches!(path, "/api/v2/pairings/find" | "/api/v2/pairings/invites")
         || path == format!("/api/v2/pairings/{DEVICE}/answer")
+        || path == format!("/api/v2/pairings/invites/{INVITE}")
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+fn unhex(text: &str) -> Vec<u8> {
+    let pairs = (0..text.len() / 2).filter_map(|at| text.get(2 * at..2 * at + 2));
+    pairs.filter_map(|pair| u8::from_str_radix(pair, 16).ok()).collect()
+}
+
+/// The proof of knowing the code, for one end of one conversation.
+fn proof(whose: &str, device_nonce: &str) -> String {
+    let mut message = Vec::new();
+    let device = unhex(device_nonce);
+    let label: &[u8] = b"wittymediaserver invite proof 1";
+    for part in [label, whose.as_bytes(), device.as_slice(), NONCE.as_slice(), SERVER_ID.as_bytes()] {
+        message.extend((part.len() as u32).to_be_bytes());
+        message.extend(part);
+    }
+    hex(hmac::sign(&hmac::Key::new(hmac::HMAC_SHA256, &unhex(PROVES)), &message).as_ref())
 }
 
 fn problem(request: Request, status: u16, code: &str, detail: &str) {
@@ -226,6 +294,36 @@ pub(crate) fn answer(mut request: Request, path: &str, state: &State) {
             drop(held);
             say(request, 201, &signed_in_as(NAME));
         }
+        "/api/v2/pairings/challenge" => {
+            let asked = body(&mut request, state);
+            let mut held = link.0.lock().unwrap();
+            held.asked += 1;
+            let (failure, lies, used) = (held.redeem_failure.clone(), held.lies_of_code, held.used);
+            drop(held);
+            if let Some((status, why)) = failure {
+                return problem(request, status, &why, "That code can't be used.");
+            }
+            if !lies && (asked["find"] != FIND || used) {
+                return problem(request, 404, "not_found", "Not found.");
+            }
+            // A liar has something of the right length, and that is all.
+            let nonce = asked["nonce"].as_str().unwrap_or_default();
+            let proof = if lies { hex(&[9; 32]) } else { proof("server", nonce) };
+            say(request, 200, &json!({"serverId": SERVER_ID, "nonce": hex(&NONCE), "proof": proof}));
+        }
+        "/api/v2/pairings/prove" => {
+            let asked = body(&mut request, state);
+            let right = proof("device", asked["nonce"].as_str().unwrap_or_default());
+            let mut held = link.0.lock().unwrap();
+            if held.used || asked["find"] != FIND || asked["serverNonce"] != hex(&NONCE) || asked["proof"] != right {
+                drop(held);
+                return problem(request, 404, "not_found", "Not found.");
+            }
+            held.used = true;
+            held.redeemed.push(REDEEM_CODE.to_owned());
+            drop(held);
+            say(request, 201, &signed_in_as(NAME));
+        }
         "/api/v2/server/logo" => {
             let tag_sent =
                 request.headers().iter().find(|h| h.field.equiv("If-None-Match")).map(|h| h.value.to_string());
@@ -249,7 +347,18 @@ pub(crate) fn answer(mut request: Request, path: &str, state: &State) {
             if confirm {
                 return problem(request, 403, "confirm_needed", "Give your password again first.");
             }
-            say(request, 201, &json!({"code": MADE_CODE, "expiresAt": "2030-01-01T00:00:00Z"}));
+            say(request, 201, &json!({"id": INVITE, "code": MADE_CODE, "expiresAt": "2030-01-01T00:00:00Z"}));
+        }
+        "/api/v2/pairings/invites/made-up-invite" => {
+            if request.method() == &tiny_http::Method::Delete {
+                link.0.lock().unwrap().taken_back = true;
+                return reply(request, 204, "application/json", Vec::new());
+            }
+            let mut state = json!({"expiresAt": "2030-01-01T00:00:00Z"});
+            if let Some(device) = link.0.lock().unwrap().made_used.clone() {
+                state["usedBy"] = json!(device);
+            }
+            say(request, 200, &state);
         }
         "/api/v2/pairings/find" => {
             let asked = body(&mut request, state);

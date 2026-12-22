@@ -55,7 +55,6 @@ objc2-game-controller = { version = "0.3", features = ["GCController", "GCExtend
 block2 = "0.6"
 objc2-speech = { version = "0.3", features = ["block2", "objc2-avf-audio", "SFSpeechRecognizer", "SFSpeechRecognitionRequest", "SFSpeechRecognitionResult", "SFSpeechRecognitionTask", "SFTranscription"] }
 objc2-avf-audio = { version = "0.3", features = ["block2", "AVAudioEngine", "AVAudioNode", "AVAudioIONode", "AVAudioFormat", "AVAudioBuffer", "AVAudioTime", "AVAudioTypes", "AVAudioSession", "AVAudioSessionTypes"] }
-accesskit_ios = "0.3"
 
 [target.'cfg(windows)'.dependencies]
 accesskit_windows = "0.35.3"
@@ -72,6 +71,7 @@ winit = { workspace = true, features = ["android-native-activity"] }
 winit-android = "=0.31.0-beta.5"
 
 [target.'cfg(any(target_os = "ios", target_os = "tvos"))'.dependencies]
+accesskit_ios = "0.3"
 objc2 = "0.6"
 objc2-foundation = "0.3"
 objc2-game-controller = { version = "0.3", features = ["GCController", "GCExtendedGamepad", "GCControllerElement", "GCControllerButtonInput", "GCControllerDirectionPad", "GCControllerAxisInput", "GCPhysicalInputProfile", "GCDevice", "GCDeviceBattery", "GCMotion", "GCDeviceLight", "GCColor", "GCDeviceHaptics", "objc2-core-haptics"] }

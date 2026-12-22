@@ -154,6 +154,12 @@ impl Host for Library {
         }
     }
 
+    fn nav(&mut self, key: &str, way: &str) {
+        if let Some(host) = &mut self.host {
+            host.nav(key, way);
+        }
+    }
+
     fn pump(&mut self, now: Instant) -> Vec<(String, Event)> {
         self.host.as_mut().map(|host| host.pump(now)).unwrap_or_default()
     }

@@ -51,6 +51,15 @@ mod platform {
     /// Kept for as long as the app runs: on X11 the words are served by the program that copied them.
     static BOARD: Mutex<Option<arboard::Clipboard>> = Mutex::new(None);
 
+    pub fn paste() -> Result<String, String> {
+        let mut board = BOARD.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        if board.is_none() {
+            *board = Some(arboard::Clipboard::new().map_err(|error| error.to_string())?);
+        }
+        let Some(board) = board.as_mut() else { return Err("no clipboard".into()) };
+        board.get_text().map_err(|error| error.to_string())
+    }
+
     pub fn copy(words: &str) -> Result<(), String> {
         let mut board = BOARD.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         if board.is_none() {
@@ -261,6 +270,29 @@ mod platform {
         Ok(())
     }
 
+    #[allow(deprecated, reason = "the key window is the one the share sheet comes up over")]
+    pub fn share_file(file: &Path) -> Result<(), String> {
+        let mtm = MainThreadMarker::new().ok_or("The share sheet is used from the main thread.")?;
+        let path = file.to_str().ok_or("That file's place can't be told.")?;
+        let url = NSURL::fileURLWithPath(&NSString::from_str(path));
+        let items: Retained<NSArray<NSURL>> = NSArray::from_slice(&[&*url]);
+        // SAFETY: an array of addresses is an array of objects.
+        let items: Retained<NSArray<AnyObject>> = unsafe { Retained::cast_unchecked(items) };
+        // SAFETY: the items are file addresses, which the sheet takes, and there are no activities of the app's own.
+        let sheet =
+            unsafe { UIActivityViewController::initWithActivityItems_applicationActivities(mtm.alloc(), &items, None) };
+        let window = UIApplication::sharedApplication(mtm).keyWindow().ok_or("There is no window to share from.")?;
+        let root = window.rootViewController().ok_or("There is no screen to share from.")?;
+        if let Some(popover) = sheet.popoverPresentationController()
+            && let Some(view) = root.view()
+        {
+            popover.setSourceView(Some(&view));
+            popover.setSourceRect(view.bounds());
+        }
+        root.presentViewController_animated_completion(&sheet, true, None);
+        Ok(())
+    }
+
     pub fn show_folder(_: &Path) -> Result<(), String> {
         Err("The app's folder is its own: nothing else can open it.".into())
     }
@@ -300,6 +332,14 @@ pub fn open_link(url: &str) -> Result<(), String> {
     platform::open_link(url)
 }
 
+/// What is on the clipboard, on a computer. A phone's keyboard pastes by itself.
+pub fn paste() -> Result<String, String> {
+    #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))]
+    return platform::paste();
+    #[cfg(any(target_os = "android", target_os = "ios", target_os = "tvos"))]
+    Err("The system's keyboard pastes here.".into())
+}
+
 /// Puts words on the clipboard.
 pub fn copy(words: &str) -> Result<(), String> {
     platform::copy(words)
@@ -318,4 +358,10 @@ pub fn share(title: &str, words: &str) -> Result<(), String> {
 /// Shows a folder in the file manager.
 pub fn show_folder(folder: &Path) -> Result<(), String> {
     platform::show_folder(folder)
+}
+
+/// Hands a file of the app's to the system's share sheet.
+#[cfg(target_os = "ios")]
+pub fn share_file(file: &Path) -> Result<(), String> {
+    platform::share_file(file)
 }

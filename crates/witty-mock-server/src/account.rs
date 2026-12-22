@@ -124,6 +124,7 @@ pub(crate) fn answer(mut request: Request, path: &str, state: &State, admin: boo
                 }
             }
             kept.confirmed.store(true, Ordering::Relaxed);
+            state.link.confirm();
             nothing(request);
         }
         ("GET", "/api/v2/me/two-factor") => {

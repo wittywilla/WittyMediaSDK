@@ -16,6 +16,7 @@ witty-screens.workspace = true
 tiny_http = "0.12"
 base64 = "0.23"
 ed25519-dalek = "2"
+ring = "0.17"
 
 [lints]
 workspace = true

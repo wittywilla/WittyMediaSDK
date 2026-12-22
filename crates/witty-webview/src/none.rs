@@ -34,6 +34,8 @@ impl WebHost {
 
     pub fn place(&mut self, _: &str, _: Option<Bounds>) {}
 
+    pub fn nav(&mut self, _: &str, _: &str) {}
+
     pub fn focus(&mut self, _: &str, _: bool) {}
 
     pub fn pump(&mut self, _: Instant) -> Vec<(String, Event)> {

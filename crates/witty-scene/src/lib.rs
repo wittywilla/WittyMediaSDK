@@ -583,6 +583,8 @@ pub struct Scene {
     pub claim: Option<NodeId>,
     /// Text that is filled with colours running at an angle, across all of it that is beside each other.
     pub washes: Vec<Wash>,
+    /// How arrows choose between places: the theme's `nav.weights`.
+    pub weights: spatial::Weights,
 }
 
 /// Colours running at an angle across text of the `marker` colour: a gradient over letters that are drawn one by one.
@@ -641,6 +643,7 @@ impl Scene {
             scrollers: Vec::new(),
             default_focus: None,
             claim: None,
+            weights: spatial::WEIGHTS,
         }
     }
 

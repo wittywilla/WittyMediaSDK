@@ -100,6 +100,104 @@ fn apple_size(category: &str) -> f32 {
     }
 }
 
+/// What Settings' caption style asks, on Apple's systems. Each is taken only where it isn't the system's own, so that
+/// an untouched device keeps the app's look.
+#[cfg_attr(not(any(target_os = "macos", target_os = "ios", target_os = "tvos", test)), allow(dead_code))]
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Style {
+    colour: Option<[f64; 3]>,
+    /// MediaAccessibility's edge: 1 none, 2 raised, 3 depressed, 4 uniform, 5 drop shadow.
+    edge: isize,
+    /// How solid the box behind the words is, from 0 to 1.
+    behind: f64,
+    size: f64,
+}
+
+#[cfg_attr(not(any(target_os = "macos", target_os = "ios", target_os = "tvos", test)), allow(dead_code))]
+fn captioned(mine: Style, usual: Style, comfort: Comfort) -> Comfort {
+    let byte = |part: f64| (part.clamp(0.0, 1.0) * 255.0).round() as u8;
+    let edge = (mine.edge != usual.edge).then_some(mine.edge).and_then(|edge| match edge {
+        1 => Some(0),
+        4 => Some(1),
+        2 | 3 | 5 => Some(2),
+        _ => None,
+    });
+    let boxed = mine.behind != usual.behind && mine.behind > 0.0;
+    Comfort {
+        caption_color: mine.colour.filter(|_| mine.colour != usual.colour).map(|colour| colour.map(byte)),
+        caption_edge: if boxed { Some(3) } else { edge },
+        caption_scale: if usual.size > 0.0 && mine.size > 0.0 { (mine.size / usual.size) as f32 } else { 1.0 },
+        ..comfort
+    }
+}
+
+#[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
+mod media {
+    use std::ffi::c_void;
+
+    use super::{Comfort, Style, captioned};
+
+    /// MACaptionAppearanceDomain.
+    const DEFAULT: isize = 0;
+    const USER: isize = 1;
+    /// MACaptionAppearanceDisplayType's "always on".
+    const ALWAYS_ON: isize = 2;
+
+    #[link(name = "MediaAccessibility", kind = "framework")]
+    unsafe extern "C" {
+        fn MACaptionAppearanceGetDisplayType(domain: isize) -> isize;
+        fn MACaptionAppearanceCopyForegroundColor(domain: isize, behavior: *mut isize) -> *const c_void;
+        fn MACaptionAppearanceGetTextEdgeStyle(domain: isize, behavior: *mut isize) -> isize;
+        fn MACaptionAppearanceGetBackgroundOpacity(domain: isize, behavior: *mut isize) -> f64;
+        fn MACaptionAppearanceGetRelativeCharacterSize(domain: isize, behavior: *mut isize) -> f64;
+    }
+
+    #[link(name = "CoreGraphics", kind = "framework")]
+    unsafe extern "C" {
+        fn CGColorGetNumberOfComponents(colour: *const c_void) -> usize;
+        fn CGColorGetComponents(colour: *const c_void) -> *const f64;
+    }
+
+    #[link(name = "CoreFoundation", kind = "framework")]
+    unsafe extern "C" {
+        fn CFRelease(object: *const c_void);
+    }
+
+    fn style(domain: isize) -> Style {
+        let mut behaviour = 0;
+        // SAFETY: each only reads a preference; the colour is a copy of ours, read within its length and released.
+        unsafe {
+            let ink = MACaptionAppearanceCopyForegroundColor(domain, &mut behaviour);
+            let mut colour = None;
+            if !ink.is_null() {
+                let count = CGColorGetNumberOfComponents(ink);
+                let parts = CGColorGetComponents(ink);
+                if !parts.is_null() {
+                    colour = match std::slice::from_raw_parts(parts, count) {
+                        [grey, _] => Some([*grey; 3]),
+                        [r, g, b, _] => Some([*r, *g, *b]),
+                        _ => None,
+                    };
+                }
+                CFRelease(ink);
+            }
+            Style {
+                colour,
+                edge: MACaptionAppearanceGetTextEdgeStyle(domain, &mut behaviour),
+                behind: MACaptionAppearanceGetBackgroundOpacity(domain, &mut behaviour),
+                size: MACaptionAppearanceGetRelativeCharacterSize(domain, &mut behaviour),
+            }
+        }
+    }
+
+    pub fn read(comfort: Comfort) -> Comfort {
+        // SAFETY: only reads a preference.
+        let always = unsafe { MACaptionAppearanceGetDisplayType(USER) } == ALWAYS_ON;
+        let comfort = Comfort { captions: comfort.captions || always, ..comfort };
+        captioned(style(USER), style(DEFAULT), comfort)
+    }
+}
+
 /// Reads a GNOME setting's text, as `gsettings get` prints it: `true`, `1.25`, or `uint32 3`.
 #[cfg_attr(not(any(target_os = "linux", target_os = "freebsd", test)), allow(dead_code))]
 fn gnome(get: impl Fn(&str, &str) -> Option<String>) -> Comfort {
@@ -161,12 +259,12 @@ mod system {
     pub fn read(_: &dyn ActiveEventLoop) -> Comfort {
         let workspace = NSWorkspace::sharedWorkspace();
         // macOS has no text size for every app, and no heavier letters: only these two.
-        Comfort {
+        super::media::read(Comfort {
             reduce_motion: workspace.accessibilityDisplayShouldReduceMotion(),
             high_contrast: workspace.accessibilityDisplayShouldIncreaseContrast(),
             reduce_transparency: workspace.accessibilityDisplayShouldReduceTransparency(),
             ..Comfort::default()
-        }
+        })
     }
 }
 
@@ -188,7 +286,7 @@ mod system {
             let category = UIApplication::sharedApplication(main).preferredContentSizeCategory();
             apple_size(&category.to_string())
         });
-        Comfort {
+        super::media::read(Comfort {
             text_scale,
             reduce_motion: UIAccessibilityIsReduceMotionEnabled(),
             high_contrast: UIAccessibilityDarkerSystemColorsEnabled(),
@@ -201,7 +299,7 @@ mod system {
                 || NSProcessInfo::processInfo().isLowPowerModeEnabled(),
             captions: UIAccessibilityIsClosedCaptioningEnabled(),
             ..Comfort::default()
-        }
+        })
     }
 }
 
@@ -462,6 +560,16 @@ mod tests {
         assert_eq!(apple_size("something new"), 1.0);
         // The biggest the system offers still ends up at what pages take.
         assert_eq!(text_scale(apple_size("UICTContentSizeCategoryAccessibilityXXXL")), MOST_TEXT);
+    }
+
+    #[test]
+    fn an_apple_caption_style_is_taken_only_where_it_was_changed() {
+        let usual = Style { colour: Some([1.0; 3]), edge: 1, behind: 0.5, size: 1.0 };
+        assert_eq!(captioned(usual, usual, Comfort::USUAL), Comfort::USUAL);
+        let mine = Style { colour: Some([1.0, 1.0, 0.0]), edge: 4, behind: 0.5, size: 1.5 };
+        let asked = captioned(mine, usual, Comfort::USUAL);
+        assert_eq!((asked.caption_color, asked.caption_edge, asked.caption_scale), (Some([255, 255, 0]), Some(1), 1.5));
+        assert_eq!(captioned(Style { behind: 1.0, ..mine }, usual, Comfort::USUAL).caption_edge, Some(3));
     }
 
     #[test]

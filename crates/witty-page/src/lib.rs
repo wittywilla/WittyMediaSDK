@@ -305,6 +305,12 @@ impl Page {
         append(scene, &dock.scene, &how);
     }
 
+    /// Whether a stop is one of the dock's, the page's tools.
+    pub fn in_dock(&self, id: NodeId) -> bool {
+        let dock = self.sheet.borrow_dependent().dock.as_ref();
+        dock.is_some_and(|dock| dock.scene.stops.iter().any(|stop| part_id("dock/", stop.node, stop.part) == id))
+    }
+
     /// Whether the dock's sheet is open, which Back closes.
     pub fn options_open(&self) -> bool {
         self.options && self.sheet.borrow_dependent().dock.as_ref().is_some_and(|dock| dock.sheet)

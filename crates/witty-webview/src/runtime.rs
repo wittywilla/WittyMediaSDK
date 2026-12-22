@@ -88,6 +88,10 @@ pub enum Event {
     /// The view's answer to back: whether it handled it.
     Back(bool),
     Control(bool),
+    /// A film of a page of the server started playing, or stopped.
+    Media(bool),
+    /// Focus reached an edge of the view (`up`, `down`, `left` or `right`) and goes on into the app.
+    Edge(String),
 }
 
 /// Where text for the view goes.
@@ -209,6 +213,11 @@ impl Runtime {
             match what.as_str() {
                 page::READY => events.push(Event::Ready),
                 page::BACK => events.push(Event::BackKey),
+                page::EDGE => {
+                    if let Some(Value::String(way)) = shell.get("way") {
+                        events.push(Event::Edge(way.clone()));
+                    }
+                }
                 _ => {}
             }
             return Vec::new();

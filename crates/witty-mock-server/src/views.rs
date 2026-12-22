@@ -101,7 +101,7 @@ pub(crate) fn answer(mut request: Request, path: &str, state: &State) {
     if let Some(item) = path.strip_prefix("/api/v2/items/").and_then(|rest| rest.strip_suffix("/reader")) {
         if item == BOOK {
             // What the contract's `getReader` answers.
-            return say(request, 200, &json!({"format": "epub",
+            return say(request, 200, &json!({"format": "epub", "module": MODULE,
                 "title": "A Made-up Book", "spine": ["one.xhtml", "two.xhtml"], "words": [120, 80], "language": "en",
                 "toc": [{"title": "One", "href": "one.xhtml"}, {"title": "  A lamp", "href": "one.xhtml#lamp"},
                     {"title": "Two", "href": "two.xhtml"}]}));

@@ -246,6 +246,8 @@ fn paint(
         base * Affine::translate(middle) * Affine::scale(f64::from(scene.lift)) * Affine::translate((-middle.0, -middle.1))
     });
     let mut ring = None;
+    // The shadow under what is lifted, laid before the first thing that is on it.
+    let mut shadow = lifted.map(|node| scene.on_screen(node));
     for node in &scene.nodes {
         if !marks.shows(node.when) {
             continue;
@@ -271,6 +273,14 @@ fn paint(
         let up = raised.filter(|_| lifts(node));
         if let Some(raised) = up {
             canvas.transform(raised);
+            if let Some((under, _)) = shadow.take() {
+                canvas.solid(color(Rgba([0, 0, 0, 22])));
+                for step in 1..=4u8 {
+                    let out = f32::from(step) * 3.0;
+                    let around = Rect::new(under.x - out, under.y - out + 10.0, under.w + out * 2.0, under.h + out * 2.0);
+                    canvas.fill(&rounded(around, 10.0 + out));
+                }
+            }
         }
         let mut radius = 0.0;
         match &node.paint {

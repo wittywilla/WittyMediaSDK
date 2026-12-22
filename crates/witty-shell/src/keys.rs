@@ -50,6 +50,8 @@ pub enum NamedKey {
     MediaStop,
     MediaRewind,
     MediaFastForward,
+    /// Subtitles on or off, on a remote or a keyboard.
+    ClosedCaptionToggle,
     /// The Menu key of a keyboard or a remote, pressed and not held.
     ContextMenu,
     VolumeUp,
@@ -154,6 +156,7 @@ pub(crate) fn key_of(key: &Pressed) -> Option<Key> {
             Named::MediaStop => NamedKey::MediaStop,
             Named::MediaRewind => NamedKey::MediaRewind,
             Named::MediaFastForward => NamedKey::MediaFastForward,
+            Named::ClosedCaptionToggle => NamedKey::ClosedCaptionToggle,
             Named::ContextMenu => NamedKey::ContextMenu,
             Named::AudioVolumeUp => NamedKey::VolumeUp,
             Named::AudioVolumeDown => NamedKey::VolumeDown,

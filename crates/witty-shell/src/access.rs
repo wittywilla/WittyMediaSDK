@@ -258,7 +258,9 @@ mod system {
     }
 }
 
-#[cfg(target_os = "ios")]
+// An Apple TV has the same UIKit accessibility as an iPhone, so the same adapter serves it: VoiceOver there reads
+// these elements and moves between them.
+#[cfg(any(target_os = "ios", target_os = "tvos"))]
 mod system {
     use raw_window_handle::RawWindowHandle;
 
@@ -370,26 +372,6 @@ mod system {
         pub fn update(&mut self, tree: impl FnOnce() -> accesskit::TreeUpdate) {
             self.0.update_if_active(tree);
         }
-
-        pub fn window_focus(&mut self, _: bool) {}
-    }
-}
-
-/// Apple TV: no adapter exists for it yet.
-#[cfg(target_os = "tvos")]
-mod system {
-    pub struct Adapter;
-
-    impl Adapter {
-        pub fn new(
-            _: &dyn winit::event_loop::ActiveEventLoop,
-            _: raw_window_handle::RawWindowHandle,
-            _: super::Requests,
-        ) -> Option<Self> {
-            None
-        }
-
-        pub fn update(&mut self, _: impl FnOnce() -> accesskit::TreeUpdate) {}
 
         pub fn window_focus(&mut self, _: bool) {}
     }

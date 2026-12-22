@@ -64,6 +64,17 @@ fn battery(env: &mut Env, device: &JObject) -> Jni<Option<(u8, bool)>> {
     Ok((there && full.is_finite()).then(|| ((full * 100.0).round().clamp(0.0, 100.0) as u8, status == 2)))
 }
 
+/// Who made a controller.
+pub(crate) fn maker(app: &AndroidApp, id: i64) -> Option<u16> {
+    let told = with_java(app, |env, _| {
+        let Some(device) = device(env, id)? else { return Ok(None) };
+        let maker =
+            env.call_method(&device, jni_str!(jni = jni, "getVendorId"), jni_sig!(jni = jni, "()I"), &[])?.i()?;
+        Ok(u16::try_from(maker).ok())
+    });
+    told.ok().flatten()
+}
+
 /// Fills in what the system knows of a controller.
 pub(crate) fn describe(app: &AndroidApp, id: i64, held: &mut Held) {
     let told = with_java(app, |env, _| {

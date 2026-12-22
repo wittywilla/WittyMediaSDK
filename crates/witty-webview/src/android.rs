@@ -271,7 +271,8 @@ impl Surface for Run {
 
 enum Kind {
     View(Box<Runtime>),
-    Page(Receiver<()>),
+    /// `None`: the person went back. `Some`: focus went past this edge.
+    Page(Receiver<Option<String>>),
 }
 
 struct Shown {
@@ -406,14 +407,21 @@ impl WebHost {
         }
     }
 
+    /// An arrow or OK that reached the app while the view has its focus.
+    pub fn nav(&mut self, key: &str, way: &str) {
+        if self.shown.contains_key(key) {
+            Run(key.to_owned()).run(&crate::nav_script(way));
+        }
+    }
+
     pub fn pump(&mut self, now: Instant) -> Vec<(String, Event)> {
         let mut all = std::mem::take(&mut self.early);
         for (key, shown) in &mut self.shown {
             match &mut shown.kind {
                 Kind::View(runtime) => all.extend(runtime.pump(now).into_iter().map(|event| (key.clone(), event))),
                 Kind::Page(heard) => {
-                    while heard.try_recv().is_ok() {
-                        all.push((key.clone(), Event::BackKey));
+                    while let Ok(said) = heard.try_recv() {
+                        all.push((key.clone(), said.map_or(Event::BackKey, Event::Edge)));
                     }
                 }
             }
@@ -527,25 +535,34 @@ impl WebHost {
         let origin = server.trim_end_matches('/').to_owned();
         let url = format!("{origin}/{}", path.trim_start_matches('/'));
         let id = NEXT.fetch_add(1, Ordering::Relaxed);
-        let (told, heard): (Sender<()>, Receiver<()>) = channel();
+        let (told, heard): (Sender<Option<String>>, Receiver<Option<String>>) = channel();
         let wake = self.wake.clone();
-        let tell = move || {
-            if told.send(()).is_ok() {
+        let tell = move |said: Option<String>| {
+            if told.send(said).is_ok() {
                 wake();
             }
+        };
+        let nonce = crate::runtime::unguessable();
+        let script = crate::page::page_script(&nonce);
+        let (said, back) = (tell.clone(), tell);
+        let listen = move |message: String| match crate::page::edge_of(&nonce, &message) {
+            Some(way) => said(Some(way.to_owned())),
+            None if message == nonce => said(None),
+            None => {}
         };
         HOSTED
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .get_or_insert_with(HashMap::new)
-            .insert(id, Hosted { files: None, listen: Box::new(|_| {}), back: Box::new(tell) });
+            .insert(id, Hosted { files: None, listen: Box::new(listen), back: Box::new(move || back(None)) });
         let started = with_java(|env, activity, class| {
             let (name, address, token, from) =
                 (env.new_string(key)?, env.new_string(&url)?, env.new_string(bearer)?, env.new_string(&origin)?);
+            let script = env.new_string(&script)?;
             env.call_static_method(
                 class,
                 jni_str!("openPage"),
-                jni_sig!("(Landroid/app/Activity;Ljava/lang/String;JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;I)V"),
+                jni_sig!("(Landroid/app/Activity;Ljava/lang/String;JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/String;)V"),
                 &[
                     JValue::Object(activity),
                     JValue::Object(&name),
@@ -554,6 +571,7 @@ impl WebHost {
                     JValue::Object(&token),
                     JValue::Object(&from),
                     JValue::Int(argb(background)),
+                    JValue::Object(&script),
                 ],
             )?;
             Ok(())

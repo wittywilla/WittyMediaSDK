@@ -160,6 +160,8 @@ impl Text {
             *used = self.uses;
             return layout.clone();
         }
+        let parted = isolated(text);
+        let text: &str = &parted;
         let mut layout = self.shape(text, style, max_width);
         if layout.len() > style.max_lines {
             layout = self.shorten(text, style, max_width, &layout);
@@ -241,6 +243,35 @@ impl TextMeasure for Text {
         let layout = self.layout(text, style, max_width);
         // Rounded up: a box a hair narrower than its text would wrap it.
         TextSize { width: layout.width().ceil(), height: layout.height().ceil(), lines: layout.len() as u32 }
+    }
+}
+
+/// What joins the parts of a line: a title, its year, how long it is.
+const JOIN: &str = " · ";
+
+/// Right-to-left text among other parts of a line keeps to itself: each part is isolated (U+2068 and U+2069), so the
+/// digits and dashes of its neighbours aren't moved. Text with nothing right-to-left in it is left alone.
+fn isolated(text: &str) -> std::borrow::Cow<'_, str> {
+    let right_to_left = |c: char| matches!(u32::from(c), 0x0590..=0x08FF | 0xFB1D..=0xFDFF | 0xFE70..=0xFEFF);
+    if !text.contains(JOIN) || !text.chars().any(right_to_left) {
+        return text.into();
+    }
+    let lines: Vec<String> = text
+        .split('\n')
+        .map(|line| {
+            line.split(JOIN).map(|part| format!("\u{2068}{part}\u{2069}")).collect::<Vec<_>>().join(JOIN)
+        })
+        .collect();
+    lines.join("\n").into()
+}
+
+#[cfg(test)]
+mod isolation {
+    #[test]
+    fn each_part_of_a_mixed_line_keeps_its_own_order() {
+        assert_eq!(super::isolated("2018 · 2 hr"), "2018 · 2 hr");
+        assert_eq!(super::isolated("\u{05d0}\u{05d1} · 2018"), "\u{2068}\u{05d0}\u{05d1}\u{2069} · \u{2068}2018\u{2069}");
+        assert_eq!(super::isolated("\u{05d0} 00-made-up-2019"), "\u{05d0} 00-made-up-2019");
     }
 }
 

@@ -179,10 +179,13 @@ pub const KEYS: &str = "addEventListener('keydown',function(e){\
 if(e.key==='Escape'||e.key==='GoBack'||e.key==='BrowserBack'||e.key==='XF86Back'||(e.key==='ArrowLeft'&&e.altKey)){\
 e.preventDefault();e.stopImmediatePropagation();parent.postMessage({witty:'back'},'*')}},true)";
 
+/// Moving about a page with arrows and OK, the second script the host puts in every page it shows.
+pub const NAV: &str = include_str!("nav.js");
+
 /// An HTML page of a view with the host's script put in it, at the start of its `<head>`, or at the start when there
 /// is none.
 pub fn inject(html: &str, nonce: &str) -> String {
-    let script = format!("<script nonce=\"{nonce}\">{KEYS}</script>");
+    let script = format!("<script nonce=\"{nonce}\">{KEYS};{NAV}</script>");
     let lower = html.to_ascii_lowercase();
     let at = lower.find("<head").and_then(|head| lower[head..].find('>').map(|close| head + close + 1)).unwrap_or(0);
     let mut out = String::with_capacity(html.len() + script.len());

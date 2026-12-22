@@ -58,6 +58,9 @@ pub trait Host {
     ) -> Result<(), String>;
     fn place(&mut self, key: &str, at: Option<Bounds>);
     fn focus(&mut self, key: &str, into: bool);
+    /// An arrow or OK (`up`, `down`, `left`, `right`, `ok`) that reached the app while a view has its focus: a
+    /// controller's, say.
+    fn nav(&mut self, _key: &str, _way: &str) {}
     fn pump(&mut self, now: Instant) -> Vec<(String, Event)>;
     fn due(&self, now: Instant) -> Option<Instant>;
     fn ask_back(&mut self, key: &str, now: Instant);
@@ -102,6 +105,10 @@ impl Host for WebHost {
         WebHost::focus(self, key, into);
     }
 
+    fn nav(&mut self, key: &str, way: &str) {
+        WebHost::nav(self, key, way);
+    }
+
     fn pump(&mut self, now: Instant) -> Vec<(String, Event)> {
         WebHost::pump(self, now)
     }
@@ -129,6 +136,11 @@ impl Host for WebHost {
     fn close(&mut self, key: &str) {
         WebHost::close(self, key);
     }
+}
+
+/// The script that moves focus about a view, or presses what has it. `way` is one of the app's own words.
+pub fn nav_script(way: &str) -> String {
+    format!("window.__wittyNav&&window.__wittyNav('{way}')")
 }
 
 /// Where a view goes in the window: points from its top left corner.

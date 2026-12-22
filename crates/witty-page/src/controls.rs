@@ -13,6 +13,8 @@ use crate::{Page, Space, app_theme, objects, part_id, sections_of};
 
 /// How long a slider stands still before what it was set to is sent.
 const SETTLED: Duration = Duration::from_millis(500);
+/// How many cards make a grid long.
+const LONG_GRID: usize = 20;
 /// At most this many pages of a grid are asked for on the way to a letter.
 const JUMP_PAGES: u32 = 20;
 /// The parts of a page the app adds to what the server drew: the clear button of a search box, the buttons of a hero.
@@ -1305,6 +1307,39 @@ impl Page {
             self.turn_slides();
         }
         out
+    }
+
+    /// The grid a stop is a card of, when it is long enough to jump in by letter.
+    fn long_grid(&self, id: NodeId) -> Option<String> {
+        fn holds<'n>(node: &'n Node, card: &str) -> Option<&'n Node> {
+            if node.component == "Grid" && node.children.iter().any(|child| child.id == card) {
+                return Some(node);
+            }
+            node.children.iter().find_map(|child| holds(child, card))
+        }
+        let (card, _) = self.stop_at(id)?;
+        let grid = holds(&self.now().root, &card)?;
+        (grid.children.len() >= LONG_GRID || grid.props.object("more").is_some()).then(|| grid.id.clone())
+    }
+
+    /// Whether a letter jumps among what is where focus is.
+    pub fn long_list(&self, id: NodeId) -> bool {
+        !self.is_asking() && self.long_grid(id).is_some()
+    }
+
+    /// Goes to the first card of the grid that starts with a letter.
+    pub fn jump_to(&mut self, id: NodeId, letter: char) -> Vec<Outcome> {
+        let Some(grid) = self.long_grid(id) else { return Vec::new() };
+        self.hand.jump = Some((grid, letter.to_ascii_uppercase(), 0));
+        self.jump_on()
+    }
+
+    /// Opens the letters to jump to, for who has no keyboard.
+    pub fn open_jump(&mut self, id: NodeId) -> Vec<Outcome> {
+        match self.long_grid(id) {
+            Some(grid) => self.open(Purpose::Jump(grid)),
+            None => Vec::new(),
+        }
     }
 
     /// On the way to a letter: scrolls to the first card with it, or asks for more of the grid.
