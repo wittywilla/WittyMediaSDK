@@ -10,9 +10,8 @@ use super::{State, body, reply, say};
 
 /// The made-up module whose views these are.
 pub const MODULE: &str = "madeup";
-/// A made-up book, and the one that is not a book a reader reads.
+/// A made-up book.
 pub const BOOK: &str = "900";
-pub const NOT_A_BOOK: &str = "101";
 
 /// The page of the made-up view: it answers the host with the bridge's hello and does nothing else.
 const INDEX: &str = "<!doctype html><html><head><meta charset=utf-8><title>Shelf</title></head>\
@@ -29,7 +28,7 @@ pub(crate) fn handles(path: &str) -> bool {
         || path == "/api/v2/logos"
         || path.starts_with("/api/v2/items/photo-")
         || path.starts_with(BASE)
-        || (path.starts_with("/api/v2/items/") && (path.ends_with("/reader") || path.ends_with("/reader/bridge")))
+        || (path.starts_with("/api/v2/items/") && path.contains("/reader"))
 }
 
 /// `GET /api/v2/views`, as the contract's `ViewList`.
@@ -101,18 +100,23 @@ pub(crate) fn answer(mut request: Request, path: &str, state: &State) {
     }
     if let Some(item) = path.strip_prefix("/api/v2/items/").and_then(|rest| rest.strip_suffix("/reader")) {
         if item == BOOK {
-            let params = json!({"item": item, "format": "epub", "start": {"at": 0}, "key": "made-up-key",
-                "book": {"title": "A Made-up Book"}});
-            return say(request, 200, &json!({"module": MODULE, "view": "reader", "params": params}));
+            // What the contract's `getReader` answers.
+            return say(request, 200, &json!({"format": "epub",
+                "title": "A Made-up Book", "spine": ["one.xhtml", "two.xhtml"], "words": [120, 80], "language": "en",
+                "toc": [{"title": "One", "href": "one.xhtml"}, {"title": "  A lamp", "href": "one.xhtml#lamp"},
+                    {"title": "Two", "href": "two.xhtml"}]}));
         }
         return refuse(request, 404, "No reader reads this.");
     }
-    if path.ends_with("/reader/bridge") {
-        let sent = body(&mut request, state);
-        return match sent["method"].as_str().unwrap_or_default() {
-            "reader.info" => say(request, 200, &json!({"result": {"title": "A Made-up Book", "pages": 3}})),
-            _ => refuse(request, 404, "No such call."),
-        };
+    if path.ends_with("/reader/chapter") {
+        let name = if request.url().contains("two.xhtml") { "Two" } else { "One" };
+        let words = "<p>The lamp was lit and the sea was quiet by the made-up shore.</p>".repeat(12);
+        let page = format!("<style>p {{ text-indent: 1.2em }}</style><h1>{name}</h1>{words}<p id=\"lamp\">A lamp.</p>");
+        return reply(request, 200, "text/html; charset=utf-8", page.into_bytes());
+    }
+    if path.ends_with("/reader/search") {
+        let hit = json!({"chapter": 1, "snippet": "The lamp was lit", "quote": "lamp", "prefix": "The "});
+        return say(request, 200, &json!({"hits": [hit]}));
     }
     let rest = path.trim_start_matches(BASE);
     let off = state.games_off.load(std::sync::atomic::Ordering::Relaxed);

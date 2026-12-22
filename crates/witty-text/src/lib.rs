@@ -1,5 +1,7 @@
 //! Shapes, measures and breaks text, with right-to-left and every script the fonts have.
 
+pub mod flow;
+
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -173,14 +175,19 @@ impl Text {
         layout
     }
 
-    fn shape(&mut self, text: &str, style: &TextStyle, max_width: f32) -> Layout<()> {
-        let family = match style.family {
+    fn family_name(&self, family: Family) -> &str {
+        match family {
             Family::Body => &self.worn.body,
             Family::Display => &self.worn.display,
             Family::Mono => &self.worn.mono,
             Family::Narrow => NARROW,
             Family::Serif => SERIF,
-        };
+        }
+    }
+
+    fn shape(&mut self, text: &str, style: &TextStyle, max_width: f32) -> Layout<()> {
+        let family = self.family_name(style.family).to_owned();
+        let family = family.as_str();
         let mut builder = self.layouts.ranged_builder(&mut self.fonts, text, 1.0, false);
         builder.push_default(StyleProperty::FontSize(style.size));
         builder.push_default(FontFamily::named(family));

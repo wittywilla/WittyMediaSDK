@@ -120,12 +120,27 @@ pub fn parse(json: &[u8]) -> Result<Document, String> {
     if version["version"] != witty_screens::VERSION {
         return Err(format!("the page is version {}, not {}", version["version"], witty_screens::VERSION));
     }
-    serde_json::from_value(version).map_err(|error| error.to_string())
+    let mut document: Document = serde_json::from_value(version).map_err(|error| error.to_string())?;
+    photos(&mut document.root);
+    Ok(document)
 }
 
 /// Reads some of a section's items, as [`Page::wanted`] asks for.
 pub fn parse_items(json: &[u8]) -> Result<SectionItems, String> {
-    serde_json::from_slice(json).map_err(|error| error.to_string())
+    let mut items: SectionItems = serde_json::from_slice(json).map_err(|error| error.to_string())?;
+    items.items.iter_mut().for_each(photos);
+    Ok(items)
+}
+
+/// The card of a photo opens the photo itself, not a page about it.
+fn photos(node: &mut Node) {
+    if node.props.get("kind").and_then(serde_json::Value::as_str) == Some("photo")
+        && let Some(action) = &mut node.action
+        && let Some(item) = action.to.strip_prefix("/item/")
+    {
+        action.to = format!("/photo/{item}");
+    }
+    node.children.iter_mut().for_each(photos);
 }
 
 /// Puts a section's next items in a document.
@@ -1321,6 +1336,18 @@ pub fn still(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_photos_card_opens_the_photo() {
+        let card = |kind: &str| {
+            let items = serde_json::json!({"section": "all", "items": [{"component": "Card", "id": "a",
+                "props": {"kind": kind}, "action": {"kind": "navigate", "to": "/item/12"}}]});
+            let items = parse_items(items.to_string().as_bytes()).unwrap();
+            items.items[0].action.as_ref().unwrap().to.clone()
+        };
+        assert_eq!(card("photo"), "/photo/12");
+        assert_eq!(card("movie"), "/item/12");
+    }
 
     #[test]
     fn a_native_view_is_a_slot_the_app_can_read_back() {

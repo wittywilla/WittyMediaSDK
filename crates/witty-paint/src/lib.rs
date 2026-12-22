@@ -21,7 +21,7 @@ pub use gpu::{Gpu, Handles};
 pub use vello_cpu::Pixmap;
 pub use video::{Eyes, Fit, Hdr, Overlay, Pixels, Placement, Planes, Primaries, Transfer, Video};
 pub use wgpu::TextureView;
-pub use witty_text::{Face, Text, Typefaces};
+pub use witty_text::{Face, Text, Typefaces, flow};
 
 /// What an app draws into a slot of the scene (see [`Paint::View`]).
 #[derive(Clone)]
