@@ -44,6 +44,15 @@ pub struct State {
     pub reactions: BTreeMap<String, BTreeMap<String, i64>>,
     /// The keys an administrator set (putSettings, [`WittyHost::set_settings`](crate::WittyHost::set_settings)), not the ones that only have their default.
     pub set: std::collections::BTreeSet<String>,
+    /// The module's id.
+    #[serde(skip)]
+    pub module: String,
+    /// Where each person stopped in what the module plays by a key of its own (`Playing.keep`), in
+    /// seconds, by person and key.
+    pub kept: BTreeMap<String, BTreeMap<String, f64>>,
+    /// The collections a test made, with whose each is ([`Options::collection`]).
+    #[serde(skip)]
+    collections: Vec<crate::Collection>,
     #[serde(skip)]
     pub people: Vec<Person>,
     #[serde(skip)]
@@ -95,6 +104,9 @@ pub struct State {
     /// The transcode sessions that are running.
     #[serde(skip)]
     pub streams: BTreeMap<String, transcode::Stream>,
+    /// The module that started each transcode session and recording, by session.
+    #[serde(skip)]
+    pub started_by: BTreeMap<String, String>,
     /// The play sessions that are running.
     #[serde(skip)]
     pub plays: BTreeMap<String, Play>,
@@ -258,6 +270,8 @@ pub struct ScanRun {
     pub done: i64,
     /// How many of them it has taken in.
     pub found: i64,
+    /// How many files it will look at, once they are counted.
+    pub total: Option<i64>,
     /// When the last library.scan.progress was sent, by the host's clock.
     pub told: Option<Instant>,
 }
@@ -432,7 +446,7 @@ fn sample() -> Vec<u8> {
 }
 
 /// A play session that is running.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Play {
     /// Who plays.
     pub person: String,
@@ -440,6 +454,32 @@ pub struct Play {
     pub position: Option<f64>,
     /// Whether it is paused.
     pub paused: bool,
+    /// What apps show plays now.
+    pub title: String,
+    /// The line under it.
+    pub subtitle: Option<String>,
+    /// The module's route of its picture, when that isn't the item's.
+    pub picture: Option<String>,
+    /// The picture it started with, which an empty one goes back to.
+    pub first_picture: Option<String>,
+    /// Whether it has no beginning or end.
+    pub live: bool,
+    /// The item, when it is one.
+    pub item: Option<String>,
+    /// The module's key of it, when it isn't an item.
+    pub key: Option<String>,
+    /// Whether the host keeps where the person stopped (`Playing.keep`).
+    pub keep: bool,
+}
+
+/// The year after a change: 0 takes it away, and nothing leaves it.
+pub(crate) fn year(new: Option<i64>, old: Option<i64>) -> Option<i64> {
+    new.or(old).filter(|y| *y != 0)
+}
+
+/// Whether a person's profile has limits, as the host says or as the made-up people have them.
+pub(crate) fn is_limited(p: &Person) -> bool {
+    p.limited || made::limited(p)
 }
 
 impl State {
@@ -450,6 +490,7 @@ impl State {
             _ => Self::default(),
         };
         (s.file, s.people) = (file, module_people(&o.manifest, &o.people));
+        (s.module, s.collections) = (o.manifest.id.clone(), o.collections.clone());
         // A host with folder libraries has those, and none of the made-up ones.
         if o.folders.is_empty() {
             (s.items, s.libraries) = (made::items(), made::libraries());
@@ -464,6 +505,9 @@ impl State {
         s.durations = o.durations;
         s.identified = o.identified.iter().cloned().collect();
         s.described = o.described.iter().cloned().collect();
+        for i in s.items.iter_mut().filter(|i| o.identified.contains(&i.id)) {
+            i.module = Some(o.manifest.id.clone());
+        }
         s.admin_pictures = o.admin_pictures.iter().cloned().collect();
         for (item, by, route) in &o.routes_by {
             s.play_routes.insert(item.clone(), SetRoute { route: route.clone(), by: by.clone() });
@@ -517,6 +561,8 @@ impl State {
         n.library.as_ref().is_none_or(|l| *l == item.library)
             && n.library_kind.as_ref().is_none_or(|k| self.kind_of_library(&item.library) == Some(k))
             && n.kind.as_ref().is_none_or(|k| *k == item.kind)
+            && n.module.as_ref().is_none_or(|m| item.module.as_ref() == Some(m))
+            && n.module_kind.as_ref().is_none_or(|k| item.module_kind.as_ref() == Some(k))
             && item.title.to_lowercase().contains(&n.text)
             && (n.wanted.all() || n.wanted.fits(item, &self.detail(item)))
     }
@@ -536,9 +582,85 @@ impl State {
         let rated = self.held.iter().flat_map(|h| &h.items).find(|i| i.item.id == item.id).and_then(|i| i.rating.as_ref());
         if let Some(r) = rated {
             d.certificate = Some(r.value.clone());
-            d.min_age = made::rating_age(&r.system, &r.value).or(d.min_age);
+            d.min_age = made::rating_age(&r.system, &r.value);
         }
+        d.year = d.year.filter(|y| *y != 0);
         d
+    }
+
+    /// Whether a person may see an item: one over their age limit they may not, and one with a rating
+    /// the host doesn't know nobody with a limited profile may. A call for nobody is the module's own.
+    pub fn may_see(&self, person: Option<&Person>, item: &Item) -> bool {
+        let Some(p) = person else { return true };
+        // What the host knows of the person now counts, not what an older token says.
+        let p = self.people.iter().find(|k| k.id == p.id).unwrap_or(p);
+        if !is_limited(p) {
+            return true;
+        }
+        let detail = self.detail(item);
+        match detail.min_age {
+            Some(age) => p.max_age.is_none_or(|most| age <= most),
+            None => detail.certificate.is_none(),
+        }
+    }
+
+    /// An item, for a person who may see it: any other is as one that isn't there.
+    pub fn item_for(&self, person: Option<&Person>, id: &str) -> Result<&Item, Problem> {
+        self.item(id).filter(|i| self.may_see(person, i)).ok_or_else(|| missing("item", id))
+    }
+
+    /// Adds the collections a test made to what is known of an item: those it is in itself, that are
+    /// everyone's or belong to the person asking.
+    fn add_collections(&self, id: &str, person: Option<&str>, to: &mut Vec<ItemCollection>) {
+        let theirs = |c: &&crate::Collection| c.person.as_deref().is_none_or(|owner| person == Some(owner));
+        let found = self.collections.iter().filter(theirs).filter(|c| c.members.iter().any(|m| m == id));
+        to.extend(found.map(|c| ItemCollection { id: c.id.clone(), name: c.name.clone() }));
+    }
+
+    /// Whether a person may play something of a kind (game, video, music or read) now.
+    pub fn may_play(&self, person: &Person, kind: &str) -> Result<(), Problem> {
+        let refuse = |code: &str, title: &str, why: &str| Err(Problem::new(403, code, title, why.to_owned()));
+        if self.signed_out.contains(&person.id) {
+            return refuse("WM4014", "The person is signed out", "nobody can play for a person who is signed out");
+        }
+        if made::kind_off(person, kind) {
+            return refuse("WM4013", "That kind of play is off", &format!("{kind} is turned off for this profile"));
+        }
+        if made::screen_time(&person.id).is_some_and(|max| self.screen.get(&person.id).copied().unwrap_or(0.0) >= max) {
+            return refuse("WM4012", "Screen time is used up", "this person has no screen time left today");
+        }
+        Ok(())
+    }
+
+    /// Notes how far a play session is, and keeps it for the next time when what plays says so.
+    pub fn play_moved(&mut self, session: &str, position: f64) -> Result<(), Problem> {
+        if !position.is_finite() || position < 0.0 {
+            return Err(Problem::mismatch("position is 0 or more"));
+        }
+        let p = self.plays.get_mut(session).ok_or_else(|| missing("session", session))?;
+        p.position = Some(position);
+        let p = p.clone();
+        if !p.keep || p.live {
+            return Ok(());
+        }
+        match (&p.item, &p.key) {
+            (Some(i), _) => self.put_history(i, &HistoryPut { person: p.person.clone(), position: Some(position), done: None }),
+            (None, Some(k)) => {
+                self.kept.entry(p.person.clone()).or_default().insert(k.clone(), position);
+                self.save()
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// The settings whose address a view loads pictures from (`views.<name>.imageSettings`), checked
+    /// as they are changed.
+    pub fn check_picture_hosts(m: &witty_manifest::Manifest, changed: &BTreeMap<String, Value>) -> Result<(), Problem> {
+        for (k, v) in changed.iter().filter(|(k, _)| is_picture_host(m, k)) {
+            let Some(address) = v.as_str().filter(|a| !a.trim().is_empty()) else { continue };
+            witty_manifest::picture_origin(address).map_err(|why| bad_picture_host(k, address, why))?;
+        }
+        Ok(())
     }
 
     /// Adds an item to the made-up ones: a file a module wrote into a library an administrator picked.
@@ -707,7 +829,10 @@ impl State {
         }
         self.next_scan += 1;
         let id = format!("scan-{}", self.next_scan);
-        self.scans.insert(library.into(), ScanRun { id: id.clone(), started: jiff::Timestamp::now(), done: 0, found: 0, told: None });
+        self.scans.insert(
+            library.into(),
+            ScanRun { id: id.clone(), started: jiff::Timestamp::now(), done: 0, found: 0, total: None, told: None },
+        );
         Ok(id)
     }
 
@@ -722,6 +847,12 @@ impl State {
         }
         run.told = Some(now);
         Ok(Some(run.id.clone()))
+    }
+
+    /// Notes how many files a scan will look at.
+    pub fn count_scan(&mut self, library: &str, total: i64) -> Result<(), Problem> {
+        self.scans.get_mut(library).ok_or_else(|| missing("scan of the library", library))?.total = Some(total);
+        Ok(())
     }
 
     /// Ends a scan, and gives it.
@@ -977,7 +1108,13 @@ impl State {
     /// The file of an item of a folder library on the disk, when the item is one: `path` is one of
     /// the item's own, relative to its library's folder.
     pub fn disk_file(&self, item: &Item, path: &str) -> Option<PathBuf> {
-        self.disk.get(&item.library).map(|root| root.join(path))
+        if let Some(root) = self.disk.get(&item.library) {
+            return Some(root.join(path));
+        }
+        // A file the module wrote into a library's folder is read from there.
+        let root = self.folders.get(&item.library)?;
+        let wrote = self.written.contains(&(item.library.clone(), path.to_owned()));
+        wrote.then(|| root.join(path)).filter(|f| f.is_file())
     }
 
     /// Puts what a scan of a folder library found in place of what it had, and gives the ids that
@@ -1096,11 +1233,16 @@ impl State {
     }
 
     /// An item as asked for: with its detail, and what a person has watched of it.
-    pub fn shown(&self, item: &Item, detail: bool, watched_by: &[String], reaction_of: Option<&str>) -> Item {
+    pub fn shown(&self, item: &Item, detail: bool, person: Option<&str>, watched_by: &[String], reaction_of: Option<&str>) -> Item {
         let mut i = item.clone();
         i.play_route = self.play_routes.get(&item.id).map(|r| r.route.clone());
         if detail {
-            i.detail = Some(self.detail(item));
+            let mut d = self.detail(item);
+            self.add_collections(&item.id, person, &mut d.collections);
+            if let Some(show) = &mut d.show {
+                self.add_collections(&show.id, person, &mut show.collections);
+            }
+            i.detail = Some(d);
         }
         i.watched = watched_by.iter().map(|p| self.watched(p, &item.id)).collect();
         i.reaction = reaction_of.map(|p| self.reaction(p, &item.id));
@@ -1213,7 +1355,17 @@ fn beside_list(h: &crate::WittyHost) -> Vec<String> {
     h.manifest().permission("files.writeBeside").map(|p| p.beside.clone()).unwrap_or_default()
 }
 
-fn missing(what: &str, id: &str) -> Problem {
+/// Whether a setting is one a view loads pictures from.
+fn is_picture_host(m: &witty_manifest::Manifest, key: &str) -> bool {
+    m.views.values().any(|v| v.image_settings.iter().any(|k| k == key))
+}
+
+fn bad_picture_host(key: &str, address: &str, why: impl std::fmt::Display) -> Problem {
+    Problem::new(400, "WM4057", "Pictures can't come from there", format!("{key}: {address:?} {why}"))
+        .fix("Give the https address of a host on the internet, by its name.")
+}
+
+pub(crate) fn missing(what: &str, id: &str) -> Problem {
     Problem::new(404, "WM4001", "It isn't there", format!("there is no {what} {id:?}"))
 }
 
@@ -1295,6 +1447,8 @@ struct Narrow {
     library: Option<String>,
     library_kind: Option<String>,
     kind: Option<String>,
+    module: Option<String>,
+    module_kind: Option<String>,
     /// In lower case.
     text: String,
     wanted: Wanted,
@@ -1338,6 +1492,7 @@ impl HostApi for Api {
             hosts: p.hosts.clone(),
             programs: p.programs.clone(),
             devices: p.devices.clone(),
+            images: p.images.clone(),
             features: p.features.clone(),
             ports: p
                 .ports
@@ -1409,7 +1564,14 @@ impl HostApi for Api {
             return Err(missing("library", &id));
         }
         Ok(match s.scans.get(&id) {
-            Some(r) => LibraryScan { running: true, scan: Some(r.id.clone()), done: r.done, found: r.found, started_at: Some(r.started) },
+            Some(r) => LibraryScan {
+                running: true,
+                scan: Some(r.id.clone()),
+                done: r.done,
+                found: r.found,
+                total: r.total,
+                started_at: Some(r.started),
+            },
             None => LibraryScan::default(),
         })
     }
@@ -1448,6 +1610,8 @@ impl HostApi for Api {
             library: q.library,
             library_kind: q.library_kind,
             kind: q.kind,
+            module: q.module,
+            module_kind: q.module_kind,
             text: q.q.unwrap_or_default().to_lowercase(),
             wanted: Wanted::read(q.r#where.as_deref(), q.min_score)?,
         };
@@ -1455,7 +1619,9 @@ impl HostApi for Api {
         let watched_by = watched_by(&state, &c, q.watched_by.as_deref())?;
         let reaction_of = reacting(&c).map(str::to_owned);
         let reacted = reaction_filter(&c, q.reaction, reaction_of.as_deref())?;
-        let fits = |i: &&Item| state.fits(i, &narrow) && reacted.is_none_or(|(p, v)| state.reaction(p, &i.id) == v);
+        let who = c.person.as_ref();
+        let fits =
+            |i: &&Item| state.fits(i, &narrow) && state.may_see(who, i) && reacted.is_none_or(|(p, v)| state.reaction(p, &i.id) == v);
         let mut all: Vec<&Item> = match q.ids.as_deref() {
             None => state.all_items().filter(fits).collect(),
             Some(ids) => {
@@ -1463,7 +1629,7 @@ impl HostApi for Api {
                 if ids.len() > 500 {
                     return Err(Problem::mismatch("ids has more than 500 ids"));
                 }
-                // In the order asked; what the person may see is every item here.
+                // In the order asked, without the ones the person may not see.
                 ids.iter().filter_map(|id| state.item(id)).filter(fits).collect()
             }
         };
@@ -1474,22 +1640,28 @@ impl HostApi for Api {
         }
         let from = q.offset.map(|o| o.to_string());
         let (items, next) = page(&all, q.cursor.as_deref().or(from.as_deref()), q.limit.unwrap_or(50))?;
-        let shown = |i: &&Item| state.shown(i, q.detail == Some(true), &watched_by, reaction_of.as_deref());
+        let shown = |i: &&Item| state.shown(i, q.detail == Some(true), who.map(|p| p.id.as_str()), &watched_by, reaction_of.as_deref());
         Ok(ItemPage { items: items.iter().map(shown).collect(), next })
     }
 
-    async fn list_facets(&self, _: Claims, q: ListFacetsParams) -> Result<ItemFacets, Problem> {
+    async fn list_facets(&self, c: Claims, q: ListFacetsParams) -> Result<ItemFacets, Problem> {
         let h = self.0.get().ok_or_else(gone)?;
         let by = facets::named(&q.by)?;
         let narrow = Narrow {
             library: q.library,
             library_kind: q.library_kind,
             kind: q.kind,
+            module: q.module,
+            module_kind: q.module_kind,
             text: q.q.unwrap_or_default().to_lowercase(),
             wanted: Wanted::read(q.r#where.as_deref(), q.min_score)?,
         };
         let state = h.state();
-        let items: Vec<_> = state.all_items().filter(|i| state.fits(i, &narrow)).map(|i| (i, state.detail(i))).collect();
+        let items: Vec<_> = state
+            .all_items()
+            .filter(|i| state.fits(i, &narrow) && state.may_see(c.person.as_ref(), i))
+            .map(|i| (i, state.detail(i)))
+            .collect();
         Ok(ItemFacets { count: items.len() as i64, facets: facets::count(&by, &items) })
     }
 
@@ -1505,7 +1677,8 @@ impl HostApi for Api {
         let h = self.0.get().ok_or_else(gone)?;
         let s = h.state();
         let watched_by = watched_by(&s, &c, q.watched_by.as_deref())?;
-        s.item(&id).map(|i| s.shown(i, q.detail == Some(true), &watched_by, reacting(&c))).ok_or_else(|| missing("item", &id))
+        let i = s.item_for(c.person.as_ref(), &id)?;
+        Ok(s.shown(i, q.detail == Some(true), c.person.as_ref().map(|p| p.id.as_str()), &watched_by, reacting(&c)))
     }
 
     async fn update_item(&self, _: Claims, id: String, b: ItemPatch) -> Result<Item, Problem> {
@@ -1516,7 +1689,7 @@ impl HostApi for Api {
             if let Some(t) = b.title {
                 i.title = t;
             }
-            i.year = b.year.or(i.year);
+            i.year = year(b.year, i.year);
             i.fields.extend(b.fields);
             i.clone()
         };
@@ -1526,7 +1699,9 @@ impl HostApi for Api {
 
     async fn put_item_reaction(&self, c: Claims, id: String, b: ItemReaction) -> Result<(), Problem> {
         let Some(person) = &c.person else { return Err(no_reaction_person("putItemReaction")) };
-        self.0.get().ok_or_else(gone)?.react(&id, &person.id, b.value)
+        let h = self.0.get().ok_or_else(gone)?;
+        h.state().item_for(Some(person), &id)?;
+        h.react(&id, &person.id, b.value)
     }
 
     async fn set_play_route(&self, c: Claims, id: String, b: PlayRoute) -> Result<(), Problem> {
@@ -1601,13 +1776,7 @@ impl HostApi for Api {
         let Some(who) = s.people.iter().find(|p| p.id == b.person) else {
             return Err(missing("person", &b.person));
         };
-        let ceiling = who.max_age;
-        let ok = |id: &String| {
-            s.item(id).is_some_and(|i| {
-                let min = s.detail(i).min_age;
-                ceiling.is_none_or(|c| min.is_none_or(|m| m <= c))
-            })
-        };
+        let ok = |id: &String| s.item(id).is_some_and(|i| s.may_see(Some(who), i));
         Ok(Allowed { allowed: b.items.iter().map(ok).collect() })
     }
 
@@ -1741,19 +1910,34 @@ impl HostApi for Api {
         let mut s = h.state();
         s.end_idle(Instant::now());
         let routes = h.routes().map(witty_hostkit::routes::Routes::all);
+        // A stream for a person has nothing in it they may not see.
+        for id in b.item.iter().chain(b.playout.iter().filter_map(|e| e.item.as_ref())) {
+            s.item_for(c.person.as_ref(), id)?;
+        }
         let made = transcode::check(&s, h.manifest(), routes, h.data(), &c, &b)?;
         let id = format!("stream-{}", &witty_hostkit::secret()[..8]);
         // The provider of a feature's route is looked for after the request is known to be fine.
         let feature = b.feature.as_ref().map(|f| read_feature(&h, &f.name, &f.route)).transpose()?;
+        // Whether the video is copied is said whenever it was asked for, whatever is made.
+        let asked = b.copy_video == Some(true);
+        let why = transcode::not_copied(&b).or_else(|| {
+            (!matches!(made, transcode::Made::Session { .. } | transcode::Made::Recording { .. }))
+                .then_some("what is made has no video stream")
+        });
+        let copied = TranscodeStream {
+            video_copied: asked.then_some(why.is_none()),
+            video_not_copied: why.filter(|_| asked).map(str::to_owned),
+            ..Default::default()
+        };
         match made {
-            transcode::Made::Still => Ok(TranscodeStream { session: None, url: format!("/api/v2/stills/{id}.jpg") }),
+            transcode::Made::Still => Ok(TranscodeStream { url: format!("/api/v2/stills/{id}.jpg"), ..copied }),
             transcode::Made::Data(path) => {
                 drop(s);
                 let file = h.data().join(&path);
                 let written =
                     file.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(&file, b"made up, not audio"));
                 written.map_err(|e| Problem::new(500, "WM3004", "Something went wrong", format!("{path}: {e}")))?;
-                Ok(TranscodeStream { session: None, url: format!("data:{path}") })
+                Ok(TranscodeStream { url: format!("data:{path}"), ..copied })
             }
             transcode::Made::Recording { to, file, append } => {
                 // witty-host records nothing real: it makes the file, or goes on at the end of the
@@ -1772,13 +1956,16 @@ impl HostApi for Api {
                 };
                 made.map_err(|_| Problem::new(507, "WM3004", "Something went wrong", "the recording can't be written (disk)"))?;
                 s.recordings.insert(id.clone(), feature);
-                Ok(TranscodeStream { session: Some(id), url: to })
+                s.started_by.insert(id.clone(), c.module.clone());
+                Ok(TranscodeStream { session: Some(id), url: to, ..copied })
             }
-            transcode::Made::Session { live, titles, hls, length, copy_video } => {
+            transcode::Made::Session { live, titles, hls, length, copy_video, squeezes } => {
                 let limits = transcode::Limits { max_height: b.max_height, max_kbps: None };
-                s.streams
-                    .insert(id.clone(), transcode::Stream { last: Instant::now(), live, titles, hls, limits, feature, length, copy_video });
-                Ok(TranscodeStream { url: format!("/api/v2/playbacks/{id}/index.m3u8"), session: Some(id) })
+                let copy_video = copy_video == Some(true);
+                let stream = transcode::Stream { last: Instant::now(), live, titles, hls, limits, feature, length, copy_video, squeezes };
+                s.streams.insert(id.clone(), stream);
+                s.started_by.insert(id.clone(), c.module.clone());
+                Ok(TranscodeStream { url: format!("/api/v2/playbacks/{id}/index.m3u8"), session: Some(id), ..copied })
             }
         }
     }
@@ -1824,32 +2011,42 @@ impl HostApi for Api {
         let kind = format!("{:?}", b.kind).to_lowercase();
         let mut s = h.state();
         if let Some(i) = &b.item {
-            s.item(i).ok_or_else(|| missing("item", i))?;
+            s.item_for(Some(&person), i)?;
         }
-        let refuse = |code: &str, title: &str, why: &str| Problem::new(403, code, title, why.to_owned());
-        if s.signed_out.contains(&person.id) {
-            return Err(refuse("WM4014", "The person is signed out", "nobody can play for a person who is signed out"));
-        }
-        if made::kind_off(&person, &kind) {
-            return Err(refuse("WM4013", "That kind of play is off", &format!("{kind} is turned off for this profile")));
-        }
-        if made::screen_time(&person.id).is_some_and(|max| s.screen.get(&person.id).copied().unwrap_or(0.0) >= max) {
-            return Err(refuse("WM4012", "Screen time is used up", "this person has no screen time left today"));
-        }
+        s.may_play(&person, &kind)?;
         s.next_id += 1;
         let id = format!("play-{}", s.next_id);
-        s.plays.insert(id.clone(), Play { person: person.id.clone(), position: None, paused: false });
+        s.plays.insert(id.clone(), Play { person: person.id.clone(), title: b.title, item: b.item, ..Default::default() });
         Ok(PlaySession { session: id })
     }
 
     async fn change_session(&self, _: Claims, id: String, b: PlayChange) -> Result<(), Problem> {
         let h = self.0.get().ok_or_else(gone)?;
-        let mut s = h.state();
-        let p = s.plays.get_mut(&id).ok_or_else(|| missing("session", &id))?;
-        if b.position.is_some_and(|x| !x.is_finite() || x < 0.0) {
-            return Err(Problem::mismatch("position is 0 or more"));
+        if b.title.as_ref().is_some_and(|t| t.trim().is_empty() || t.chars().count() > 200)
+            || b.subtitle.as_ref().is_some_and(|t| t.chars().count() > 200)
+        {
+            return Err(Problem::mismatch("title is 1 to 200 characters, and subtitle at most 200"));
         }
-        p.position = b.position.or(p.position);
+        if let Some(route) = b.picture.as_deref().filter(|r| !r.is_empty()) {
+            h.play_route(route, 512).map_err(|why| Problem::mismatch(format!("picture {why}")))?;
+        }
+        let mut s = h.state();
+        if !s.plays.contains_key(&id) {
+            return Err(missing("session", &id));
+        }
+        if let Some(position) = b.position {
+            s.play_moved(&id, position)?;
+        }
+        let p = s.plays.get_mut(&id).ok_or_else(|| missing("session", &id))?;
+        if let Some(t) = b.title {
+            p.title = t.trim().to_owned();
+        }
+        if let Some(t) = b.subtitle {
+            p.subtitle = Some(t).filter(|t| !t.is_empty());
+        }
+        if let Some(r) = b.picture {
+            p.picture = if r.is_empty() { p.first_picture.clone() } else { Some(r) };
+        }
         if let Some(st) = b.state {
             p.paused = st == PlayChangeState::Paused;
         }
@@ -1904,7 +2101,19 @@ impl HostApi for Api {
         if c.person.as_ref().is_some_and(|p| !p.admin) {
             return Err(Problem::new(403, "WM2007", "This account may not do that", "putSettings"));
         }
-        self.0.get().ok_or_else(gone)?.set_settings(b.values)
+        let h = self.0.get().ok_or_else(gone)?;
+        // Whose hosts a view loads pictures from is an administrator's to say, not the module's.
+        let hosts: Vec<(&String, &Value)> = b.values.iter().filter(|(k, _)| is_picture_host(h.manifest(), k)).collect();
+        if let Some((k, _)) = hosts.first()
+            && c.person.is_none()
+        {
+            return Err(Problem::new(403, "WM2007", "This account may not do that", format!("only an administrator changes {k}")));
+        }
+        for (k, v) in hosts {
+            let Some(address) = v.as_str().filter(|a| !a.trim().is_empty()) else { continue };
+            witty_hostkit::egress::picture_host(address).await.map_err(|why| bad_picture_host(k, address, why))?;
+        }
+        h.set_settings(b.values)
     }
 
     async fn put_my_settings(&self, c: Claims, b: PersonSettings) -> Result<(), Problem> {
@@ -2104,8 +2313,19 @@ impl HostApi for Api {
         // The real host applies it at the next segment boundary, on the same timeline and playlist.
         stream.limits.max_height = b.max_height.or(stream.limits.max_height);
         stream.limits.max_kbps = b.max_kbps.or(stream.limits.max_kbps);
+        // Another size or bitrate is another picture, so the video isn't copied any more.
+        stream.copy_video = false;
         stream.last = Instant::now();
         Ok(())
+    }
+    async fn get_transcode(&self, c: Claims, session: String) -> Result<(), Problem> {
+        let h = self.0.get().ok_or_else(gone)?;
+        let mut s = h.state();
+        s.end_idle(Instant::now());
+        let runs = s.streams.contains_key(&session) || s.recordings.contains_key(&session);
+        // Another module's is as one that isn't there, so nobody learns of it.
+        let ours = s.started_by.get(&session) == Some(&c.module);
+        if runs && ours { Ok(()) } else { Err(missing("session", &session)) }
     }
 
     async fn job_progress(&self, c: Claims, b: Progress) -> Result<(), Problem> {
@@ -2217,6 +2437,16 @@ impl HostApi for Api {
         let h = self.0.get().ok_or_else(gone)?;
         let opened = h.open_process_socket(&c.process, c.person.as_ref(), &operation_id, q.witty_socket.as_deref()).await?;
         Ok(witty_hostkit::socket::hold(upgrade, h.socket_limits()).on_upgrade(|other| opened.relay(other)))
+    }
+
+    async fn get_container_engine(&self, _: Claims) -> Result<ContainerEngine, Problem> {
+        let h = self.0.get().ok_or_else(gone)?;
+        let engines = h.manifest().permission("containers").map(|p| p.engines.clone()).unwrap_or_default();
+        Ok(match h.0.o.container_engine.clone() {
+            Some(e) if witty_hostkit::containers::wanted(&e, &engines) => e,
+            Some(_) => witty_hostkit::containers::none(&engines),
+            None => witty_hostkit::containers::find(&engines).await,
+        })
     }
 
     async fn list_tools(&self, _: Claims) -> Result<Tools, Problem> {

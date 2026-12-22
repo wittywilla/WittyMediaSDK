@@ -5,7 +5,21 @@ What changed in WittyModule, newest first. What changed before it had a reposito
 
 ## 0.10.0-alpha (not released)
 
+- **Items say whose they are:** `module` and `moduleKind` on an item, a module's own word such as `cd` in `Identified.moduleKind` and `LibraryEntry.moduleKind`, and filters and counts by both in `listItems` and `listFacets`. `kind` stays the closed list.
+- **Collections and limits:** `collections` lists only the ones an item is in itself, and another person's private one never. On a call for a person, items over their age limit are left out, and a rating the host doesn't know counts as over it.
+- **Backup, restore, export and removal:** `lifecycleBackedUp` and `lifecycleRestoring` join the lifecycle calls, and [the order of them all](docs/EXTENSION-POINTS.md#backup-restore-export-and-removal) is written down. `WittyHost` does each one, and what fails leaves the data as it was.
+- **Why a module can't do something now:** `witty::Failure` says it is busy (WM4053, with `retryAfter`), off (WM4054), not set up (WM4055) or lacks something (WM4056). A busy job runs again after the time it says, and an event waits.
+- **Log topics:** a log line names one of `declares.logTopics` in `topic`, with `witty::log`.
+- **`copyVideo` is answered for:** `videoCopied`, and `videoNotCopied` with the reason.
+- **Playing without a page:** an `extends.players` entry with `open: true` and the call `playOpen` play an item, a station or a live address in the app's own player, with next and previous, and where the person stopped. `changeSession` changes the title, subtitle and picture while it plays. `witty.play` takes `key`, and `title`, `subtitle` and `live` for a stream. (WM1090, WM4058)
+- **Picture hosts the owner chooses:** `views.<name>.imageSettings` names the settings whose https address a view may load pictures from. (WM1091, WM4057)
+- **Containers:** the capability `containers` lists the images a module runs, and `getContainerEngine` says whether an engine is there. The host never installs one. (WM1092)
+- **Scans:** `total` in a scan's progress, `scanDescribe` always comes after identify, and a year of 0 means none.
+- **A written file as an entry's file:** `LibraryEntry.file` makes a downloaded episode the file of the item it belongs to. (WM4059)
+- **Whose limits changed:** the event `user.limits.changed`, for modules with `users.read`, names the person and nothing else, so a running stream is checked again at once.
+- **Whether a stream still runs:** `getTranscode`, for a module's own sessions.
 - **WM1042** takes a `vcruntime*.dll` or `msvcp*.dll` that is bundled in the importing file's own folder, and no longer asks about `ucrtbase.dll` and `api-ms-win-crt-*.dll`, which Windows 10 has.
+- **What is next, over the credits:** `PlayoutEntry.squeeze` shrinks the picture over an item's credits and announces what follows.
 - **Modules run in a sandbox on Windows:** the new `witty-sandbox` crate puts a process in an AppContainer with only its own folders, no network but its egress proxy, and no programs unless it may start them. `witty-hostkit` starts a process in it with `Config::sandbox`, and `contained::listen` makes the pipes only that module can open. The other systems' halves aren't built yet. See [docs/SANDBOX.md](docs/SANDBOX.md).
 - **A failed section says why:** a source that fails with `SourceError::Said` has its words shown in place of "This couldn't be loaded.", in the document as the section's `emptyText`.
 - **Buttons modules add to a title:** a title's `actions` follow DetailHeader's own buttons, at most 12 of them, and may have an `icon`.

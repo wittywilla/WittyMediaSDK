@@ -444,9 +444,9 @@ What to do: Take the file out of the module.
 
 ## WM1042
 
-**A Windows program that needs the Visual C++ runtime.** A .exe or .dll in the package imports the Visual C++ runtime (vcruntime*.dll, msvcp*.dll, ucrtbase.dll or api-ms-win-crt-*.dll), so it doesn't start on a computer without the Visual C++ Redistributable, and people install nothing. witty pack builds Windows programs with the C runtime linked in (-C target-feature=+crt-static); a program built another way, or a bundled third-party DLL, must be too.
+**A Windows program that needs the Visual C++ runtime.** A .exe or .dll in the package imports the Visual C++ runtime (vcruntime*.dll or msvcp*.dll) and doesn't have that very DLL in its own folder of the package, so it doesn't start on a computer without the Visual C++ Redistributable, and people install nothing. ucrtbase.dll and api-ms-win-crt-*.dll are part of Windows 10 and later, the oldest Windows a server runs on, so they need no copy. witty pack builds Windows programs with the C runtime linked in (-C target-feature=+crt-static); a program built another way, or a bundled third-party DLL, must be too.
 
-What to do: Build it with the C runtime linked statically: for Rust, RUSTFLAGS="-C target-feature=+crt-static" (witty pack does it); for C and C++, /MT. Rebuild a third-party DLL so, or leave it out.
+What to do: Build it with the C runtime linked statically: for Rust, RUSTFLAGS="-C target-feature=+crt-static" (witty pack does it); for C and C++, /MT. Rebuild a third-party DLL so, bundle the DLLs it names in the same folder, or leave it out.
 
 ## WM1043
 
@@ -567,6 +567,24 @@ What to do: Set it to data.format or lower, or leave it out when every earlier f
 **A picture a store can't show.** The icon or a screenshot isn't a picture a store takes: an SVG or PNG icon of at most 1 MB, and PNG, JPEG or WebP screenshots of at most 4 MB each, all of 1 to 8192 pixels a side. An SVG needs a width and height, or a viewBox.
 
 What to do: Save the picture again in one of those forms, or smaller.
+
+## WM1090
+
+**A player that plays nothing.** An extends.players entry has no view, no stream and not open, so nothing would happen when a person plays an item; or it has both stream and open, which are two answers to one question.
+
+What to do: Give the entry a view, a stream (a GET route with item), or open: true, for which the module answers playOpen.
+
+## WM1091
+
+**A setting that can't hold a view's picture host.** views.&lt;name>.imageSettings names the settings whose address the view may load pictures from. Each must be in settings.json as a string of format uri that the server sets and that isn't secret, and its default, if it has one, an https address of a host on the internet. Another would let a person, or an address in the home network, into the view's content rules.
+
+What to do: Make the setting {"type": "string", "format": "uri"} for the server, with an https default or an empty one, or take it out of imageSettings.
+
+## WM1092
+
+**A container image that can change unseen.** The permission containers lists an image with no tag, or with latest. The administrator agrees to what is listed, and such a name stands for another image tomorrow.
+
+What to do: Name a tag that says the version, such as :1.4.2, or the image's digest (@sha256:...).
 
 ## WM2001
 
@@ -909,6 +927,48 @@ What to do: Send -1, 0 or 1, and ask for 1 or -1 when filtering.
 **No such facet.** listFacets counts items by a facet, and the where of listItems filters by one: genre, studio, network, certificate, year, decade, kind, library, tag, or a module's own field as &lt;module>.&lt;name>. Another name is refused with 400.
 
 What to do: Use one of those names. A field of an item needs its module's id in front, such as wittyplay.console.
+
+## WM4053
+
+**It is busy.** The module can't do it now because it is doing something else. retryAfter, and the header Retry-After, say after how many seconds it is worth trying again. Nothing is wrong: a host tells the person to wait, runs a job again after that time, and keeps an event for it.
+
+What to do: Try again after the time it says.
+
+## WM4054
+
+**It is turned off.** The part of the module that was asked is turned off, in its settings or for this person.
+
+What to do: Turn it on in the module's settings, or leave it out of the page.
+
+## WM4055
+
+**It isn't set up.** The module needs something from an administrator first, such as an address, a key or a folder.
+
+What to do: Finish the module's setup in its settings.
+
+## WM4056
+
+**Something it needs isn't there.** The module needs something this computer or this server doesn't have, such as a program, a container engine or a device; the detail names it. The host never installs it by itself.
+
+What to do: Install or connect what the detail names, and try again.
+
+## WM4057
+
+**Pictures can't come from there.** A setting that says where a view loads pictures from (views.&lt;name>.imageSettings) takes only an https address of a host on the internet, by its name: no other scheme, no user name, no address in numbers, and no name that is or leads to the home network or the server itself.
+
+What to do: Give the https address of a host on the internet.
+
+## WM4058
+
+**There is nothing the player can play.** The module answered playOpen with something the app's own player can't be given: a stream or picture that isn't a GET route of the module's with x-witty-auth ticket, a title that is missing or too long, or a next or previous that names neither or both of item and key.
+
+What to do: Answer with a route of the routes document, and with exactly one of item and key in next and previous.
+
+## WM4059
+
+**The module wrote no such file.** An entry given to putLibraryItems names a file that this module didn't write into that library with putLibraryFile, or that it has taken away since.
+
+What to do: Write the file with putLibraryFile first, and name it by the same path.
 
 ## WM4060
 

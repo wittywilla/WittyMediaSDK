@@ -407,6 +407,7 @@ impl WittyHost {
                 bytes: ScanBytes::Disk(folder.join(&f.path)),
             });
         }
+        let _ = self.scan_total(library, files.len() as i64);
         let answers = if scan.identify {
             let mut progress = |done: usize, found: usize| {
                 let _ = self.scan_progress(library, done as i64, found as i64);
@@ -422,7 +423,7 @@ impl WittyHost {
         let before: BTreeMap<String, Item> = self.state().folder_items(library).into_iter().map(|i| (i.id.clone(), i)).collect();
         for i in &mut items {
             match before.get(&i.id) {
-                Some(old) if old.files == i.files && old.kind == i.kind => *i = old.clone(),
+                Some(old) if old.files == i.files && old.kind == i.kind && old.module_kind == i.module_kind => *i = old.clone(),
                 old => {
                     i.added = old.and_then(|o| o.added).or_else(|| Some(Timestamp::now()));
                     if scan.describe {
@@ -462,7 +463,13 @@ impl WittyHost {
     async fn describe(&self, i: &mut Item) {
         let scan = self.scan_settings();
         let name = if scan.process.is_empty() { self.0.o.manifest.main().unwrap_or("main").to_owned() } else { scan.process.clone() };
-        let asked = module::Describe { item: i.id.clone(), library: i.library.clone(), kind: i.kind.clone(), path: place(&i.files) };
+        let asked = module::Describe {
+            item: i.id.clone(),
+            library: i.library.clone(),
+            kind: i.kind.clone(),
+            module_kind: i.module_kind.clone(),
+            path: place(&i.files),
+        };
         let answer = async {
             let l = self.process(&name)?.acquire().await?;
             l.client(&self.asked(None, &name, Duration::from_secs(30)))?.scan_describe(&asked).await
@@ -473,7 +480,7 @@ impl WittyHost {
                 if let Some(t) = d.title.filter(|t| !t.trim().is_empty()) {
                     i.title = t;
                 }
-                i.year = d.year.or(i.year);
+                i.year = crate::host::year(d.year, i.year);
                 let module = &self.0.o.manifest.id;
                 i.fields = d.fields.into_iter().map(|(k, v)| (format!("{module}.{k}"), v)).collect();
             }
@@ -516,6 +523,8 @@ impl WittyHost {
                     id: item_id(library, &key),
                     library: library.into(),
                     kind: a.kind.clone().unwrap_or_else(|| fallback.clone()),
+                    module: scan.identify.then(|| self.0.o.manifest.id.clone()),
+                    module_kind: a.module_kind.clone().filter(|k| crate::held::kind_ok(k)),
                     title: a.title.clone().filter(|t| !t.trim().is_empty()).unwrap_or(stem),
                     updated_at: Some(now),
                     ..Default::default()

@@ -14,10 +14,12 @@ mod folders;
 mod gathered;
 mod hashes;
 mod held;
+mod hooks;
 mod host;
 mod made;
 mod native;
 mod picture;
+mod play;
 mod reader;
 mod record;
 mod stats;
@@ -26,11 +28,13 @@ mod transcode;
 pub use disk::{FolderScan, RESCAN_AFTER};
 pub use transcode::Limits as SessionLimits;
 
-pub use host::{Activity, ScanArtwork, Task, TaskState, Wake};
+pub use hooks::BackedUp;
+pub use host::{Activity, Play, ScanArtwork, Task, TaskState, Wake};
+pub use play::Opened;
 pub use reader::{Asset, BOOKS, Book, Readers, Report};
 pub use record::{Entry, Kind, Record};
 pub use stats::Viewers;
-pub use transcode::{FeatureRead, IDLE as SESSION_IDLE, relative, sibling_files};
+pub use transcode::{FeatureRead, IDLE as SESSION_IDLE, Squeezed, relative, sibling_files};
 pub use witty_hostkit::socket::{Limits as SocketLimits, Wanted as SocketWanted};
 
 use axum::{
@@ -49,6 +53,7 @@ use tokio::task::JoinHandle;
 use witty_api::{
     Operation, Problem, host as api,
     module::{self, Person, RequestContext, RequestContextKind},
+    rt::Failure,
     socket,
 };
 use witty_diag::Code;
@@ -295,6 +300,48 @@ pub const CODES: &[Code] = &[
         explain: "putLibraryFile writes only into a library the module holds (one it made with createLibrary) or one an administrator picked for it in a setting of format library with x-witty-access write. This library is neither.",
         fix: "Write to a library of the module's own, or ask the administrator to pick this one in the module's settings.",
     },
+    Code {
+        code: "WM4053",
+        title: "It is busy",
+        explain: "The module can't do it now because it is doing something else. retryAfter, and the header Retry-After, say after how many seconds it is worth trying again. Nothing is wrong: a host tells the person to wait, runs a job again after that time, and keeps an event for it.",
+        fix: "Try again after the time it says.",
+    },
+    Code {
+        code: "WM4054",
+        title: "It is turned off",
+        explain: "The part of the module that was asked is turned off, in its settings or for this person.",
+        fix: "Turn it on in the module's settings, or leave it out of the page.",
+    },
+    Code {
+        code: "WM4055",
+        title: "It isn't set up",
+        explain: "The module needs something from an administrator first, such as an address, a key or a folder.",
+        fix: "Finish the module's setup in its settings.",
+    },
+    Code {
+        code: "WM4056",
+        title: "Something it needs isn't there",
+        explain: "The module needs something this computer or this server doesn't have, such as a program, a container engine or a device; the detail names it. The host never installs it by itself.",
+        fix: "Install or connect what the detail names, and try again.",
+    },
+    Code {
+        code: "WM4057",
+        title: "Pictures can't come from there",
+        explain: "A setting that says where a view loads pictures from (views.<name>.imageSettings) takes only an https address of a host on the internet, by its name: no other scheme, no user name, no address in numbers, and no name that is or leads to the home network or the server itself.",
+        fix: "Give the https address of a host on the internet.",
+    },
+    Code {
+        code: "WM4058",
+        title: "There is nothing the player can play",
+        explain: "The module answered playOpen with something the app's own player can't be given: a stream or picture that isn't a GET route of the module's with x-witty-auth ticket, a title that is missing or too long, or a next or previous that names neither or both of item and key.",
+        fix: "Answer with a route of the routes document, and with exactly one of item and key in next and previous.",
+    },
+    Code {
+        code: "WM4059",
+        title: "The module wrote no such file",
+        explain: "An entry given to putLibraryItems names a file that this module didn't write into that library with putLibraryFile, or that it has taken away since.",
+        fix: "Write the file with putLibraryFile first, and name it by the same path.",
+    },
 ];
 
 /// What to run.
@@ -368,9 +415,27 @@ pub struct Options {
     /// Libraries of folders of this computer, made by [`folder_library`](Self::folder_library). A
     /// host with any has none of the made-up libraries and items.
     pub folders: Vec<FolderLibrary>,
+    /// Collections of items and shows, made by [`collection`](Self::collection).
+    pub collections: Vec<Collection>,
+    /// What `getContainerEngine` answers, made by [`container_engine`](Self::container_engine).
+    /// Without it the host looks for a real one on this computer.
+    pub container_engine: Option<api::ContainerEngine>,
     /// How long a folder library's folder must be quiet after a change before it is scanned again:
     /// [`RESCAN_AFTER`] unless [`rescan_after`](Self::rescan_after) says otherwise.
     pub rescan_after: Duration,
+}
+
+/// A collection a test makes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Collection {
+    /// Its id.
+    pub id: String,
+    /// What it is called.
+    pub name: String,
+    /// The id of the person whose private collection it is; nothing for one that is everyone's.
+    pub person: Option<String>,
+    /// The ids of the items and shows that are in it themselves.
+    pub members: Vec<String>,
 }
 
 /// A library of a folder of this computer, which the module's scan hooks fill.
@@ -506,8 +571,27 @@ impl Options {
             durations: Durations::default(),
             people: vec![],
             folders: vec![],
+            collections: vec![],
+            container_engine: None,
             rescan_after: RESCAN_AFTER,
         }
+    }
+
+    /// Adds a collection of items and shows (by id), private to `person` when there is one: an item's
+    /// `detail.collections` then lists it, to whom it is.
+    #[must_use]
+    pub fn collection(mut self, id: &str, name: &str, person: Option<&str>, members: &[&str]) -> Self {
+        let members = members.iter().map(|m| (*m).to_owned()).collect();
+        self.collections.push(Collection { id: id.into(), name: name.into(), person: person.map(str::to_owned), members });
+        self
+    }
+
+    /// Says what container engine this computer has, in place of looking for one: the default value is
+    /// none. A module that lists other engines in its permission hears there is none.
+    #[must_use]
+    pub fn container_engine(mut self, engine: api::ContainerEngine) -> Self {
+        self.container_engine = Some(engine);
+        self
     }
 
     /// Gives helper processes this folder of bundled native files in place of the module's own
@@ -778,7 +862,7 @@ impl WittyHost {
         state.library_dir = Some(std::path::absolute(run.path().join("library")).map_err(|e| failed("the library folder", e))?);
 
         let signer = Arc::new(Signer::default());
-        let record = Record::default();
+        let record = Record::of(o.manifest.declares.log_topics.iter().map(|t| t.id.clone()).collect());
         let at = socket::address(run.path(), "host");
         let has_data = o.manifest.permission("data").is_some();
         let mut processes = BTreeMap::new();
@@ -994,6 +1078,20 @@ impl WittyHost {
     /// The module's data folder.
     pub fn data(&self) -> &Path {
         &self.0.data
+    }
+
+    /// The origins a view may load pictures from: the manifest's `images`, and those of the addresses an
+    /// administrator saved in its `imageSettings`. One that isn't fine to load from is left out. This is what
+    /// the view's `img-src` gets, each time the page is served; the manifest alone isn't enough.
+    pub fn view_images(&self, view: &str) -> Vec<String> {
+        let Some(v) = self.manifest().views.get(view) else { return vec![] };
+        let mut all = v.images.clone();
+        let s = self.state();
+        for k in &v.image_settings {
+            let origin = s.settings.get(k).and_then(Value::as_str).and_then(|a| witty_manifest::picture_origin(a).ok());
+            all.extend(origin.filter(|o| !all.contains(o)));
+        }
+        all
     }
 
     /// The module's cache folder, which a backup leaves out.
@@ -1335,8 +1433,14 @@ impl WittyHost {
         self.state().streams.get(session).map(|s| s.titles.clone())
     }
 
-    /// Whether a transcode session's request asked to copy the video stream (`copyVideo`). Nothing
-    /// if there is no such session.
+    /// The entries of a playout session whose credits are squeezed to announce what is next
+    /// (`PlayoutEntry.squeeze`), with where in the item each begins. Nothing if there is no such session.
+    pub fn session_squeezes(&self, session: &str) -> Option<Vec<Squeezed>> {
+        self.state().streams.get(session).map(|s| s.squeezes.clone())
+    }
+
+    /// Whether a transcode session copies the video stream: its request asked for it (`copyVideo`),
+    /// and nothing in it needs another picture. Nothing if there is no such session.
     pub fn session_copies_video(&self, session: &str) -> Option<bool> {
         self.state().streams.get(session).map(|s| s.copy_video)
     }
@@ -1916,11 +2020,25 @@ impl WittyHost {
     /// each scan (by the host's clock: [`advance`](Self::advance) moves it), so a faster call changes
     /// the numbers and sends nothing. A library with no scan running is 404.
     pub fn scan_progress(&self, library: &str, done: i64, found: i64) -> Result<(), Problem> {
-        let told = self.state().progress_scan(library, done, found)?;
+        let (told, total) = {
+            let mut s = self.state();
+            (s.progress_scan(library, done, found)?, s.scans.get(library).and_then(|r| r.total))
+        };
         if let Some(scan) = told {
-            self.send(api::events::LIBRARY_SCAN_PROGRESS, json!({"library": library, "scan": scan, "done": done, "found": found}));
+            let mut data = json!({"library": library, "scan": scan, "done": done, "found": found});
+            if let Some(total) = total {
+                data["total"] = total.into();
+            }
+            self.send(api::events::LIBRARY_SCAN_PROGRESS, data);
         }
         Ok(())
+    }
+
+    /// Says how many files a scan will look at, as the host does once it has counted them: the
+    /// `total` that `getLibraryScan` and the next `library.scan.progress` tell. A library with no scan
+    /// running is 404.
+    pub fn scan_total(&self, library: &str, total: i64) -> Result<(), Problem> {
+        self.state().count_scan(library, total)
     }
 
     /// Says that a library's scan finished: the scan stops running, and the event
@@ -1952,7 +2070,8 @@ impl WittyHost {
     }
 
     /// Runs the jobs whose `after` has come by the host's clock, as its timer does when the time
-    /// comes: each runs once for `after`, and goes on every `every` after that, if it has one.
+    /// comes: each runs once for `after`, and goes on every `every` after that, if it has one. One the
+    /// module is too busy for (WM4053) runs again after the time it says.
     /// Gives how many ran. For tests, which needn't wait for the timer.
     pub async fn run_due_jobs(&self) -> usize {
         let due: Vec<String> = {
@@ -1970,7 +2089,14 @@ impl WittyHost {
             due
         };
         for id in &due {
-            drop(self.run_job(id, module::JobRunWhy::Schedule).await);
+            let ran = self.run_job(id, module::JobRunWhy::Schedule).await;
+            // A module that is busy says when to come back.
+            if let Some(Failure::Busy(wait)) = ran.err().and_then(|p| p.failure()) {
+                let mut s = self.state();
+                let again = s.now() + wait;
+                let next = s.job_next.entry(id.clone()).or_insert(again);
+                *next = again.min(*next);
+            }
         }
         due.len()
     }
@@ -2114,9 +2240,33 @@ impl WittyHost {
         }
     }
 
+    /// Changes what a person may see and play, as an administrator does: `max_age`, `kinds_off` and `limits`
+    /// (nothing else of the person changes). What the host answers for them follows at once, and a module
+    /// that may read people hears `user.limits.changed`, with who and not what. Someone who isn't there is
+    /// 404, and what changes nothing tells nobody.
+    pub fn change_limits(&self, person: &str, change: impl FnOnce(&mut Person)) -> Result<(), Problem> {
+        {
+            let mut s = self.state();
+            let p = s.people.iter_mut().find(|p| p.id == person).ok_or_else(|| host::missing("person", person))?;
+            let (old, mut new) = (p.clone(), p.clone());
+            change(&mut new);
+            (p.max_age, p.kinds_off, p.limits) = (new.max_age, new.kinds_off, new.limits);
+            p.limited = made::limited(p) || !p.limits.is_empty();
+            if *p == old {
+                return Ok(());
+            }
+        }
+        self.send(api::events::USER_LIMITS_CHANGED, json!({ "user": person }));
+        Ok(())
+    }
+
     fn queue(&self, e: module::Event) {
         let Some(s) = self.0.o.manifest.events.subscribe.iter().find(|s| s.r#type == e.r#type && s.takes(&e.data)) else { return };
         let name = if s.process.is_empty() { self.0.o.manifest.main().unwrap_or("main") } else { &s.process };
+        // Whose limits change is for those who may read people, whatever the manifest subscribes to.
+        if e.r#type == api::events::USER_LIMITS_CHANGED && !granted(&self.0.o, name).iter().any(|c| c == "users.read") {
+            return;
+        }
         match self.0.events.get(name).map(|b| b.push(e)) {
             Some(Ok(n @ 1..)) => self.0.record.log(name, &format!("too much waits for this process, so {n} old events were dropped")),
             Some(Err(e)) => self.0.record.log(name, &format!("the waiting events can't be written: {e}")),
@@ -2195,6 +2345,7 @@ impl WittyHost {
     pub fn set_settings(&self, changed: BTreeMap<String, Value>) -> Result<(), Problem> {
         let keys: Vec<&String> = changed.keys().collect();
         let data = json!({ "keys": keys });
+        host::State::check_picture_hosts(self.manifest(), &changed)?;
         self.state().set_settings(changed)?;
         self.send(api::events::SETTINGS_CHANGED, data);
         Ok(())
@@ -2227,7 +2378,7 @@ impl WittyHost {
     pub fn delete_person(&self, id: &str) {
         let mut s = self.state();
         s.people.retain(|p| p.id != id);
-        if s.mine.remove(id).is_some() {
+        if s.mine.remove(id).is_some() | s.kept.remove(id).is_some() {
             let _ = s.save();
         }
         drop(s);
@@ -2267,9 +2418,7 @@ impl WittyHost {
         if !held::PICTURE_KINDS.contains(&kind) || width.is_some_and(|w| !(1..=picture::MAX_WIDTH).contains(&w)) {
             return Err(Problem::mismatch("kind is poster, backdrop, logo or thumbnail, and width is 1 to 4096"));
         }
-        if self.state().item(item).is_none() {
-            return Err(Problem::new(404, "WM4001", "It isn't there", format!("there is no item {item:?}")));
-        }
+        self.state().item_for(Some(person), item)?;
         let what = format!("image:{item}:{kind}:{}", width.unwrap_or(0));
         let claims =
             Claims { module: self.0.o.manifest.id.clone(), process: String::new(), person: Some(person.clone()), capabilities: vec![what] };
@@ -2286,7 +2435,7 @@ impl WittyHost {
     /// Like [`motion_url`](Self::motion_url), for a time of its own, which tests shorten.
     pub fn motion_url_lasting(&self, base: &str, person: &Person, item: &str, lasts: Duration) -> Result<String, Problem> {
         let s = self.state();
-        let i = s.item(item).ok_or_else(|| Problem::new(404, "WM4001", "It isn't there", format!("there is no item {item:?}")))?;
+        let i = s.item_for(Some(person), item)?;
         if !picture::has_motion(&i.kind) {
             return Err(Problem::new(404, "WM4008", "The item has no motion clip", format!("item {item:?} has no motion clip")));
         }
@@ -2436,6 +2585,8 @@ async fn deliver(h: Weak, name: String, events: Outbox) {
                 Ok(()) => Sent::Yes,
                 // The supervisor's problems and no answer at all are about the process, not the event.
                 Err(p) if p.code.starts_with("WM5") || p.code == "WM3005" => Sent::Unreachable,
+                // It is busy: the event waits, and none of its tries is used up.
+                Err(p) if matches!(p.failure(), Some(Failure::Busy(_))) => Sent::Unreachable,
                 Err(_) => Sent::Refused,
             }
         }

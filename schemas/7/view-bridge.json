@@ -1285,10 +1285,15 @@
       ]
     },
     "playParams": {
-      "description": "Hands playback to the app's own player: an item, or a stream (the address of a network stream), from at seconds in. mini starts it in the player's corner mode. Exactly one of item and stream.",
+      "description": "Hands playback to the app's own player: an item, a key of the module's own (the host asks the module what it is with playOpen), or a stream (the address of a network stream), from at seconds in. mini starts it in the player's corner mode. Exactly one of item, key and stream; title, subtitle and live are for a stream.",
       "type": "object",
       "properties": {
         "item": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "key": {
           "type": "string",
           "minLength": 1,
           "maxLength": 200
@@ -1306,6 +1311,19 @@
         },
         "mini": {
           "type": "boolean"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "subtitle": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "live": {
+          "type": "boolean",
+          "description": "The stream has no beginning or end."
         }
       },
       "additionalProperties": false,
@@ -1317,10 +1335,26 @@
         },
         {
           "required": [
+            "key"
+          ]
+        },
+        {
+          "required": [
             "stream"
           ]
         }
-      ]
+      ],
+      "dependentRequired": {
+        "title": [
+          "stream"
+        ],
+        "subtitle": [
+          "stream"
+        ],
+        "live": [
+          "stream"
+        ]
+      }
     },
     "castParams": {
       "description": "Opens the host's device picker, to cast something to a device: an item, or a view of this module (with params), or what is playing when neither is given. Not both an item and a view.",

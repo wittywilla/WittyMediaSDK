@@ -494,6 +494,31 @@
             "pattern": "^(tuner|gpu|optical|audio|usb:[0-9a-f]{4}:[0-9a-f]{4})$"
           }
         },
+        "images": {
+          "description": "For containers: every image it runs, each with a tag that isn't latest, or a digest, so it can't change unseen (WM1092). Shown at consent.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "maxLength": 255,
+            "pattern": "^[a-z0-9]([a-z0-9._-]*[a-z0-9])?(:[0-9]{1,5}/[a-z0-9]([a-z0-9._-]*[a-z0-9])?)?(/[a-z0-9]([a-z0-9._-]*[a-z0-9])?)*(:[A-Za-z0-9_][A-Za-z0-9._-]{0,127})?(@sha256:[0-9a-f]{64})?$"
+          }
+        },
+        "engines": {
+          "description": "For containers: the engines it works with. Either of them without it.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 2,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "docker",
+              "podman"
+            ]
+          }
+        },
         "features": {
           "description": "For features.provide and features.use: the feature names.",
           "type": "array",
@@ -680,6 +705,36 @@
               }
             }
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "capability": {
+                "const": "containers"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "images"
+            ]
+          },
+          "else": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "images"
+                  ]
+                },
+                {
+                  "required": [
+                    "engines"
+                  ]
+                }
+              ]
+            }
+          }
         }
       ]
     },
@@ -837,6 +892,17 @@
           "enum": [
             "folders"
           ]
+        },
+        "imageSettings": {
+          "description": "Server settings (strings of format uri, not secret, in settings.json) whose address the view may also load pictures from, at most 4: a map whose tile server the owner chooses. Only the origin of the address is allowed, only https, and never one in the home network or on the server itself: a host refuses to save another (WM4057). Only an administrator can change such a setting; the module itself can't.",
+          "type": "array",
+          "maxItems": 4,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
         }
       }
     },
@@ -1201,8 +1267,7 @@
           "items": {
             "type": "object",
             "required": [
-              "mediaKinds",
-              "view"
+              "mediaKinds"
             ],
             "additionalProperties": false,
             "properties": {
@@ -1219,10 +1284,15 @@
                 "$ref": "#/$defs/localId"
               },
               "stream": {
-                "description": "The operationId of a GET route of the module that streams the item the person chose: it takes `item` (as a query parameter or in its path) and a Range, as a file does. The app's own player plays it, so playback goes on when the view closes; the view is the player's screen while it is open, and witty.play(item) hands the item over to it. The route's x-witty-auth is user or ticket.",
+                "description": "The operationId of a GET route of the module that streams the item the person chose: it takes `item` (as a query parameter or in its path) and a Range, as a file does. The app's own player plays it, so playback goes on when the view closes; the view, if there is one, is the player's screen while it is open, and witty.play(item) hands the item over to it. The route's x-witty-auth is user or ticket.",
                 "$ref": "#/$defs/operationId"
+              },
+              "open": {
+                "description": "The host asks the module what to play (playOpen): the stream, its title and picture, whether it is live, and what comes next. For items of mediaKinds, and for the module's own keys such as a radio station. It needs no view, and isn't given together with stream.",
+                "type": "boolean"
               }
-            }
+            },
+            "description": "A way to play items of these kinds: view, a page of the module's own; stream, a route the app's own player plays; or open, for which the module says what the app's own player plays. At least one of them (WM1090)."
           }
         },
         "readers": {
@@ -1424,7 +1494,7 @@
           }
         },
         "logTopics": {
-          "description": "The log topics the module writes, each with the label an administrator's log filter shows.",
+          "description": "The log topics the module writes, each with the label an administrator's log filter shows. A log line, one JSON object on standard error with level and message, names its topic in topic; one that isn't listed here is a field like any other.",
           "type": "array",
           "maxItems": 8,
           "items": {
@@ -1629,10 +1699,12 @@
             "library",
             "saves",
             "none"
-          ]
+          ],
+          "description": "What of the module's data a backup keeps. settings: only what the host keeps for it. library and saves: also the data folder (db/, files/ and what lifecycleBackup adds), counted with the library or with people's saves. none: nothing, and no backup call is sent. The cache is never kept. Without it, the data folder is kept too."
         },
         "export": {
-          "type": "boolean"
+          "type": "boolean",
+          "description": "The module can give its data as a zip (lifecycleExport)."
         },
         "uninstall": {
           "enum": [
@@ -1640,7 +1712,8 @@
             "keep",
             "remove"
           ],
-          "default": "ask"
+          "default": "ask",
+          "description": "What becomes of the data when the module is removed: ask the administrator, keep it, or remove it."
         },
         "personal": {
           "description": "It keeps data about people, so it must handle user.deleted.",

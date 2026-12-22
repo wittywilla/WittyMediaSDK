@@ -25,6 +25,7 @@
         "network.listen.lan",
         "programs",
         "devices",
+        "containers",
         "files.read",
         "files.write",
         "files.browse",
@@ -158,6 +159,12 @@
       "name": "devices",
       "risk": "high",
       "summary": "Open the device classes it lists, such as a tuner or a graphics card.",
+      "since": "7.0"
+    },
+    {
+      "name": "containers",
+      "risk": "high",
+      "summary": "Run the container images it lists on the engine this computer has. Whoever controls the engine controls the computer.",
       "since": "7.0"
     },
     {

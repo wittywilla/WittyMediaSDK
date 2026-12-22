@@ -51,7 +51,9 @@ pub use witty_api::wire::{Boot, MAX_MESSAGE, Opened, env, headers};
 pub use witty_api::{
     Problem, Timestamp, Upload,
     host::{self, HostClient, events},
-    module, rt, socket,
+    module, rt,
+    rt::Failure,
+    socket,
 };
 /// The SDUI types, for what a page command builds beyond an Answer, its Action and its Nodes, so a
 /// module needs only this crate.
@@ -82,6 +84,17 @@ pub fn module_id() -> &'static str {
 /// A route `/hello` of the routes document is `{routes_base()}/hello` to an app or a view.
 pub fn routes_base() -> String {
     format!("/api/v2/modules/{}", module_id())
+}
+
+/// Writes a line of the module's log, as an administrator reads it: `level` is error, warn, info or debug,
+/// and `topic` one of the manifest's `declares.logTopics`, or empty. It is one JSON object on standard
+/// error, so a program that logs in another way only has to do the same, with `topic` beside `message`.
+pub fn log(level: &str, topic: &str, message: impl std::fmt::Display) {
+    let mut line = serde_json::json!({"level": level, "message": message.to_string()});
+    if !topic.is_empty() {
+        line["topic"] = topic.into();
+    }
+    eprintln!("{line}");
 }
 
 /// The module's data folder, which it has with the `data` capability.

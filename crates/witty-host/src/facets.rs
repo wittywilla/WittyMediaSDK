@@ -24,6 +24,8 @@ pub enum Facet<'a> {
     Year,
     Decade,
     Kind,
+    Module,
+    ModuleKind,
     Library,
     Tag,
     /// A module's own field, as `<module>.<name>`.
@@ -40,6 +42,8 @@ impl<'a> Facet<'a> {
             "year" => Self::Year,
             "decade" => Self::Decade,
             "kind" => Self::Kind,
+            "module" => Self::Module,
+            "moduleKind" => Self::ModuleKind,
             "library" => Self::Library,
             "tag" => Self::Tag,
             _ if name.split_once('.').is_some_and(|(m, f)| !m.is_empty() && !f.is_empty()) => Self::Field(name),
@@ -61,6 +65,8 @@ impl<'a> Facet<'a> {
             Self::Year => year().iter().map(i64::to_string).collect(),
             Self::Decade => year().iter().map(|y| (y - y.rem_euclid(10)).to_string()).collect(),
             Self::Kind => vec![item.kind.clone()],
+            Self::Module => item.module.iter().cloned().collect(),
+            Self::ModuleKind => item.module_kind.iter().cloned().collect(),
             Self::Library => vec![item.library.clone()],
             Self::Tag => item.tags.clone(),
             Self::Field(name) => match item.fields.get(name) {

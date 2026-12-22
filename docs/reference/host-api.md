@@ -140,6 +140,8 @@ Needs the capability `library.read`.
 | --- | --- | --- | --- |
 | `library` | query | no |  |
 | `kind` | query | no |  |
+| `module` | query | no | Only the items of this module: those its scan claimed, and those of the libraries it holds. |
+| `moduleKind` | query | no | Only the items with this moduleKind. It is each module's own word, so give module with it unless every module's is meant. |
 | `libraryKind` | query | no | Only the items of this kind of library. |
 | `q` | query | no | Words to search for. |
 | `ids` | query | no | Only these items: their ids separated by commas, at most 500 (an id with a comma in it can't be asked for this way). The answer holds those the person may see, in the order asked, and leaves out unknown ids and those the person may not see, without saying which. The other parameters narrow it further. |
@@ -169,6 +171,8 @@ Needs the capability `library.read`.
 | `by` | query | yes | The facets to count, separated by commas, at most 16. Another name is refused with 400 and WM4052. |
 | `library` | query | no |  |
 | `kind` | query | no |  |
+| `module` | query | no | Only the items of this module: those its scan claimed, and those of the libraries it holds. |
+| `moduleKind` | query | no | Only the items with this moduleKind. It is each module's own word, so give module with it unless every module's is meant. |
 | `libraryKind` | query | no | Only the items of this kind of library. |
 | `q` | query | no | Words to search for. |
 | `where` | query | no | Only the items with these facets: a JSON object of facet names, each with a value or a list of values of which one is enough, such as {"genre":"Drama","wittyplay.console":["snes","nes"]}. At most 16 names. See listFacets for the names there are; another name is refused with 400 and WM4052. |
@@ -480,6 +484,16 @@ Needs the capability `programs`.
 
 Answers 200: `Tools`.
 
+## getContainerEngine
+
+`GET /v1/containers`
+
+The container engine this computer has, if any.
+
+Needs the capability `containers`.
+
+Answers 200: `ContainerEngine`.
+
 ## listPlaces
 
 `GET /v1/files/places`
@@ -579,6 +593,20 @@ The libraries, what is in them and what has gone on.
 Needs the capability `stats.read`.
 
 Answers 200: `StatsReport`.
+
+## getTranscode
+
+`GET /v1/transcode/{session}`
+
+Whether a transcode session still exists.
+
+Needs the capability `transcode`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `session` | path | yes |  |
+
+Answers 204: nothing.
 
 ## endTranscode
 
@@ -1013,6 +1041,7 @@ Answers 200: a stream of bytes.
 | `item.reaction.changed` | `ItemReactionChanged` | A person liked, disliked or cleared an item (putItemReaction, or an app). Needs the capability reactions.read to subscribe. |
 | `library.removed` | `LibraryRemoved` | An administrator removed a library. |
 | `user.deleted` | `UserDeleted` | An account was deleted: remove everything kept about it. |
+| `user.limits.changed` | `UserLimitsChanged` | What a person may see or play changed: their age limit, the kinds turned off for them, or a module's parental features. A module with streams running for them checks those again at once. Needs the capability users.read to subscribe. |
 | `playback.started` | `PlaybackChange` | Someone started playing an item. |
 | `playback.stopped` | `PlaybackChange` | Someone stopped playing an item. |
 | `settings.changed` | `SettingsChanged` | Settings changed: an admin changed the module's, or a person their own. The keys are the ones changed. |

@@ -11,7 +11,7 @@ mod types;
 
 pub use check::{
     CODES, CheckOptions, Checked, UiCheck, beside_name, beside_pattern, check, check_with, copyleft, files, is_library, is_refused,
-    lacks_vc_runtime, needs_vc_runtime, packed, parse, pe_imports, plain_name, refuse, vc_runtime,
+    lacks_vc_runtime, needs_vc_runtime, packed, parse, pe_imports, picture_origin, plain_name, refuse, vc_runtime,
 };
 pub use types::*;
 

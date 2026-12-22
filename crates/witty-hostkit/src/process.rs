@@ -834,6 +834,19 @@ impl Process {
         }
     }
 
+    /// Lets a process that was [stopped](Self::stop) run again, as after its data folder was put
+    /// back from a backup: an always-on one starts now, and another with the next call.
+    pub async fn resume(&self) {
+        // A stop with nothing starting leaves its word behind, which would end the next start.
+        drop(tokio::time::timeout(Duration::ZERO, self.0.stopping.notified()).await);
+        {
+            let mut now = self.now();
+            now.closed = false;
+            now.retry = Instant::now();
+        }
+        self.start();
+    }
+
     /// The id of the running program.
     pub fn pid(&self) -> Option<u32> {
         self.now().run.as_ref().map(|l| l.pid)

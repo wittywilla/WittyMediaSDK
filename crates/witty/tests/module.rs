@@ -306,7 +306,7 @@ async fn scan_hooks_and_checks_answer_and_are_missing_when_left_out() {
     assert_eq!(claims, [true, false], "one answer for each file, in order");
     assert!(r.client.run_check("up").await.unwrap().ok);
     assert_eq!(r.client.run_check("down").await.unwrap_err().code, "WM3001");
-    let item = Describe { item: "i".into(), library: "l".into(), kind: "games".into(), path: "a.rom".into() };
+    let item = Describe { item: "i".into(), library: "l".into(), kind: "games".into(), module_kind: None, path: "a.rom".into() };
     assert!(r.client.scan_describe(&item).await.unwrap().fields.contains_key("console"));
 
     let r = start(Module::new(), Duration::from_secs(900)).await;

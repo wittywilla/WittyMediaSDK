@@ -13,7 +13,7 @@ const witty = await connect()
 | `witty.params` | What the page that placed the view gave it, from `hello`: an object of at most 16 KB, `{}` when nothing was given. |
 | `witty.call(operation, { path, query, body })` | Calls one of the module's own routes, as the person. Answers JSON, or an `ArrayBuffer` for a route that answers an image, audio, video or `application/octet-stream`; see "Bytes in an answer". |
 | `witty.navigate({ view \| page, params? })` | Opens another view of the module, or a page of the app, below. |
-| `witty.play({ item \| stream, at?, mini? })` | Hands playback to the app's own player, below. |
+| `witty.play({ item \| key \| stream, at?, mini? })` | Hands playback to the app's own player, below. |
 | `witty.cast({ item?, view?, params? })` | Opens the host's device picker, below. |
 | `witty.notify(text, tone)` | Shows a short message. |
 | `witty.resize(height)` | For a view inside another page. |
@@ -76,7 +76,7 @@ A module's `settings.json` properties marked `"x-witty-scope": "person"` are set
 ## Opening, playing and casting
 
 - `witty.navigate({ view, params? })` opens **another view of the same module**; `witty.navigate({ page, params? })` opens a page of the app, by its SDUI page id. **Exactly one** of `view` and `page` is allowed. `params` is an object of text, numbers and true or false, at most 4 KB written out; the opened view has it as `witty.params`. (An item or library is opened with `page`.)
-- `witty.play({ item, at?, mini? })` or `witty.play({ stream, at?, mini? })` hands playback to the app's own player: exactly one of `item` (an item id) and `stream` (an `http://` or `https://` address of a network stream). `at` is the seconds to begin at, and `mini: true` is the player's corner mode.
+- `witty.play({ item, at?, mini? })` or `witty.play({ stream, at?, mini? })` hands playback to the app's own player: exactly one of `item` (an item id), `key` (the module's own name of what to play: the host asks the module with `playOpen`, see [EXTENSION-POINTS.md](EXTENSION-POINTS.md#playing-without-a-page-open-and-playopen)) and `stream` (an `http://` or `https://` address of a network stream, which may come with `title`, `subtitle` and `live: true`). `at` is the seconds to begin at, and `mini: true` is the player's corner mode.
 - `witty.cast({ item?, view?, params? })` opens the host's device picker and answers `{ device: { id, name } }`, or `{ cancelled: true }` when the person picks none or the host has no device to offer. It casts the `item`, or a `view` of this module (not both), or what is playing when neither is given. WittyStudio offers two made-up devices, and a setting above the view says which one the picker picks (none, so cancelled, at first).
 - `witty.copy({ text })` puts `text` on the person's clipboard and answers `{ copied: true }`. The text is at most 1 MiB, or the call is a bad request. Where the app can't, it shows its own "Press Ctrl+C to copy" with the text selected and answers `{ copied: false }`. A view never uses `navigator.clipboard`, so every app behaves the same.
 - `witty.open({ url })` opens a link outside the app, in the system browser or mail app, under the host's link rules. Only `http:`, `https:` and `mailto:` addresses of at most 2 KiB; anything else is a bad request. It answers `{ opened: true }`, or `{ opened: false }` when the link rules refuse it.
@@ -190,6 +190,7 @@ A map needs its tile servers. List their origins in the manifest:
 
 - Origins only: `https://host` or `https://host:port`, in lower case, no path, query, user name or wildcard. At most 8. Anything else is refused by `witty check` with WM1015.
 - They are added to that view's `img-src` and to nothing else: scripts, styles, fonts, frames and `fetch` still can't leave.
+- When the **owner chooses the host**, such as a map's tile server, name the setting instead: `"imageSettings": ["tiles"]`, at most 4. It is a server setting of `"format": "uri"` (WM1091), and the view may load pictures from the origin of the address an administrator saves there. Only https and only a name on the internet: an address in numbers, in the home network or on the server is refused when it is saved (WM4057). Only an administrator changes it, never the module itself. The view reads the address with `witty.settings`, or from its module.
 - They let the person's browser reach outside, so they are shown to an administrator with the module's permissions when it is installed, as `network` hosts are. A catalogue lists them in `viewImages` of each version, so a store can show them before anything is downloaded.
 
 ## What a view is given: `params`

@@ -150,6 +150,8 @@ A value of the type: string.
 | `programs` | list of string | no | For programs: the programs it starts. One of the host's tools ("tool:ffmpeg"); one of the module's own processes by its name, to start that program again as a child; or another program of the package by its name, which witty builds as it does a process (a cargo binary of that name, or build), or which is there under bundled/&lt;os>-&lt;arch>/. listTools gives where each is. |
 | `programLimits` | names to object | no | For programs: what one run of a program may use, by its name in programs. A program with limits here is measured and held to them by itself, with what it starts, and isn't counted in the limits of the process that started it: over its memory, only that run is ended (WM5012), and the process that started it sees it end. A program without them counts as its process. |
 | `devices` | list of string | no | For devices: device classes. |
+| `images` | list of string | no | For containers: every image it runs, each with a tag that isn't latest, or a digest, so it can't change unseen (WM1092). Shown at consent. |
+| `engines` | list of `"docker"`, `"podman"` | no | For containers: the engines it works with. Either of them without it. |
 | `features` | list of [featureName](#featurename) | no | For features.provide and features.use: the feature names. |
 | `ports` | list of object | no | For network.listen.lan, and for network with any: the ports the module may bind on the home network, as ranges, each with the reason an administrator reads. At most 4 ranges and 1024 ports in all. A server's administrator may move a range, so the module reads the ports it was given from the grants (GET /v1/grants). The sandbox lets the module bind exactly these, and no other port. |
 | `beside` | list of string | no | For files.writeBeside: the names it may write beside an item, at most 16: an exact name with no separator (cover.jpg) or *. and 1 to 16 letters or digits (*.nfo). A name is matched without regard to ASCII case. Shown at consent. witty check says WM1043 for files.writeBeside with no list or a list on another capability, and WM1044 for an entry that isn't one. |
@@ -199,6 +201,7 @@ In `limits`:
 | `images` | list of string | no | Outside hosts the view may load pictures from, such as the tile servers of a map: origins only, https://host or https://host:port, at most 8. They are added to the view's img-src and to nothing else. They let the person's browser reach outside, so an administrator is shown them with the module's permissions when it is installed. |
 | `display` | `"page"`, `"dialog"` | no | How the app shows the view: page (the default) takes the screen; dialog opens over what the person was doing, which is what a view that gives something needs. |
 | `gives` | `"folders"` | no | What a dialog gives to whoever opened it, as the result of close in the view bridge. folders: {"folders": [whole paths]}, a choice of the server's folders; the server's Browse folders button opens the module that gives it. Only a view with display dialog may give. |
+| `imageSettings` | list of string | no | Server settings (strings of format uri, not secret, in settings.json) whose address the view may also load pictures from, at most 4: a map whose tile server the owner chooses. Only the origin of the address is allowed, only https, and never one in the home network or on the server itself: a host refuses to save another (WM4057). Only an administrator can change such a setting; the module itself can't. |
 
 ## run
 
@@ -323,8 +326,9 @@ In `players`:
 | Field | Type | Required | |
 | --- | --- | --- | --- |
 | `mediaKinds` | list of string | yes |  |
-| `view` | [localId](#localid) | yes |  |
-| `stream` | [operationId](#operationid) | no | The operationId of a GET route of the module that streams the item the person chose: it takes `item` (as a query parameter or in its path) and a Range, as a file does. The app's own player plays it, so playback goes on when the view closes; the view is the player's screen while it is open, and witty.play(item) hands the item over to it. The route's x-witty-auth is user or ticket. |
+| `view` | [localId](#localid) | no |  |
+| `stream` | [operationId](#operationid) | no | The operationId of a GET route of the module that streams the item the person chose: it takes `item` (as a query parameter or in its path) and a Range, as a file does. The app's own player plays it, so playback goes on when the view closes; the view, if there is one, is the player's screen while it is open, and witty.play(item) hands the item over to it. The route's x-witty-auth is user or ticket. |
+| `open` | boolean | no | The host asks the module what to play (playOpen): the stream, its title and picture, whether it is live, and what comes next. For items of mediaKinds, and for the module's own keys such as a radio station. It needs no view, and isn't given together with stream. |
 
 In `readers`:
 
@@ -367,7 +371,7 @@ Facts the host reads without running anything: they replace the server's static 
 | `libraryKinds` | list of object | no |  |
 | `mediaKinds` | list of object | no |  |
 | `parental` | list of object | no | Switches a profile's limits get, each hiding this module's parts when off. |
-| `logTopics` | list of object | no | The log topics the module writes, each with the label an administrator's log filter shows. |
+| `logTopics` | list of object | no | The log topics the module writes, each with the label an administrator's log filter shows. A log line, one JSON object on standard error with level and message, names its topic in topic; one that isn't listed here is a field like any other. |
 | `notifyKinds` | list of object | no |  |
 | `flags` | list of [localId](#localid) | no | Capability flags apps read (GET /api/capabilities), named &lt;module>.&lt;flag>. |
 
@@ -457,9 +461,9 @@ In `emit`:
 | `format` | integer | no | The shape of the data this version keeps. Raised on every migration. |
 | `migratesFrom` | integer | no | The oldest format the migrations can bring up to this one. 1, so every earlier one, without it. |
 | `migrations` | string | no | Process that runs migrations. Required when format > 1. |
-| `backup` | `"settings"`, `"library"`, `"saves"`, `"none"` | no |  |
-| `export` | boolean | no |  |
-| `uninstall` | `"ask"`, `"keep"`, `"remove"` | no |  |
+| `backup` | `"settings"`, `"library"`, `"saves"`, `"none"` | no | What of the module's data a backup keeps. settings: only what the host keeps for it. library and saves: also the data folder (db/, files/ and what lifecycleBackup adds), counted with the library or with people's saves. none: nothing, and no backup call is sent. The cache is never kept. Without it, the data folder is kept too. |
+| `export` | boolean | no | The module can give its data as a zip (lifecycleExport). |
+| `uninstall` | `"ask"`, `"keep"`, `"remove"` | no | What becomes of the data when the module is removed: ask the administrator, keep it, or remove it. |
 | `personal` | boolean | no | It keeps data about people, so it must handle user.deleted. |
 
 ## build

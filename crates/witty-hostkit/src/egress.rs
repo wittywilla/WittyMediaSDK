@@ -149,6 +149,23 @@ pub async fn resolve_internet(host: &str, port: u16) -> io::Result<Vec<SocketAdd
     Ok(found)
 }
 
+/// Checks the address an administrator gives a setting that a view loads pictures from
+/// (`views.<name>.imageSettings`), and gives the origin the view's `img-src` gets: https, a host name
+/// and never an address in the home network or on this computer, by its name nor by where the name
+/// leads now. A name that doesn't resolve is fine: nothing loads from it.
+///
+/// # Errors
+/// Why the address can't be one.
+pub async fn picture_host(address: &str) -> Result<String, String> {
+    let origin = witty_manifest::picture_origin(address)?;
+    let host = origin.trim_start_matches("https://");
+    let (name, port) = host.rsplit_once(':').map_or((host, 443), |(n, p)| (n, p.parse().unwrap_or(443)));
+    match resolve_internet(name, port).await {
+        Err(e) if e.kind() == io::ErrorKind::PermissionDenied => Err(e.to_string()),
+        _ => Ok(origin),
+    }
+}
+
 fn public(a: Ipv4Addr) -> bool {
     let [x, y, ..] = a.octets();
     let shared = x == 100 && (64..128).contains(&y);

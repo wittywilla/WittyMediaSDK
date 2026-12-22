@@ -73,6 +73,10 @@ object! {
         /// What one run of a program may use, by its name in `programs`.
         program_limits: BTreeMap<String, Limits>,
         devices: Vec<String>,
+        /// For `containers`: the images it runs.
+        images: Vec<String>,
+        /// For `containers`: the engines it works with; empty is any.
+        engines: Vec<String>,
         features: Vec<String>,
         ports: Vec<Port>,
         beside: Vec<String>,
@@ -112,7 +116,17 @@ object! {
     /// The module's SDUI documents.
     Ui { documents: Vec<String>, }
     /// A custom view.
-    View { root: String, title: String, fallback: serde_json::Value, features: Vec<String>, images: Vec<String>, display: String, gives: String, }
+    View {
+        root: String,
+        title: String,
+        fallback: serde_json::Value,
+        features: Vec<String>,
+        images: Vec<String>,
+        /// Server settings whose address the view may also load pictures from.
+        image_settings: Vec<String>,
+        display: String,
+        gives: String,
+    }
     /// What an entry does when picked: one of the three.
     Run { call: Option<String>, page: Option<String>, view: Option<String>, }
     /// An entry in one of the host's menus, on an item or library, or in the player.
@@ -146,8 +160,8 @@ object! {
     DiagnoseKind { name: String, title: String, markers: Vec<String>, extensions: Vec<String>, }
     /// A way to group and filter the library, filled in by the module's `scanDescribe`.
     Facet { id: String, label: String, }
-    /// A player or reader: a view for media kinds or file formats.
-    Opens { media_kinds: Vec<String>, formats: Vec<String>, view: String, stream: String, book: bool, }
+    /// A player or reader: a view for media kinds or file formats. A player may have no view.
+    Opens { media_kinds: Vec<String>, formats: Vec<String>, view: String, stream: String, open: bool, book: bool, }
     /// What the module adds to the host's extension points.
     Extends {
         menus: Vec<Contribution>,

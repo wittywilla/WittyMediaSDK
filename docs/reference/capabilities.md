@@ -25,6 +25,7 @@ A module asks for these in `permissions`, each with the reason an administrator 
 | `network.listen.lan` | high | Listen for connections from this network, for casting or discovery. | 7.0 |
 | `programs` | high | Start the programs it lists, from the host's tools or its own package. | 7.0 |
 | `devices` | high | Open the device classes it lists, such as a tuner or a graphics card. | 7.0 |
+| `containers` | high | Run the container images it lists on the engine this computer has. Whoever controls the engine controls the computer. | 7.0 |
 | `files.read` | high | Read folders an administrator picks at install, and ask how much space their volume has. | 7.0 |
 | `files.write` | high | Write in folders an administrator picks for its settings, such as where recordings go. | 7.0 |
 | `files.browse` | high | List the server's drives and folders, for an administrator to pick one. Never reads what is in a file. | 7.0 |

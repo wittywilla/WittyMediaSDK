@@ -68,7 +68,10 @@ pub struct Module {
     quiesce: Option<Handler<(), ()>>,
     backup: Option<Handler<(), BackupPrepared>>,
     doctor: Option<Handler<(), DoctorAnswer>>,
+    backed_up: Option<Handler<BackedUp, ()>>,
+    restoring: Option<Handler<(), ()>>,
     restore: Option<Handler<(), ()>>,
+    play: Option<Handler<PlayOpen, Playing>>,
     uninstall: Option<Handler<Uninstall, ()>>,
     export: Option<Handler<(), Body>>,
     sockets: HashMap<String, sockets::Handler>,
@@ -199,14 +202,18 @@ impl Module {
         disable => ();
         /// Finish writing, and take no more until the process stops.
         quiesce => ();
-        /// A backup is about to copy the data folder.
+        /// A backup is about to copy the data folder: finish writing, and name what else of it to keep. An
+        /// error stops the backup.
         backup => BackupPrepared;
         /// Answers what an administrator's diagnostics ask of a module whose manifest says
         /// `extends.doctor`: what the module finds when it looks at itself and its surroundings, as at most
         /// 32 checks that pass, warn or fail, each with what to do. The host waits 5 seconds; a module that
         /// is slower shows as one failed check.
         doctor => DoctorAnswer;
-        /// The data folder was restored from a backup.
+        /// The data folder is about to be replaced from a backup: close its files. An error keeps the data.
+        restoring => ();
+        /// The data folder was restored from a backup, and the process started on it. An error puts back
+        /// the data that was there.
         restore => ();
         /// Gives the module's data as a zip.
         export => Body;
@@ -223,8 +230,14 @@ impl Module {
         upgrade: Upgrade => ();
         /// Moves the data folder to this version's format. An error puts the old one back.
         migrate: Migrate => ();
-        /// The module is being removed.
+        /// The backup is over, whether it worked or not: write again.
+        backed_up: BackedUp => ();
+        /// The module is being removed. An error keeps it.
         uninstall: Uninstall => ();
+        /// Says what the app's own player plays for an item or a key of the module's: the answer of an
+        /// `extends.players` entry with `open: true`. No view is needed. To say later what plays now, as a
+        /// station's next song, use the Host API's changeSession with the session it is given.
+        play: PlayOpen => Playing;
     }
 
     /// Says, for the files of one folder at once, whether each belongs to the module and what it is: the
@@ -537,6 +550,15 @@ impl ModuleApi for Answers {
     }
     async fn lifecycle_quiesce(&self, cx: Cx) -> Result<(), Problem> {
         optional(&self.m.quiesce, cx, ()).await
+    }
+    async fn lifecycle_backed_up(&self, cx: Cx, body: BackedUp) -> Result<(), Problem> {
+        optional(&self.m.backed_up, cx, body).await
+    }
+    async fn lifecycle_restoring(&self, cx: Cx) -> Result<(), Problem> {
+        optional(&self.m.restoring, cx, ()).await
+    }
+    async fn play_open(&self, cx: Cx, body: PlayOpen) -> Result<Playing, Problem> {
+        needed(self.m.play.as_ref(), "playing this", cx, body).await
     }
     async fn lifecycle_restore(&self, cx: Cx) -> Result<(), Problem> {
         optional(&self.m.restore, cx, ()).await

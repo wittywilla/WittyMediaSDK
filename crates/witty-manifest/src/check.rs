@@ -82,6 +82,9 @@ codes! {
     WM1086 "A picture a store can't show" "The icon or a screenshot isn't a picture a store takes: an SVG or PNG icon of at most 1 MB, and PNG, JPEG or WebP screenshots of at most 4 MB each, all of 1 to 8192 pixels a side. An SVG needs a width and height, or a viewBox." "Save the picture again in one of those forms, or smaller."
     WM2002 "Capability not asked for" "The manifest uses something that needs a capability the module doesn't ask for. The host would refuse it." "Add the capability to permissions, with the reason an administrator will read."
     WM2004 "Process asks for more than the module" "A process lists a capability that isn't in the module's permissions, so no administrator was asked for it." "Add it to the module's permissions, or take it off the process."
+    WM1090 "A player that plays nothing" "An extends.players entry has no view, no stream and not open, so nothing would happen when a person plays an item; or it has both stream and open, which are two answers to one question." "Give the entry a view, a stream (a GET route with item), or open: true, for which the module answers playOpen."
+    WM1091 "A setting that can't hold a view's picture host" "views.<name>.imageSettings names the settings whose address the view may load pictures from. Each must be in settings.json as a string of format uri that the server sets and that isn't secret, and its default, if it has one, an https address of a host on the internet. Another would let a person, or an address in the home network, into the view's content rules." "Make the setting {\"type\": \"string\", \"format\": \"uri\"} for the server, with an https default or an empty one, or take it out of imageSettings."
+    WM1092 "A container image that can change unseen" "The permission containers lists an image with no tag, or with latest. The administrator agrees to what is listed, and such a name stands for another image tomorrow." "Name a tag that says the version, such as :1.4.2, or the image's digest (@sha256:...)."
     WM2005 "Capability asked for twice" "The same capability is in permissions more than once, so it isn't clear which reason and limits count." "Keep one entry for each capability."
     WM2008 "Ports without the home network" "A network permission lists ports, but it only reaches the listed hosts. Ports to bind belong to a module that reaches the home network: network.listen.lan, or network with any." "Put the ports on a network.listen.lan permission, or ask for network with any."
     WM3010 "Bad API document" "A routes document isn't an OpenAPI 3.1 document, or a feature's contract isn't in the form of schemas/7/feature.json (witty schema feature), so no client can be made from it." "Correct what the message names. The routes of a module made with witty new show the form."
@@ -109,6 +112,39 @@ fn https_origin(s: &str) -> Result<(), &'static str> {
         return Err("has a port that isn't one");
     }
     Ok(())
+}
+
+/// The origin of an address an administrator may let a view load pictures from
+/// (`views.<name>.imageSettings`), such as `https://tiles.example.com` for
+/// `https://tiles.example.com/{z}/{x}/{y}.png`: https only, a full host name, and never an address in
+/// numbers nor a name of the home network. Where a name leads is for the host to look at too
+/// (`witty_hostkit::egress::picture_host`).
+///
+/// # Errors
+/// Why the address can't be one, to go after the address in a sentence.
+pub fn picture_origin(address: &str) -> Result<String, &'static str> {
+    let a = address.trim();
+    if !a.get(..8).is_some_and(|s| s.eq_ignore_ascii_case("https://")) {
+        return Err("isn't https: pictures from a host without https aren't allowed");
+    }
+    let rest = &a[8..];
+    let host = rest.split(['/', '?', '#', '\\']).next().unwrap_or_default();
+    if host.contains('@') {
+        return Err("has a user name in it");
+    }
+    let origin = format!("https://{}", host.to_ascii_lowercase());
+    https_origin(&origin)?;
+    let name = origin[8..].split(':').next().unwrap_or_default();
+    let Some((_, last)) = name.rsplit_once('.') else { return Err("is a name of the home network, not of the internet") };
+    // A browser reads a name that ends in a number as an address (127.1, 0x7f.1).
+    if last.starts_with(|c: char| c.is_ascii_digit()) {
+        return Err("is an address in numbers: give the host's name");
+    }
+    let home = ["local", "localhost", "localdomain", "internal", "intranet", "lan", "home", "corp", "private"];
+    if home.contains(&last) || name.ends_with(".home.arpa") {
+        return Err("is a name of the home network, not of the internet");
+    }
+    Ok(origin)
 }
 
 /// Checks one SDUI document: the module's folder, and the document's path in it.
@@ -517,6 +553,13 @@ impl Checker<'_> {
         for (i, p) in self.m.permissions.iter().enumerate() {
             if !seen.insert(&p.capability) {
                 self.bad(&WM2005, &pointer!["permissions", i, "capability"], format!("{} is asked for twice", p.capability));
+            }
+            for (j, image) in p.images.iter().enumerate() {
+                let (name, digest) = image.split_once('@').map_or((image.as_str(), false), |(n, _)| (n, true));
+                let tag = name.rsplit('/').next().and_then(|last| last.split_once(':')).map(|(_, t)| t);
+                if !digest && tag.is_none_or(|t| t == "latest") {
+                    self.bad(&WM1092, &pointer!["permissions", i, "images", j], format!("{image} has no tag that stays, and no digest"));
+                }
             }
             for name in p.program_limits.keys().filter(|n| !p.programs.contains(n)) {
                 self.bad(
@@ -975,6 +1018,11 @@ impl Checker<'_> {
                     self.bad(&WM1015, &pointer!["views", name, "images", i], format!("{h:?} {why}"));
                 }
             }
+            for (i, k) in v.image_settings.iter().enumerate() {
+                if let Err(why) = self.image_setting(k) {
+                    self.bad(&WM1091, &pointer!["views", name, "imageSettings", i], format!("{k:?} {why}"));
+                }
+            }
             if !built {
                 continue;
             }
@@ -990,6 +1038,29 @@ impl Checker<'_> {
                 (d.line, d.col) = witty_diag::line_col(&text, m.get(1).expect("matched").start());
                 self.found.push(d);
             }
+        }
+    }
+
+    /// Whether a setting can hold the address of a view's picture host.
+    fn image_setting(&self, key: &str) -> Result<(), String> {
+        let text = std::fs::read_to_string(self.dir.join(&self.m.settings)).unwrap_or_default();
+        let schema: Value = serde_json::from_str(&text).unwrap_or_default();
+        let p = &schema["properties"][key];
+        if p.is_null() {
+            return Err("isn't a property of the module's settings".into());
+        }
+        if p["type"] != "string" || p["format"] != "uri" {
+            return Err("isn't a string of format uri".into());
+        }
+        if p.get(witty_schemas::SCOPE).is_some_and(|s| *s != "server") {
+            return Err("is set by each person, and only an administrator may choose the host".into());
+        }
+        if p["x-witty-secret"] == true || p["writeOnly"] == true {
+            return Err("is secret, and the view's content rules show it".into());
+        }
+        match p["default"].as_str().filter(|d| !d.is_empty()) {
+            Some(d) => picture_origin(d).map(drop).map_err(|why| format!("has a default that {why}")),
+            None => Ok(()),
         }
     }
 
@@ -1121,7 +1192,20 @@ impl Checker<'_> {
         let lists: [(&str, &[Opens]); 2] = [("players", &e.players), ("readers", &e.readers)];
         for (point, list) in lists {
             for (i, x) in list.iter().enumerate() {
-                self.view(&x.view, &pointer!["extends", point, i, "view"]);
+                if point == "readers" || !x.view.is_empty() {
+                    self.view(&x.view, &pointer!["extends", point, i, "view"]);
+                }
+                if point == "players" {
+                    let at = pointer!["extends", point, i];
+                    if x.open && !x.stream.is_empty() {
+                        self.bad(&WM1090, &at, "stream and open both say what the app's own player plays");
+                    } else if !x.open && x.stream.is_empty() && x.view.is_empty() {
+                        self.bad(&WM1090, &at, "it has no view, no stream and not open");
+                    }
+                    if x.open {
+                        self.process("", &format!("{at}/open"));
+                    }
+                }
                 if x.stream.is_empty() {
                     continue;
                 }
@@ -1993,6 +2077,8 @@ mod tests {
                 vec!["WM2002 /events/subscribe/0"],
             ),
             (json!({"events":{"subscribe":["item.reaction.changed"]},"permissions":[{"capability":"reactions.read","why":why}]}), vec![]),
+            (json!({"events":{"subscribe":["user.limits.changed"]}}), vec!["WM2002 /events/subscribe/0"]),
+            (json!({"events":{"subscribe":["user.limits.changed"]},"permissions":[{"capability":"users.read","why":why}]}), vec![]),
             (json!({"events":{"subscribe":["library.exploded"]}}), vec!["WM3012 /events/subscribe/0"]),
             (json!({"events":{"subscribe":["othermodule.done"]}}), vec![]),
             (json!({"events":{"subscribe":["othermodule.done-now"]}}), vec![]),
@@ -2371,6 +2457,72 @@ mod tests {
         let plain =
             module(json!({"views":{"home":{"root":"web","fallback":false}},"extends":{"readers":[{"formats":["epub"],"view":"home"}]}}));
         assert_eq!(codes(plain.path()), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_player_has_something_to_play() {
+        let with = |p: Value| module(json!({"views":{"home":{"root":"web","fallback":false}},"extends":{"players":[p]}}));
+        for (p, want) in [
+            (json!({"mediaKinds":["music"],"open":true}), vec![]),
+            (json!({"mediaKinds":["music"],"open":true,"view":"home"}), vec![]),
+            (json!({"mediaKinds":["music"],"stream":"hello"}), vec![]),
+            (json!({"mediaKinds":["music"]}), vec!["WM1090 /extends/players/0"]),
+            (json!({"mediaKinds":["music"],"open":false}), vec!["WM1090 /extends/players/0"]),
+            (json!({"mediaKinds":["music"],"open":true,"stream":"hello"}), vec!["WM1090 /extends/players/0"]),
+        ] {
+            assert_eq!(codes(with(p.clone()).path()), want, "{p}");
+        }
+    }
+
+    #[test]
+    fn a_view_s_picture_host_is_a_server_setting_and_an_https_name_on_the_internet() {
+        let with = |setting: Value| {
+            let d = module(json!({"settings":"settings.json","views":{"home":{"root":"web","fallback":false,"imageSettings":["tiles"]}}}));
+            std::fs::write(d.path().join("settings.json"), json!({"type":"object","properties":{"tiles":setting}}).to_string()).unwrap();
+            d
+        };
+        let found = |s: Value| codes(with(s).path()).iter().any(|c| c == "WM1091 /views/home/imageSettings/0");
+        assert!(!found(json!({"type":"string","format":"uri","default":""})));
+        assert!(!found(json!({"type":"string","format":"uri","default":"https://tiles.example.org/{z}.png"})));
+        for bad in [
+            json!({"type":"string","default":""}),
+            json!({"type":"string","format":"uri","x-witty-scope":"person","default":""}),
+            json!({"type":"string","format":"uri","default":"http://tiles.example.org/"}),
+            json!({"type":"string","format":"uri","default":"https://192.168.1.2/"}),
+        ] {
+            assert!(found(bad.clone()), "{bad}");
+        }
+        assert_eq!(picture_origin("https://Tiles.example.org:8443/{z}/x?key=1").as_deref(), Ok("https://tiles.example.org:8443"));
+        for bad in [
+            "",
+            "tiles.example.org",
+            "https://",
+            "https://a b.example.org",
+            "https://nas",
+            "https://x.home.arpa",
+            "https://1.2.3.4",
+            "https://0x7f.1",
+            "https://*.example.org",
+        ] {
+            assert!(picture_origin(bad).is_err(), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn a_container_image_can_t_change_unseen() {
+        let with = |more: Value| {
+            let mut p = json!({"capability":"containers","why":"It runs a program."});
+            p.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+            codes(module(json!({"permissions":[p]})).path())
+        };
+        let digest = format!("example/emulator@sha256:{}", "a".repeat(64));
+        assert_eq!(with(json!({"images":["registry.example.org:5000/a/b:1.4.2", digest],"engines":["podman"]})), Vec::<String>::new());
+        for bad in ["example/emulator", "example/emulator:latest", "registry.example.org:5000/emulator"] {
+            assert_eq!(with(json!({"images":[bad]})), ["WM1092 /permissions/0/images/0"], "{bad}");
+        }
+        assert!(!with(json!({})).is_empty(), "the images are always named");
+        let wrong = json!({"permissions":[{"capability":"jobs","why":"It tidies up.","images":["a:1"]}]});
+        assert!(!codes(module(wrong).path()).is_empty(), "images are for containers only");
     }
 
     #[test]
