@@ -12,6 +12,16 @@ const PAGE_MAX: f32 = 1600.0;
 const PILL: f32 = 999.0;
 /// `.btn[disabled] { opacity: .45 }`.
 const DISABLED: f32 = 0.45;
+/// `--control-h`, and what WittyScreens gives a button under a pointer.
+const CONTROL: f32 = 40.0;
+const SCREENS_CONTROL: f32 = 36.0;
+/// `.btn { font-weight: 600 }`.
+const LABEL: u16 = 600;
+/// `--r-lg` in the house theme, for a television's slideshow.
+const LARGE_CORNER: f32 = 1.4;
+/// The slideshow's shade: `.hero .shade` is the page's colour, this strong at the side reading starts and gone at this
+/// part of the width.
+const SHADE: (f32, f32) = (0.94, 0.82);
 
 pub(crate) fn tv(document: &Document) -> bool {
     document.layout.as_ref().is_some_and(|layout| layout.form_factor == "tv")
@@ -47,6 +57,205 @@ pub(crate) fn theme(theme: &screens::Theme, tv: bool) -> screens::Theme {
     theme
 }
 
+fn taller_by(at: screens::Rect, by: f32) -> screens::Rect {
+    screens::Rect { y: at.y - by, h: at.h + by * 2.0, ..at }
+}
+
+/// Whether a button's icon is at its right: a language read from the right.
+fn rtl_of(scene: &screens::Scene<'_>, id: &str, part: &str, at: screens::Rect) -> bool {
+    scene.pieces.iter().any(|piece| {
+        (piece.node, piece.part) == (id, part)
+            && matches!(piece.paint, screens::Paint::Icon { .. })
+            && piece.rect.y >= at.y
+            && piece.rect.y < at.y + at.h
+            && piece.rect.x + piece.rect.w / 2.0 > at.x + at.w / 2.0
+    })
+}
+
+fn with_alpha(colour: screens::Colour, part: f32) -> screens::Colour {
+    screens::Colour(colour.0 & !255 | (255.0 * part).round() as u32)
+}
+
+/// Everything a page's scene is dressed with, in the order it matters.
+pub(crate) fn page<'d>(
+    scene: &mut screens::Scene<'d>,
+    document: &'d Document,
+    theme: &screens::Theme,
+    window: &screens::Window,
+    measure: &mut dyn screens::TextMeasure,
+) {
+    buttons(scene, document, theme, measure);
+    chips(scene, document, theme);
+    headings(scene, document, window);
+    slideshow(scene, document, theme, window);
+}
+
+/// Chips as `.chip`: pills with a strong hairline and no fill. The one that is chosen keeps its own colours.
+fn chips<'d>(scene: &mut screens::Scene<'d>, document: &'d Document, theme: &screens::Theme) {
+    let theme = document.theme.as_ref().map_or_else(|| theme.clone(), |scope| theme.with(&scope.tokens));
+    // The cards of a row of chips.
+    fn chip_cards<'n>(node: &'n Node, into: &mut Vec<&'n str>) {
+        if node.props.text("cardStyle") == "chip" {
+            into.extend(node.children.iter().map(|card| card.id.as_str()));
+        }
+        for child in &node.children {
+            chip_cards(child, into);
+        }
+    }
+    let mut cards = Vec::new();
+    chip_cards(&document.root, &mut cards);
+    let found: Vec<(&str, &str, screens::Rect)> = scene
+        .stops
+        .iter()
+        .filter(|stop| {
+            cards.contains(&stop.node)
+                || controls::find(&document.root, stop.node).is_some_and(|node| node.component == "FilterBar")
+        })
+        .map(|stop| (stop.node, stop.part, stop.rect))
+        .collect();
+    let (strong, none) = (theme.colour("borderStrong"), screens::Colour::default());
+    for (id, part, at) in found {
+        for piece in scene.pieces.iter_mut().filter(|piece| (piece.node, piece.part) == (id, part)) {
+            let around = (at.x - piece.rect.x, piece.rect.w - at.w);
+            let ring =
+                piece.when == screens::When::Focused && around.0 > 0.0 && (around.1 - around.0 * 2.0).abs() < 0.5;
+            let (ground, when) = (piece.rect == at, piece.when);
+            if let screens::Paint::Box { fill, line, thick, corner } = &mut piece.paint
+                && (ground || ring)
+            {
+                *corner = piece.rect.h / 2.0;
+                // One with a fill of its own is the one chosen.
+                let plain = *fill == none || *fill == theme.colour("bg2") || *fill == theme.colour("bg3");
+                if ground && when == screens::When::Always && plain {
+                    (*fill, *line, *thick) = (none, strong, 1.0);
+                }
+            }
+        }
+    }
+}
+
+/// A section's heading at the size the web has it: `.hub-head h2` is the `title` size, not `heading`. Only the
+/// credits keep the larger one. The words stay on the line they had, so nothing below moves.
+fn headings<'d>(scene: &mut screens::Scene<'d>, document: &'d Document, window: &screens::Window) {
+    let Some(layout) = &document.layout else { return };
+    let size = |role: &str| layout.text.get(role).copied().unwrap_or(16) as f32 * window.text_scale;
+    let (heading, title) = (size("heading"), size("title"));
+    if title >= heading {
+        return;
+    }
+    let said: Vec<(&str, screens::Rect)> = scene
+        .access
+        .iter()
+        .filter(|said| said.role == "heading 2" && said.part.is_empty())
+        .filter(|said| controls::find(&document.root, said.node).is_some_and(|node| node.component != "Credits"))
+        .map(|said| (said.node, said.rect))
+        .collect();
+    for (node, at) in said {
+        for piece in scene.pieces.iter_mut().filter(|piece| piece.node == node && piece.part.is_empty()) {
+            if let screens::Paint::Text { style, .. } = &mut piece.paint
+                && (piece.rect.x, piece.rect.y) == (at.x, at.y)
+                && style.size == heading
+            {
+                let line = (title * 1.2).round();
+                piece.rect.y += style.line - line;
+                piece.rect.h = line;
+                (style.size, style.line) = (title, line);
+            }
+        }
+    }
+}
+
+/// The slideshow as `.hero` has it: shaded with the page's colour and not with black, its title in the text colour
+/// and its facts quieter. On a television it stands inside the page's margins, below the menu, with large corners.
+fn slideshow<'d>(
+    scene: &mut screens::Scene<'d>,
+    document: &'d Document,
+    theme: &screens::Theme,
+    window: &screens::Window,
+) {
+    let theme = document.theme.as_ref().map_or_else(|| theme.clone(), |scope| theme.with(&scope.tokens));
+    let Some(layout) = &document.layout else { return };
+    let far = tv(document);
+    let size = |role: &str| layout.text.get(role).copied().unwrap_or(16) as f32 * window.text_scale;
+    let (ground, scrim) = (theme.colour("bg"), theme.role("Hero", "scrim"));
+    let (text, quiet) = (theme.colour("fg"), theme.colour("fg2"));
+    let on_image = theme.role("Hero", "onImage");
+    let rtl = window.right_to_left;
+    let margin = layout.safe_area.left as f32;
+    let corner = theme.shape.get("card").copied().unwrap_or(10.0) * LARGE_CORNER;
+    for hero in document.root.children.iter().filter(|node| node.component == "Hero") {
+        let id = hero.id.as_str();
+        // The picture is as wide as the window.
+        let Some(whole) = scene
+            .pieces
+            .iter()
+            .find(|piece| {
+                piece.node == id && piece.rect.w >= window.width && !matches!(piece.paint, screens::Paint::Text { .. })
+            })
+            .map(|piece| piece.rect)
+        else {
+            continue;
+        };
+        // On a television it starts below the menu, which it ran under.
+        let top = if far && whole.y <= 0.0 { (window.insets[0] - whole.y).clamp(0.0, whole.h / 2.0) } else { 0.0 };
+        for piece in scene.pieces.iter_mut().filter(|piece| piece.node == id) {
+            let across = piece.rect.w >= window.width;
+            match &mut piece.paint {
+                screens::Paint::Fade { from, to, down, corner: round } => {
+                    if *down {
+                        *to = ground;
+                    } else if *from == scrim {
+                        *from = with_alpha(ground, SHADE.0);
+                        let wide = piece.rect.w * SHADE.1;
+                        if rtl {
+                            piece.rect.x += piece.rect.w - wide;
+                        }
+                        piece.rect.w = wide;
+                    }
+                    if far && margin > 0.0 {
+                        *round = corner;
+                    }
+                }
+                screens::Paint::Picture { corner: round, .. } | screens::Paint::Box { corner: round, .. }
+                    if across && far =>
+                {
+                    *round = corner;
+                }
+                screens::Paint::Text { style, colour, .. } if *colour == on_image && piece.part.is_empty() => {
+                    *colour =
+                        if style.size == size("caption") || (far && style.size == size("body")) { quiet } else { text };
+                }
+                _ => {}
+            }
+            if far && margin > 0.0 {
+                let end = whole.x + whole.w;
+                if across || matches!(piece.paint, screens::Paint::Fade { .. }) {
+                    // Inside the margins, and below the menu.
+                    let (left, right) =
+                        (piece.rect.x.max(whole.x + margin), (piece.rect.x + piece.rect.w).min(end - margin));
+                    (piece.rect.x, piece.rect.w) = (left, (right - left).max(0.0));
+                    let foot = piece.rect.y + piece.rect.h;
+                    piece.rect.y = piece.rect.y.max(whole.y + top);
+                    piece.rect.h = (foot - piece.rect.y).max(0.0);
+                } else {
+                    // Its words and buttons stand in from its edge, and its dots from the other.
+                    let dot = piece.rect.w <= 8.0 && piece.rect.h == piece.rect.w;
+                    piece.rect.x += if dot != rtl { -margin } else { margin };
+                }
+            }
+        }
+        if far && margin > 0.0 {
+            let inward = if rtl { -margin } else { margin };
+            for stop in scene.stops.iter_mut().filter(|stop| stop.node == id) {
+                stop.rect.x += inward;
+            }
+            for said in scene.access.iter_mut().filter(|said| said.node == id && said.rect.w < window.width) {
+                said.rect.x += inward;
+            }
+        }
+    }
+}
+
 #[derive(Clone, Copy, PartialEq)]
 enum Kind {
     Primary,
@@ -61,8 +270,20 @@ fn faded(colour: screens::Colour) -> screens::Colour {
 
 /// Buttons as `.btn` in the web's styles: a secondary one is filled grey with no line, lighter under the pointer; a
 /// quiet one has a strong hairline; a title's page has pills; one that is off is faint. Chips aren't buttons.
-pub(crate) fn buttons<'d>(scene: &mut screens::Scene<'d>, document: &'d Document, theme: &screens::Theme) {
+pub(crate) fn buttons<'d>(
+    scene: &mut screens::Scene<'d>,
+    document: &'d Document,
+    theme: &screens::Theme,
+    measure: &mut dyn screens::TextMeasure,
+) {
     let theme = document.theme.as_ref().map_or_else(|| theme.clone(), |scope| theme.with(&scope.tokens));
+    let layout = document.layout.as_ref();
+    // `--control-h` where there is a pointer: WittyScreens has 36.
+    let taller = if layout.is_some_and(|layout| matches!(layout.form_factor.as_str(), "desktop" | "web")) {
+        (CONTROL - SCREENS_CONTROL) / 2.0
+    } else {
+        0.0
+    };
     let found: Vec<(&str, &str, screens::Rect, Kind, &Node)> = scene
         .stops
         .iter()
@@ -95,7 +316,43 @@ pub(crate) fn buttons<'d>(scene: &mut screens::Scene<'d>, document: &'d Document
     for (id, part, at, kind, node) in found {
         let pill = node.component == "DetailHeader";
         let off = node.component == "Button" && node.props.flag("disabled", false);
+        let grow = if at.h == SCREENS_CONTROL { taller } else { 0.0 };
+        // The label is heavier, so it is wider: it and its icon stay in the middle.
+        let mut wider = 0.0;
         for piece in scene.pieces.iter_mut().filter(|piece| (piece.node, piece.part) == (id, part)) {
+            if let screens::Paint::Text { text, style, lines: 1, .. } = &mut piece.paint
+                && piece.rect.y >= at.y
+                && piece.rect.y + piece.rect.h <= at.y + at.h + 0.5
+                && style.weight < LABEL
+            {
+                let before = measure.measure(&**text, &*style, 10_000.0, 1).width.ceil();
+                style.weight = LABEL;
+                wider = (measure.measure(&**text, &*style, 10_000.0, 1).width.ceil() - before).max(0.0);
+                piece.rect.x -= wider / 2.0;
+                piece.rect.w += wider;
+            }
+        }
+        let towards = if rtl_of(scene, id, part, at) { 1.0 } else { -1.0 };
+        for stop in scene.stops.iter_mut().filter(|stop| (stop.node, stop.part, stop.rect) == (id, part, at)) {
+            stop.rect = taller_by(stop.rect, grow);
+        }
+        for said in scene.access.iter_mut().filter(|said| (said.node, said.part, said.rect) == (id, part, at)) {
+            said.rect = taller_by(said.rect, grow);
+        }
+        for piece in scene.pieces.iter_mut().filter(|piece| (piece.node, piece.part) == (id, part)) {
+            let ground = piece.rect == at;
+            // The ring around it, which is larger than it by the same on every side.
+            let around = (at.x - piece.rect.x, piece.rect.w - at.w);
+            let ring =
+                piece.when == screens::When::Focused && around.0 > 0.0 && (around.1 - around.0 * 2.0).abs() < 0.5;
+            if ground || ring {
+                piece.rect = taller_by(piece.rect, grow);
+            }
+            if matches!(piece.paint, screens::Paint::Icon { .. }) && piece.rect.y >= at.y && piece.rect.y < at.y + at.h
+            {
+                piece.rect.x += towards * wider / 2.0;
+            }
+            let at = taller_by(at, grow);
             let ground = piece.rect == at;
             let inside = piece.rect.x >= at.x
                 && piece.rect.y >= at.y
@@ -186,21 +443,42 @@ pub(crate) fn legend<'d>(
     scene.pieces.retain(|piece| piece.node != legend.id);
     let buttons = scene.stops.iter().map(|stop| ltr(stop.rect)).fold(0.0_f32, |most, at| most.max(at.x + at.w));
     let remote = tv(document);
-    let (inner, between) = if remote { (16.0, 24.0) } else { (8.0, 16.0) };
+    let (inner, between, pad) = if remote { (12.0, 28.0, 12.0) } else { (6.0, 16.0, 5.0) };
     let colour = theme.colour("fg2");
     let key_style = screens::TextStyle { family: screens::Family::Mono, ..style };
     let entries = legend.props.get("entries").and_then(serde_json::Value::as_array);
     for entry in entries.into_iter().flatten().rev() {
         let field = |name: &'static str| entry.get(name).and_then(serde_json::Value::as_str).unwrap_or_default();
         let (label, key) = (field("label"), glyph(field("action"), remote));
-        let wide = measure.measure(label, &style, 10_000.0, 1).width.ceil() + 2.0;
-        let cap = measure.measure(key, &key_style, 10_000.0, 1).width.ceil() + 2.0;
-        let gap = if key.is_empty() { 0.0 } else { inner };
+        // A key that says what it does ("Back") isn't said twice.
+        let label = if key.eq_ignore_ascii_case(label) { "" } else { label };
+        let wide = if label.is_empty() { 0.0 } else { measure.measure(label, &style, 10_000.0, 1).width.ceil() + 2.0 };
+        let letters = measure.measure(key, &key_style, 10_000.0, 1).width.ceil() + 2.0;
+        // `kbd`: a cap around the key, at least a letter and a half wide, round for a remote.
+        let cap = if key.is_empty() { 0.0 } else { (letters + pad * 2.0).max(style.size * 1.5) };
+        let gap = if key.is_empty() || label.is_empty() { 0.0 } else { inner };
         let start = end - wide - gap - cap;
         if start < buttons + between {
             break;
         }
-        for (words, x, w, style) in [(key, start, cap, key_style), (label, end - wide, wide, style)] {
+        if cap > 0.0 {
+            let high = style.line + pad;
+            scene.pieces.push(screens::Piece {
+                node: &legend.id,
+                part: "",
+                rect: ltr(screens::Rect::new(start, y - pad / 2.0, cap, high)),
+                scroller: None,
+                when: screens::When::Always,
+                paint: screens::Paint::Box {
+                    fill: theme.colour("bg3"),
+                    line: theme.colour("borderStrong"),
+                    thick: 1.0,
+                    corner: if remote { high / 2.0 } else { 4.0 },
+                },
+            });
+        }
+        let words = [(key, start + (cap - letters) / 2.0, letters, key_style), (label, end - wide, wide, style)];
+        for (words, x, w, style) in words.into_iter().filter(|(words, ..)| !words.is_empty()) {
             scene.pieces.push(screens::Piece {
                 node: &legend.id,
                 part: "",

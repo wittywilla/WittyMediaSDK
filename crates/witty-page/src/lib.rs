@@ -377,9 +377,9 @@ impl Page {
             laid.dock = laid.stage.dock(view, &mut Measure(text));
             let theme = dress::theme(theme, dress::tv(document));
             let window = dress::page_window(space, document);
-            dress::buttons(&mut laid.scene, document, &theme);
+            dress::page(&mut laid.scene, document, &theme, &window, &mut Measure(text));
             if let Some(dock) = &mut laid.dock {
-                dress::buttons(&mut dock.scene, document, &theme);
+                dress::buttons(&mut dock.scene, document, &theme, &mut Measure(text));
                 dress::legend(&mut dock.scene, document, &theme, &window, &mut Measure(text));
             }
         });
@@ -1141,6 +1141,7 @@ pub fn app_theme(theme: &screens::Theme) -> Theme {
         on_accent: color("accentFg"),
         danger: color("danger"),
         focus: color("focus"),
+        button: theme.shape.get("button").copied().unwrap_or(10.0),
     }
 }
 

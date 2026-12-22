@@ -59,7 +59,8 @@ impl Views {
 
 /// Straight lines per curve: a tenth of a pixel is past what anyone sees.
 const TOLERANCE: f64 = 0.1;
-const RING: f32 = 3.0;
+/// The web's `--focus-width`.
+const RING: f32 = 2.0;
 /// How far it is from what it is around.
 const RING_GAP: f32 = 2.0;
 /// The same two on a screen across the room.

@@ -111,6 +111,15 @@ pub struct Theme {
     pub on_accent: Rgba,
     pub danger: Rgba,
     pub focus: Rgba,
+    /// How round the corners of a button are, in points: the theme's `button` shape.
+    pub button: f32,
+}
+
+impl Theme {
+    /// The corner of a button that high. Across a room every button is a pill, as on the web.
+    pub fn button_radius(&self, height: f32, far: bool) -> f32 {
+        if far { height / 2.0 } else { self.button.min(height / 2.0) }
+    }
 }
 
 /// The least a pointer's target is across, in points.
