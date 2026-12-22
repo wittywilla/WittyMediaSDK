@@ -165,9 +165,8 @@ pub struct Config {
     pub policy: Policy,
     /// What a helper process (`helper: true`) gets besides; `None` for any other process.
     pub helper: Option<Helper>,
-    /// The sandbox it is started in, on a system where that is put round it from outside
-    /// (Windows). `None` starts it as `command` says, which may lead through a launcher that
-    /// limits itself. A process that has one is never started without it.
+    /// The sandbox it is started in, on Windows, Linux and macOS. `None` starts it as `command` says,
+    /// with nothing round it. A process that has one is never started without it.
     pub sandbox: Option<Contained>,
     /// Makes its first token.
     pub token: Arc<dyn Fn() -> (String, Timestamp) + Send + Sync>,
@@ -298,24 +297,26 @@ struct Life {
     /// It was told to end. Until its end is noticed it is still the running one, but no call is
     /// sent to it.
     ending: Arc<AtomicBool>,
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
     held: Mutex<Option<Held>>,
 }
 
-/// What holds a program on Windows, with what it started.
-#[cfg(windows)]
+/// What holds a program, with what it started.
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 enum Held {
     /// A job, which ends them when it is closed.
+    #[cfg(windows)]
     Job(win32job::Job),
     /// The room of its sandbox, and its bridge there, which is told of as long as it is kept.
     Room { room: witty_sandbox::Room, _bridge: Option<witty_sandbox::Sandboxed> },
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 impl Drop for Held {
     fn drop(&mut self) {
         // A job ends what is in it when it is closed. The room is also held by what waits for the
         // program's end, so it is told to.
+        #[cfg_attr(not(windows), allow(irrefutable_let_patterns))]
         if let Self::Room { room, .. } = self {
             let _ = room.kill(); // it may be empty already
         }
@@ -333,7 +334,7 @@ struct Begun {
     ending: Arc<AtomicBool>,
     /// How it ended, once it has. Dropped, it ends the program.
     end: Pin<Box<dyn Future<Output = String> + Send>>,
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
     held: Option<Held>,
 }
 
@@ -581,7 +582,7 @@ impl Process {
             killed: begun.killed,
             ended,
             ending: begun.ending,
-            #[cfg(windows)]
+            #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
             held: Mutex::new(begun.held),
         }))
     }
@@ -602,14 +603,13 @@ impl Process {
         let program = program.clone();
         #[cfg_attr(not(windows), allow(unused_variables))]
         let (mut child, job) = tokio::task::spawn_blocking(move || {
-            #[cfg(windows)]
+            #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
             let alone = witty_sandbox::starting();
             let child = cmd.spawn().map_err(|e| format!("{program}: {e}"))?;
+            #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+            drop(alone);
             #[cfg(windows)]
-            let job = {
-                drop(alone);
-                contain(&child)
-            };
+            let job = contain(&child);
             #[cfg(not(windows))]
             let job = ();
             Ok::<_, String>((child, job))
@@ -626,16 +626,36 @@ impl Process {
             end: Box::pin(async move { child.wait().await.map_or_else(|e| e.to_string(), |s| s.to_string()) }),
             #[cfg(windows)]
             held: job.map(Held::Job),
+            #[cfg(any(target_os = "linux", target_os = "macos"))]
+            held: None,
         })
     }
 
     /// Starts the program in its sandbox.
-    #[cfg(windows)]
-    async fn contain(&self, b: &Contained, mut env: Vars) -> Result<Begun, String> {
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+    async fn contain(&self, b: &Contained, env: Vars) -> Result<Begun, String> {
         let c = &self.0.c;
-        let name = c.socket.strip_prefix(r"\\.\pipe\").ok_or("its socket isn't a pipe of this computer")?;
-        let at = b.sandbox.pipe(name).map_err(|e| e.to_string())?;
-        env.push((witty_api::wire::env::MODULE_SOCKET.to_owned(), at.inside.into()));
+        // Said at each start, as somebody agreed to it once and others read the log.
+        for l in b.sandbox.waived() {
+            (c.log)(format!("warning: this process runs with a weaker sandbox, as an administrator agreed: on this system {}", l.missing()));
+        }
+        #[cfg(windows)]
+        let (b, env, socket) = {
+            let name = c.socket.strip_prefix(r"\\.\pipe\").ok_or("its socket isn't a pipe of this computer")?;
+            let at = b.sandbox.pipe(name).map_err(|e| e.to_string())?;
+            let mut env = env;
+            env.push((witty_api::wire::env::MODULE_SOCKET.to_owned(), at.inside.into()));
+            (b, env, at.outside)
+        };
+        // The one socket of the host's it may open. A host that doesn't answer there has none.
+        #[cfg(unix)]
+        let b = &{
+            let mut b = b.clone();
+            if std::path::Path::new(&c.host).exists() {
+                b.sandbox = b.sandbox.socket(&c.host);
+            }
+            b
+        };
         let (killed, ending) = (Arc::<Mutex<Option<String>>>::default(), Arc::<AtomicBool>::default());
         let alone = {
             let (killed, ending, log) = (killed.clone(), ending.clone(), c.log.clone());
@@ -654,7 +674,10 @@ impl Process {
         s.process.when_ended(tell).map_err(|e| e.to_string())?;
         Ok(Begun {
             pid: s.process.pid(),
-            socket: at.outside,
+            #[cfg(windows)]
+            socket,
+            #[cfg(unix)]
+            socket: s.room.socket(crate::contained::SOCKET).to_string_lossy().into_owned(),
             stdin: Box::new(s.stdin),
             says: s.says.into_iter().map(boxed).collect(),
             killed,
@@ -662,7 +685,12 @@ impl Process {
             end: Box::pin(async move {
                 let _ = ended.await;
                 match s.process.wait(Some(Duration::ZERO)) {
+                    #[cfg(windows)]
                     Ok(Some(code)) => std::process::ExitStatus::from_raw(code).to_string(),
+                    #[cfg(unix)]
+                    Ok(Some(code)) if code > 128 => format!("signal: {}", code - 128),
+                    #[cfg(unix)]
+                    Ok(Some(code)) => format!("exit code: {code}"),
                     Ok(None) => "it is gone".into(),
                     Err(e) => e.to_string(),
                 }
@@ -671,9 +699,8 @@ impl Process {
         })
     }
 
-    /// No other system's sandbox is put round a program from outside. One that asks for it isn't
-    /// started without.
-    #[cfg(not(windows))]
+    /// This system has no sandbox. One that asks for it isn't started without.
+    #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
     async fn contain(&self, _: &Contained, _: Vars) -> Result<Begun, String> {
         Err("this system has no sandbox to start it in".into())
     }
@@ -995,7 +1022,7 @@ impl Life {
     fn kill(&self) {
         self.ending.store(true, Ordering::Relaxed);
         kill_group(self.pid);
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
         drop(self.held.lock().expect("never held over a panic").take()); // it ends all in it
     }
 }
@@ -1085,12 +1112,14 @@ fn lower(_: u32) {}
 fn terminate(_: u32) {}
 
 impl Life {
-    /// The program's processes: on Windows those of its job, which the system keeps, so no other
-    /// program is ever counted; elsewhere the program and what it started, as the system lists them.
+    /// The program's processes: those of its sandbox or, on Windows, its job, which the system keeps,
+    /// so no other program is ever counted; elsewhere the program and what it started, as the system
+    /// lists them.
     fn members(&self) -> Vec<u32> {
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
         {
             let list = match self.held.lock().expect("never held over a panic").as_ref() {
+                #[cfg(windows)]
                 Some(Held::Job(j)) => {
                     j.query_process_id_list().map(|l| l.into_iter().filter_map(|p| u32::try_from(p).ok()).collect()).unwrap_or_default()
                 }

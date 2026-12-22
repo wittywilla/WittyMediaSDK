@@ -97,6 +97,9 @@ impl Sandbox {
     /// read is no longer written. A folder it isn't told of keeps what it had: [`withdraw`] takes that
     /// back. A folder in another also has what the outer one gives.
     pub fn prepare(&self) -> io::Result<()> {
+        if let Some(d) = self.devices.first() {
+            return Err(io::Error::new(io::ErrorKind::Unsupported, format!("{}: Windows can't give a sandbox one device", d.display())));
+        }
         let sid = Sid::profile(&self.name)?;
         for p in &self.read {
             grant(p, &sid, READ, SET_ACCESS)?;

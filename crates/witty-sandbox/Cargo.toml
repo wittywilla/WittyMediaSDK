@@ -29,13 +29,23 @@ windows-sys = { version = "0.101", features = [
     "Win32_System_Threading",
 ] }
 
-[target.'cfg(windows)'.dependencies.tokio]
+[target.'cfg(unix)'.dependencies]
+libc = "0.2.192"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+landlock = "0.4.8"
+seccompiler = "0.5"
+
+[target.'cfg(any(windows, target_os = "linux", target_os = "macos"))'.dependencies.tokio]
 workspace = true
 features = ["io-util", "macros", "net", "rt", "sync", "time"]
 
 [dev-dependencies]
 tempfile.workspace = true
 tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread", "time"] }
+
+[target.'cfg(unix)'.dev-dependencies]
+libc = "0.2.192"
 
 # Tries to get out of the sandbox, for the tests. It is no use anywhere else.
 [[bin]]
