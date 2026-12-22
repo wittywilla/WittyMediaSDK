@@ -303,9 +303,11 @@ Gives: album.
 | Name | Type | What it does |
 |---|---|---|
 | `library` (required) | library | One library; leave empty for every library the profile can open. $library on a library page, $each in a row repeated over libraries. |
-| `sort` | `added`, `played`, `title`, `artist`, `year` | Order Default: `"added"`. |
+| `sort` | `added`, `played`, `title`, `artist`, `year`, `plays` | Last played and Most played hold only the albums the person has listened to. Default: `"added"`. |
 | `artist` | string | Only this artist's albums. $artist on an artist's page. |
 | `genre` | string | Genre |
+| `desc` | bool | Reverse the order Default: `false`. |
+| `filterable` | bool | The page's FilterBar and query parameters narrow and sort this source. Default: `false`. |
 | `limit` | int | How many items it gives in all. 0 has no limit of its own; the device still pages it. |
 
 ## artists
@@ -317,6 +319,25 @@ Gives: artist.
 | Name | Type | What it does |
 |---|---|---|
 | `library` (required) | library | One library; leave empty for every library the profile can open. $library on a library page, $each in a row repeated over libraries. |
+| `sort` | `title`, `albums` | Order Default: `"title"`. |
+| `desc` | bool | Reverse the order Default: `false`. |
+| `filterable` | bool | The page's FilterBar and query parameters narrow and sort this source. Default: `false`. |
+| `limit` | int | How many items it gives in all. 0 has no limit of its own; the device still pages it. |
+
+## songs
+
+A music library's songs: every one, the ones the person liked, or what they play most or played lately. Pressing one plays it.
+
+Gives: track.
+
+| Name | Type | What it does |
+|---|---|---|
+| `library` (required) | library | One library; leave empty for every library the profile can open. $library on a library page, $each in a row repeated over libraries. |
+| `view` | `all`, `liked`, `played`, `recent`, `newest` | Most played, Played lately and Newest keep an order of their own. Default: `"all"`. |
+| `sort` | `added`, `title`, `artist`, `album`, `year`, `length` | Order Default: `"added"`. |
+| `desc` | bool | Reverse the order Default: `false`. |
+| `genre` | string | Genre |
+| `filterable` | bool | The page's FilterBar and query parameters narrow and sort this source. Default: `false`. |
 | `limit` | int | How many items it gives in all. 0 has no limit of its own; the device still pages it. |
 
 ## continuePlaying
@@ -533,13 +554,78 @@ Gives: view.
 
 ## libraryScan
 
-Administrators: one library (item) as it is being scanned, if it is (a row saying how far: "Scanning: 12,400 of 16,780 files", or a full rescan, or when it was last scanned), then a row for each way to scan it: Scan for changes (library.scan) and Full rescan (library.rescan, asking first). Empty for anyone else.
+Administrators: one library (item) as it is being scanned, if it is (a row saying how far: "Scanning: 12,400 of 16,780 files", or a full rescan, or when it was last scanned), then a row for each way to scan it: Scan for changes (library.scan) and Full rescan (library.rescan, asking first). The last row opens the library's categories (/manage/categories/{item}). Empty for anyone else.
 
 Gives: view.
 
 | Name | Type | What it does |
 |---|---|---|
 | `item` (required) | ref | $item: the library's ID. |
+
+## interface
+
+What the profile chose about how the app looks on every device of its own (moving posters, moving backgrounds, the key legend, legal notices), each a control that runs interface.save as soon as it changes.
+
+Gives: view.
+
+## libraryCategories
+
+Administrators: the categories of one library (item) in their order, the hidden ones too, with how many titles each holds and what is folded into it. A row opens the category's own choices (/manage/category/{item}?name=, as a layer). Empty for anyone else.
+
+Gives: view.
+
+| Name | Type | What it does |
+|---|---|---|
+| `item` (required) | ref | $item: the library's ID. |
+
+## categoryFields
+
+Administrators: one category's name, place, whether it is hidden and which category it is folded into, as controls for a Form whose command is category.save.
+
+Gives: view.
+
+| Name | Type | What it does |
+|---|---|---|
+| `item` (required) | ref | $item: the library's ID. |
+| `name` (required) | string | $name: what changes name the category by. |
+
+## categoryParts
+
+Administrators: a row for each category folded into this one, which takes it out again (category.save).
+
+Gives: view.
+
+| Name | Type | What it does |
+|---|---|---|
+| `item` (required) | ref | $item: the library's ID. |
+| `name` (required) | string | $name: what changes name the category by. |
+
+## categoryPictures
+
+Administrators: the category's best scored titles with a picture. Pressing one makes it the category's picture (category.save).
+
+Gives: movie.
+
+| Name | Type | What it does |
+|---|---|---|
+| `item` (required) | ref | $item: the library's ID. |
+| `name` (required) | string | $name: what changes name the category by. |
+
+## moduleChannels
+
+Administrators: every installed module, with the version it is on, the channel it follows (its own choice or the one for all modules) and why a change is waiting, if one is. A row opens the module's own choice (/manage/channel/{item}, as a layer). Empty for anyone else.
+
+Gives: view.
+
+## channelChoices
+
+Administrators: the five channels, always all of them and in this order: nightly, testing, alpha, beta, stable. Each says its newest version or "Nothing published yet", whether it is a build in progress, and which one is chosen. With item, it is one module's choice, and comes with a row for following the choice for all modules; without, it is the choice for all modules. Choosing one is module.channel or modules.channel, and asks first, saying what is installed.
+
+Gives: view.
+
+| Name | Type | What it does |
+|---|---|---|
+| `item` | ref | $item: the module's ID. |
 
 ## newLibrary
 

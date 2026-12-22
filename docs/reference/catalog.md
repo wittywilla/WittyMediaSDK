@@ -2,7 +2,7 @@
 
 # catalog.json
 
-The list a server reads from a store, at most 8 MB. Modules are sorted by id, and each module's versions newest first. It is signed by the store's own key: the file `catalog.json.sig` holds one line, `ed25519:<public key> <signature of the exact bytes of this file>`, both in base64. A reader ignores fields it doesn't know, and refuses a format newer than it reads. Each module's publisher is the key that signed its first package, and a package signed with another key is never listed for it.
+The list a server reads from a store, at most 8 MB. Modules are sorted by id, and each module's versions by kind, newest first. What a module's entry says about it (its name, summary, categories, icon and screenshots) is from the newest version of its steadiest channel. It is signed by the store's own key: the file `catalog.json.sig` holds one line, `ed25519:<public key> <signature of the exact bytes of this file>`, both in base64. A reader ignores fields it doesn't know, and refuses a format newer than it reads. Each module's publisher is the key that signed its first package, and a package signed with another key is never listed for it.
 
 | Field | Type | Required | |
 | --- | --- | --- | --- |
@@ -22,7 +22,9 @@ One module, and every version of it that is listed.
 | `publisher` | [key](#key) | yes | The public key that signs the module's packages, as `ed25519:` and base64. |
 | `repo` | string | yes | owner/name on GitHub, where releases are published. |
 | `categories` | list of string | yes |  |
-| `versions` | list of [version](#version) | yes | Its versions, newest first. |
+| `icon` | [picture](#picture) | no | Its icon. |
+| `screenshots` | list of [picture](#picture) | no | Pictures of it, in the order to show them. None is an SVG. Left out when there are none. |
+| `versions` | list of [version](#version) | yes | Its versions: stable, beta and alpha ones together, by number; then testing builds; then nightly ones. Each of the three newest first. |
 | `withdrawn` | string | no | The address of the module's signed list of withdrawn versions, withdrawals.json. |
 
 ## version
@@ -31,7 +33,10 @@ One version of a module.
 
 | Field | Type | Required | |
 | --- | --- | --- | --- |
-| `version` | [semver](#semver) | yes |  |
+| `version` | [release](#release) | yes |  |
+| `channel` | `"nightly"`, `"testing"`, `"alpha"`, `"beta"`, `"stable"` | yes | The channel it is on: the one its version says. |
+| `line` | [line](#line) | no | The release a testing or nightly build leads to, as in its witty.json. Left out for a numbered version. |
+| `data` | object | no | The data it keeps, so a server knows before a download whether the build can open what is there. Left out when it keeps none. |
 | `api` | string | yes | The module API minor it needs: "7" or "7.N". |
 | `server` | string | yes | The server versions it runs on, as in witty.json. |
 | `status` | `"stable"`, `"beta"`, `"experimental"`, `"incomplete"` | yes |  |
@@ -44,6 +49,13 @@ One version of a module.
 | `adds` | object | no | What else it adds to a server. Left out when it adds nothing. |
 | `changelog` | string | no | What changed, as Markdown, at most 20000 characters. |
 | `packages` | list of [package](#package) | yes | The package for each platform, sorted by platform. |
+
+In `data`:
+
+| Field | Type | Required | |
+| --- | --- | --- | --- |
+| `format` | integer | yes | The format it keeps its data in. |
+| `migratesFrom` | integer | yes | The oldest format it can bring up to its own. |
 
 In `ports`:
 
@@ -100,8 +112,27 @@ A package to download, and what it must be.
 
 A value of the type: string, matching `^ed25519:[A-Za-z0-9+/]{43}=$`.
 
-## semver
+## release
 
-Semantic version; a pre-release names the channel (alpha or beta).
+A version, which says its channel: `1.2.3` is stable, `1.2.3-alpha` or `1.2.3-alpha.2` alpha, and `1.2.3-beta` or `1.2.3-beta.2` beta. A build that is work in progress has its date in UTC and which build of that day it is: `2026.12.22-testing.1` or `2026.12.22-nightly.1`. A date is never compared with a number.
 
-A value of the type: string, matching `^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-(alpha|beta)(\.[0-9]+)?)?$`.
+A value of the type: string, matching `^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-(alpha|beta)(\.(0|[1-9][0-9]*))?)?$|^[1-9][0-9]{3}\.([1-9]|1[0-2])\.([1-9]|[12][0-9]|3[01])-(testing|nightly)\.[1-9][0-9]*$`.
+
+## line
+
+A release line, `X.Y`: every version `X.Y.*`, with its pre-releases.
+
+A value of the type: string, matching `^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$`.
+
+## picture
+
+A picture a store shows, and what it must be.
+
+| Field | Type | Required | |
+| --- | --- | --- | --- |
+| `url` | string | yes | Where to get it: an https address, or a path from the folder this file is in. |
+| `sha256` | string | yes | The digest of the whole file, in lowercase hexadecimal. |
+| `size` | integer | yes | In bytes, at most 4 MB. |
+| `type` | `"image/png"`, `"image/jpeg"`, `"image/webp"`, `"image/svg+xml"` | yes | What it is. Only an icon may be an SVG. |
+| `width` | integer | yes | In pixels. |
+| `height` | integer | yes | In pixels. |

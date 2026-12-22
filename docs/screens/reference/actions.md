@@ -88,6 +88,14 @@ Puts params.text on the clipboard and says Copied; where the clipboard can't be 
 |---|---|---|
 | `params` (required) | object | text |
 
+## overview
+
+Client-handled, from the Read more and Show less button under a title's overview: shows all of the overview of the node with this ID, or its first lines again. No request.
+
+| Name | Type | What it does |
+|---|---|---|
+| `to` (required) | string | The node's ID |
+
 ## Commands
 
 What a `command` action can run.
@@ -111,6 +119,10 @@ What a `command` action can run.
 | `library.forgetMetadata` | Administrators: removes what was downloaded for the library (item), to match and download it again from a clean start: the files the server saved beside the media, and the details in the server. IDs, watch history, lists and locked fields stay. It's scanned again afterwards. |
 | `libraries.forgetMetadata` | Administrators: the same as library.forgetMetadata for every library at once, and the downloaded logos. Every library is scanned again afterwards. |
 | `library.create` | Administrators: adds a library named params.name of kind params.type over the folder params.path, and scans it. |
+| `category.save` | Administrators: changes one category (params.category) of the library (item). What is left out stays: params.name (empty gives its own name back), params.hidden, params.place (from 1), params.mergeInto (the category to fold it into, empty takes it out again) and params.pictureItem (the title whose picture it shows). |
+| `categories.reset` | Administrators: forgets every change to the library's (item) categories: names, places, hidden ones, pictures and what was folded together. |
+| `modules.channel` | Administrators: sets the channel (params.channel: nightly, testing, alpha, beta or stable) of every module that has no choice of its own, and installs what that channel has for each. |
+| `module.channel` | Administrators: sets one module's (item) own channel, params.channel: nightly, testing, alpha, beta or stable. Without it the module follows the choice for all modules again. It installs what the channel has; when that can't be done yet the choice stays, and the page says why it waits. |
 | `meta.match` | Administrators: matches the title params.target (item or show) params.title to params.ref at the source params.source. |
 | `meta.unmatch` | Administrators: leaves the title params.target params.title unmatched; scans don't look it up again. |
 | `collection.add` | Puts the title (item) in the profile's list params.collection. |
@@ -120,6 +132,7 @@ What a `command` action can run.
 | `sessions.endOthers` | Signs out every device of the profile but this one. |
 | `search.forgetRecent` | Forgets the profile's recent searches. |
 | `history.clear` | Forgets what the profile watched and listened to. It cannot be undone. |
+| `interface.save` | Saves the profile's own choices about how the app looks, on every device of its own: params.values, {name: value}, of posterTilt, canvases, keyLegend, legalNotes (shown or folded), guideBarOpen and updateLater. What is left out stays. A control's save on change sends its own {name: value} as params.values. |
 | `rewind.open` | Client-handled, in the game player: opens the player's rewind panel. No request. |
 | `controller.remap` | Client-handled, in the game player: opens the player's own controller-mapping panel. No request. |
 | `refresh` | Asks for the page again. |

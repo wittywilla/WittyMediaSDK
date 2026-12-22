@@ -9,7 +9,8 @@ The one manifest of a module package. Everything a host needs to know before it 
 | `$schema` | string | no |  |
 | `id` | string | yes | The module's stable id. Never changes once published. |
 | `name` | string | yes | The name people see. |
-| `version` | [semver](#semver) | yes |  |
+| `version` | [release](#release) | yes | In a module's source it is a number. A testing or nightly package has a date, which `witty pack --channel` writes into the package, with its line. |
+| `line` | [line](#line) | no | The release a testing or nightly build leads to, as `X.Y`. A version that is a date needs it, and ranges are checked against it. A numbered version never has one, as it says so itself. `witty pack --channel` writes it. |
 | `publisher` | string | yes | The publisher's id in the catalogue, whose key signs the package. |
 | `license` | string | yes | An SPDX license expression. |
 | `repo` | string | no | owner/name on GitHub, where releases are published. |
@@ -20,7 +21,8 @@ The one manifest of a module package. Everything a host needs to know before it 
 | `server` | string | yes | The WittyMediaServer versions it runs on, as a range within the 0.10 series. |
 | `summary` | string | no |  |
 | `description` | [path](#path) | no | Markdown file in the package, shown on the module's page. |
-| `icon` | [path](#path) | no | An SVG or PNG in the package. |
+| `icon` | [path](#path) | no | An SVG or PNG in the package, at most 1 MB. |
+| `screenshots` | list of [path](#path) | no | Pictures of the module a store shows, in this order: PNG, JPEG or WebP files in the package, each at most 4 MB and 8192 pixels a side. |
 | `categories` | list of `"video"`, `"music"`, `"photos"`, `"books"`, `"games"`, `"tv"`, `"discs"`, `"tools"`, `"integrations"`, `"appearance"`, `"system"` | no |  |
 | `requires` | names to [range](#range) | no | Other modules this one is built on, by id and version range. Prefer shared features (uses). |
 | `permissions` | list of [permission](#permission) | no |  |
@@ -76,9 +78,21 @@ In `libraryFiles`:
 
 ## semver
 
-Semantic version; a pre-release names the channel (alpha or beta).
+Semantic version, perhaps an alpha or beta one.
 
-A value of the type: string, matching `^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-(alpha|beta)(\.[0-9]+)?)?$`.
+A value of the type: string, matching `^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-(alpha|beta)(\.(0|[1-9][0-9]*))?)?$`.
+
+## release
+
+A version, which says its channel: `1.2.3` is stable, `1.2.3-alpha` or `1.2.3-alpha.2` alpha, and `1.2.3-beta` or `1.2.3-beta.2` beta. A build that is work in progress has its date in UTC and which build of that day it is: `2026.12.22-testing.1` or `2026.12.22-nightly.1`. A date is never compared with a number.
+
+A value of the type: string, matching `^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-(alpha|beta)(\.(0|[1-9][0-9]*))?)?$|^[1-9][0-9]{3}\.([1-9]|1[0-2])\.([1-9]|[12][0-9]|3[01])-(testing|nightly)\.[1-9][0-9]*$`.
+
+## line
+
+A release line, `X.Y`: every version `X.Y.*`, with its pre-releases.
+
+A value of the type: string, matching `^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$`.
 
 ## range
 
@@ -441,6 +455,7 @@ In `emit`:
 | Field | Type | Required | |
 | --- | --- | --- | --- |
 | `format` | integer | no | The shape of the data this version keeps. Raised on every migration. |
+| `migratesFrom` | integer | no | The oldest format the migrations can bring up to this one. 1, so every earlier one, without it. |
 | `migrations` | string | no | Process that runs migrations. Required when format > 1. |
 | `backup` | `"settings"`, `"library"`, `"saves"`, `"none"` | no |  |
 | `export` | boolean | no |  |

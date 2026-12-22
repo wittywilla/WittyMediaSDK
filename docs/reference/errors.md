@@ -544,6 +544,30 @@ What to do: Shorten it, and link to the rest.
 
 What to do: Set status to stable or beta when the version is finished.
 
+## WM1083
+
+**The release line isn't as it should be.** A testing or nightly build has a date for a version, so it says in line which release it leads to: ranges are checked against that. A numbered version says it itself, and never has a line.
+
+What to do: Leave line out of the module's own witty.json, and give version a number. witty pack --channel testing writes a date and its line into the package.
+
+## WM1084
+
+**Not a version.** A version is 1.2.3, or 1.2.3-alpha, 1.2.3-alpha.2, 1.2.3-beta or 1.2.3-beta.2 for one before it. A testing or nightly build has a real date and its number that day, such as 2026.12.22-testing.1. No other suffix is known, and no number starts with a zero.
+
+What to do: Give the module a numbered version. witty pack --channel writes a date into the package.
+
+## WM1085
+
+**Data from a later format.** data.migratesFrom is the oldest format this version can bring up to data.format, so it can't be a later one.
+
+What to do: Set it to data.format or lower, or leave it out when every earlier format can be brought up.
+
+## WM1086
+
+**A picture a store can't show.** The icon or a screenshot isn't a picture a store takes: an SVG or PNG icon of at most 1 MB, and PNG, JPEG or WebP screenshots of at most 4 MB each, all of 1 to 8192 pixels a side. An SVG needs a width and height, or a viewBox.
+
+What to do: Save the picture again in one of those forms, or smaller.
+
 ## WM2001
 
 **Not signed in to the host.** A call came without a token this host made, or with one that has run out or was taken back. Nothing is answered without one.
@@ -1038,9 +1062,9 @@ What to do: Get the package for this platform, or update the server.
 
 ## WM6011
 
-**Not newer than what is installed.** The same version with other contents, or a newer version, is already installed. A module only goes forward, because its data may not fit older code.
+**Not newer than what is installed.** The same version with other contents is already installed, or the channel the module follows already gave a newer one. On one channel a module only goes forward.
 
-What to do: Install a newer version. While making a module, raise its version, or use witty dev.
+What to do: Install a newer version, or choose another channel. While making a module, raise its version, or use witty dev.
 
 ## WM6012
 
@@ -1056,7 +1080,7 @@ What to do: Change the list only with witty withdraw and witty restore, which wr
 
 ## WM6014
 
-**The catalogue isn't sound.** The catalogue isn't what schemas/7/catalog.json says, is larger than 8 MB, isn't sorted (modules by id, versions newest first), or lists something twice, so a server can't trust what it offers.
+**The catalogue isn't sound.** The catalogue isn't what schemas/7/catalog.json says, is larger than 8 MB, isn't sorted (modules by id, and versions by kind, newest first), lists something twice, or has an entry whose channel or line isn't its version's, so a server can't trust what it offers.
 
 What to do: Make it with witty catalog add, which keeps it sorted, and look for what is wrong with witty catalog check.
 
@@ -1092,7 +1116,7 @@ What to do: Look at the list: it is the file withdrawals.json, beside the module
 
 ## WM6020
 
-**Can't list that package.** The package can't be added to the catalogue: it is signed with another key than the module's publisher, its manifest lacks the summary or the repository a catalogue entry needs, it has programs for no platform or for several, or it would share a version with a package for every platform and one for a single platform.
+**Can't list that package.** The package can't be added to the catalogue: it is signed with another key than the module's publisher, its manifest lacks the summary or the repository a catalogue entry needs, it has programs for no platform or for several, its icon or a screenshot isn't a picture a store shows, or it would share a version with a package for every platform and one for a single platform.
 
 What to do: Sign with the module's own key. Give witty.json a summary and a repo. Add one package for each platform, each as witty pack made it.
 
@@ -1107,6 +1131,24 @@ What to do: Widen server in witty.json, or release a version of the module that 
 **The package would be too large.** A host installs a package of at most 20,000 files and 4 GB opened up, so a larger one would be refused wherever it went.
 
 What to do: Leave out what the module doesn't need on that platform: files under bundled/ for other systems, debug symbols, test data.
+
+## WM6023
+
+**It can't open the data.** The module's data was kept by a later build than this one, or it is older than this one can bring up to date. Installing it could lose what people have saved.
+
+What to do: Stay on the version there is. The change of channel can be made once the channel has a build that opens the data.
+
+## WM6024
+
+**Not on that channel.** The package is on another channel than the module follows, and that channel doesn't offer it. Nightly and testing have only their own builds. Alpha, beta and stable have theirs and what is steadier.
+
+What to do: Choose the package's channel for the module, or get a package of the channel it follows.
+
+## WM6025
+
+**No version for that build.** A testing or nightly package gets a date for a version, and the line of the release it leads to, which is taken from the number in the module's witty.json. One of these can't be: the channel isn't testing or nightly, the day isn't one, the builds of a day are counted from 1, or witty.json has no numbered version.
+
+What to do: Give the module a numbered version such as 0.5.0-alpha, and pack with --channel testing or nightly, a day such as 2026-12-22 and a build from 1.
 
 ## WM6030
 

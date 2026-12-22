@@ -489,7 +489,7 @@ The controls that filter and sort a Grid on the same page. The server fills in e
 
 | Name | Type | What it does |
 |---|---|---|
-| `target` | section | The Grid this bar filters. Its source must be filterable. Left out (the search page), the bar filters the page's search by the page's own parameters: every filterable source on it follows them. |
+| `target` | section | The Grid or List this bar filters. Its source must be filterable. Left out (the search page), the bar filters the page's search by the page's own parameters: every filterable source on it follows them. |
 | `fields` | `genre`, `decade`, `year`, `content`, `resolution`, `watched`, `studio`, `network`, `tag`, `audio`, `subtitle`, `audioFormat`, `edition`, `series`, `kind`, `service`, `reading`, `format`, `minRating` | Which filters are offered, in order. One with no choices in this library is left out. Default: `["genre","decade","watched"]`. |
 | `sorts` | `title`, `added`, `released`, `creator`, `year`, `rating`, `quality`, `shuffle` | The server's orders offered, first the default unless the page's own come first. Each can be turned around: ascending or descending. Default: `["title","added","released","rating"]`. |
 | `ownSorts` | list of SortOption | Orders the page's source understands beyond the server's: a field of the module's own, such as series or narrator. Each has a value (sent as sort), a label and whether it starts descending. They follow sorts; with sorts empty, the first of them is the default. Default: `[]`. |
@@ -1175,7 +1175,7 @@ The field people type a search into. With a target, it searches the Grid it name
 |---|---|---|
 | `placeholder` | text | Prompt |
 | `autofocus` | bool | Focus starts in the field. Default: `false`. |
-| `target` | section | The Grid on this page it searches in place. Its source must be filterable. Left out, it opens the search page. |
+| `target` | section | The Grid or List on this page it searches in place. Its source must be filterable. Left out, it opens the search page. |
 | `debounceMs` | int | How long after the last keystroke the search is sent, in milliseconds. Default: `300`. |
 | `minLength` | int | A shorter search shows everything again rather than searching. Default: `2`. |
 
@@ -1292,6 +1292,7 @@ A group of rows with controls (switches, choices, fields, sliders) saved togethe
 | `cancelLabel` | text | Left out: no Cancel; Back still goes back. |
 | `op` (required) | enum | The command Save runs, one of the catalogue's commands. The choices are the catalogue's commands (commands.json). |
 | `item` | ref | The command's item, such as $item. |
+| `params` | object | Values sent with every control's, each a text or a $variable. |
 | `confirm` | text | A yes or no question before it is sent. |
 | `reauth` | `password`, `passwordAndCode` | Before the command runs, the app asks for the person's password (and their sign-in code for passwordAndCode) and sends them as params.confirm. |
 | `phrase` | text | What someone must type before the button works, such as the server's name. |

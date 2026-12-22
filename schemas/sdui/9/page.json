@@ -15,6 +15,10 @@
       "anyOf": [{"$ref": "#/$defs/Match"}, {"type": "null"}]
     },
     "scope": {"description": "The theme scope whose colours it takes: a module's ID, or a name of the theme's.", "type": "string"},
+    "when": {
+      "description": "Who and what the page is for. When it doesn't hold there is no such page, however it is opened: a module's games page asks for `{\"can\": \"games\"}`.",
+      "anyOf": [{"$ref": "#/$defs/Condition"}, {"type": "null"}]
+    },
     "variants": {
       "description": "Other lists of sections: the first whose condition holds replaces `sections`.",
       "type": "array",
@@ -43,7 +47,7 @@
         "type": {
           "description": "navigate, play, native, external, back or command.",
           "type": "string",
-          "enum": ["navigate", "play", "native", "external", "back", "command", "upload", "download", "copy"]
+          "enum": ["navigate", "play", "native", "external", "back", "command", "upload", "download", "copy", "overview"]
         },
         "to": {"description": "The route (navigate) or the app's own screen (native).", "type": "string"},
         "item": {"description": "The title to play, or to act on.", "type": "string"},
@@ -840,7 +844,7 @@
       "properties": {
         "target": {
           "type": "string",
-          "description": "The Grid this bar filters. Its source must be filterable. Left out (the search page), the bar filters the page's search by the page's own parameters: every filterable source on it follows them."
+          "description": "The Grid or List this bar filters. Its source must be filterable. Left out (the search page), the bar filters the page's search by the page's own parameters: every filterable source on it follows them."
         },
         "fields": {
           "type": "array",
@@ -1319,6 +1323,10 @@
                 "library.forgetMetadata",
                 "libraries.forgetMetadata",
                 "library.create",
+                "category.save",
+                "categories.reset",
+                "modules.channel",
+                "module.channel",
                 "meta.match",
                 "meta.unmatch",
                 "collection.add",
@@ -1328,6 +1336,7 @@
                 "sessions.endOthers",
                 "search.forgetRecent",
                 "history.clear",
+                "interface.save",
                 "rewind.open",
                 "controller.remap",
                 "refresh",
@@ -1376,6 +1385,10 @@
                 "library.forgetMetadata",
                 "libraries.forgetMetadata",
                 "library.create",
+                "category.save",
+                "categories.reset",
+                "modules.channel",
+                "module.channel",
                 "meta.match",
                 "meta.unmatch",
                 "collection.add",
@@ -1385,6 +1398,7 @@
                 "sessions.endOthers",
                 "search.forgetRecent",
                 "history.clear",
+                "interface.save",
                 "rewind.open",
                 "controller.remap",
                 "refresh",
@@ -1543,6 +1557,10 @@
                 "library.forgetMetadata",
                 "libraries.forgetMetadata",
                 "library.create",
+                "category.save",
+                "categories.reset",
+                "modules.channel",
+                "module.channel",
                 "meta.match",
                 "meta.unmatch",
                 "collection.add",
@@ -1552,6 +1570,7 @@
                 "sessions.endOthers",
                 "search.forgetRecent",
                 "history.clear",
+                "interface.save",
                 "rewind.open",
                 "controller.remap",
                 "refresh",
@@ -1610,7 +1629,7 @@
         "autofocus": {"type": "boolean", "description": "Focus starts in the field.", "default": false},
         "target": {
           "type": "string",
-          "description": "The Grid on this page it searches in place. Its source must be filterable. Left out, it opens the search page."
+          "description": "The Grid or List on this page it searches in place. Its source must be filterable. Left out, it opens the search page."
         },
         "debounceMs": {
           "type": "integer",
@@ -1757,6 +1776,10 @@
                 "library.forgetMetadata",
                 "libraries.forgetMetadata",
                 "library.create",
+                "category.save",
+                "categories.reset",
+                "modules.channel",
+                "module.channel",
                 "meta.match",
                 "meta.unmatch",
                 "collection.add",
@@ -1766,6 +1789,7 @@
                 "sessions.endOthers",
                 "search.forgetRecent",
                 "history.clear",
+                "interface.save",
                 "rewind.open",
                 "controller.remap",
                 "refresh",
@@ -1823,6 +1847,10 @@
                 "library.forgetMetadata",
                 "libraries.forgetMetadata",
                 "library.create",
+                "category.save",
+                "categories.reset",
+                "modules.channel",
+                "module.channel",
                 "meta.match",
                 "meta.unmatch",
                 "collection.add",
@@ -1832,6 +1860,7 @@
                 "sessions.endOthers",
                 "search.forgetRecent",
                 "history.clear",
+                "interface.save",
                 "rewind.open",
                 "controller.remap",
                 "refresh",
@@ -1846,6 +1875,7 @@
           "description": "The command Save runs, one of the catalogue's commands. The choices are the catalogue's commands (commands.json)."
         },
         "item": {"type": ["string", "integer"], "description": "The command's item, such as $item."},
+        "params": {"type": "object", "description": "Values sent with every control's, each a text or a $variable."},
         "confirm": {"type": "string", "description": "A yes or no question before it is sent."},
         "reauth": {
           "type": "string",
@@ -2896,9 +2926,20 @@
           "type": ["string", "integer"],
           "description": "One library; leave empty for every library the profile can open. $library on a library page, $each in a row repeated over libraries."
         },
-        "sort": {"type": "string", "enum": ["added", "played", "title", "artist", "year"], "description": "Order", "default": "added"},
+        "sort": {
+          "type": "string",
+          "enum": ["added", "played", "title", "artist", "year", "plays"],
+          "description": "Last played and Most played hold only the albums the person has listened to.",
+          "default": "added"
+        },
         "artist": {"type": "string", "description": "Only this artist's albums. $artist on an artist's page.", "maxLength": 200},
         "genre": {"type": "string", "description": "Genre", "maxLength": 100},
+        "desc": {"type": "boolean", "description": "Reverse the order", "default": false},
+        "filterable": {
+          "type": "boolean",
+          "description": "The page's FilterBar and query parameters narrow and sort this source.",
+          "default": false
+        },
         "limit": {
           "type": "integer",
           "description": "How many items it gives in all. 0 has no limit of its own; the device still pages it.",
@@ -2940,6 +2981,13 @@
           "type": ["string", "integer"],
           "description": "One library; leave empty for every library the profile can open. $library on a library page, $each in a row repeated over libraries."
         },
+        "sort": {"type": "string", "enum": ["title", "albums"], "description": "Order", "default": "title"},
+        "desc": {"type": "boolean", "description": "Reverse the order", "default": false},
+        "filterable": {
+          "type": "boolean",
+          "description": "The page's FilterBar and query parameters narrow and sort this source.",
+          "default": false
+        },
         "limit": {
           "type": "integer",
           "description": "How many items it gives in all. 0 has no limit of its own; the device still pages it.",
@@ -2947,6 +2995,61 @@
           "maximum": 500
         },
         "type": {"const": "artists"},
+        "map": {
+          "description": "Which of an item's fields a card shows as its title and subtitle.",
+          "type": "object",
+          "propertyNames": {"enum": ["title", "subtitle", "synopsis"]},
+          "additionalProperties": {
+            "enum": [
+              "title",
+              "subtitle",
+              "overview",
+              "tagline",
+              "year",
+              "studio",
+              "contentRating",
+              "artist",
+              "showTitle",
+              "count",
+              "number",
+              "runtime",
+              "genres"
+            ]
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": ["library"]
+    },
+    "SongsSource": {
+      "description": "A music library's songs: every one, the ones the person liked, or what they play most or played lately. Pressing one plays it.",
+      "type": "object",
+      "properties": {
+        "library": {
+          "type": ["string", "integer"],
+          "description": "One library; leave empty for every library the profile can open. $library on a library page, $each in a row repeated over libraries."
+        },
+        "view": {
+          "type": "string",
+          "anyOf": [{"enum": ["all", "liked", "played", "recent", "newest"]}, {"pattern": "^[a-z][a-z0-9-]*\\."}],
+          "description": "Most played, Played lately and Newest keep an order of their own.",
+          "default": "all"
+        },
+        "sort": {"type": "string", "enum": ["added", "title", "artist", "album", "year", "length"], "description": "Order", "default": "added"},
+        "desc": {"type": "boolean", "description": "Reverse the order", "default": false},
+        "genre": {"type": "string", "description": "Genre", "maxLength": 100},
+        "filterable": {
+          "type": "boolean",
+          "description": "The page's FilterBar and query parameters narrow and sort this source.",
+          "default": false
+        },
+        "limit": {
+          "type": "integer",
+          "description": "How many items it gives in all. 0 has no limit of its own; the device still pages it.",
+          "minimum": 0,
+          "maximum": 500
+        },
+        "type": {"const": "songs"},
         "map": {
           "description": "Which of an item's fields a card shows as its title and subtitle.",
           "type": "object",
@@ -3739,7 +3842,7 @@
       "additionalProperties": false
     },
     "LibraryScanSource": {
-      "description": "Administrators: one library (item) as it is being scanned, if it is (a row saying how far: \"Scanning: 12,400 of 16,780 files\", or a full rescan, or when it was last scanned), then a row for each way to scan it: Scan for changes (library.scan) and Full rescan (library.rescan, asking first). Empty for anyone else.",
+      "description": "Administrators: one library (item) as it is being scanned, if it is (a row saying how far: \"Scanning: 12,400 of 16,780 files\", or a full rescan, or when it was last scanned), then a row for each way to scan it: Scan for changes (library.scan) and Full rescan (library.rescan, asking first). The last row opens the library's categories (/manage/categories/{item}). Empty for anyone else.",
       "type": "object",
       "properties": {
         "item": {"type": ["string", "integer"], "description": "$item: the library's ID."},
@@ -3769,6 +3872,228 @@
       },
       "additionalProperties": false,
       "required": ["item"]
+    },
+    "InterfaceSource": {
+      "description": "What the profile chose about how the app looks on every device of its own (moving posters, moving backgrounds, the key legend, legal notices), each a control that runs interface.save as soon as it changes.",
+      "type": "object",
+      "properties": {
+        "type": {"const": "interface"},
+        "map": {
+          "description": "Which of an item's fields a card shows as its title and subtitle.",
+          "type": "object",
+          "propertyNames": {"enum": ["title", "subtitle", "synopsis"]},
+          "additionalProperties": {
+            "enum": [
+              "title",
+              "subtitle",
+              "overview",
+              "tagline",
+              "year",
+              "studio",
+              "contentRating",
+              "artist",
+              "showTitle",
+              "count",
+              "number",
+              "runtime",
+              "genres"
+            ]
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "LibraryCategoriesSource": {
+      "description": "Administrators: the categories of one library (item) in their order, the hidden ones too, with how many titles each holds and what is folded into it. A row opens the category's own choices (/manage/category/{item}?name=, as a layer). Empty for anyone else.",
+      "type": "object",
+      "properties": {
+        "item": {"type": ["string", "integer"], "description": "$item: the library's ID."},
+        "type": {"const": "libraryCategories"},
+        "map": {
+          "description": "Which of an item's fields a card shows as its title and subtitle.",
+          "type": "object",
+          "propertyNames": {"enum": ["title", "subtitle", "synopsis"]},
+          "additionalProperties": {
+            "enum": [
+              "title",
+              "subtitle",
+              "overview",
+              "tagline",
+              "year",
+              "studio",
+              "contentRating",
+              "artist",
+              "showTitle",
+              "count",
+              "number",
+              "runtime",
+              "genres"
+            ]
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": ["item"]
+    },
+    "CategoryFieldsSource": {
+      "description": "Administrators: one category's name, place, whether it is hidden and which category it is folded into, as controls for a Form whose command is category.save.",
+      "type": "object",
+      "properties": {
+        "item": {"type": ["string", "integer"], "description": "$item: the library's ID."},
+        "name": {"type": "string", "description": "$name: what changes name the category by.", "maxLength": 120},
+        "type": {"const": "categoryFields"},
+        "map": {
+          "description": "Which of an item's fields a card shows as its title and subtitle.",
+          "type": "object",
+          "propertyNames": {"enum": ["title", "subtitle", "synopsis"]},
+          "additionalProperties": {
+            "enum": [
+              "title",
+              "subtitle",
+              "overview",
+              "tagline",
+              "year",
+              "studio",
+              "contentRating",
+              "artist",
+              "showTitle",
+              "count",
+              "number",
+              "runtime",
+              "genres"
+            ]
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": ["item", "name"]
+    },
+    "CategoryPartsSource": {
+      "description": "Administrators: a row for each category folded into this one, which takes it out again (category.save).",
+      "type": "object",
+      "properties": {
+        "item": {"type": ["string", "integer"], "description": "$item: the library's ID."},
+        "name": {"type": "string", "description": "$name: what changes name the category by.", "maxLength": 120},
+        "type": {"const": "categoryParts"},
+        "map": {
+          "description": "Which of an item's fields a card shows as its title and subtitle.",
+          "type": "object",
+          "propertyNames": {"enum": ["title", "subtitle", "synopsis"]},
+          "additionalProperties": {
+            "enum": [
+              "title",
+              "subtitle",
+              "overview",
+              "tagline",
+              "year",
+              "studio",
+              "contentRating",
+              "artist",
+              "showTitle",
+              "count",
+              "number",
+              "runtime",
+              "genres"
+            ]
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": ["item", "name"]
+    },
+    "CategoryPicturesSource": {
+      "description": "Administrators: the category's best scored titles with a picture. Pressing one makes it the category's picture (category.save).",
+      "type": "object",
+      "properties": {
+        "item": {"type": ["string", "integer"], "description": "$item: the library's ID."},
+        "name": {"type": "string", "description": "$name: what changes name the category by.", "maxLength": 120},
+        "type": {"const": "categoryPictures"},
+        "map": {
+          "description": "Which of an item's fields a card shows as its title and subtitle.",
+          "type": "object",
+          "propertyNames": {"enum": ["title", "subtitle", "synopsis"]},
+          "additionalProperties": {
+            "enum": [
+              "title",
+              "subtitle",
+              "overview",
+              "tagline",
+              "year",
+              "studio",
+              "contentRating",
+              "artist",
+              "showTitle",
+              "count",
+              "number",
+              "runtime",
+              "genres"
+            ]
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": ["item", "name"]
+    },
+    "ModuleChannelsSource": {
+      "description": "Administrators: every installed module, with the version it is on, the channel it follows (its own choice or the one for all modules) and why a change is waiting, if one is. A row opens the module's own choice (/manage/channel/{item}, as a layer). Empty for anyone else.",
+      "type": "object",
+      "properties": {
+        "type": {"const": "moduleChannels"},
+        "map": {
+          "description": "Which of an item's fields a card shows as its title and subtitle.",
+          "type": "object",
+          "propertyNames": {"enum": ["title", "subtitle", "synopsis"]},
+          "additionalProperties": {
+            "enum": [
+              "title",
+              "subtitle",
+              "overview",
+              "tagline",
+              "year",
+              "studio",
+              "contentRating",
+              "artist",
+              "showTitle",
+              "count",
+              "number",
+              "runtime",
+              "genres"
+            ]
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "ChannelChoicesSource": {
+      "description": "Administrators: the five channels, always all of them and in this order: nightly, testing, alpha, beta, stable. Each says its newest version or \"Nothing published yet\", whether it is a build in progress, and which one is chosen. With item, it is one module's choice, and comes with a row for following the choice for all modules; without, it is the choice for all modules. Choosing one is module.channel or modules.channel, and asks first, saying what is installed.",
+      "type": "object",
+      "properties": {
+        "item": {"type": ["string", "integer"], "description": "$item: the module's ID."},
+        "type": {"const": "channelChoices"},
+        "map": {
+          "description": "Which of an item's fields a card shows as its title and subtitle.",
+          "type": "object",
+          "propertyNames": {"enum": ["title", "subtitle", "synopsis"]},
+          "additionalProperties": {
+            "enum": [
+              "title",
+              "subtitle",
+              "overview",
+              "tagline",
+              "year",
+              "studio",
+              "contentRating",
+              "artist",
+              "showTitle",
+              "count",
+              "number",
+              "runtime",
+              "genres"
+            ]
+          }
+        }
+      },
+      "additionalProperties": false
     },
     "NewLibrarySource": {
       "description": "Administrators: the name, kind and folder of a new library as controls for a Form whose command is library.create.",
@@ -4035,6 +4360,7 @@
         {"if": {"properties": {"type": {"const": "formats"}}}, "then": {"$ref": "#/$defs/FormatsSource"}},
         {"if": {"properties": {"type": {"const": "albums"}}}, "then": {"$ref": "#/$defs/AlbumsSource"}},
         {"if": {"properties": {"type": {"const": "artists"}}}, "then": {"$ref": "#/$defs/ArtistsSource"}},
+        {"if": {"properties": {"type": {"const": "songs"}}}, "then": {"$ref": "#/$defs/SongsSource"}},
         {"if": {"properties": {"type": {"const": "continuePlaying"}}}, "then": {"$ref": "#/$defs/ContinuePlayingSource"}},
         {"if": {"properties": {"type": {"const": "credits"}}}, "then": {"$ref": "#/$defs/CreditsSource"}},
         {"if": {"properties": {"type": {"const": "filmography"}}}, "then": {"$ref": "#/$defs/FilmographySource"}},
@@ -4056,6 +4382,13 @@
         {"if": {"properties": {"type": {"const": "smartRule"}}}, "then": {"$ref": "#/$defs/SmartRuleSource"}},
         {"if": {"properties": {"type": {"const": "libraryAdmin"}}}, "then": {"$ref": "#/$defs/LibraryAdminSource"}},
         {"if": {"properties": {"type": {"const": "libraryScan"}}}, "then": {"$ref": "#/$defs/LibraryScanSource"}},
+        {"if": {"properties": {"type": {"const": "interface"}}}, "then": {"$ref": "#/$defs/InterfaceSource"}},
+        {"if": {"properties": {"type": {"const": "libraryCategories"}}}, "then": {"$ref": "#/$defs/LibraryCategoriesSource"}},
+        {"if": {"properties": {"type": {"const": "categoryFields"}}}, "then": {"$ref": "#/$defs/CategoryFieldsSource"}},
+        {"if": {"properties": {"type": {"const": "categoryParts"}}}, "then": {"$ref": "#/$defs/CategoryPartsSource"}},
+        {"if": {"properties": {"type": {"const": "categoryPictures"}}}, "then": {"$ref": "#/$defs/CategoryPicturesSource"}},
+        {"if": {"properties": {"type": {"const": "moduleChannels"}}}, "then": {"$ref": "#/$defs/ModuleChannelsSource"}},
+        {"if": {"properties": {"type": {"const": "channelChoices"}}}, "then": {"$ref": "#/$defs/ChannelChoicesSource"}},
         {"if": {"properties": {"type": {"const": "newLibrary"}}}, "then": {"$ref": "#/$defs/NewLibrarySource"}},
         {"if": {"properties": {"type": {"const": "matchQueue"}}}, "then": {"$ref": "#/$defs/MatchQueueSource"}},
         {"if": {"properties": {"type": {"const": "matchCandidates"}}}, "then": {"$ref": "#/$defs/MatchCandidatesSource"}},

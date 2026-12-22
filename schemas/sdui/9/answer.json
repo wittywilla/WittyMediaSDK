@@ -34,7 +34,7 @@
         "type": {
           "description": "navigate, play, native, external, back or command.",
           "type": "string",
-          "enum": ["navigate", "play", "native", "external", "back", "command", "upload", "download", "copy"]
+          "enum": ["navigate", "play", "native", "external", "back", "command", "upload", "download", "copy", "overview"]
         },
         "to": {"description": "The route (navigate) or the app's own screen (native).", "type": "string"},
         "item": {"description": "The title to play, or to act on.", "type": "string"},
@@ -114,7 +114,7 @@
         },
         "focus": {"description": "Its place in the focus order.", "anyOf": [{"$ref": "#/$defs/Focus"}, {"type": "null"}]},
         "state": {
-          "description": "\"\" when ready; \"deferred\" (ask props.more.url for its items as it nears the screen), \"empty\" or \"error\". One that failed has why in props.emptyText when there is something to tell the person.",
+          "description": "\"\" when ready; \"deferred\" (ask props.more.url for its items as it nears the screen), \"empty\" or \"error\". One that failed has why in props.emptyTex t when there is something to tell the person.",
           "type": "string"
         },
         "scope": {"description": "The theme scope of it and everything in it.", "type": "string"},
@@ -822,7 +822,7 @@
       "properties": {
         "target": {
           "type": "string",
-          "description": "The Grid this bar filters. Its source must be filterable. Left out (the search page), the bar filters the page's search by the page's own parameters: every filterable source on it follows them."
+          "description": "The Grid or List this bar filters. Its source must be filterable. Left out (the search page), the bar filters the page's search by the page's own parameters: every filterable source on it follows them."
         },
         "fields": {"type": "array", "items": {"$ref": "#/$defs/FilterField"}, "description": "Filters"},
         "sorts": {
@@ -1352,6 +1352,10 @@
                 "library.forgetMetadata",
                 "libraries.forgetMetadata",
                 "library.create",
+                "category.save",
+                "categories.reset",
+                "modules.channel",
+                "module.channel",
                 "meta.match",
                 "meta.unmatch",
                 "collection.add",
@@ -1361,6 +1365,7 @@
                 "sessions.endOthers",
                 "search.forgetRecent",
                 "history.clear",
+                "interface.save",
                 "rewind.open",
                 "controller.remap",
                 "refresh",
@@ -1409,6 +1414,10 @@
                 "library.forgetMetadata",
                 "libraries.forgetMetadata",
                 "library.create",
+                "category.save",
+                "categories.reset",
+                "modules.channel",
+                "module.channel",
                 "meta.match",
                 "meta.unmatch",
                 "collection.add",
@@ -1418,6 +1427,7 @@
                 "sessions.endOthers",
                 "search.forgetRecent",
                 "history.clear",
+                "interface.save",
                 "rewind.open",
                 "controller.remap",
                 "refresh",
@@ -1577,6 +1587,10 @@
                 "library.forgetMetadata",
                 "libraries.forgetMetadata",
                 "library.create",
+                "category.save",
+                "categories.reset",
+                "modules.channel",
+                "module.channel",
                 "meta.match",
                 "meta.unmatch",
                 "collection.add",
@@ -1586,6 +1600,7 @@
                 "sessions.endOthers",
                 "search.forgetRecent",
                 "history.clear",
+                "interface.save",
                 "rewind.open",
                 "controller.remap",
                 "refresh",
@@ -1786,6 +1801,10 @@
                 "library.forgetMetadata",
                 "libraries.forgetMetadata",
                 "library.create",
+                "category.save",
+                "categories.reset",
+                "modules.channel",
+                "module.channel",
                 "meta.match",
                 "meta.unmatch",
                 "collection.add",
@@ -1795,6 +1814,7 @@
                 "sessions.endOthers",
                 "search.forgetRecent",
                 "history.clear",
+                "interface.save",
                 "rewind.open",
                 "controller.remap",
                 "refresh",
@@ -1864,6 +1884,10 @@
                 "library.forgetMetadata",
                 "libraries.forgetMetadata",
                 "library.create",
+                "category.save",
+                "categories.reset",
+                "modules.channel",
+                "module.channel",
                 "meta.match",
                 "meta.unmatch",
                 "collection.add",
@@ -1873,6 +1897,7 @@
                 "sessions.endOthers",
                 "search.forgetRecent",
                 "history.clear",
+                "interface.save",
                 "rewind.open",
                 "controller.remap",
                 "refresh",
@@ -1887,6 +1912,7 @@
           "description": "The command Save runs, one of the catalogue's commands. The choices are the catalogue's commands (commands.json)."
         },
         "item": {"type": ["string", "integer"], "description": "The command's item, such as $item."},
+        "params": {"type": "object", "description": "Values sent with every control's, each a text or a $variable."},
         "confirm": {"type": "string", "description": "A yes or no question before it is sent."},
         "reauth": {
           "type": "string",
