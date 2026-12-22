@@ -1592,8 +1592,8 @@ mod tests {
     #[test]
     fn a_photos_card_opens_the_photo() {
         let card = |kind: &str| {
-            let items = serde_json::json!({"section": "all", "items": [{"component": "Card", "id": "a",
-                "props": {"kind": kind}, "action": {"kind": "navigate", "to": "/item/12"}}]});
+            let items = serde_json::json!({"version": 9, "section": "all", "items": [{"type": "Card", "id": "a",
+                "props": {"kind": kind}, "action": {"type": "navigate", "to": "/item/12"}}]});
             let items = parse_items(items.to_string().as_bytes()).unwrap();
             items.items[0].action.as_ref().unwrap().to.clone()
         };

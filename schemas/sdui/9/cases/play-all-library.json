@@ -31,13 +31,8 @@
                   "component": "FilterBar",
                   "props": {
                     "fields": ["genre"],
-                    "sorts": ["title"],
-                    "ownSorts": [
-                      {"value": "artist", "label": "Artist"},
-                      {"value": "year", "label": "Release date", "descFirst": true},
-                      {"value": "added", "label": "Date added", "descFirst": true},
-                      {"value": "plays", "label": "Most played", "descFirst": true}
-                    ],
+                    "sorts": ["title", "year", "added"],
+                    "ownSorts": [{"value": "artist", "label": "Artist"}, {"value": "plays", "label": "Most played", "descFirst": true}],
                     "target": "albums-grid"
                   }
                 },
@@ -60,8 +55,8 @@
                   "component": "FilterBar",
                   "props": {
                     "fields": [],
-                    "sorts": [],
-                    "ownSorts": [{"value": "title", "label": "Name"}, {"value": "albums", "label": "Most albums", "descFirst": true}],
+                    "sorts": ["title"],
+                    "ownSorts": [{"value": "albums", "label": "Most albums", "descFirst": true}],
                     "target": "artists-grid"
                   }
                 },
@@ -94,11 +89,10 @@
                           "component": "FilterBar",
                           "props": {
                             "fields": ["genre"],
-                            "sorts": ["added", "title"],
+                            "sorts": ["added", "title", "year"],
                             "ownSorts": [
                               {"value": "artist", "label": "Artist"},
                               {"value": "album", "label": "Album"},
-                              {"value": "year", "label": "Year", "descFirst": true},
                               {"value": "length", "label": "Length"}
                             ],
                             "target": "all-songs-list"
@@ -123,11 +117,10 @@
                           "component": "FilterBar",
                           "props": {
                             "fields": ["genre"],
-                            "sorts": ["added", "title"],
+                            "sorts": ["added", "title", "year"],
                             "ownSorts": [
                               {"value": "artist", "label": "Artist"},
                               {"value": "album", "label": "Album"},
-                              {"value": "year", "label": "Year", "descFirst": true},
                               {"value": "length", "label": "Length"}
                             ],
                             "target": "liked-songs-list"
@@ -219,12 +212,7 @@
                 {
                   "id": "playlists-filters",
                   "component": "FilterBar",
-                  "props": {
-                    "fields": [],
-                    "sorts": [],
-                    "ownSorts": [{"value": "title", "label": "Name"}, {"value": "added", "label": "Newest", "descFirst": true}],
-                    "target": "playlists-grid"
-                  }
+                  "props": {"fields": [], "sorts": ["title", "added"], "ownSorts": [], "target": "playlists-grid"}
                 },
                 {
                   "id": "playlists-grid",
@@ -648,7 +636,7 @@
                       "target": "playlists-grid",
                       "sort": {
                         "value": "title",
-                        "options": [{"value": "title", "label": "Name"}, {"value": "added", "label": "Newest", "descFirst": true}]
+                        "options": [{"value": "title", "label": "Title"}, {"value": "added", "label": "Date added", "descFirst": true}]
                       },
                       "count": 2,
                       "countText": "2 titles"
@@ -761,7 +749,7 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-7c51e369d8de00b4ef4b8ae203124406\"",
+        "etag": "W/\"sha256-ab0e2a89bfd86ab51ec8b1ba5d2d9b5d\"",
         "source": "builtin",
         "ttlSeconds": 300
       }
@@ -956,7 +944,7 @@
           "role": "toolbar",
           "label": "Filter and sort",
           "text": {"count": "2 titles"},
-          "buttons": ["Sort: Name"]
+          "buttons": ["Sort: Title"]
         },
         {
           "id": "playlists-grid",

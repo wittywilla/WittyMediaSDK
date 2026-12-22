@@ -2018,22 +2018,14 @@
                     "genre"
                   ],
                   "sorts": [
-                    "title"
+                    "title",
+                    "year",
+                    "added"
                   ],
                   "ownSorts": [
                     {
                       "value": "artist",
                       "label": "Artist"
-                    },
-                    {
-                      "value": "year",
-                      "label": "Release date",
-                      "descFirst": true
-                    },
-                    {
-                      "value": "added",
-                      "label": "Date added",
-                      "descFirst": true
                     },
                     {
                       "value": "plays",
@@ -2081,12 +2073,10 @@
                 "component": "FilterBar",
                 "props": {
                   "fields": [],
-                  "sorts": [],
+                  "sorts": [
+                    "title"
+                  ],
                   "ownSorts": [
-                    {
-                      "value": "title",
-                      "label": "Name"
-                    },
                     {
                       "value": "albums",
                       "label": "Most albums",
@@ -2150,7 +2140,8 @@
                           ],
                           "sorts": [
                             "added",
-                            "title"
+                            "title",
+                            "year"
                           ],
                           "ownSorts": [
                             {
@@ -2160,11 +2151,6 @@
                             {
                               "value": "album",
                               "label": "Album"
-                            },
-                            {
-                              "value": "year",
-                              "label": "Year",
-                              "descFirst": true
                             },
                             {
                               "value": "length",
@@ -2214,7 +2200,8 @@
                           ],
                           "sorts": [
                             "added",
-                            "title"
+                            "title",
+                            "year"
                           ],
                           "ownSorts": [
                             {
@@ -2224,11 +2211,6 @@
                             {
                               "value": "album",
                               "label": "Album"
-                            },
-                            {
-                              "value": "year",
-                              "label": "Year",
-                              "descFirst": true
                             },
                             {
                               "value": "length",
@@ -2408,18 +2390,11 @@
                 "component": "FilterBar",
                 "props": {
                   "fields": [],
-                  "sorts": [],
-                  "ownSorts": [
-                    {
-                      "value": "title",
-                      "label": "Name"
-                    },
-                    {
-                      "value": "added",
-                      "label": "Newest",
-                      "descFirst": true
-                    }
+                  "sorts": [
+                    "title",
+                    "added"
                   ],
+                  "ownSorts": [],
                   "target": "playlists-grid"
                 }
               },
