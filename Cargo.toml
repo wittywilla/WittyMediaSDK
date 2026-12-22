@@ -21,7 +21,6 @@ all = { level = "warn", priority = -1 }
 [workspace.dependencies]
 unicode-bidi = { version = "0.3", default-features = false, features = ["hardcoded-data"] }
 witty-diag = { path = "crates/witty-diag", version = "0.10.0-alpha" }
-witty-app-credits = { path = "crates/witty-app-credits", version = "0.10.0-alpha" }
 witty-credits = { path = "crates/witty-credits", version = "0.10.0-alpha" }
 witty-schemas = { path = "crates/witty-schemas", version = "0.10.0-alpha" }
 witty-doc = { path = "crates/witty-doc", version = "0.10.0-alpha" }
