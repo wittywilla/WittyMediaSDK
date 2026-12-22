@@ -128,6 +128,7 @@ pub fn run(
         fingers: Vec::new(),
         power_read: None,
         title: title.to_owned(),
+        dressed: None,
         options,
         started: Instant::now(),
         app: make(waker.clone()),
@@ -244,6 +245,9 @@ struct Shell {
     /// When the device's battery was last asked after, while a game is played.
     power_read: Option<Instant>,
     title: String,
+    /// The light or dark and the colours the app last asked for its window. Kept, because the app may ask before the
+    /// window is there, and asks only when they change.
+    dressed: Option<(bool, [witty_scene::Rgba; 3])>,
     options: Options,
     started: Instant,
     app: Box<dyn App>,
@@ -400,15 +404,25 @@ impl Shell {
         }
     }
 
-    /// Does what the app asked for while it handled something.
-    fn after(&mut self, ask: Ask, event_loop: &dyn ActiveEventLoop) {
-        if let Some(title) = ask.title {
-            self.set_title(title);
-        }
+    /// Gives the window's own strip (its title bar and frame) the app's colours. Before an app has named any, the
+    /// strip is solid in the system's light or dark: the window is made see-through, so without this a Mac's title bar
+    /// would show what is behind the window.
+    fn dress(&self) {
         #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))]
-        if let (Some((dark, _colours)), Some(window)) = (ask.dark, &self.window) {
+        if let Some(window) = &self.window {
             use winit::window::Theme;
-            window.set_theme(Some(if dark { Theme::Dark } else { Theme::Light }));
+            let asked = self.dressed;
+            let dark = asked.map_or_else(|| window.theme() != Some(Theme::Light), |(dark, _)| dark);
+            let _colours = asked.map_or_else(
+                || {
+                    let (ground, words, edge) = if dark { (18, 236, 52) } else { (250, 24, 208) };
+                    [ground, words, edge].map(|part| witty_scene::Rgba([part, part, part, 255]))
+                },
+                |(_, colours)| colours,
+            );
+            if asked.is_some() {
+                window.set_theme(Some(if dark { Theme::Dark } else { Theme::Light }));
+            }
             #[cfg(target_os = "macos")]
             tint_title_bar(window.as_ref(), _colours[0]);
             #[cfg(windows)]
@@ -420,6 +434,17 @@ impl Shell {
                 window.set_title_text_color(words);
                 window.set_border_color(Some(edge));
             }
+        }
+    }
+
+    /// Does what the app asked for while it handled something.
+    fn after(&mut self, ask: Ask, event_loop: &dyn ActiveEventLoop) {
+        if let Some(title) = ask.title {
+            self.set_title(title);
+        }
+        if let Some(dressed) = ask.dark {
+            self.dressed = Some(dressed);
+            self.dress();
         }
         if let Some(on) = ask.fullscreen {
             self.set_fullscreen(on);
@@ -1565,6 +1590,8 @@ impl ApplicationHandler for Shell {
             }
             window.set_visible(true);
             self.window = Some(window);
+            // Solid from its first moment, in the colours asked for so far or the system's light or dark.
+            self.dress();
             if self.options.fullscreen || self.app.television() {
                 self.set_fullscreen(true);
             }
