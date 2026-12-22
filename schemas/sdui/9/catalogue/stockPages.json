@@ -46,6 +46,14 @@
         }
       },
       {
+        "id": "greeting",
+        "component": "Text",
+        "props": {
+          "role": "pageTitle",
+          "text": "{greeting}, {user}"
+        }
+      },
+      {
         "id": "libraries",
         "component": "Shelf",
         "props": {
@@ -73,6 +81,19 @@
         "source": {
           "media": "all",
           "type": "continueWatching"
+        }
+      },
+      {
+        "id": "modules",
+        "component": "Shelf",
+        "props": {
+          "title": "{each}"
+        },
+        "source": {
+          "type": "$each"
+        },
+        "repeat": {
+          "over": "homeSources"
         }
       },
       {
@@ -1423,64 +1444,173 @@
     "kind": "library",
     "title": "{library}",
     "icon": "movie",
-    "description": "A library of films or shows: filters and sorting over a grid.",
+    "description": "A library of films or shows: shelves of what is in it, and every title under filters.",
     "match": {
       "libraryKind": "movies"
     },
     "sections": [
       {
-        "id": "filters",
-        "component": "FilterBar",
+        "id": "views",
+        "component": "Tabs",
         "props": {
-          "fields": [
-            "genre",
-            "decade",
-            "watched",
-            "content",
-            "resolution",
-            "kind",
-            "service",
-            "studio",
-            "tag",
-            "audio",
-            "subtitle",
-            "audioFormat",
-            "edition",
-            "series",
-            "minRating"
-          ],
-          "sorts": [
-            "title",
-            "added",
-            "released",
-            "rating",
-            "quality",
-            "shuffle"
-          ],
-          "target": "all"
-        }
-      },
-      {
-        "id": "all",
-        "component": "Grid",
-        "props": {
-          "empty": "message",
-          "emptyAction": {
-            "item": "$library",
-            "label": "Scan for changes",
-            "op": "library.scan",
-            "when": {
-              "admin": true
-            }
-          },
-          "emptyHint": "If filters are on, clear them. Otherwise this library's folders have nothing in them yet: add files, or add a folder in Settings, Libraries, then scan.",
-          "emptyText": "Nothing to show here."
+          "style": "segments"
         },
-        "source": {
-          "filterable": true,
-          "library": "$library",
-          "type": "browse"
-        }
+        "children": [
+          {
+            "id": "shelves",
+            "component": "Tab",
+            "props": {
+              "icon": "library",
+              "label": "Shelves"
+            },
+            "when": {
+              "flag": "hasShelves"
+            },
+            "children": [
+              {
+                "id": "continue",
+                "component": "Shelf",
+                "props": {
+                  "title": "Continue watching"
+                },
+                "source": {
+                  "library": "$library",
+                  "media": "watch",
+                  "type": "continueWatching"
+                }
+              },
+              {
+                "id": "category",
+                "component": "Shelf",
+                "props": {
+                  "seeAll": "always",
+                  "title": "{each}"
+                },
+                "source": {
+                  "genre": "$each",
+                  "library": "$library",
+                  "limit": 20,
+                  "type": "genre"
+                },
+                "repeat": {
+                  "over": "categories"
+                }
+              },
+              {
+                "id": "collections",
+                "component": "Shelf",
+                "props": {
+                  "seeAll": "never",
+                  "title": "Collections"
+                },
+                "source": {
+                  "library": "$library",
+                  "type": "collections"
+                }
+              },
+              {
+                "id": "studios",
+                "component": "Shelf",
+                "props": {
+                  "title": "Studios"
+                },
+                "source": {
+                  "kind": "studio",
+                  "library": "$library",
+                  "type": "brands"
+                }
+              },
+              {
+                "id": "networks",
+                "component": "Shelf",
+                "props": {
+                  "title": "Networks"
+                },
+                "source": {
+                  "kind": "network",
+                  "library": "$library",
+                  "type": "brands"
+                }
+              },
+              {
+                "id": "services",
+                "component": "Shelf",
+                "props": {
+                  "title": "Streaming on"
+                },
+                "source": {
+                  "kind": "service",
+                  "library": "$library",
+                  "type": "brands"
+                }
+              }
+            ]
+          },
+          {
+            "id": "titles",
+            "component": "Tab",
+            "props": {
+              "icon": "grid",
+              "label": "All titles"
+            },
+            "children": [
+              {
+                "id": "filters",
+                "component": "FilterBar",
+                "props": {
+                  "fields": [
+                    "genre",
+                    "decade",
+                    "watched",
+                    "content",
+                    "resolution",
+                    "kind",
+                    "service",
+                    "studio",
+                    "tag",
+                    "audio",
+                    "subtitle",
+                    "audioFormat",
+                    "edition",
+                    "series",
+                    "minRating"
+                  ],
+                  "sorts": [
+                    "title",
+                    "added",
+                    "released",
+                    "rating",
+                    "quality",
+                    "shuffle"
+                  ],
+                  "target": "all"
+                }
+              },
+              {
+                "id": "all",
+                "component": "Grid",
+                "props": {
+                  "empty": "message",
+                  "emptyAction": {
+                    "item": "$library",
+                    "label": "Scan for changes",
+                    "op": "library.scan",
+                    "when": {
+                      "admin": true
+                    }
+                  },
+                  "emptyHint": "If filters are on, clear them. Otherwise this library's folders have nothing in them yet: add files, or add a folder in Settings, Libraries, then scan.",
+                  "emptyText": "Nothing to show here."
+                },
+                "source": {
+                  "filterable": true,
+                  "library": "$library",
+                  "type": "browse"
+                }
+              }
+            ]
+          }
+        ]
       }
     ]
   },
@@ -1489,64 +1619,173 @@
     "kind": "library",
     "title": "{library}",
     "icon": "show",
-    "description": "A library of films or shows: filters and sorting over a grid.",
+    "description": "A library of films or shows: shelves of what is in it, and every title under filters.",
     "match": {
       "libraryKind": "shows"
     },
     "sections": [
       {
-        "id": "filters",
-        "component": "FilterBar",
+        "id": "views",
+        "component": "Tabs",
         "props": {
-          "fields": [
-            "genre",
-            "decade",
-            "watched",
-            "content",
-            "resolution",
-            "kind",
-            "service",
-            "studio",
-            "tag",
-            "audio",
-            "subtitle",
-            "audioFormat",
-            "edition",
-            "series",
-            "minRating"
-          ],
-          "sorts": [
-            "title",
-            "added",
-            "released",
-            "rating",
-            "quality",
-            "shuffle"
-          ],
-          "target": "all"
-        }
-      },
-      {
-        "id": "all",
-        "component": "Grid",
-        "props": {
-          "empty": "message",
-          "emptyAction": {
-            "item": "$library",
-            "label": "Scan for changes",
-            "op": "library.scan",
-            "when": {
-              "admin": true
-            }
-          },
-          "emptyHint": "If filters are on, clear them. Otherwise this library's folders have nothing in them yet: add files, or add a folder in Settings, Libraries, then scan.",
-          "emptyText": "Nothing to show here."
+          "style": "segments"
         },
-        "source": {
-          "filterable": true,
-          "library": "$library",
-          "type": "browse"
-        }
+        "children": [
+          {
+            "id": "shelves",
+            "component": "Tab",
+            "props": {
+              "icon": "library",
+              "label": "Shelves"
+            },
+            "when": {
+              "flag": "hasShelves"
+            },
+            "children": [
+              {
+                "id": "continue",
+                "component": "Shelf",
+                "props": {
+                  "title": "Continue watching"
+                },
+                "source": {
+                  "library": "$library",
+                  "media": "watch",
+                  "type": "continueWatching"
+                }
+              },
+              {
+                "id": "category",
+                "component": "Shelf",
+                "props": {
+                  "seeAll": "always",
+                  "title": "{each}"
+                },
+                "source": {
+                  "genre": "$each",
+                  "library": "$library",
+                  "limit": 20,
+                  "type": "genre"
+                },
+                "repeat": {
+                  "over": "categories"
+                }
+              },
+              {
+                "id": "collections",
+                "component": "Shelf",
+                "props": {
+                  "seeAll": "never",
+                  "title": "Collections"
+                },
+                "source": {
+                  "library": "$library",
+                  "type": "collections"
+                }
+              },
+              {
+                "id": "studios",
+                "component": "Shelf",
+                "props": {
+                  "title": "Studios"
+                },
+                "source": {
+                  "kind": "studio",
+                  "library": "$library",
+                  "type": "brands"
+                }
+              },
+              {
+                "id": "networks",
+                "component": "Shelf",
+                "props": {
+                  "title": "Networks"
+                },
+                "source": {
+                  "kind": "network",
+                  "library": "$library",
+                  "type": "brands"
+                }
+              },
+              {
+                "id": "services",
+                "component": "Shelf",
+                "props": {
+                  "title": "Streaming on"
+                },
+                "source": {
+                  "kind": "service",
+                  "library": "$library",
+                  "type": "brands"
+                }
+              }
+            ]
+          },
+          {
+            "id": "titles",
+            "component": "Tab",
+            "props": {
+              "icon": "grid",
+              "label": "All titles"
+            },
+            "children": [
+              {
+                "id": "filters",
+                "component": "FilterBar",
+                "props": {
+                  "fields": [
+                    "genre",
+                    "decade",
+                    "watched",
+                    "content",
+                    "resolution",
+                    "kind",
+                    "service",
+                    "studio",
+                    "tag",
+                    "audio",
+                    "subtitle",
+                    "audioFormat",
+                    "edition",
+                    "series",
+                    "minRating"
+                  ],
+                  "sorts": [
+                    "title",
+                    "added",
+                    "released",
+                    "rating",
+                    "quality",
+                    "shuffle"
+                  ],
+                  "target": "all"
+                }
+              },
+              {
+                "id": "all",
+                "component": "Grid",
+                "props": {
+                  "empty": "message",
+                  "emptyAction": {
+                    "item": "$library",
+                    "label": "Scan for changes",
+                    "op": "library.scan",
+                    "when": {
+                      "admin": true
+                    }
+                  },
+                  "emptyHint": "If filters are on, clear them. Otherwise this library's folders have nothing in them yet: add files, or add a folder in Settings, Libraries, then scan.",
+                  "emptyText": "Nothing to show here."
+                },
+                "source": {
+                  "filterable": true,
+                  "library": "$library",
+                  "type": "browse"
+                }
+              }
+            ]
+          }
+        ]
       }
     ]
   },
@@ -1555,64 +1794,173 @@
     "kind": "library",
     "title": "{library}",
     "icon": "show",
-    "description": "A library of films or shows: filters and sorting over a grid.",
+    "description": "A library of films or shows: shelves of what is in it, and every title under filters.",
     "match": {
       "libraryKind": "anime"
     },
     "sections": [
       {
-        "id": "filters",
-        "component": "FilterBar",
+        "id": "views",
+        "component": "Tabs",
         "props": {
-          "fields": [
-            "genre",
-            "decade",
-            "watched",
-            "content",
-            "resolution",
-            "kind",
-            "service",
-            "studio",
-            "tag",
-            "audio",
-            "subtitle",
-            "audioFormat",
-            "edition",
-            "series",
-            "minRating"
-          ],
-          "sorts": [
-            "title",
-            "added",
-            "released",
-            "rating",
-            "quality",
-            "shuffle"
-          ],
-          "target": "all"
-        }
-      },
-      {
-        "id": "all",
-        "component": "Grid",
-        "props": {
-          "empty": "message",
-          "emptyAction": {
-            "item": "$library",
-            "label": "Scan for changes",
-            "op": "library.scan",
-            "when": {
-              "admin": true
-            }
-          },
-          "emptyHint": "If filters are on, clear them. Otherwise this library's folders have nothing in them yet: add files, or add a folder in Settings, Libraries, then scan.",
-          "emptyText": "Nothing to show here."
+          "style": "segments"
         },
-        "source": {
-          "filterable": true,
-          "library": "$library",
-          "type": "browse"
-        }
+        "children": [
+          {
+            "id": "shelves",
+            "component": "Tab",
+            "props": {
+              "icon": "library",
+              "label": "Shelves"
+            },
+            "when": {
+              "flag": "hasShelves"
+            },
+            "children": [
+              {
+                "id": "continue",
+                "component": "Shelf",
+                "props": {
+                  "title": "Continue watching"
+                },
+                "source": {
+                  "library": "$library",
+                  "media": "watch",
+                  "type": "continueWatching"
+                }
+              },
+              {
+                "id": "category",
+                "component": "Shelf",
+                "props": {
+                  "seeAll": "always",
+                  "title": "{each}"
+                },
+                "source": {
+                  "genre": "$each",
+                  "library": "$library",
+                  "limit": 20,
+                  "type": "genre"
+                },
+                "repeat": {
+                  "over": "categories"
+                }
+              },
+              {
+                "id": "collections",
+                "component": "Shelf",
+                "props": {
+                  "seeAll": "never",
+                  "title": "Collections"
+                },
+                "source": {
+                  "library": "$library",
+                  "type": "collections"
+                }
+              },
+              {
+                "id": "studios",
+                "component": "Shelf",
+                "props": {
+                  "title": "Studios"
+                },
+                "source": {
+                  "kind": "studio",
+                  "library": "$library",
+                  "type": "brands"
+                }
+              },
+              {
+                "id": "networks",
+                "component": "Shelf",
+                "props": {
+                  "title": "Networks"
+                },
+                "source": {
+                  "kind": "network",
+                  "library": "$library",
+                  "type": "brands"
+                }
+              },
+              {
+                "id": "services",
+                "component": "Shelf",
+                "props": {
+                  "title": "Streaming on"
+                },
+                "source": {
+                  "kind": "service",
+                  "library": "$library",
+                  "type": "brands"
+                }
+              }
+            ]
+          },
+          {
+            "id": "titles",
+            "component": "Tab",
+            "props": {
+              "icon": "grid",
+              "label": "All titles"
+            },
+            "children": [
+              {
+                "id": "filters",
+                "component": "FilterBar",
+                "props": {
+                  "fields": [
+                    "genre",
+                    "decade",
+                    "watched",
+                    "content",
+                    "resolution",
+                    "kind",
+                    "service",
+                    "studio",
+                    "tag",
+                    "audio",
+                    "subtitle",
+                    "audioFormat",
+                    "edition",
+                    "series",
+                    "minRating"
+                  ],
+                  "sorts": [
+                    "title",
+                    "added",
+                    "released",
+                    "rating",
+                    "quality",
+                    "shuffle"
+                  ],
+                  "target": "all"
+                }
+              },
+              {
+                "id": "all",
+                "component": "Grid",
+                "props": {
+                  "empty": "message",
+                  "emptyAction": {
+                    "item": "$library",
+                    "label": "Scan for changes",
+                    "op": "library.scan",
+                    "when": {
+                      "admin": true
+                    }
+                  },
+                  "emptyHint": "If filters are on, clear them. Otherwise this library's folders have nothing in them yet: add files, or add a folder in Settings, Libraries, then scan.",
+                  "emptyText": "Nothing to show here."
+                },
+                "source": {
+                  "filterable": true,
+                  "library": "$library",
+                  "type": "browse"
+                }
+              }
+            ]
+          }
+        ]
       }
     ]
   },
@@ -1655,6 +2003,14 @@
             },
             "children": [
               {
+                "id": "albums-find",
+                "component": "SearchBox",
+                "props": {
+                  "placeholder": "Find an album",
+                  "target": "albums-grid"
+                }
+              },
+              {
                 "id": "albums-filters",
                 "component": "FilterBar",
                 "props": {
@@ -1693,7 +2049,7 @@
                 "component": "Grid",
                 "props": {
                   "empty": "message",
-                  "emptyText": "No albums yet."
+                  "emptyText": "No albums here."
                 },
                 "source": {
                   "filterable": true,
@@ -1712,6 +2068,14 @@
               "label": "Artists"
             },
             "children": [
+              {
+                "id": "artists-find",
+                "component": "SearchBox",
+                "props": {
+                  "placeholder": "Find an artist",
+                  "target": "artists-grid"
+                }
+              },
               {
                 "id": "artists-filters",
                 "component": "FilterBar",
@@ -1737,7 +2101,7 @@
                 "component": "Grid",
                 "props": {
                   "empty": "message",
-                  "emptyText": "No artists yet."
+                  "emptyText": "No artists here."
                 },
                 "source": {
                   "filterable": true,
@@ -2022,8 +2386,163 @@
                 ]
               }
             ]
+          },
+          {
+            "id": "playlists",
+            "component": "Tab",
+            "props": {
+              "icon": "list",
+              "label": "Playlists"
+            },
+            "children": [
+              {
+                "id": "playlists-find",
+                "component": "SearchBox",
+                "props": {
+                  "placeholder": "Find a playlist",
+                  "target": "playlists-grid"
+                }
+              },
+              {
+                "id": "playlists-filters",
+                "component": "FilterBar",
+                "props": {
+                  "fields": [],
+                  "sorts": [],
+                  "ownSorts": [
+                    {
+                      "value": "title",
+                      "label": "Name"
+                    },
+                    {
+                      "value": "added",
+                      "label": "Newest",
+                      "descFirst": true
+                    }
+                  ],
+                  "target": "playlists-grid"
+                }
+              },
+              {
+                "id": "playlists-grid",
+                "component": "Grid",
+                "props": {
+                  "empty": "message",
+                  "emptyHint": "Add a song to a list and it appears here.",
+                  "emptyText": "No playlists here."
+                },
+                "source": {
+                  "filterable": true,
+                  "library": "$library",
+                  "type": "playlists"
+                }
+              }
+            ]
+          },
+          {
+            "id": "music-videos",
+            "component": "Tab",
+            "props": {
+              "icon": "video",
+              "label": "Music videos"
+            },
+            "when": {
+              "flag": "hasMusicVideos"
+            },
+            "children": [
+              {
+                "id": "music-videos-find",
+                "component": "SearchBox",
+                "props": {
+                  "placeholder": "Find a music video",
+                  "target": "music-videos-grid"
+                }
+              },
+              {
+                "id": "music-videos-filters",
+                "component": "FilterBar",
+                "props": {
+                  "fields": [],
+                  "sorts": [
+                    "title",
+                    "added",
+                    "year"
+                  ],
+                  "ownSorts": [
+                    {
+                      "value": "artist",
+                      "label": "Artist"
+                    }
+                  ],
+                  "target": "music-videos-grid"
+                }
+              },
+              {
+                "id": "music-videos-grid",
+                "component": "Grid",
+                "props": {
+                  "empty": "message",
+                  "emptyText": "No music videos here."
+                },
+                "source": {
+                  "filterable": true,
+                  "library": "$library",
+                  "type": "musicVideos"
+                }
+              }
+            ]
+          },
+          {
+            "id": "covers",
+            "component": "Tab",
+            "props": {
+              "icon": "album",
+              "label": "Cover flow"
+            },
+            "children": [
+              {
+                "id": "cover-flow",
+                "component": "Carousel",
+                "props": {
+                  "cardSize": "l",
+                  "empty": "message",
+                  "emptyText": "No albums yet."
+                },
+                "source": {
+                  "library": "$library",
+                  "sort": "artist",
+                  "type": "albums"
+                }
+              }
+            ]
           }
         ]
+      }
+    ],
+    "actions": [
+      {
+        "id": "play-all",
+        "component": "Button",
+        "props": {
+          "icon": "play",
+          "item": "$library",
+          "label": "Play all",
+          "op": "queue.play"
+        }
+      },
+      {
+        "id": "shuffle-all",
+        "component": "Button",
+        "props": {
+          "icon": "shuffle",
+          "item": "$library",
+          "label": "Shuffle",
+          "op": "queue.play",
+          "params": {
+            "shuffle": true
+          },
+          "variant": "secondary"
+        }
       }
     ]
   },
@@ -2291,6 +2810,32 @@
         }
       },
       {
+        "id": "filters",
+        "component": "FilterBar",
+        "props": {
+          "fields": [
+            "platform"
+          ],
+          "sorts": [
+            "title",
+            "year",
+            "added"
+          ],
+          "ownSorts": [
+            {
+              "value": "played",
+              "label": "Last played",
+              "descFirst": true
+            },
+            {
+              "value": "platform",
+              "label": "Platform"
+            }
+          ],
+          "target": "all"
+        }
+      },
+      {
         "id": "all",
         "component": "Grid",
         "props": {
@@ -2304,12 +2849,14 @@
               "admin": true
             }
           },
-          "emptyHint": "Add game files to the library's folders; they appear after a scan.",
-          "emptyText": "No games yet."
+          "emptyHint": "If filters are on, clear them. Otherwise add game files to the library's folders; they appear after a scan.",
+          "emptyText": "No games here."
         },
         "source": {
+          "filterable": true,
           "library": "$library",
-          "type": "recentlyAdded"
+          "sort": "title",
+          "type": "games"
         }
       }
     ]
@@ -2326,11 +2873,68 @@
         "component": "DetailHeader"
       },
       {
+        "id": "note",
+        "component": "Notice",
+        "source": {
+          "item": "$item",
+          "type": "notes"
+        }
+      },
+      {
+        "id": "task",
+        "component": "Progress",
+        "props": {
+          "card": true
+        },
+        "source": {
+          "item": "$item",
+          "type": "itemTask"
+        },
+        "when": {
+          "admin": true
+        }
+      },
+      {
         "id": "credits",
         "component": "Credits",
         "source": {
           "item": "$item",
           "type": "credits"
+        }
+      },
+      {
+        "id": "scenes",
+        "component": "Shelf",
+        "props": {
+          "seeAll": "never",
+          "title": "Scenes"
+        },
+        "source": {
+          "item": "$item",
+          "limit": 24,
+          "type": "scenes"
+        }
+      },
+      {
+        "id": "facts",
+        "component": "Table",
+        "props": {
+          "columns": [
+            {
+              "key": "name",
+              "label": "Fact"
+            },
+            {
+              "key": "value",
+              "label": "What it is"
+            }
+          ],
+          "look": "facts",
+          "title": "Details"
+        },
+        "source": {
+          "item": "$item",
+          "type": "facts"
         }
       },
       {
@@ -2363,7 +2967,8 @@
           "actions": [
             "play",
             "watchLater",
-            "share"
+            "share",
+            "playOn"
           ],
           "facts": [
             "year",
@@ -2372,6 +2977,28 @@
             "genres",
             "count"
           ]
+        }
+      },
+      {
+        "id": "note",
+        "component": "Notice",
+        "source": {
+          "item": "$show",
+          "type": "notes"
+        }
+      },
+      {
+        "id": "task",
+        "component": "Progress",
+        "props": {
+          "card": true
+        },
+        "source": {
+          "item": "$show",
+          "type": "itemTask"
+        },
+        "when": {
+          "admin": true
         }
       },
       {
@@ -2389,6 +3016,28 @@
           "season": "$season",
           "show": "$show",
           "type": "credits"
+        }
+      },
+      {
+        "id": "facts",
+        "component": "Table",
+        "props": {
+          "columns": [
+            {
+              "key": "name",
+              "label": "Fact"
+            },
+            {
+              "key": "value",
+              "label": "What it is"
+            }
+          ],
+          "look": "facts",
+          "title": "Details"
+        },
+        "source": {
+          "item": "$show",
+          "type": "facts"
         }
       },
       {
@@ -2436,11 +3085,68 @@
         }
       },
       {
+        "id": "note",
+        "component": "Notice",
+        "source": {
+          "item": "$item",
+          "type": "notes"
+        }
+      },
+      {
+        "id": "task",
+        "component": "Progress",
+        "props": {
+          "card": true
+        },
+        "source": {
+          "item": "$item",
+          "type": "itemTask"
+        },
+        "when": {
+          "admin": true
+        }
+      },
+      {
         "id": "credits",
         "component": "Credits",
         "source": {
           "item": "$item",
           "type": "credits"
+        }
+      },
+      {
+        "id": "scenes",
+        "component": "Shelf",
+        "props": {
+          "seeAll": "never",
+          "title": "Scenes"
+        },
+        "source": {
+          "item": "$item",
+          "limit": 24,
+          "type": "scenes"
+        }
+      },
+      {
+        "id": "facts",
+        "component": "Table",
+        "props": {
+          "columns": [
+            {
+              "key": "name",
+              "label": "Fact"
+            },
+            {
+              "key": "value",
+              "label": "What it is"
+            }
+          ],
+          "look": "facts",
+          "title": "Details"
+        },
+        "source": {
+          "item": "$item",
+          "type": "facts"
         }
       },
       {
@@ -2532,7 +3238,8 @@
         "component": "DetailHeader",
         "props": {
           "actions": [
-            "play"
+            "play",
+            "shuffle"
           ],
           "facts": [
             "count"
@@ -2583,6 +3290,8 @@
         "component": "DetailHeader",
         "props": {
           "actions": [
+            "play",
+            "shuffle",
             "share"
           ],
           "facts": [
@@ -2739,7 +3448,10 @@
                 "component": "Shelf",
                 "props": {
                   "seeAll": "never",
-                  "title": "{each}"
+                  "title": "{each}",
+                  "empty": "message",
+                  "emptyText": "Nothing here matches that.",
+                  "emptyHint": "Check the spelling, or search for fewer words."
                 },
                 "source": {
                   "filterable": true,
@@ -2767,7 +3479,10 @@
                 "component": "Shelf",
                 "props": {
                   "seeAll": "never",
-                  "title": "{each}"
+                  "title": "{each}",
+                  "empty": "message",
+                  "emptyText": "Nothing here matches that.",
+                  "emptyHint": "Check the spelling, or search for fewer words."
                 },
                 "source": {
                   "filterable": true,
@@ -2799,7 +3514,10 @@
                 "component": "Shelf",
                 "props": {
                   "seeAll": "never",
-                  "title": "{each}"
+                  "title": "{each}",
+                  "empty": "message",
+                  "emptyText": "Nothing here matches that.",
+                  "emptyHint": "Check the spelling, or search for fewer words."
                 },
                 "source": {
                   "filterable": true,
@@ -2831,7 +3549,10 @@
                 "component": "Shelf",
                 "props": {
                   "seeAll": "never",
-                  "title": "{each}"
+                  "title": "{each}",
+                  "empty": "message",
+                  "emptyText": "Nothing here matches that.",
+                  "emptyHint": "Check the spelling, or search for fewer words."
                 },
                 "source": {
                   "filterable": true,
@@ -2868,7 +3589,10 @@
                 "component": "Shelf",
                 "props": {
                   "seeAll": "never",
-                  "title": "{each}"
+                  "title": "{each}",
+                  "empty": "message",
+                  "emptyText": "Nothing here matches that.",
+                  "emptyHint": "Check the spelling, or search for fewer words."
                 },
                 "source": {
                   "filterable": true,
@@ -2901,7 +3625,10 @@
                 "component": "Shelf",
                 "props": {
                   "seeAll": "never",
-                  "title": "{each}"
+                  "title": "{each}",
+                  "empty": "message",
+                  "emptyText": "Nothing here matches that.",
+                  "emptyHint": "Check the spelling, or search for fewer words."
                 },
                 "source": {
                   "filterable": true,
@@ -2932,7 +3659,10 @@
                 "component": "Shelf",
                 "props": {
                   "seeAll": "never",
-                  "title": "{each}"
+                  "title": "{each}",
+                  "empty": "message",
+                  "emptyText": "Nothing here matches that.",
+                  "emptyHint": "Check the spelling, or search for fewer words."
                 },
                 "source": {
                   "filterable": true,
@@ -2963,7 +3693,10 @@
                 "component": "Shelf",
                 "props": {
                   "seeAll": "never",
-                  "title": "{each}"
+                  "title": "{each}",
+                  "empty": "message",
+                  "emptyText": "Nothing here matches that.",
+                  "emptyHint": "Check the spelling, or search for fewer words."
                 },
                 "source": {
                   "filterable": true,
@@ -2997,7 +3730,10 @@
                 "component": "Shelf",
                 "props": {
                   "seeAll": "never",
-                  "title": "{each}"
+                  "title": "{each}",
+                  "empty": "message",
+                  "emptyText": "Nothing here matches that.",
+                  "emptyHint": "Check the spelling, or search for fewer words."
                 },
                 "source": {
                   "filterable": true,

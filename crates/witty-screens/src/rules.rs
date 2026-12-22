@@ -24,6 +24,8 @@ pub mod limits {
     pub const CHILDREN: usize = 60;
     pub const VARIANTS: usize = 8;
     pub const NAV_ITEMS: usize = 40;
+    /// Buttons in a page's title row.
+    pub const TITLE_BUTTONS: usize = 4;
     /// The pages of one configuration.
     pub const PAGES: usize = 200;
     pub const ID: usize = 64;
@@ -42,6 +44,8 @@ pub mod limits {
     pub const MODULE_PAGES: usize = 96;
     /// The commands one module adds.
     pub const MODULE_COMMANDS: usize = 256;
+    /// The data sources one module adds.
+    pub const MODULE_SOURCES: usize = 128;
 }
 
 /// How much an [`Issue`] matters.

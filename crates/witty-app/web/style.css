@@ -43,6 +43,8 @@ html, body { height: 100%; margin: 0; overflow: hidden; background: var(--bg); c
 .row.down { overflow: hidden auto; }
 .row::-webkit-scrollbar { display: none; }
 .row > .in { position: relative; }
+.row.snaps { scroll-snap-type: x mandatory; }
+.rest { position: absolute; top: 0; width: 1px; height: 1px; scroll-snap-align: start; pointer-events: none; }
 .stop { pointer-events: auto; cursor: pointer; outline: none; user-select: none; -webkit-user-select: none; background: none; border: 0; padding: 0; }
 .stop[aria-disabled="true"] { cursor: default; }
 .told > * { overflow: hidden; color: transparent; }

@@ -20,7 +20,7 @@ pub fn focusable(n: &Node, in_hero: bool) -> bool {
             None => n.action.is_some() || n.props.flag("focusable", false),
         },
         "Hero" => !n.children.is_empty(),
-        "DetailHeader" => n.props.contains_key("actions"),
+        "DetailHeader" | "Page" | "Progress" => n.props.contains_key("actions"),
         "Code" => n.props.flag("copyable", false) || n.props.flag("covered", false),
         "LogView" => true, // it scrolls, and a remote stops on it to read it
         _ => n.action.is_some(),
@@ -123,7 +123,7 @@ impl Stamper {
         };
         keep(&mut self.first, true);
         match n.component.as_str() {
-            "Tab" | "FilterBar" => {}
+            "Tab" | "FilterBar" | "Page" => {}
             "SearchBox" => keep(&mut self.search, n.props.flag("autofocus", false)),
             kind => {
                 keep(&mut self.header, kind == "DetailHeader");

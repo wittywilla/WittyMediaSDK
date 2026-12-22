@@ -27,6 +27,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 use std::sync::LazyLock;
 
+mod carousel;
 mod guide;
 mod parts;
 
@@ -591,14 +592,37 @@ impl<'d> Pen<'_, 'd> {
 
     // The page.
 
+    /// The page's title and its buttons, in one row where there is room for both.
     fn page_title(&mut self, x: f32, w: f32) -> f32 {
-        let first = self.doc.root.children.first().map_or("", |n| n.component.as_str());
-        if self.bleeds(first) || self.doc.page.title.is_empty() {
+        let root = &self.doc.root;
+        let first = root.children.first().map_or("", |n| n.component.as_str());
+        // A page with a title of its own, such as Home's greeting, has no second one over it.
+        let own = |n: &Node| n.component == "Text" && n.props.text("role") == "pageTitle" && !n.hidden;
+        if self.bleeds(first) || self.doc.page.title.is_empty() || root.children.iter().any(own) {
             return 0.0;
         }
         let y = self.page_top();
-        self.node = &self.doc.root;
-        self.text(text_of(&self.doc.root.props, "title"), "pageTitle", "text", Rect::new(x, y, w, 0.0), 1, Align::Start) + self.space("m")
+        self.node = root;
+        let (title, line, gap) = (text_of(&root.props, "title"), self.style("pageTitle").line, self.space("m"));
+        let buttons = self.actions(&root.props, false);
+        if buttons.is_empty() {
+            self.text(title, "pageTitle", "text", Rect::new(x, y, w, 0.0), 1, Align::Start);
+            self.say("", "heading 1", &self.doc.page.title, Rect::new(x, y, w, line), None, None);
+            return line + gap;
+        }
+        let (high, between) = (self.button_height(), self.space("s"));
+        let wide = buttons.iter().map(|b| self.button_width(b) + between).sum::<f32>() - between;
+        let named = self.wide(&title, "pageTitle");
+        let beside = !self.compact() && named + gap + wide <= w;
+        let row = if beside { line.max(high) } else { line };
+        let place = Rect::new(x, y + (row - line) / 2.0, if beside { w - wide - gap } else { w }, line);
+        self.text(title, "pageTitle", "text", Rect { h: 0.0, ..place }, 1, Align::Start);
+        self.say("", "heading 1", &self.doc.page.title, place, None, None);
+        if beside {
+            self.buttons(buttons, Rect::new(x + w - wide, y + (row - high) / 2.0, wide + 1.0, high));
+            return row + gap;
+        }
+        line + between + self.buttons(buttons, Rect::new(x, y + line + between, w, high)) + gap
     }
 
     fn page(&mut self, all: Rect, x: f32, w: f32) {
@@ -607,10 +631,7 @@ impl<'d> Pen<'_, 'd> {
         self.fill(all, ground, 0.0);
         self.inside = self.say("", "main", &self.doc.page.title, all, None, None);
         if self.near(0.0, 200.0) {
-            let h = self.page_title(x, w);
-            if h > 0.0 {
-                self.say("", "heading 1", &self.doc.page.title, Rect::new(x, self.page_top(), w, h), None, None);
-            }
+            self.page_title(x, w);
         }
     }
 
@@ -802,7 +823,8 @@ impl<'d> Pen<'_, 'd> {
             _ if failed => {
                 let url = p.object("more").map_or("", |m| m.text("url"));
                 let retry = Action::command("section.retry", "").with("node", self.node.id.clone()).with("url", url);
-                Some(press(self.word("tryAgain").into(), (!url.is_empty()).then_some(Cow::Owned(retry))))
+                let action = if url.is_empty() { p.object("emptyAction").and_then(action_of) } else { Some(Cow::Owned(retry)) };
+                Some(press(self.word("tryAgain").into(), action))
             }
             Some(a) => Some(press(text_of(a, "label"), action_of(a))),
             None => None,
@@ -851,7 +873,23 @@ impl<'d> Pen<'_, 'd> {
         }
         let pic = Rect { h: aspect(r.w, &s.aspect).round(), ..r };
         let corner = if s.shape == "circle" { pic.w / 2.0 } else { self.theme.corner("card") };
-        if !self.picture(p, "image", pic, corner, true) {
+        let logo = style == "logo";
+        // A logo is shown whole, on a plain tile.
+        let inside = if logo { pic.inset(self.space("s")) } else { pic };
+        if logo {
+            let ground = self.role("surface");
+            self.fill(pic, ground, corner);
+        }
+        let pictured = self.picture(p, "image", inside, if logo { 0.0 } else { corner }, !logo);
+        // One with no logo is its name, in the middle of the tile.
+        let named = logo && !pictured;
+        if named {
+            let pad = self.space("s");
+            let inner = Rect::new(pic.x + pad, 0.0, (pic.w - 2.0 * pad).max(1.0), 0.0);
+            let (words, body) = (p.text("title"), self.style("title"));
+            let h = self.measure.measure(words, &body, inner.w, 2).lines.max(1) as f32 * body.line;
+            self.text(text_of(p, "title"), "title", "text", Rect { y: pic.y + (pic.h - h) / 2.0, ..inner }, 2, Align::Centre);
+        } else if !pictured {
             let ground = self.role("surface");
             self.fill(pic, ground, corner);
             let side = (pic.h * 0.4).min(pic.w * 0.4);
@@ -876,6 +914,7 @@ impl<'d> Pen<'_, 'd> {
             let align = if s.shape == "circle" { Align::Centre } else { Align::Start };
             for show in &s.shows {
                 let (text, role, colour, lines): (Cow<'d, str>, _, _, _) = match show.as_str() {
+                    "title" if named => continue,
                     "title" => (text_of(p, "title"), "title", "text", s.title_lines),
                     "subtitle" => (text_of(p, "subtitle"), "caption", "secondaryText", s.subtitle_lines),
                     "synopsis" => (text_of(p, "synopsis"), "caption", "secondaryText", 2),
@@ -958,6 +997,7 @@ impl<'d> Pen<'_, 'd> {
             _ if n.component == "Grid" && p.flag("groups", false) => self.grouped(n, style, width, titles, at),
             _ if n.component == "Grid" && p.text("view") == "list" => self.rows(n, &n.children, at, self.row_height(false)),
             _ if n.component == "Grid" => self.grid(n, &n.children, style, width, titles, at),
+            _ if n.component == "Carousel" && style != "chip" => self.carousel(n, style, width, titles, at),
             _ if style == "chip" => self.chips(n, at),
             _ => self.shelf(n, &n.children, style, width, titles, at),
         }

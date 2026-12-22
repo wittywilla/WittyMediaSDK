@@ -35,6 +35,12 @@
         ]
       },
       {
+        "name": "library",
+        "type": "library",
+        "label": "Library",
+        "help": "One library; leave empty for every library the profile can open. $library on a library page, $each in a row repeated over libraries."
+      },
+      {
         "name": "limit",
         "type": "int",
         "label": "Most items",
@@ -1162,6 +1168,12 @@
     "category": "structure",
     "params": [
       {
+        "name": "library",
+        "type": "library",
+        "label": "Library",
+        "help": "Only the collections with something from this library that the person can open, and its film series. Empty: every collection they can open."
+      },
+      {
         "name": "limit",
         "type": "int",
         "label": "Most items",
@@ -1348,6 +1360,61 @@
     }
   },
   {
+    "type": "brands",
+    "label": "Studios, networks and services",
+    "description": "The studios, the networks or the streaming services of a library's titles, those with the most titles first: each with its logo when there is one, how many titles the person can open, and its page. One with no title they can open is left out.",
+    "icon": "globe",
+    "category": "structure",
+    "params": [
+      {
+        "name": "library",
+        "type": "library",
+        "label": "Library",
+        "help": "One library; leave empty for every library the profile can open. $library on a library page, $each in a row repeated over libraries.",
+        "required": true
+      },
+      {
+        "name": "kind",
+        "type": "enum",
+        "label": "Which",
+        "default": "studio",
+        "options": [
+          {
+            "value": "studio",
+            "label": "Studios"
+          },
+          {
+            "value": "network",
+            "label": "Networks"
+          },
+          {
+            "value": "service",
+            "label": "Streaming services"
+          }
+        ]
+      },
+      {
+        "name": "limit",
+        "type": "int",
+        "label": "Most items",
+        "help": "How many items it gives in all. 0 has no limit of its own; the device still pages it.",
+        "min": 0,
+        "max": 500
+      }
+    ],
+    "yields": [
+      "view"
+    ],
+    "cardStyle": "logo",
+    "paged": false,
+    "title": "Studios",
+    "example": {
+      "type": "brands",
+      "library": "$library",
+      "kind": "network"
+    }
+  },
+  {
     "type": "books",
     "label": "Books",
     "description": "A books library's books, as its bookshelf has them: narrowed to a series, an author or a format, in an order. A series is in its own order unless another is chosen. With a row repeated over the library's series or authors, $each is each one; ~none is the books with none.",
@@ -1480,6 +1547,91 @@
       "type": "books",
       "library": "$library",
       "series": "$each"
+    }
+  },
+  {
+    "type": "games",
+    "label": "Games",
+    "description": "A games library's games, narrowed to a platform, in an order.",
+    "icon": "game",
+    "category": "library",
+    "params": [
+      {
+        "name": "library",
+        "type": "library",
+        "label": "Library",
+        "help": "One library; leave empty for every library the profile can open. $library on a library page, $each in a row repeated over libraries.",
+        "required": true
+      },
+      {
+        "name": "platform",
+        "type": "string",
+        "label": "Platform",
+        "help": "Only this console's or system's games.",
+        "maxLength": 100
+      },
+      {
+        "name": "sort",
+        "type": "enum",
+        "label": "Order",
+        "default": "title",
+        "options": [
+          {
+            "value": "title",
+            "label": "Title"
+          },
+          {
+            "value": "added",
+            "label": "Date added"
+          },
+          {
+            "value": "year",
+            "label": "Year"
+          },
+          {
+            "value": "played",
+            "label": "Last played"
+          },
+          {
+            "value": "platform",
+            "label": "Platform"
+          }
+        ],
+        "help": "Last played holds every game: the ones never played come last."
+      },
+      {
+        "name": "desc",
+        "type": "bool",
+        "label": "Reverse the order",
+        "default": false
+      },
+      {
+        "name": "filterable",
+        "type": "bool",
+        "label": "Follows the page's filters",
+        "help": "The page's FilterBar and query parameters narrow and sort this source.",
+        "default": false
+      },
+      {
+        "name": "limit",
+        "type": "int",
+        "label": "Most items",
+        "help": "How many items it gives in all. 0 has no limit of its own; the device still pages it.",
+        "min": 0,
+        "max": 500
+      }
+    ],
+    "yields": [
+      "game"
+    ],
+    "cardStyle": "game",
+    "paged": true,
+    "seeAll": "/library/{library}",
+    "title": "Games",
+    "example": {
+      "type": "games",
+      "library": "$library",
+      "sort": "played"
     }
   },
   {
@@ -1676,6 +1828,147 @@
     "title": "Artists",
     "example": {
       "type": "artists",
+      "library": "$library"
+    }
+  },
+  {
+    "type": "playlists",
+    "label": "Playlists",
+    "description": "The playlists the person can open that hold something from a music library, each with how many of its songs they can play.",
+    "icon": "list",
+    "category": "music",
+    "params": [
+      {
+        "name": "library",
+        "type": "library",
+        "label": "Library",
+        "help": "One library; leave empty for every library the profile can open. $library on a library page, $each in a row repeated over libraries.",
+        "required": true
+      },
+      {
+        "name": "sort",
+        "type": "enum",
+        "label": "Order",
+        "default": "title",
+        "options": [
+          {
+            "value": "title",
+            "label": "Name"
+          },
+          {
+            "value": "added",
+            "label": "Newest"
+          }
+        ]
+      },
+      {
+        "name": "desc",
+        "type": "bool",
+        "label": "Reverse the order",
+        "default": false
+      },
+      {
+        "name": "filterable",
+        "type": "bool",
+        "label": "Follows the page's filters",
+        "help": "The page's FilterBar and query parameters narrow and sort this source.",
+        "default": false
+      },
+      {
+        "name": "limit",
+        "type": "int",
+        "label": "Most items",
+        "help": "How many items it gives in all. 0 has no limit of its own; the device still pages it.",
+        "min": 0,
+        "max": 500
+      }
+    ],
+    "yields": [
+      "collection"
+    ],
+    "cardStyle": "tile",
+    "paged": true,
+    "title": "Playlists",
+    "example": {
+      "type": "playlists",
+      "library": "$library"
+    }
+  },
+  {
+    "type": "musicVideos",
+    "label": "Music videos",
+    "description": "The videos of a music library.",
+    "icon": "video",
+    "category": "music",
+    "params": [
+      {
+        "name": "library",
+        "type": "library",
+        "label": "Library",
+        "help": "One library; leave empty for every library the profile can open. $library on a library page, $each in a row repeated over libraries.",
+        "required": true
+      },
+      {
+        "name": "artist",
+        "type": "string",
+        "label": "Artist",
+        "help": "Only this artist's videos. $artist on an artist's page.",
+        "maxLength": 200
+      },
+      {
+        "name": "sort",
+        "type": "enum",
+        "label": "Order",
+        "default": "title",
+        "options": [
+          {
+            "value": "title",
+            "label": "Title"
+          },
+          {
+            "value": "artist",
+            "label": "Artist"
+          },
+          {
+            "value": "added",
+            "label": "Date added"
+          },
+          {
+            "value": "year",
+            "label": "Year"
+          }
+        ]
+      },
+      {
+        "name": "desc",
+        "type": "bool",
+        "label": "Reverse the order",
+        "default": false
+      },
+      {
+        "name": "filterable",
+        "type": "bool",
+        "label": "Follows the page's filters",
+        "help": "The page's FilterBar and query parameters narrow and sort this source.",
+        "default": false
+      },
+      {
+        "name": "limit",
+        "type": "int",
+        "label": "Most items",
+        "help": "How many items it gives in all. 0 has no limit of its own; the device still pages it.",
+        "min": 0,
+        "max": 500
+      }
+    ],
+    "yields": [
+      "video"
+    ],
+    "cardStyle": "landscape",
+    "paged": true,
+    "title": "Music videos",
+    "example": {
+      "type": "musicVideos",
       "library": "$library"
     }
   },
@@ -2522,6 +2815,142 @@
     "title": "Skipping",
     "example": {
       "type": "markers",
+      "item": "$item"
+    }
+  },
+  {
+    "type": "facts",
+    "label": "Facts about a title",
+    "description": "What is known about a title that its header doesn't say, a row for each fact: its cells are name (Released, Studio, Picture, Sound, Size) and value, both written for people. A row may have an action, such as opening its studio's page. Where a file is on the server is for administrators only.",
+    "icon": "info",
+    "category": "context",
+    "params": [
+      {
+        "name": "item",
+        "type": "ref",
+        "label": "Title",
+        "help": "$item on a page opened about a title.",
+        "required": true
+      },
+      {
+        "name": "limit",
+        "type": "int",
+        "label": "Most items",
+        "help": "How many items it gives in all. 0 has no limit of its own; the device still pages it.",
+        "min": 0,
+        "max": 500
+      }
+    ],
+    "yields": [
+      "view"
+    ],
+    "cardStyle": "tile",
+    "pageKinds": [
+      "detail",
+      "custom"
+    ],
+    "paged": false,
+    "title": "Details",
+    "example": {
+      "type": "facts",
+      "item": "$item"
+    }
+  },
+  {
+    "type": "notes",
+    "label": "A note about a title",
+    "description": "What a person should know before playing a title: that its disc is encrypted, that a file is missing, that it is played another way. Its title, its overview (the text), its tone, and an action whose words are trailing. None: nothing to know.",
+    "icon": "info",
+    "category": "context",
+    "params": [
+      {
+        "name": "item",
+        "type": "ref",
+        "label": "Title",
+        "help": "$item on a page opened about a title.",
+        "required": true
+      }
+    ],
+    "yields": [
+      "view"
+    ],
+    "cardStyle": "tile",
+    "pageKinds": [
+      "detail",
+      "custom"
+    ],
+    "paged": false,
+    "title": "Note",
+    "example": {
+      "type": "notes",
+      "item": "$item"
+    }
+  },
+  {
+    "type": "scenes",
+    "label": "Pictures from a title",
+    "description": "Stills from along a film, an episode or a video, in order: each with its time as its title, and an action that plays from there for someone who may play it.",
+    "icon": "photo",
+    "category": "context",
+    "params": [
+      {
+        "name": "item",
+        "type": "ref",
+        "label": "Title",
+        "help": "$item on a page opened about a title.",
+        "required": true
+      },
+      {
+        "name": "limit",
+        "type": "int",
+        "label": "Most items",
+        "help": "How many items it gives in all. 0 has no limit of its own; the device still pages it.",
+        "min": 0,
+        "max": 500
+      }
+    ],
+    "yields": [
+      "photo"
+    ],
+    "cardStyle": "landscape",
+    "pageKinds": [
+      "detail",
+      "custom"
+    ],
+    "paged": false,
+    "title": "Scenes",
+    "example": {
+      "type": "scenes",
+      "item": "$item"
+    }
+  },
+  {
+    "type": "itemTask",
+    "label": "What is being done to a title",
+    "description": "Administrators: the task that is running for a title, such as looking for its intro or making its canvas: its title, the step it is at (subtitle), progress, tone, and a button that stops it. None while nothing runs, and none for anyone else. While it runs the source asks to be read again (refreshSec).",
+    "icon": "chart",
+    "category": "context",
+    "params": [
+      {
+        "name": "item",
+        "type": "ref",
+        "label": "Title",
+        "help": "$item on a page opened about a title.",
+        "required": true
+      }
+    ],
+    "yields": [
+      "view"
+    ],
+    "cardStyle": "tile",
+    "pageKinds": [
+      "detail",
+      "custom"
+    ],
+    "paged": false,
+    "title": "In progress",
+    "example": {
+      "type": "itemTask",
       "item": "$item"
     }
   },

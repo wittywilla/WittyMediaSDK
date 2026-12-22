@@ -1,0 +1,441 @@
+{
+  "sdui": 9,
+  "id": "search-nothing-tv",
+  "title": "A search that finds nothing says so",
+  "checks": [
+    "One message, not a row for each kind of thing"
+  ],
+  "input": {
+    "page": {
+      "id": "search",
+      "kind": "search",
+      "title": "Search",
+      "icon": "search",
+      "sections": [
+        {
+          "id": "q",
+          "component": "SearchBox",
+          "props": {
+            "autofocus": true,
+            "placeholder": "Films, shows, music, books, games, people, channels"
+          }
+        },
+        {
+          "id": "recent",
+          "component": "List",
+          "props": {
+            "empty": "hide",
+            "title": "Recent searches"
+          },
+          "source": {
+            "type": "recentSearches"
+          },
+          "when": {
+            "not": {
+              "flag": "hasQuery"
+            }
+          }
+        },
+        {
+          "id": "forget",
+          "component": "Button",
+          "props": {
+            "icon": "history",
+            "label": "Clear recent searches",
+            "op": "search.forgetRecent",
+            "variant": "ghost"
+          },
+          "when": {
+            "flag": "hasRecentSearches"
+          }
+        },
+        {
+          "id": "idle",
+          "component": "Text",
+          "props": {
+            "role": "caption",
+            "text": "Type at least two letters to search every library you can open. A letter or two wrong still finds it; year:1999 narrows it to a year."
+          },
+          "when": {
+            "not": {
+              "flag": "hasQuery"
+            }
+          }
+        },
+        {
+          "id": "narrow",
+          "component": "FilterBar",
+          "props": {
+            "fields": [
+              "year"
+            ],
+            "showCount": false,
+            "sorts": []
+          },
+          "when": {
+            "flag": "hasQuery"
+          }
+        },
+        {
+          "id": "scope",
+          "component": "Tabs",
+          "props": {
+            "default": "all",
+            "style": "segments"
+          },
+          "when": {
+            "flag": "hasQuery"
+          },
+          "children": [
+            {
+              "id": "all",
+              "component": "Tab",
+              "props": {
+                "label": "Everything"
+              },
+              "children": [
+                {
+                  "id": "found",
+                  "component": "Shelf",
+                  "props": {
+                    "seeAll": "never",
+                    "title": "{each}",
+                    "empty": "message",
+                    "emptyText": "Nothing here matches that.",
+                    "emptyHint": "Check the spelling, or search for fewer words."
+                  },
+                  "source": {
+                    "filterable": true,
+                    "group": "$each",
+                    "limit": 24,
+                    "query": "$query",
+                    "type": "search"
+                  },
+                  "repeat": {
+                    "over": "searchGroups"
+                  }
+                }
+              ]
+            },
+            {
+              "id": "movies",
+              "component": "Tab",
+              "props": {
+                "icon": "movie",
+                "label": "Films"
+              },
+              "children": [
+                {
+                  "id": "found-movies",
+                  "component": "Shelf",
+                  "props": {
+                    "seeAll": "never",
+                    "title": "{each}",
+                    "empty": "message",
+                    "emptyText": "Nothing here matches that.",
+                    "emptyHint": "Check the spelling, or search for fewer words."
+                  },
+                  "source": {
+                    "filterable": true,
+                    "group": "$each",
+                    "limit": 24,
+                    "query": "$query",
+                    "type": "search"
+                  },
+                  "repeat": {
+                    "over": "searchGroups",
+                    "kinds": [
+                      "films",
+                      "videos"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "id": "shows",
+              "component": "Tab",
+              "props": {
+                "icon": "show",
+                "label": "Shows"
+              },
+              "children": [
+                {
+                  "id": "found-shows",
+                  "component": "Shelf",
+                  "props": {
+                    "seeAll": "never",
+                    "title": "{each}",
+                    "empty": "message",
+                    "emptyText": "Nothing here matches that.",
+                    "emptyHint": "Check the spelling, or search for fewer words."
+                  },
+                  "source": {
+                    "filterable": true,
+                    "group": "$each",
+                    "limit": 24,
+                    "query": "$query",
+                    "type": "search"
+                  },
+                  "repeat": {
+                    "over": "searchGroups",
+                    "kinds": [
+                      "shows",
+                      "episodes"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "id": "music",
+              "component": "Tab",
+              "props": {
+                "icon": "music",
+                "label": "Music"
+              },
+              "children": [
+                {
+                  "id": "found-music",
+                  "component": "Shelf",
+                  "props": {
+                    "seeAll": "never",
+                    "title": "{each}",
+                    "empty": "message",
+                    "emptyText": "Nothing here matches that.",
+                    "emptyHint": "Check the spelling, or search for fewer words."
+                  },
+                  "source": {
+                    "filterable": true,
+                    "group": "$each",
+                    "limit": 24,
+                    "query": "$query",
+                    "type": "search"
+                  },
+                  "repeat": {
+                    "over": "searchGroups",
+                    "kinds": [
+                      "artists",
+                      "albums",
+                      "songs",
+                      "karaoke",
+                      "audiobooks",
+                      "podcasts",
+                      "radio"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "id": "books",
+              "component": "Tab",
+              "props": {
+                "icon": "book",
+                "label": "Books"
+              },
+              "children": [
+                {
+                  "id": "found-books",
+                  "component": "Shelf",
+                  "props": {
+                    "seeAll": "never",
+                    "title": "{each}",
+                    "empty": "message",
+                    "emptyText": "Nothing here matches that.",
+                    "emptyHint": "Check the spelling, or search for fewer words."
+                  },
+                  "source": {
+                    "filterable": true,
+                    "group": "$each",
+                    "limit": 24,
+                    "query": "$query",
+                    "type": "search"
+                  },
+                  "repeat": {
+                    "over": "searchGroups",
+                    "kinds": [
+                      "books",
+                      "comics",
+                      "audiobooks"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "id": "games",
+              "component": "Tab",
+              "props": {
+                "icon": "game",
+                "label": "Games"
+              },
+              "children": [
+                {
+                  "id": "found-games",
+                  "component": "Shelf",
+                  "props": {
+                    "seeAll": "never",
+                    "title": "{each}",
+                    "empty": "message",
+                    "emptyText": "Nothing here matches that.",
+                    "emptyHint": "Check the spelling, or search for fewer words."
+                  },
+                  "source": {
+                    "filterable": true,
+                    "group": "$each",
+                    "limit": 24,
+                    "query": "$query",
+                    "type": "search"
+                  },
+                  "repeat": {
+                    "over": "searchGroups",
+                    "kinds": [
+                      "games"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "id": "photos",
+              "component": "Tab",
+              "props": {
+                "icon": "photo",
+                "label": "Photos"
+              },
+              "children": [
+                {
+                  "id": "found-photos",
+                  "component": "Shelf",
+                  "props": {
+                    "seeAll": "never",
+                    "title": "{each}",
+                    "empty": "message",
+                    "emptyText": "Nothing here matches that.",
+                    "emptyHint": "Check the spelling, or search for fewer words."
+                  },
+                  "source": {
+                    "filterable": true,
+                    "group": "$each",
+                    "limit": 24,
+                    "query": "$query",
+                    "type": "search"
+                  },
+                  "repeat": {
+                    "over": "searchGroups",
+                    "kinds": [
+                      "photos"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "id": "people-tab",
+              "component": "Tab",
+              "props": {
+                "icon": "users",
+                "label": "People"
+              },
+              "children": [
+                {
+                  "id": "found-people",
+                  "component": "Shelf",
+                  "props": {
+                    "seeAll": "never",
+                    "title": "{each}",
+                    "empty": "message",
+                    "emptyText": "Nothing here matches that.",
+                    "emptyHint": "Check the spelling, or search for fewer words."
+                  },
+                  "source": {
+                    "filterable": true,
+                    "group": "$each",
+                    "limit": 24,
+                    "query": "$query",
+                    "type": "search"
+                  },
+                  "repeat": {
+                    "over": "searchGroups",
+                    "kinds": [
+                      "people"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "id": "tv",
+              "component": "Tab",
+              "props": {
+                "icon": "live",
+                "label": "Live TV"
+              },
+              "when": {
+                "can": "liveTv"
+              },
+              "children": [
+                {
+                  "id": "found-channels",
+                  "component": "Shelf",
+                  "props": {
+                    "seeAll": "never",
+                    "title": "{each}",
+                    "empty": "message",
+                    "emptyText": "Nothing here matches that.",
+                    "emptyHint": "Check the spelling, or search for fewer words."
+                  },
+                  "source": {
+                    "filterable": true,
+                    "group": "$each",
+                    "limit": 24,
+                    "query": "$query",
+                    "type": "search"
+                  },
+                  "repeat": {
+                    "over": "searchGroups",
+                    "kinds": [
+                      "channels"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "request": {
+      "now": "2026-11-11T19:30:00Z",
+      "profileKind": "adult",
+      "userName": "Sam",
+      "serverName": "Den",
+      "canPersonalise": true,
+      "locale": "en-GB",
+      "libraryKinds": [
+        "movies",
+        "shows",
+        "music",
+        "games"
+      ],
+      "features": [
+        "live-tv",
+        "recommendations",
+        "music"
+      ],
+      "formFactor": "tv",
+      "platform": "tvos",
+      "flags": {
+        "hasQuery": true
+      },
+      "vars": {
+        "query": "zzz"
+      }
+    },
+    "data": {
+      "sources": []
+    }
+  },
+  "expected": {}
+}

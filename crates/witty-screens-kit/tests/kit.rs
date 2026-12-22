@@ -182,6 +182,19 @@ fn a_module_view_needs_sections_for_apps_without_web_views() {
     assert!(!found.is_empty(), "a view the module's manifest doesn't declare is refused");
 }
 
+/// A screens file a server would refuse for its size is refused here first, and one that just fits isn't.
+#[test]
+fn a_screens_file_has_a_largest_size() {
+    let module = json!({"sdui": witty_screens::VERSION, "module": "madeup"}).to_string();
+    let most = witty_screens::limits::MODULE_BYTES;
+    let fits = format!("{module}{}", " ".repeat(most - module.len()));
+    let (file, _) = witty_screens_kit::read("screens.json", &fits, Default::default());
+    assert!(file.is_some());
+    let (file, found) = witty_screens_kit::read("screens.json", &format!("{fits} "), Default::default());
+    assert!(file.is_none());
+    assert_eq!(found.iter().map(|d| d.code.to_string()).collect::<Vec<_>>(), ["SD1020"]);
+}
+
 #[test]
 fn a_renderer_lays_its_frame_out_as_the_golden_frames_say() {
     let golden = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../schemas/sdui/9"));

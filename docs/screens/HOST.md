@@ -11,6 +11,31 @@
    from them during the render, so a section that isn't for someone never leaves the server.
 4. Check permission again when a command runs. A button that isn't shown is no protection.
 
+## What each source leaves out
+
+The library shows whatever a source gives, so a title someone can't open must never be in an answer: not its
+name, not its picture, not a count that includes it. When the server can't tell whether someone may open
+something, such as a rating it doesn't know for a person with limits, it is left out.
+
+| Source or list | What it must leave out |
+|---|---|
+| A module's source with `home` | The host filters what the module answers, item by item, as it does for every module source. A module that is off, or not for this person, isn't asked. One with `parental` has a row only when `RenderContext::switches_on` holds `<module>.<switch>`: fill it with the switches that are on for this person. |
+| `games` | Games over the person's limits, and all of them when games aren't allowed. The `platform` filter's choices count only what is left. |
+| `playlists` | Other people's private lists, and lists with nothing this person can play. The number of songs, the picture and the length are those of the songs they can play. |
+| `musicVideos` | Videos over the person's limits. The flag `hasMusicVideos` is about the ones that are left. |
+| `brands` | A studio, network or service with no title this person can open. Its count is of the titles they can. |
+| `categories` (a repeat) | A category with no title this person can open: its name alone can say too much. |
+| `collections` and `continueWatching` with `library` | The same as without it. A collection's picture is never made of titles that were left out. |
+| `facts`, `notes`, `scenes`, `itemTask` | Everything, when the person can't open the title itself: answer not found, not an empty list. |
+| `facts` | Paths, file names and hosts, for anyone but an administrator. Names of other titles the person can't open. |
+| `scenes` | Stills when the server has none; never a placeholder that names a scene. The `play` action, for someone who may see the title and not play it. |
+| `itemTask` | Everything, for anyone but an administrator. |
+
+- `hasShelves` and `hasMusicVideos` are false unless the server worked them out for this person.
+- `queue.play` puts only what the person can open and play in the queue, and checks it again when it runs:
+  the page's button is no permission. With nothing left it answers with an error and leaves the queue alone.
+- An error's words never name what was left out.
+
 ## Module files
 
 1. Refuse a file that `validate_module` finds an error in, and say which.

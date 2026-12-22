@@ -1,0 +1,792 @@
+{
+  "sdui": 9,
+  "id": "library-music-covers-tv",
+  "title": "A music library as a cover flow",
+  "checks": [
+    "The first cover is large and in the middle, the next one smaller beside it, and its name is under it"
+  ],
+  "input": {
+    "page": {
+      "id": "library-music",
+      "kind": "library",
+      "title": "{library}",
+      "icon": "music",
+      "match": {
+        "libraryKind": "music"
+      },
+      "scope": "wittymusic",
+      "sections": [
+        {
+          "id": "played",
+          "component": "Shelf",
+          "props": {
+            "title": "Recently played"
+          },
+          "source": {
+            "library": "$library",
+            "limit": 15,
+            "sort": "played",
+            "type": "albums"
+          }
+        },
+        {
+          "id": "views",
+          "component": "Tabs",
+          "props": {
+            "style": "segments"
+          },
+          "children": [
+            {
+              "id": "albums",
+              "component": "Tab",
+              "props": {
+                "icon": "album",
+                "label": "Albums"
+              },
+              "children": [
+                {
+                  "id": "albums-find",
+                  "component": "SearchBox",
+                  "props": {
+                    "placeholder": "Find an album",
+                    "target": "albums-grid"
+                  }
+                },
+                {
+                  "id": "albums-filters",
+                  "component": "FilterBar",
+                  "props": {
+                    "fields": [
+                      "genre"
+                    ],
+                    "sorts": [
+                      "title"
+                    ],
+                    "ownSorts": [
+                      {
+                        "value": "artist",
+                        "label": "Artist"
+                      },
+                      {
+                        "value": "year",
+                        "label": "Release date",
+                        "descFirst": true
+                      },
+                      {
+                        "value": "added",
+                        "label": "Date added",
+                        "descFirst": true
+                      },
+                      {
+                        "value": "plays",
+                        "label": "Most played",
+                        "descFirst": true
+                      }
+                    ],
+                    "target": "albums-grid"
+                  }
+                },
+                {
+                  "id": "albums-grid",
+                  "component": "Grid",
+                  "props": {
+                    "empty": "message",
+                    "emptyText": "No albums here."
+                  },
+                  "source": {
+                    "filterable": true,
+                    "library": "$library",
+                    "sort": "title",
+                    "type": "albums"
+                  }
+                }
+              ]
+            },
+            {
+              "id": "artists",
+              "component": "Tab",
+              "props": {
+                "icon": "artist",
+                "label": "Artists"
+              },
+              "children": [
+                {
+                  "id": "artists-find",
+                  "component": "SearchBox",
+                  "props": {
+                    "placeholder": "Find an artist",
+                    "target": "artists-grid"
+                  }
+                },
+                {
+                  "id": "artists-filters",
+                  "component": "FilterBar",
+                  "props": {
+                    "fields": [],
+                    "sorts": [],
+                    "ownSorts": [
+                      {
+                        "value": "title",
+                        "label": "Name"
+                      },
+                      {
+                        "value": "albums",
+                        "label": "Most albums",
+                        "descFirst": true
+                      }
+                    ],
+                    "target": "artists-grid"
+                  }
+                },
+                {
+                  "id": "artists-grid",
+                  "component": "Grid",
+                  "props": {
+                    "empty": "message",
+                    "emptyText": "No artists here."
+                  },
+                  "source": {
+                    "filterable": true,
+                    "library": "$library",
+                    "type": "artists"
+                  }
+                }
+              ]
+            },
+            {
+              "id": "songs",
+              "component": "Tab",
+              "props": {
+                "icon": "music",
+                "label": "Songs"
+              },
+              "children": [
+                {
+                  "id": "which",
+                  "component": "Tabs",
+                  "props": {
+                    "style": "segments"
+                  },
+                  "children": [
+                    {
+                      "id": "all-songs",
+                      "component": "Tab",
+                      "props": {
+                        "label": "All songs"
+                      },
+                      "children": [
+                        {
+                          "id": "all-songs-find",
+                          "component": "SearchBox",
+                          "props": {
+                            "placeholder": "Find a song",
+                            "target": "all-songs-list"
+                          }
+                        },
+                        {
+                          "id": "all-songs-filters",
+                          "component": "FilterBar",
+                          "props": {
+                            "fields": [
+                              "genre"
+                            ],
+                            "sorts": [
+                              "added",
+                              "title"
+                            ],
+                            "ownSorts": [
+                              {
+                                "value": "artist",
+                                "label": "Artist"
+                              },
+                              {
+                                "value": "album",
+                                "label": "Album"
+                              },
+                              {
+                                "value": "year",
+                                "label": "Year",
+                                "descFirst": true
+                              },
+                              {
+                                "value": "length",
+                                "label": "Length"
+                              }
+                            ],
+                            "target": "all-songs-list"
+                          }
+                        },
+                        {
+                          "id": "all-songs-list",
+                          "component": "List",
+                          "props": {
+                            "empty": "message",
+                            "emptyText": "No songs here."
+                          },
+                          "source": {
+                            "filterable": true,
+                            "library": "$library",
+                            "type": "songs",
+                            "view": "all"
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "id": "liked-songs",
+                      "component": "Tab",
+                      "props": {
+                        "label": "Liked"
+                      },
+                      "children": [
+                        {
+                          "id": "liked-songs-find",
+                          "component": "SearchBox",
+                          "props": {
+                            "placeholder": "Find a song",
+                            "target": "liked-songs-list"
+                          }
+                        },
+                        {
+                          "id": "liked-songs-filters",
+                          "component": "FilterBar",
+                          "props": {
+                            "fields": [
+                              "genre"
+                            ],
+                            "sorts": [
+                              "added",
+                              "title"
+                            ],
+                            "ownSorts": [
+                              {
+                                "value": "artist",
+                                "label": "Artist"
+                              },
+                              {
+                                "value": "album",
+                                "label": "Album"
+                              },
+                              {
+                                "value": "year",
+                                "label": "Year",
+                                "descFirst": true
+                              },
+                              {
+                                "value": "length",
+                                "label": "Length"
+                              }
+                            ],
+                            "target": "liked-songs-list"
+                          }
+                        },
+                        {
+                          "id": "liked-songs-list",
+                          "component": "List",
+                          "props": {
+                            "empty": "message",
+                            "emptyText": "No liked songs yet. Press the heart on a song to keep it here."
+                          },
+                          "source": {
+                            "filterable": true,
+                            "library": "$library",
+                            "type": "songs",
+                            "view": "liked"
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "id": "most-played",
+                      "component": "Tab",
+                      "props": {
+                        "label": "Most played"
+                      },
+                      "children": [
+                        {
+                          "id": "most-played-find",
+                          "component": "SearchBox",
+                          "props": {
+                            "placeholder": "Find a song",
+                            "target": "most-played-list"
+                          }
+                        },
+                        {
+                          "id": "most-played-filters",
+                          "component": "FilterBar",
+                          "props": {
+                            "fields": [
+                              "genre"
+                            ],
+                            "sorts": [],
+                            "ownSorts": [],
+                            "target": "most-played-list"
+                          }
+                        },
+                        {
+                          "id": "most-played-list",
+                          "component": "List",
+                          "props": {
+                            "empty": "message",
+                            "emptyText": "Nothing played yet."
+                          },
+                          "source": {
+                            "filterable": true,
+                            "library": "$library",
+                            "type": "songs",
+                            "view": "played"
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "id": "played-lately",
+                      "component": "Tab",
+                      "props": {
+                        "label": "Played lately"
+                      },
+                      "children": [
+                        {
+                          "id": "played-lately-find",
+                          "component": "SearchBox",
+                          "props": {
+                            "placeholder": "Find a song",
+                            "target": "played-lately-list"
+                          }
+                        },
+                        {
+                          "id": "played-lately-filters",
+                          "component": "FilterBar",
+                          "props": {
+                            "fields": [
+                              "genre"
+                            ],
+                            "sorts": [],
+                            "ownSorts": [],
+                            "target": "played-lately-list"
+                          }
+                        },
+                        {
+                          "id": "played-lately-list",
+                          "component": "List",
+                          "props": {
+                            "empty": "message",
+                            "emptyText": "Nothing played yet."
+                          },
+                          "source": {
+                            "filterable": true,
+                            "library": "$library",
+                            "type": "songs",
+                            "view": "recent"
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "id": "newest-songs",
+                      "component": "Tab",
+                      "props": {
+                        "label": "Newest"
+                      },
+                      "children": [
+                        {
+                          "id": "newest-songs-find",
+                          "component": "SearchBox",
+                          "props": {
+                            "placeholder": "Find a song",
+                            "target": "newest-songs-list"
+                          }
+                        },
+                        {
+                          "id": "newest-songs-filters",
+                          "component": "FilterBar",
+                          "props": {
+                            "fields": [
+                              "genre"
+                            ],
+                            "sorts": [],
+                            "ownSorts": [],
+                            "target": "newest-songs-list"
+                          }
+                        },
+                        {
+                          "id": "newest-songs-list",
+                          "component": "List",
+                          "props": {
+                            "empty": "message",
+                            "emptyText": "No songs here."
+                          },
+                          "source": {
+                            "filterable": true,
+                            "library": "$library",
+                            "type": "songs",
+                            "view": "newest"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "playlists",
+              "component": "Tab",
+              "props": {
+                "icon": "list",
+                "label": "Playlists"
+              },
+              "children": [
+                {
+                  "id": "playlists-find",
+                  "component": "SearchBox",
+                  "props": {
+                    "placeholder": "Find a playlist",
+                    "target": "playlists-grid"
+                  }
+                },
+                {
+                  "id": "playlists-filters",
+                  "component": "FilterBar",
+                  "props": {
+                    "fields": [],
+                    "sorts": [],
+                    "ownSorts": [
+                      {
+                        "value": "title",
+                        "label": "Name"
+                      },
+                      {
+                        "value": "added",
+                        "label": "Newest",
+                        "descFirst": true
+                      }
+                    ],
+                    "target": "playlists-grid"
+                  }
+                },
+                {
+                  "id": "playlists-grid",
+                  "component": "Grid",
+                  "props": {
+                    "empty": "message",
+                    "emptyHint": "Add a song to a list and it appears here.",
+                    "emptyText": "No playlists here."
+                  },
+                  "source": {
+                    "filterable": true,
+                    "library": "$library",
+                    "type": "playlists"
+                  }
+                }
+              ]
+            },
+            {
+              "id": "music-videos",
+              "component": "Tab",
+              "props": {
+                "icon": "video",
+                "label": "Music videos"
+              },
+              "when": {
+                "flag": "hasMusicVideos"
+              },
+              "children": [
+                {
+                  "id": "music-videos-find",
+                  "component": "SearchBox",
+                  "props": {
+                    "placeholder": "Find a music video",
+                    "target": "music-videos-grid"
+                  }
+                },
+                {
+                  "id": "music-videos-filters",
+                  "component": "FilterBar",
+                  "props": {
+                    "fields": [],
+                    "sorts": [
+                      "title",
+                      "added",
+                      "year"
+                    ],
+                    "ownSorts": [
+                      {
+                        "value": "artist",
+                        "label": "Artist"
+                      }
+                    ],
+                    "target": "music-videos-grid"
+                  }
+                },
+                {
+                  "id": "music-videos-grid",
+                  "component": "Grid",
+                  "props": {
+                    "empty": "message",
+                    "emptyText": "No music videos here."
+                  },
+                  "source": {
+                    "filterable": true,
+                    "library": "$library",
+                    "type": "musicVideos"
+                  }
+                }
+              ]
+            },
+            {
+              "id": "covers",
+              "component": "Tab",
+              "props": {
+                "icon": "album",
+                "label": "Cover flow"
+              },
+              "children": [
+                {
+                  "id": "cover-flow",
+                  "component": "Carousel",
+                  "props": {
+                    "cardSize": "l",
+                    "empty": "message",
+                    "emptyText": "No albums yet."
+                  },
+                  "source": {
+                    "library": "$library",
+                    "sort": "artist",
+                    "type": "albums"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "actions": [
+        {
+          "id": "play-all",
+          "component": "Button",
+          "props": {
+            "icon": "play",
+            "item": "$library",
+            "label": "Play all",
+            "op": "queue.play"
+          }
+        },
+        {
+          "id": "shuffle-all",
+          "component": "Button",
+          "props": {
+            "icon": "shuffle",
+            "item": "$library",
+            "label": "Shuffle",
+            "op": "queue.play",
+            "params": {
+              "shuffle": true
+            },
+            "variant": "secondary"
+          }
+        }
+      ]
+    },
+    "request": {
+      "now": "2026-11-11T19:30:00Z",
+      "profileKind": "adult",
+      "userName": "Sam",
+      "serverName": "Den",
+      "canPersonalise": true,
+      "locale": "en-GB",
+      "libraryKinds": [
+        "movies",
+        "shows",
+        "music",
+        "games"
+      ],
+      "features": [
+        "live-tv",
+        "recommendations",
+        "music"
+      ],
+      "formFactor": "tv",
+      "platform": "tvos",
+      "modules": [
+        "wittymusic"
+      ],
+      "vars": {
+        "library": "3",
+        "libraryKind": "music",
+        "libraryName": "Music"
+      },
+      "params": {
+        "tab": "covers"
+      }
+    },
+    "data": {
+      "sources": [
+        {
+          "match": {
+            "type": "albums"
+          },
+          "items": [
+            {
+              "id": "album-3-1",
+              "kind": "album",
+              "title": "Album 1",
+              "subtitle": "The Examples",
+              "year": 2001,
+              "artist": "The Examples",
+              "count": 10,
+              "images": {
+                "square": "/api/items/5001/poster"
+              },
+              "route": "/album/3?artist=The+Examples&album=Album+1"
+            },
+            {
+              "id": "album-3-2",
+              "kind": "album",
+              "title": "Album 2",
+              "subtitle": "The Examples",
+              "year": 2002,
+              "artist": "The Examples",
+              "count": 10,
+              "images": {
+                "square": "/api/items/5002/poster"
+              },
+              "route": "/album/3?artist=The+Examples&album=Album+2"
+            },
+            {
+              "id": "album-3-3",
+              "kind": "album",
+              "title": "Album 3",
+              "subtitle": "The Examples",
+              "year": 2003,
+              "artist": "The Examples",
+              "count": 10,
+              "images": {
+                "square": "/api/items/5003/poster"
+              },
+              "route": "/album/3?artist=The+Examples&album=Album+3"
+            },
+            {
+              "id": "album-3-4",
+              "kind": "album",
+              "title": "Album 4",
+              "subtitle": "The Examples",
+              "year": 2004,
+              "artist": "The Examples",
+              "count": 10,
+              "images": {
+                "square": "/api/items/5004/poster"
+              },
+              "route": "/album/3?artist=The+Examples&album=Album+4"
+            },
+            {
+              "id": "album-3-5",
+              "kind": "album",
+              "title": "Album 5",
+              "subtitle": "The Examples",
+              "year": 2005,
+              "artist": "The Examples",
+              "count": 10,
+              "images": {
+                "square": "/api/items/5005/poster"
+              },
+              "route": "/album/3?artist=The+Examples&album=Album+5"
+            },
+            {
+              "id": "album-3-6",
+              "kind": "album",
+              "title": "Album 6",
+              "subtitle": "The Examples",
+              "year": 2006,
+              "artist": "The Examples",
+              "count": 10,
+              "images": {
+                "square": "/api/items/5006/poster"
+              },
+              "route": "/album/3?artist=The+Examples&album=Album+6"
+            },
+            {
+              "id": "album-3-7",
+              "kind": "album",
+              "title": "Album 7",
+              "subtitle": "The Examples",
+              "year": 2007,
+              "artist": "The Examples",
+              "count": 10,
+              "images": {
+                "square": "/api/items/5007/poster"
+              },
+              "route": "/album/3?artist=The+Examples&album=Album+7"
+            },
+            {
+              "id": "album-3-8",
+              "kind": "album",
+              "title": "Album 8",
+              "subtitle": "The Examples",
+              "year": 2008,
+              "artist": "The Examples",
+              "count": 10,
+              "images": {
+                "square": "/api/items/5008/poster"
+              },
+              "route": "/album/3?artist=The+Examples&album=Album+8"
+            },
+            {
+              "id": "album-3-9",
+              "kind": "album",
+              "title": "Album 9",
+              "subtitle": "The Examples",
+              "year": 2009,
+              "artist": "The Examples",
+              "count": 10,
+              "images": {
+                "square": "/api/items/5009/poster"
+              },
+              "route": "/album/3?artist=The+Examples&album=Album+9"
+            }
+          ]
+        },
+        {
+          "match": {
+            "type": "playlists"
+          },
+          "items": [
+            {
+              "id": "p1",
+              "kind": "collection",
+              "title": "Sunday morning",
+              "subtitle": "24 songs",
+              "route": "/collection/p1"
+            },
+            {
+              "id": "p2",
+              "kind": "collection",
+              "title": "Long drives",
+              "subtitle": "61 songs",
+              "route": "/collection/p2"
+            }
+          ]
+        },
+        {
+          "match": {
+            "type": "musicVideos"
+          },
+          "items": [
+            {
+              "id": "901",
+              "kind": "video",
+              "title": "Song 1",
+              "subtitle": "Artist 1",
+              "runtimeSec": 214,
+              "images": {
+                "still": "/api/items/901/still"
+              },
+              "route": "/item/901"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "expected": {}
+}

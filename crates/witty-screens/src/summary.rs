@@ -14,8 +14,8 @@ pub const SUMMARY_PAGES: usize = crate::limits::MODULE_PAGES;
 pub const SUMMARY_NAVIGATION: usize = 16;
 /// The most presets a summary lists.
 pub const SUMMARY_PRESETS: usize = 32;
-/// The most data sources a summary counts.
-pub const SUMMARY_SOURCES: usize = 64;
+/// The most data sources a summary counts: all a module may add.
+pub const SUMMARY_SOURCES: usize = crate::limits::MODULE_SOURCES;
 /// The most inserts a summary counts.
 pub const SUMMARY_INSERTS: usize = 32;
 /// The most characters of a page's title.

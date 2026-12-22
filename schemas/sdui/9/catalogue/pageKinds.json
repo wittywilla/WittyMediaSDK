@@ -44,6 +44,7 @@
       "audio",
       "subtitle",
       "audioFormat",
+      "platform",
       "format",
       "reading",
       "edition",

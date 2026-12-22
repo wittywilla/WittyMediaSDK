@@ -500,6 +500,16 @@ class Place {
     const rows = (s.scrollers ?? []).map((r) => {
       const inside = el('div', { className: 'in' })
       const n = el('div', { className: `row${r.down ? ' down' : ''}`, tabIndex: -1 }, inside)
+      // A carousel rests with a card in the middle: at every multiple of its step.
+      const every = s.snaps?.find((x) => s.scrollers[x.scroller] === r)?.every
+      if (every) {
+        n.classList.add('snaps')
+        for (let at = 0; at <= r.content - r.rect.w + 1; at += every) {
+          const rest = el('div', { className: 'rest' })
+          rest.style.insetInlineStart = `${at}px`
+          inside.append(rest)
+        }
+      }
       put(n, { x: r.rect.x - 12, y: r.rect.y - 12, w: r.rect.w + 24, h: r.rect.h + 24 })
       Object.assign(inside.style, r.down ? { height: `${r.content + 24}px` } : { width: `${Math.max(r.content, r.rect.w) + 24}px`, height: '100%' })
       if (r.from_right) n.dir = 'rtl'
@@ -743,7 +753,8 @@ class Place {
     const n = this.found(at)
     if (!n) return false
     n.focus({ preventScroll: true, focusVisible: true })
-    n.closest('.row') && n.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: still.matches ? 'auto' : 'smooth' })
+    const row = n.closest('.row')
+    row && n.scrollIntoView({ block: 'nearest', inline: row.classList.contains('snaps') ? 'center' : 'nearest', behavior: still.matches ? 'auto' : 'smooth' })
     return true
   }
 

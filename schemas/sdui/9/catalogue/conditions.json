@@ -349,6 +349,14 @@
       {
         "value": "screenTimeUp",
         "label": "The profile's screen time is over"
+      },
+      {
+        "value": "hasShelves",
+        "label": "The page's library has categories, studios or networks to show as shelves"
+      },
+      {
+        "value": "hasMusicVideos",
+        "label": "The page's music library has music videos the profile can open"
       }
     ]
   },

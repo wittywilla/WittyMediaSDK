@@ -17,7 +17,7 @@ What changed in WittyMediaSDK (WittyModule before), newest first. What changed b
 - **Actions that need the password:** a page command says `reauth: true` and a route `x-witty-confirm`. The app asks, the server checks, and the module and the view never have the password. Without it the answer is 403 WM4062 and the module isn't called; before, it was called with `cx.confirmed()` false.
 - **What a host can do:** `hello` has `can` (`cast`, `share`, `people`) for modules and views, and `witty.can()` asks it.
 - **The SDKs live in WittyMediaSDK.** The address is said once, in the workspace's Cargo.toml; templates and `witty new` take it from there.
-- **Larger modules:** a module's screens may have 96 pages and 256 commands, not 32 and 64, and a store lists every page (`limits::MODULE_PAGES`, `limits::MODULE_COMMANDS` in `witty-screens`).
+- **Larger modules:** a module's screens may have 96 pages, 256 commands and 128 data sources, not 32, 64 and 64, and a store lists every page (`limits::MODULE_PAGES`, `MODULE_COMMANDS` and `MODULE_SOURCES` in `witty-screens`). A screens file over 1 MB is refused by `witty check` (SD1020) and by `WittyHost` (WM5015), as a server does.
 - **The guide follows the theme:** without a look of its own it takes the chosen theme's `tvTheme`, then the app look's, and was always modern before. `tv_look` (`tvLook` in the browser) says it for everything that shows channels.
 - **Packing:** `witty pack` takes the file `extends.diagnose.options` names.
 - **Tables, logs, progress, codes and countdowns:** `Table`, `LogView`, `Progress`, `Code` and `Countdown`, each from a source or written on the page. See [admin-screens.md](docs/screens/admin-screens.md).
