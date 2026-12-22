@@ -28,10 +28,14 @@
 //! A book, a comic or a paper is read in the module's own view, or drawn by the app with no web view at
 //! all: [`Place::book`] gives a [`Book`], whose pages are scenes too.
 //!
+//! With the `server` feature, [`server`] signs the app in to the person's own WittyMediaServer, and keeps
+//! copies of its books here. Without it the app has no code that reaches for the network.
+//!
 //! What only a server can do isn't on a page: a button, a row or a menu entry for it is left out.
 
 mod absent;
 mod act;
+mod aloud;
 mod book;
 mod config;
 mod core;
@@ -48,16 +52,19 @@ pub mod paths;
 mod place;
 mod play;
 mod queue;
+#[cfg(feature = "server")]
+pub mod server;
 mod shelf;
 mod visit;
 
 pub use crate::{
+    aloud::Sentence,
     book::{Book, Content, Hit, Turn},
     config::Folder,
     core::{App, Setup},
     data::{FORMAT, FileIs, Kept, KeptItem, Of, Reached, Taken, VERSION, file_is},
     door::Door,
-    draw::{Drawn, Guided, Look, Moved, Picked, Seen},
+    draw::{BookStyle, Drawn, Guided, Letters, Lines, Look, Margins, Moved, Picked, Seen},
     event::{Event, Events, Note},
     lock::{Lock, Refused, hand_over},
     marks::{Mark, Stroke, Tool},

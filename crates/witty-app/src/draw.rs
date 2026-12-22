@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use witty_screens::{
     Action, DockScene, Document, Frame, FrameState, GuideGo, GuideMove, Menu, Node, PropsExt, Rereads, ServerName, Shell, Stage,
-    scene::{Rect, Scene, Stop, TextMeasure, Theme, Towards, View, Window},
+    scene::{Family, Rect, Scene, Stop, TextMeasure, Theme, Towards, View, Window},
 };
 
 /// The window an app draws in, and what the person's system says of how they see and hear it.
@@ -42,6 +42,90 @@ pub struct Look {
     /// The theme the person chose, when it isn't the plain light or dark one.
     #[serde(skip)]
     pub wears: Option<std::sync::Arc<Theme>>,
+    /// How the books the app draws itself are set.
+    pub books: BookStyle,
+}
+
+/// How books are set. The person chooses it once, and every module's books have it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct BookStyle {
+    /// The letters of the text.
+    pub letters: Letters,
+    /// How much room there is around it. Pages that are pictures fill the window unless it is wide.
+    pub margins: Margins,
+    /// How far its lines are from each other.
+    pub lines: Lines,
+}
+
+/// The letters of a book's text. All of them come with the app.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Letters {
+    /// As in a printed book.
+    #[default]
+    Serif,
+    /// As the app's own words.
+    Plain,
+    /// Narrow ones, for more words on a line.
+    Narrow,
+    /// All as wide as each other.
+    Even,
+}
+
+/// The room around a book's text.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Margins {
+    /// Little, for a small window.
+    Slim,
+    /// As usual.
+    #[default]
+    Usual,
+    /// Much, and shorter lines.
+    Wide,
+}
+
+/// How far a book's lines are from each other.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Lines {
+    /// Close to each other.
+    Close,
+    /// As usual.
+    #[default]
+    Usual,
+    /// Far from each other, which some find easier to follow.
+    Open,
+}
+
+impl BookStyle {
+    pub(crate) fn family(self) -> Family {
+        match self.letters {
+            Letters::Serif => Family::Serif,
+            Letters::Plain => Family::Body,
+            Letters::Narrow => Family::Narrow,
+            Letters::Even => Family::Mono,
+        }
+    }
+
+    /// How high a line is, in heights of its letters.
+    pub(crate) fn leading(self) -> f32 {
+        match self.lines {
+            Lines::Close => 1.35,
+            Lines::Usual => 1.55,
+            Lines::Open => 1.9,
+        }
+    }
+
+    /// The room at the edge of a window of this width, and the longest line in heights of its letters.
+    pub(crate) fn room(self, width: f32) -> (f32, f32) {
+        match self.margins {
+            Margins::Slim => ((width * 0.03).clamp(8.0, 32.0), 44.0),
+            Margins::Usual => ((width * 0.06).clamp(16.0, 64.0), 36.0),
+            Margins::Wide => ((width * 0.12).clamp(24.0, 128.0), 30.0),
+        }
+    }
 }
 
 impl Look {

@@ -151,6 +151,28 @@ colours of everything else. `Place::book()` gives a `Book`, or nothing when the 
   keeps a line. It is kept as the module's view keeps it, in heights of the text or points of the page, so it moves with the words.
   A page takes it when `reader.info` says its `sizes` (`takes_ink()`).
 
+- `Look.books` is the person's own choice of letters, margins and space between lines (`BookStyle`). An app keeps it once, for every
+  module it runs. Pages that are pictures only get an edge when the margins are wide.
+- `reads_aloud()` says whether it has words to read. `sentence()` gives the one to begin with (what is selected, else the first of the
+  page), `beside(sentence, after)` the next or the one before, and `say(sentence)` marks it, turns to it and keeps the place. The app has
+  the voice: these make no sound. `Sentence::language` and `Book::language()` are what the chapter says. A PDF has no words here, as no call gives them.
+
+### Books of a server
+
+With the feature `server`, `witty_app::server` reads the books of the person's own WittyMediaServer, by its client API (`/api/v2`).
+
+- `find(address)` gives a `Known`, which the app keeps with its other things. It has the server's key, so show its `fingerprint` and let the
+  person say whether the server is theirs. `Known::pair` gives the code to show, and `Known::claim` says every three seconds
+  whether it was approved. The app never asks for a password.
+- The `Token` goes in the system's store for secrets with `Keys`, and nowhere else. When the store refuses it, the sign-in lasts as long as
+  the app runs. It is sent only to a machine that has just proved that it has the key, and unencrypted only on the person's own network.
+- `Server::books`, `about` and `picture` fill the pages. `copy` and `fetch` bring a book here, going on where a download stopped.
+- `renew` says until when each copy may be read. One that is `Gone` has to be deleted, and one that ran out may not be opened until the server
+  was asked. `reached` and `reach` read and keep the place.
+
+The server's API doesn't say when a place was kept, so two devices that both read on can't be put in order. Neither does a list of its
+books say who wrote one, or which file it is: `about` does, one book at a time.
+
 ### More than one module
 
 An `App` runs one module. An app that needs several, such as one that reads books, comics and papers, starts one `App` for each, with a
