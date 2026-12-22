@@ -306,8 +306,7 @@
         "label": "Step",
         "required": true
       }
-    ],
-    "pending": true
+    ]
   },
   {
     "op": "setup.done",
@@ -326,8 +325,7 @@
         "label": "Step",
         "required": true
       }
-    ],
-    "pending": true
+    ]
   },
   {
     "op": "settings.save",
@@ -358,7 +356,6 @@
         "label": "Values",
         "required": true
       }
-    ],
-    "pending": true
+    ]
   }
 ]
