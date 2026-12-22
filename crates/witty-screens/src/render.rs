@@ -600,8 +600,13 @@ impl<'a> Renderer<'a> {
         }
         // The profile's spacing for every page, then this page's own choice over it.
         l = l.with_density(&ctx.density);
-        let mut r =
-            Self { ctx, page, l: Rc::default(), eager: 0, asked: 0, clock: false,
+        let mut r = Self {
+            ctx,
+            page,
+            l: Rc::default(),
+            eager: 0,
+            asked: 0,
+            clock: false,
             waiting: 0,
             sort: None,
             ids: HashSet::new(),
@@ -1134,6 +1139,9 @@ impl<'a> Renderer<'a> {
                 for (k, v) in p.iter().filter(|(k, _)| !matches!(k.as_str(), "view" | "library")) {
                     n.props.insert(k.clone(), self.resolve_value(v));
                 }
+                if !module_of(p.text("view")).is_empty() {
+                    self.opened_with(&mut n.props);
+                }
                 true
             }
             "NativeView" => {
@@ -1143,6 +1151,25 @@ impl<'a> Renderer<'a> {
             }
             _ => false,
         })
+    }
+
+    /// Adds what the page was opened with, by the names its kind and its module's routes declare. What
+    /// the section says itself stays, and all of it stays within what a view may be opened with.
+    fn opened_with(&self, props: &mut Props) {
+        const MOST: usize = 4096;
+        let kind = crate::catalogue::page_kind(&self.page.kind).map_or(&[][..], |k| &k.params);
+        let routes = self.ctx.ui.map_or(&[][..], |ui| ui.routes()).iter().filter(|r| r.page == self.page.id);
+        let mut size = serde_json::to_string(props).map_or(MOST, |s| s.len());
+        for name in kind.iter().chain(routes.flat_map(|r| r.params.keys())) {
+            let value = first_of(&[self.ctx.param(name), self.ctx.var(name)]);
+            // The name, the value as it is written, two more quotes, a colon and a comma.
+            let more = name.len() + Value::from(value).to_string().len() + 4;
+            if value.is_empty() || props.contains_key(name) || name == "view" || size + more > MOST {
+                continue;
+            }
+            size += more;
+            props.insert(name.clone(), value.into());
+        }
     }
 
     /// Whether the app draws this view: one it has built in, or a module's web view when the app

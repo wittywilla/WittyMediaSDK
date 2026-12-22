@@ -394,7 +394,7 @@ fn a_module_chooses_the_card_style_of_a_kind_of_library() {
     assert_eq!(style("photos", Some(&modules), "own"), "photo");
     // A section's own choice wins over both.
     assert_eq!(style("games", Some(&modules), "set"), "poster");
-    let found = |v: serde_json::Value| validate_module(&ui(v), "wittyplay", &[]);
+    let found = |v: serde_json::Value| validate_module(&ui(v), "wittyplay", &[], &[]);
     assert!(found(serde_json::json!({"games": "case"})).is_empty());
     assert_eq!(found(serde_json::json!({"gadgets": "case", "games": "boxy"})).len(), 2);
 }
@@ -447,7 +447,7 @@ fn tv_module(routes: serde_json::Value) -> ModuleUi {
 fn a_module_route_opens_its_page_with_what_the_path_says() {
     let ui = tv_module(serde_json::json!([{"pattern": "/madeup-tv/watch/{key}", "page": "madeuptv-watch",
         "params": {"key": "{key}", "from": "?from", "to": "?to"}}]));
-    let issues = witty_screens::validate_module(&ui, "madeuptv", &[("player".into(), "Player".into())]);
+    let issues = witty_screens::validate_module(&ui, "madeuptv", &[("player".into(), "Player".into())], &[]);
     assert!(!witty_screens::has_errors(&issues), "{issues:?}");
     let set = ModuleSet::new(vec![ui]);
     let found = set.route("/madeup-tv/watch/7%2F2?from=1700000000&x=1").expect("its route");
@@ -466,7 +466,7 @@ fn a_module_route_takes_no_one_elses_path() {
         {"pattern": "/madeup-tv/{a}", "page": "home"},
         {"pattern": "/madeup-tv/watch/{key}", "page": "madeuptv-watch", "params": {"key": "{id}"}}
     ]));
-    let issues = witty_screens::validate_module(&bad, "madeuptv", &[]);
+    let issues = witty_screens::validate_module(&bad, "madeuptv", &[], &[]);
     let at: Vec<_> = issues.iter().map(|i| i.path.as_str()).collect();
     for want in ["/routes/0/pattern", "/routes/1/page", "/routes/2/params/key", "/corner/view"] {
         assert!(at.contains(&want), "{want} in {at:?}");
@@ -497,7 +497,7 @@ fn a_module_offers_a_whole_page() {
         {"id": "madeuptv-row", "label": "A row", "section": {"id": "madeuptv-row", "component": "Banner", "props": {"title": "Watch"}}}
     ]))
     .expect("presets");
-    let issues = witty_screens::validate_module(&ui, "madeuptv", &[("player".into(), "Player".into())]);
+    let issues = witty_screens::validate_module(&ui, "madeuptv", &[("player".into(), "Player".into())], &[]);
     assert!(!witty_screens::has_errors(&issues), "{issues:?}");
     let presets = ModuleSet::new(vec![ui.clone()]).presets();
     assert_eq!((presets[0].kind.as_str(), presets[0].page_kinds.as_slice()), ("page", ["home".to_string()].as_slice()));
@@ -507,7 +507,7 @@ fn a_module_offers_a_whole_page() {
     ui.presets[1].page = ui.presets[0].page.clone();
     ui.presets[0].page = None;
     ui.presets[0].section = None;
-    let issues = witty_screens::validate_module(&ui, "madeuptv", &[("player".into(), "Player".into())]);
+    let issues = witty_screens::validate_module(&ui, "madeuptv", &[("player".into(), "Player".into())], &[]);
     let paths: Vec<_> = issues.iter().filter(|i| i.severity == witty_screens::Severity::Error).map(|i| i.path.as_str()).collect();
     assert_eq!(paths, ["/presets/0", "/presets/1"], "{issues:?}");
 }
@@ -575,13 +575,13 @@ fn a_module_command_without_a_route_is_its_ui_command() {
         serde_json::from_value(serde_json::json!({"sdui": 9, "module": "madeuptv", "commands": [command]})).unwrap()
     };
     let plain = ui(serde_json::json!({"op": "madeuptv:guide.shift", "label": "Later", "description": "Moves the guide on."}));
-    let issues = witty_screens::validate_module(&plain, "madeuptv", &[]);
+    let issues = witty_screens::validate_module(&plain, "madeuptv", &[], &[]);
     assert!(!witty_screens::has_errors(&issues), "{issues:?}");
     let set = ModuleSet::new(vec![plain]);
     assert!(set.command("madeuptv:guide.shift").is_some_and(|c| c.ui_command()), "the command is kept");
     let bodied =
         ui(serde_json::json!({"op": "madeuptv:guide.shift", "label": "Later", "description": "Moves the guide on.", "body": "{}"}));
-    assert!(witty_screens::has_errors(&witty_screens::validate_module(&bodied, "madeuptv", &[])), "a body needs a route");
+    assert!(witty_screens::has_errors(&witty_screens::validate_module(&bodied, "madeuptv", &[], &[])), "a body needs a route");
 }
 
 /// The server's own commands are taken like the catalogue's, and a Button says what it does

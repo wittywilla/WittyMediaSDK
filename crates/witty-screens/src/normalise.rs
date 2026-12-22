@@ -222,6 +222,7 @@ fn describe(a: Option<&Action>) -> String {
     match a.kind.as_str() {
         "navigate" | "native" => format!("{} {}", a.kind, a.to),
         "play" if !a.params.flag("resume", true) => format!("play {} from the start", a.item),
+        "play" if !a.params.text("key").is_empty() => format!("play {}:{}", a.params.text("module"), a.params.text("key")),
         "play" if !a.url.is_empty() => format!("play {}", a.params.text_or("title", "stream")),
         "play" => format!("play {}", a.item),
         "external" => format!("external {}", a.url),
@@ -519,7 +520,10 @@ impl Normaliser<'_> {
                 e.named("grid", if title.is_empty() { self.word("schedule") } else { title });
                 e.cards = held;
                 e.buttons = objects(p, "sets").map(|s| starred(s, "label", "selected")).collect();
-                e.says("keys", &objects(p, "keys").map(|k| format!("{} {}", k.text("key"), k.text("label"))).collect::<Vec<_>>().join(" · "));
+                e.says(
+                    "keys",
+                    &objects(p, "keys").map(|k| format!("{} {}", k.text("key"), k.text("label"))).collect::<Vec<_>>().join(" · "),
+                );
             }
             "TimeRow" => {
                 e.named("row", &[p.text("number"), p.text("title")].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" "));
@@ -654,11 +658,8 @@ impl Normaliser<'_> {
                 // A covered code is never read out until it is asked for.
                 let covered = p.flag("covered", false) && !p.flag(crate::live::OPEN, false);
                 let code = p.text("text");
-                let spelt: String = if code.chars().count() <= 16 {
-                    code.chars().map(String::from).collect::<Vec<_>>().join(" ")
-                } else {
-                    code.into()
-                };
+                let spelt: String =
+                    if code.chars().count() <= 16 { code.chars().map(String::from).collect::<Vec<_>>().join(" ") } else { code.into() };
                 e.named("group", &join(&[p.text("label"), if covered { "" } else { &spelt }]));
                 e.says("label", p.text("label"));
                 e.says("text", if covered { "" } else { code });

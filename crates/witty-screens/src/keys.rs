@@ -55,7 +55,8 @@ pub(crate) fn given(mut a: Action, key: &str, value: impl Into<Value>) -> Action
     }
     let text = value.as_str().map_or_else(|| value.to_string(), str::to_owned);
     let (path, query) = a.to.split_once('?').unwrap_or((&a.to, ""));
-    let mut parts: Vec<String> = query.split('&').filter(|q| !q.is_empty() && q.split('=').next() != Some(key)).map(str::to_owned).collect();
+    let mut parts: Vec<String> =
+        query.split('&').filter(|q| !q.is_empty() && q.split('=').next() != Some(key)).map(str::to_owned).collect();
     parts.push(format!("{key}={}", query_escape(&text)));
     a.to = format!("{path}?{}", parts.join("&"));
     a

@@ -235,6 +235,7 @@ fn refine(defs: &mut Map<String, Value>) {
     }
     if let Some(a) = defs.get_mut("Action") {
         a["properties"]["type"]["enum"] = names(c.actions.iter().map(|a| a.kind.as_str()));
+        a["allOf"] = json!([when("type", "play", "params", "Play")]);
     }
     // A document draws the shapes; a page's settings may also take one (a FilterBar's own sorts).
     // What nothing refers to is swept out after.
@@ -246,6 +247,10 @@ fn refine(defs: &mut Map<String, Value>) {
         } else {
             defs.entry(s.name.clone()).or_insert(def);
         }
+    }
+    if let Some(q) = defs.get_mut("Play").map(|p| &mut p["properties"]["queue"]) {
+        q["type"] = "array".into();
+        q["items"] = json!({"oneOf": [{"type": "string"}, {"$ref": "#/$defs/Stream"}]});
     }
 }
 
