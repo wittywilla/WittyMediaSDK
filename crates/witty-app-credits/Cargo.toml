@@ -1,0 +1,19 @@
+[package]
+name = "witty-app-credits"
+description = "An app's own credits: made from cargo about and native.toml, embedded compressed, and unpacked for its screen"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+# It came from WittyMediaClient, under that repository's licence. Nothing a server or a module links may depend on it.
+license = "GPL-3.0-only"
+repository.workspace = true
+include = ["src/**", "LICENSE", "Cargo.toml"]
+
+[lints]
+workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+miniz_oxide = "0.9"
+toml = { version = "1", default-features = false, features = ["parse", "serde", "std"] }

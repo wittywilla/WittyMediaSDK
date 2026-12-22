@@ -7774,6 +7774,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "witty-app-credits"
+version = "0.10.0-alpha"
+dependencies = [
+ "miniz_oxide 0.9.1",
+ "serde",
+ "serde_json",
+ "toml",
+]
+
+[[package]]
 name = "witty-cli"
 version = "0.10.0-alpha"
 dependencies = [
@@ -7799,10 +7809,8 @@ dependencies = [
 name = "witty-credits"
 version = "0.10.0-alpha"
 dependencies = [
- "miniz_oxide 0.9.1",
  "serde",
  "serde_json",
- "toml",
 ]
 
 [[package]]
