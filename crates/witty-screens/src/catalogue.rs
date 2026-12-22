@@ -439,9 +439,9 @@ pub struct Catalogue {
     /// The keys of the remote.
     pub remote: Part<Value>,
     /// How much of each screen a television offers.
-    pub tv_levels: Part<Value>,
+    pub tv_levels: Part<crate::TvLevels>,
     /// The settings menu.
-    pub settings_menu: Part<Value>,
+    pub settings_menu: Part<crate::SettingsMenu>,
     /// The built-in pages.
     pub stock_pages: Part<Vec<Page>>,
     /// The built-in menu.
@@ -568,8 +568,8 @@ static PROFILES_PART: LazyLock<BTreeMap<String, Layout>> = LazyLock::new(|| part
 static THEME_PART: LazyLock<Value> = LazyLock::new(|| part!("theme"));
 static TV_THEMES_PART: LazyLock<Value> = LazyLock::new(|| part!("tvThemes"));
 static REMOTE_PART: LazyLock<Value> = LazyLock::new(|| part!("remote"));
-static TV_LEVELS_PART: LazyLock<Value> = LazyLock::new(|| part!("tvLevels"));
-static SETTINGS_MENU_PART: LazyLock<Value> = LazyLock::new(|| part!("settingsMenu"));
+static TV_LEVELS_PART: LazyLock<crate::TvLevels> = LazyLock::new(|| part!("tvLevels"));
+static SETTINGS_MENU_PART: LazyLock<crate::SettingsMenu> = LazyLock::new(|| part!("settingsMenu"));
 static STOCK_PAGES_PART: LazyLock<Vec<Page>> =
     LazyLock::new(|| stock_page_ids().map(|id| stock_page(id).expect("each stock page reads").clone()).collect());
 static STOCK_NAVIGATION_PART: LazyLock<Navigation> = LazyLock::new(|| part!("stockNavigation"));

@@ -112,7 +112,7 @@ fn a_look_that_is_not_allowed_is_passed_over() {
     assert_eq!(p.choose("", "retro", "tv"), "rail", "the server's for the form factor");
     assert_eq!(p.choose("retro", "paper", "tv"), "retro", "what is required needs no leave");
     assert_eq!(p.choose("gone", "gone", "phone"), "paper", "the first that is allowed");
-    assert_eq!(p.options().len(), 2);
+    assert_eq!(p.options("1", false).len(), 2);
     let wrong = ExperiencePolicy { allowed: vec!["papper".into()], ..ExperiencePolicy::default() };
     assert!(wrong.validate()[0].fix.contains("paper"));
 }

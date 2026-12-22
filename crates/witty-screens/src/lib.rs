@@ -41,10 +41,12 @@ mod rules;
 #[cfg(feature = "scene")]
 pub mod scene;
 mod settings;
+mod settings_menu;
 #[cfg(feature = "scene")]
 mod stage;
 mod summary;
 mod topshelf;
+mod tvlevels;
 #[cfg(feature = "tools")]
 mod validate;
 
@@ -73,10 +75,12 @@ pub use render::{
 pub use route::{Found, RouteSpec};
 pub use rules::*;
 pub use settings::*;
+pub use settings_menu::*;
 #[cfg(feature = "scene")]
 pub use stage::{DockScene, Stage, side_dock_width};
 pub use summary::*;
 pub use topshelf::*;
+pub use tvlevels::*;
 #[cfg(feature = "tools")]
 pub use validate::*;
 pub use wire::to_readable;
