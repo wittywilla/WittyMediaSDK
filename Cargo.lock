@@ -2949,6 +2949,7 @@ dependencies = [
  "witty-diag",
  "witty-doc",
  "witty-manifest",
+ "witty-sandbox",
  "witty-schemas",
  "zip",
 ]
@@ -2966,6 +2967,15 @@ dependencies = [
  "witty-diag",
  "witty-doc",
  "witty-schemas",
+]
+
+[[package]]
+name = "witty-sandbox"
+version = "0.10.0-alpha"
+dependencies = [
+ "tempfile",
+ "tokio",
+ "windows-sys",
 ]
 
 [[package]]

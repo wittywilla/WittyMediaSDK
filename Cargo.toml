@@ -30,6 +30,7 @@ witty-screens-kit = { path = "crates/witty-screens-kit", version = "0.10.0-alpha
 witty-api = { path = "crates/witty-api", version = "0.10.0-alpha" }
 witty = { path = "crates/witty", version = "0.10.0-alpha" }
 witty-manifest = { path = "crates/witty-manifest", version = "0.10.0-alpha" }
+witty-sandbox = { path = "crates/witty-sandbox", version = "0.10.0-alpha" }
 witty-hostkit = { path = "crates/witty-hostkit", version = "0.10.0-alpha" }
 witty-engine = { path = "crates/witty-engine", version = "0.10.0-alpha" }
 witty-studio = { path = "crates/witty-studio", version = "0.10.0-alpha" }

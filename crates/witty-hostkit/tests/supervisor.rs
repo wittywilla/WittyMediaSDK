@@ -64,6 +64,9 @@ async fn child() {
                     let said = [witty::env::BUNDLED, "LD_LIBRARY_PATH", witty::env::USER_LIBRARY].map(get).join("|");
                     Err(Problem::new(400, "X1", "env", said))
                 })
+                .job("raw-env", |_, _| async {
+                    Err(Problem::new(400, "X1", "env", format!("{:?}", std::env::var_os(witty::env::BUNDLED))))
+                })
                 .job("grow", |_, _| async {
                     let mut kept = vec![];
                     loop {
@@ -81,6 +84,26 @@ async fn child() {
                     let how = c.args(["child", "--exact", "--nocapture"]).env("TEST_CHILD", "eat").status().await.unwrap();
                     Err(Problem::new(400, "X1", "ended", format!("success {}", how.success())))
                 })
+                .job("ask-host", |_, _| async {
+                    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+                    let mut c = witty::socket::connect(&std::env::var(witty::env::HOST_SOCKET).unwrap()).await.unwrap();
+                    c.write_all(b"hello").await.unwrap();
+                    let mut b = [0; 5];
+                    c.read_exact(&mut b).await.unwrap();
+                    Err(Problem::new(400, "X1", "said", String::from_utf8_lossy(&b)))
+                })
+                .job("way-out", |_, _| async {
+                    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+                    let proxy = std::env::var("HTTPS_PROXY").unwrap();
+                    let (who, at) = proxy.strip_prefix("http://").unwrap().split_once('@').unwrap();
+                    let mut c = tokio::net::TcpStream::connect(at).await.unwrap();
+                    let auth = base64(who.as_bytes());
+                    let ask = format!("CONNECT 127.0.0.1:80 HTTP/1.1\r\nProxy-Authorization: Basic {auth}\r\n\r\n");
+                    c.write_all(ask.as_bytes()).await.unwrap();
+                    let mut said = String::new();
+                    c.read_to_string(&mut said).await.unwrap();
+                    Err(Problem::new(400, "X1", "said", said.lines().next().unwrap_or_default()))
+                })
                 .job("slow", |_, _| async {
                     tokio::time::sleep(Duration::from_millis(600)).await;
                     Ok(())
@@ -88,6 +111,16 @@ async fn child() {
             let _ = m.run().await;
         }
     }
+}
+
+fn base64(b: &[u8]) -> String {
+    const ALL: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    b.chunks(3)
+        .flat_map(|c| {
+            let n = c.iter().chain([0, 0].iter()).take(3).fold(0, |n, b| n << 8 | usize::from(*b));
+            [18, 12, 6, 0].iter().enumerate().map(|(i, s)| if i > c.len() { '=' } else { ALL[n >> s & 63].into() }).collect::<Vec<char>>()
+        })
+        .collect()
 }
 
 struct Run {
@@ -98,17 +131,17 @@ struct Run {
 }
 
 fn run(how: &str, always: bool, change: impl FnOnce(&mut Policy)) -> Run {
-    run_as(how, always, change, None)
+    run_as(how, always, change, None, |_| {})
 }
 
-fn run_as(how: &str, always: bool, change: impl FnOnce(&mut Policy), helper: Option<Helper>) -> Run {
+fn run_as(how: &str, always: bool, change: impl FnOnce(&mut Policy), helper: Option<Helper>, also: impl FnOnce(&mut Config)) -> Run {
     let dir = tempfile::tempdir().unwrap();
     let (log, states) = (Arc::new(Mutex::new(vec![])), Arc::new(Mutex::new(vec![])));
     let mut policy = Policy { pause: Duration::from_millis(50), stop: Duration::from_millis(500), ..Default::default() };
     change(&mut policy);
     let (l, s) = (log.clone(), states.clone());
     let exe = std::env::current_exe().unwrap().to_string_lossy().into_owned();
-    let p = Process::new(Config {
+    let mut c = Config {
         module: "test".into(),
         name: "main".into(),
         command: [&exe, "--exact", "child", "--nocapture"].map(Into::into).into(),
@@ -120,11 +153,13 @@ fn run_as(how: &str, always: bool, change: impl FnOnce(&mut Policy), helper: Opt
         unless: None,
         policy,
         helper,
+        sandbox: None,
         token: Arc::new(|| ("t".into(), Timestamp::now() + Duration::from_secs(900))),
         log: Arc::new(move |line| l.lock().unwrap().push(line)),
         changed: Arc::new(move |(state, _)| s.lock().unwrap().push(state)),
-    });
-    Run { p, log, states, _dir: dir }
+    };
+    also(&mut c);
+    Run { p: Process::new(c), log, states, _dir: dir }
 }
 
 async fn job(p: &Process, id: &str) -> Result<(), Problem> {
@@ -176,7 +211,7 @@ async fn a_helper_gets_its_bundled_folder_and_the_users_library_and_no_other() {
     std::fs::write(&lib, b"a library").unwrap();
     let bundled = d.path().join("bundled").join(witty_hostkit::process::platform());
     let env = async |user_library: Option<std::path::PathBuf>| {
-        let r = run_as("module", false, |_| {}, Some(Helper { dir: bundled.clone(), user_library }));
+        let r = run_as("module", false, |_| {}, Some(Helper { dir: bundled.clone(), user_library }), |_| {});
         let e = job(&r.p, "env").await.unwrap_err();
         assert!(!e.detail.contains("CARGO"), "{e}");
         let said = job(&r.p, "helper-env").await.unwrap_err().detail;
@@ -200,6 +235,18 @@ async fn a_helper_gets_its_bundled_folder_and_the_users_library_and_no_other() {
     // Any other process gets none of it.
     let r = run("module", false, |_| {});
     assert_eq!(job(&r.p, "helper-env").await.unwrap_err().detail, "-|-|-");
+    r.p.stop().await;
+}
+
+/// On Unix a path is bytes, and needn't be UTF-8.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_folder_of_any_name_is_passed_on_as_it_is() {
+    use std::os::unix::ffi::OsStrExt;
+    let dir = std::path::Path::new(std::ffi::OsStr::from_bytes(b"/caf\xe9")).to_owned();
+    let r = run_as("module", false, |_| {}, Some(Helper { dir, user_library: None }), |_| {});
+    let said = job(&r.p, "raw-env").await.unwrap_err().detail;
+    assert!(said.contains(r"/caf\xE9"), "{said}");
     r.p.stop().await;
 }
 
@@ -303,4 +350,227 @@ async fn one_over_its_memory_budget_is_ended() {
     until("it is noticed", || r.p.state() != State::Running).await;
     assert!(r.p.why().contains("WM5005"), "{}", r.p.why());
     r.p.stop().await;
+}
+
+/// The same supervisor, with the module in a sandbox put round it.
+#[cfg(windows)]
+mod contained {
+    use super::*;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use witty_hostkit::{
+        contained::{Bridge, Contained, Sandbox, bridge_if_asked, listen},
+        egress::{Allowed, Egress},
+    };
+
+    /// Not a test: the bridge. Without its variable it does nothing.
+    #[test]
+    fn bridge() {
+        println!(); // the test's name is on this line
+        bridge_if_asked();
+    }
+
+    /// Not a test: a bridge that ends soon.
+    #[test]
+    fn short_bridge() {
+        println!();
+        std::thread::spawn(|| {
+            std::thread::sleep(Duration::from_secs(2));
+            std::process::exit(0);
+        });
+        bridge_if_asked();
+    }
+
+    /// Not a test: a bridge that takes memory until it is ended.
+    #[test]
+    fn greedy_bridge() {
+        println!();
+        if std::env::var_os("WITTY_BRIDGE").is_some() {
+            std::thread::spawn(|| {
+                let mut kept = vec![];
+                loop {
+                    kept.push(vec![1_u8; 8 << 20]);
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+            });
+        }
+        bridge_if_asked();
+    }
+
+    /// A sandbox, and the folder its program is in. Its permissions go with it.
+    struct Case {
+        sandbox: Sandbox,
+        program: String,
+        dir: tempfile::TempDir,
+    }
+
+    impl Case {
+        fn new(name: &str) -> Self {
+            let dir = tempfile::tempdir().unwrap();
+            let program = dir.path().join("module.exe");
+            std::fs::copy(std::env::current_exe().unwrap(), &program).unwrap();
+            let sandbox = Sandbox::new(&format!("test-{}-{name}", std::process::id())).read(dir.path());
+            Self { sandbox, program: program.to_string_lossy().into_owned(), dir }
+        }
+
+        /// Runs the module in it, in a folder of its own.
+        fn run(&self, change: impl FnOnce(&mut Policy), bridge: Option<Bridge>, also: impl FnOnce(&mut Config)) -> Run {
+            run_as("module", false, change, None, |c| {
+                let sandbox = self.sandbox.clone().write(&c.dir);
+                sandbox.prepare().unwrap();
+                c.command[0] = self.program.clone();
+                c.sandbox = Some(Contained { sandbox, bridge });
+                also(c);
+            })
+        }
+    }
+
+    impl Drop for Case {
+        fn drop(&mut self) {
+            let _ = witty_sandbox::remove(self.sandbox.name(), &[self.dir.path()]);
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn it_answers_stops_and_starts_again() {
+        let c = Case::new("answers");
+        let r = c.run(|_| {}, None, |_| {});
+        if let Err(e) = job(&r.p, "slow").await {
+            panic!("{e}: {}", r.log.lock().unwrap().join("\n"));
+        }
+        let first = r.p.pid();
+        job(&r.p, "crash").await.unwrap_err();
+        until("the crash is noticed, and how it ended", || r.p.why().contains("exit code: 4")).await;
+        job(&r.p, "slow").await.unwrap();
+        assert_ne!(r.p.pid(), first, "it was started again");
+        r.p.stop().await;
+        assert_eq!((r.p.state(), r.p.pid()), (State::Stopped, None));
+    }
+
+    /// The host's pipe, for a module's sandbox: it answers with what it hears.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn it_reaches_the_host_and_its_way_out_and_no_other_does() {
+        let (c, other) = (Case::new("reaches"), Case::new("other"));
+        let at = witty::socket::address(c.dir.path(), "api");
+        c.sandbox.prepare().unwrap();
+        let mut l = listen(&c.sandbox, &at).unwrap();
+        tokio::spawn(async move {
+            loop {
+                let (mut s, _) = axum::serve::Listener::accept(&mut l).await;
+                tokio::spawn(async move {
+                    let mut b = [0; 5];
+                    s.read_exact(&mut b).await.unwrap();
+                    s.write_all(&b).await.unwrap();
+                    let _ = s.read(&mut b).await;
+                });
+            }
+        });
+
+        let asked = Arc::new(Mutex::new(vec![]));
+        let a = asked.clone();
+        let out = Egress::start(Allowed::Hosts(vec!["example.com".into()]), move |x| a.lock().unwrap().push((x.host, x.port))).unwrap();
+        let pipe = witty::socket::address(c.dir.path(), "out");
+        out.serve(listen(&c.sandbox, &pipe).unwrap());
+        let command = [&c.program, "contained::bridge", "--exact", "--nocapture"].map(Into::into).into();
+        let r = c.run(
+            |_| {},
+            Some(Bridge { command, pipe, port: out.port() }),
+            |c| {
+                c.host = at.clone();
+                c.env.extend(out.env());
+            },
+        );
+        // Twice, as each connection has a new instance of the pipe.
+        for _ in 0..2 {
+            let said = job(&r.p, "ask-host").await.unwrap_err().detail;
+            assert_eq!(said, "hello", "{}", r.log.lock().unwrap().join("\n"));
+            let said = job(&r.p, "way-out").await.unwrap_err().detail;
+            assert!(said.starts_with("HTTP/1.1 403"), "the proxy answers, and refuses this computer: {said}");
+        }
+        assert_eq!(*asked.lock().unwrap(), [("127.0.0.1".to_owned(), 80), ("127.0.0.1".to_owned(), 80)]);
+        assert!(r.p.programs().is_empty(), "the bridge isn't one of the module's programs");
+        r.p.stop().await;
+
+        let r = other.run(|_| {}, None, |c| c.host = at.clone());
+        job(&r.p, "ask-host").await.unwrap_err();
+        assert!(r.log.lock().unwrap().join("\n").contains("PermissionDenied"), "{:?}", r.log.lock().unwrap());
+        r.p.stop().await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn one_whose_bridge_ends_starts_again() {
+        let c = Case::new("bridge-ends");
+        let bridge = |test: &str| {
+            let command = [&c.program, test, "--exact", "--nocapture"].map(Into::into).into();
+            Some(Bridge { command, pipe: witty::socket::address(c.dir.path(), "none"), port: 1 })
+        };
+        let r = c.run(|_| {}, bridge("contained::short_bridge"), |_| {});
+        drop(r.p.acquire().await.unwrap());
+        let first = r.p.pid();
+        until("it ends with its bridge", || r.p.state() == State::Waiting).await;
+        assert!(r.p.why().contains("bridge"), "{}", r.p.why());
+        assert!(r.log.lock().unwrap().iter().any(|l| l.contains("its bridge to its way out ended")), "{:?}", r.log.lock().unwrap());
+        drop(r.p.acquire().await.unwrap());
+        assert_ne!(r.p.pid(), first);
+        r.log.lock().unwrap().clear();
+        r.p.stop().await;
+        assert!(
+            !r.log.lock().unwrap().iter().any(|l| l.contains("bridge")),
+            "one the host stops isn't told of: {:?}",
+            r.log.lock().unwrap()
+        );
+
+        let r = c.run(|p| p.start = Duration::from_secs(3), bridge("no_such_test"), |_| {});
+        assert!(r.p.acquire().await.is_err(), "it isn't started without its way out");
+        assert!(r.p.why().contains("bridge"), "{}", r.p.why());
+        r.p.stop().await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn what_its_bridge_uses_is_in_its_budget() {
+        let c = Case::new("bridge-budget");
+        let command = [&c.program, "contained::greedy_bridge", "--exact", "--nocapture"].map(Into::into).into();
+        let bridge = Bridge { command, pipe: witty::socket::address(c.dir.path(), "none"), port: 1 };
+        let r = c.run(|p| (p.memory, p.measure) = (Some(200 << 20), Duration::from_millis(100)), Some(bridge), |_| {});
+        drop(r.p.acquire().await.unwrap());
+        until("it is over its budget", || r.p.state() == State::Waiting).await;
+        assert!(r.p.why().contains("WM5005"), "{}", r.p.why());
+        r.p.stop().await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_program_it_starts_has_limits_of_its_own() {
+        let mut c = Case::new("limits");
+        c.sandbox = c.sandbox.clone().programs(true);
+        let r = c.run(
+            |p| {
+                (p.memory, p.measure) = (Some(100 << 20), Duration::from_millis(100));
+                p.programs = vec![Program { name: "game-runner".into(), memory: Some(300 << 20), cpu: None }];
+            },
+            None,
+            |_| {},
+        );
+        drop(r.p.acquire().await.unwrap());
+        let first = r.p.pid();
+        let ended = job(&r.p, "program").await.unwrap_err();
+        assert_eq!(ended.detail, "success false", "{}", r.log.lock().unwrap().join("\n"));
+        assert_eq!((r.p.state(), r.p.pid()), (State::Running, first), "the module goes on");
+        let log = r.log.lock().unwrap().join("\n");
+        assert!(log.contains("game-runner") && log.contains("WM5012") && !log.contains("WM5005"), "{log}");
+        r.p.stop().await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn one_without_its_folders_is_not_started() {
+        let r = run_as(
+            "module",
+            false,
+            |_| {},
+            None,
+            |c| {
+                c.sandbox = Some(Contained { sandbox: Sandbox::new(&format!("test-{}-unprepared", std::process::id())), bridge: None });
+            },
+        );
+        assert!(r.p.acquire().await.is_err(), "it isn't started without its sandbox");
+        r.p.stop().await;
+    }
 }

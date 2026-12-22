@@ -865,6 +865,7 @@ impl WittyHost {
                 unless,
                 policy,
                 helper,
+                sandbox: None,
                 token: Arc::new(move || s.mint(claims.clone(), token::PROCESS)),
                 log: Arc::new(move |line| log.0.log(&log.1, &line)),
                 changed: Arc::new(move |(state, why)| {

@@ -5,6 +5,7 @@ What changed in WittyModule, newest first. What changed before it had a reposito
 
 ## 0.10.0-alpha (not released)
 
+- **Modules run in a sandbox on Windows:** the new `witty-sandbox` crate puts a process in an AppContainer with only its own folders, no network but its egress proxy, and no programs unless it may start them. `witty-hostkit` starts a process in it with `Config::sandbox`, and `contained::listen` makes the pipes only that module can open. The other systems' halves aren't built yet. See [docs/SANDBOX.md](docs/SANDBOX.md).
 - **Buttons modules add to a title:** a title's `actions` follow DetailHeader's own buttons, at most 12 of them, and may have an `icon`.
 - **Release channels and dated versions** ([SPEC.md](docs/SPEC.md#names-and-versions)): nightly, testing, alpha, beta and stable.
   - Testing and nightly builds have a date for a version (`2026.12.22-testing.1`) and a `line`, the release they lead to (WM1083, WM1084). `witty_manifest::release` reads and compares versions, and decides about an update and a change of channel.
