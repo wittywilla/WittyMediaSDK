@@ -89,6 +89,11 @@ pub enum Event {
         /// Its place.
         route: String,
     },
+    /// A queue stopped before its end and waits, or none does any more: [`App::queue`](crate::App::queue).
+    Queue {
+        /// Where it goes on.
+        waiting: Option<crate::Waiting>,
+    },
     /// The app is stopping, or the person asked it to.
     Quit {
         /// The person asked: stop the app.

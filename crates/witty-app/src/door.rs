@@ -38,7 +38,7 @@ use subtle::ConstantTimeEq;
 use tokio::sync::watch;
 use witty_api::Problem;
 use witty_screens::{
-    Action, Document, Node, PlayRef, Stream, catalogue,
+    Action, Document, GuideMove, Node, PlayRef, Queued, Stream, catalogue,
     scene::{Colour, Paint, Scene, TextStyle, Towards},
 };
 use witty_screens_text::Text;
@@ -162,7 +162,10 @@ impl Door {
             .route("/app/again", post(again))
             .route("/app/tick", post(tick))
             .route("/app/key", post(key))
+            .route("/app/guide", post(guide))
             .route("/app/play", post(play))
+            .route("/app/closed", post(closed_place))
+            .route("/app/queue", post(queue))
             .route("/app/played", post(played))
             .route("/app/move", post(step))
             .route("/app/pick", post(pick))
@@ -265,6 +268,7 @@ async fn state(State(d): Doored) -> Json<Value> {
         "look": d.core.config().look,
         "platform": if cfg!(windows) { "windows" } else if cfg!(target_os = "macos") { "macos" } else { "linux" },
         "scanning": d.core.scanning(),
+        "queue": d.core.waiting_line().await,
         "notes": d.core.take_notes(),
     }))
 }
@@ -392,6 +396,7 @@ fn shown(d: &Shared, p: &Place, at: &At) -> Value {
             "dock": l.dock.as_ref().map(|(at, s)| json!({"at": at, "sheet": s.sheet, "scene": painted(&s.scene, Some(l), &base, &mut lines)})),
             "insets": l.window.insets,
             "next": l.next,
+            "guide": l.document.is_some_and(Document::has_guide),
             "colours": colours,
             "corners": corners,
         })
@@ -474,15 +479,81 @@ async fn key(State(d): Doored, Json(k): Json<Pressed>) -> Result<Json<Value>, Pr
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
+struct InGuide {
+    #[serde(flatten)]
+    at: At,
+    node: String,
+    key: String,
+    shift: bool,
+}
+
+/// What a key does in the guide the focus is in.
+async fn guide(State(d): Doored, Json(k): Json<InGuide>) -> Result<Json<Value>, Problem> {
+    let p = placed(&d, &k.at, None)?;
+    let Some(to) = GuideMove::of_key(&k.key, k.shift) else { return Ok(Json(Value::Null)) };
+    let went = aside(move |_| Ok(p.guide(&k.at.look, &k.at.seen, &k.node, to, &mut *locked(&d.text))));
+    Ok(Json(json!(went.await?)))
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
 struct Wanted {
     #[serde(flatten)]
     what: PlayRef,
     at: Option<f64>,
+    /// The queue it is in, as a play action has it, and where: then it is that one.
+    queue: Value,
+    start: usize,
 }
 
-async fn play(State(d): Doored, Json(w): Json<Wanted>) -> Json<Value> {
-    let done = App(d.core.clone()).play(&w.what, w.at).await;
+/// A queue the page has, which came from the app.
+fn queued(v: &Value) -> Result<Vec<Queued>, Problem> {
+    Queued::list(v).ok_or_else(|| Problem::mismatch("the queue has something in it that can't be played"))
+}
+
+async fn play(State(d): Doored, Json(w): Json<Wanted>) -> Result<Json<Value>, Problem> {
+    let app = App(d.core.clone());
+    let done = if w.queue.is_null() { app.play(&w.what, w.at).await } else { app.play_in(queued(&w.queue)?, w.start, w.at).await };
+    Ok(left(&d, done))
+}
+
+#[derive(Debug, Deserialize)]
+struct ClosedPlace {
+    route: String,
+}
+
+/// A view that played or read an item is closed: what comes after it.
+async fn closed_place(State(d): Doored, Json(c): Json<ClosedPlace>) -> Json<Value> {
+    let done = App(d.core.clone()).closed(&c.route).await;
     left(&d, done)
+}
+
+/// What becomes of the queue that waits.
+#[derive(Debug, Deserialize)]
+#[serde(tag = "do", rename_all = "lowercase")]
+enum ToQueue {
+    /// It goes on.
+    Go,
+    /// It is let go of.
+    Forget,
+    /// The page's player was closed before the end of this one.
+    Keep { queue: Value, start: usize },
+}
+
+async fn queue(State(d): Doored, Json(q): Json<ToQueue>) -> Result<Json<Value>, Problem> {
+    let app = App(d.core.clone());
+    let done = match q {
+        ToQueue::Go => app.go_on().await,
+        ToQueue::Forget => {
+            app.forget_queue().await;
+            Done::default()
+        }
+        ToQueue::Keep { queue, start } => {
+            app.keep_queue(queued(&queue)?, start).await;
+            Done::default()
+        }
+    };
+    Ok(left(&d, done))
 }
 
 /// How far the page's player is. `closed`: it let go of the stream.
