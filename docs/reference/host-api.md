@@ -203,7 +203,7 @@ Takes `PlayRoute`. Answers 204: nothing.
 
 `GET /v1/items/{id}/files/{index}`
 
-Read one of an item's files, by its index or its relative path. Supports Range.
+Read one of an item's files, by its index or its relative path. Supports Range, at most 4 MiB a call.
 
 Needs the capability `media.read`.
 
@@ -212,6 +212,7 @@ Needs the capability `media.read`.
 | `id` | path | yes |  |
 | `index` | path | yes |  |
 | `path` | query | no | The file by its relative path (see ItemFile.path), in place of index, which is then ignored (give 0). A path that leaves the item, with .. or a leading / or a drive, is refused with 400 and WM4010. |
+| `Range` | header | no | The bytes wanted: bytes=a-b, bytes=a- or bytes=-n. Without it the whole file is answered. |
 
 Answers 200: a stream of bytes.
 

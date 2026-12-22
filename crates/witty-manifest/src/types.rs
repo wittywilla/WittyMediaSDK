@@ -136,7 +136,7 @@ object! {
     /// A way to group and filter the library, filled in by the module's `scanDescribe`.
     Facet { id: String, label: String, }
     /// A player or reader: a view for media kinds or file formats.
-    Opens { media_kinds: Vec<String>, formats: Vec<String>, view: String, stream: String, }
+    Opens { media_kinds: Vec<String>, formats: Vec<String>, view: String, stream: String, book: bool, }
     /// What the module adds to the host's extension points.
     Extends {
         menus: Vec<Contribution>,

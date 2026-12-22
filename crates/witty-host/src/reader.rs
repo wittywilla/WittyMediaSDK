@@ -7,7 +7,7 @@
 //! files; this one lets a reader be made and tested without any.
 
 use crate::{Kind, WittyHost};
-use serde::{Deserialize, Serialize};
+use axum::{body::Body, http::Request};
 use serde_json::{Map, Value, json};
 use std::{
     collections::BTreeMap,
@@ -15,8 +15,8 @@ use std::{
     time::Duration,
 };
 use witty_api::{Problem, module::Person};
-use witty_hostkit::token::Claims;
-use witty_schemas::{MAX_ANNOTATIONS, MAX_SEARCH_HITS};
+use witty_hostkit::{routes, token::Claims};
+use witty_schemas::MAX_SEARCH_HITS;
 
 /// How long the address of a page or a chapter is good for.
 pub const LASTS: Duration = Duration::from_secs(10 * 60);
@@ -24,6 +24,12 @@ pub const LASTS: Duration = Duration::from_secs(10 * 60);
 /// How long the address of the book's file is good for: long enough to read from with range
 /// requests for a sitting, since a PDF viewer can't swap the address of a document it has open.
 pub const FILE_LASTS: Duration = Duration::from_secs(60 * 60);
+
+/// The most a page a book module answers may be: 16 MiB.
+pub const PAGE_MOST: usize = 16 << 20;
+
+/// The most a chapter a book module answers may be: 8 MiB (and the same for its info and search).
+pub const CHAPTER_MOST: usize = 8 << 20;
 
 /// The made-up PDF: one page, with one line of text.
 pub const PDF: &[u8] = include_bytes!("book.pdf");
@@ -67,19 +73,6 @@ const CHAPTERS: [(&str, &str, &str); 2] = [
         r#"<html xmlns="http://www.w3.org/1999/xhtml"><head><title>Two</title></head><body><h1>The long way home</h1><p>By morning the fog had gone. She walked the long way home, past the quiet boats.</p><p>The lantern would keep until evening.</p></body></html>"#,
     ),
 ];
-
-/// What the test dictionary knows.
-fn dictionary(word: &str) -> Vec<Value> {
-    let one = |word: &str, phonetic: &str, part: &str, meaning: &str, example: &str| json!({"word": word, "phonetic": phonetic, "meanings": [{"partOfSpeech": part, "definitions": [{"definition": meaning, "example": example}]}]});
-    match word.trim().to_lowercase().as_str() {
-        "lantern" => {
-            vec![one("lantern", "/ˈlæn.tən/", "noun", "A case with a light inside, to carry or hang.", "The keeper lit the lantern.")]
-        }
-        "harbour" => vec![one("harbour", "/ˈhɑː.bə/", "noun", "A place where boats may shelter.", "Fog came in over the harbour.")],
-        "fog" => vec![one("fog", "/fɒɡ/", "noun", "Cloud at ground level, which makes it hard to see.", "By morning the fog had gone.")],
-        _ => vec![],
-    }
-}
 
 /// A book of the library, if the item is one.
 pub fn book(item: &str) -> Option<&'static Book> {
@@ -243,23 +236,6 @@ fn clean_attributes(s: &str) -> String {
     out
 }
 
-/// One annotation, as the host keeps it.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-struct Ann {
-    id: i64,
-    kind: String,
-    chapter: i64,
-    pos: f64,
-    quote: String,
-    prefix: String,
-    suffix: String,
-    color: String,
-    note: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    data: Option<String>,
-    created: i64,
-}
-
 /// A line a reader reported, kept by the host.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Report {
@@ -275,45 +251,24 @@ pub struct Report {
 
 #[derive(Debug)]
 struct Shared {
-    annotations: BTreeMap<(i64, String), Vec<Ann>>,
-    next: i64,
     progress: BTreeMap<(i64, String), (f64, f64)>,
-    settings: BTreeMap<i64, Value>,
     reports: Vec<Report>,
-    dictionary: bool,
 }
 
-/// What readers keep, for every person: annotations and where each stopped (per person and book),
-/// and reader settings (per person). A real server keeps these once, for every reader module; so
-/// hosts started with clones of the same `Readers` share them, as two reader modules on one server
-/// do, and a host started with its own has them to itself.
+/// What readers keep, for every person: where each stopped (per person and book) and what they
+/// reported. Annotations, bookmarks, reader settings and definitions are the reader module's own
+/// data, kept by its own routes. Hosts started with clones of the same `Readers` share what is
+/// kept, and a host started with its own has it to itself.
 #[derive(Debug, Clone)]
 pub struct Readers(Arc<Mutex<Shared>>);
 
 impl Default for Readers {
     fn default() -> Self {
-        Self::new(true)
+        Self(Arc::new(Mutex::new(Shared { progress: BTreeMap::new(), reports: vec![] })))
     }
 }
 
 impl Readers {
-    /// Nothing is kept yet. Without a dictionary, `reader.define` is answered with WM4017.
-    pub fn new(dictionary: bool) -> Self {
-        Self(Arc::new(Mutex::new(Shared {
-            annotations: BTreeMap::new(),
-            next: 1,
-            progress: BTreeMap::new(),
-            settings: BTreeMap::new(),
-            reports: vec![],
-            dictionary,
-        })))
-    }
-
-    /// Readers with no dictionary.
-    pub fn without_dictionary() -> Self {
-        Self::new(false)
-    }
-
     fn get(&self) -> MutexGuard<'_, Shared> {
         self.0.lock().expect("never held over a panic")
     }
@@ -321,16 +276,6 @@ impl Readers {
     /// Where a person stopped in a book: the position and the total they last saved.
     pub fn progress(&self, person: i64, item: &str) -> Option<(f64, f64)> {
         self.get().progress.get(&(person, item.to_owned())).copied()
-    }
-
-    /// How many annotations a person has in a book.
-    pub fn annotations(&self, person: i64, item: &str) -> usize {
-        self.get().annotations.get(&(person, item.to_owned())).map_or(0, Vec::len)
-    }
-
-    /// The reader settings a person saved.
-    pub fn settings(&self, person: i64) -> Value {
-        self.get().settings.get(&person).cloned().unwrap_or_else(|| json!({}))
     }
 
     /// What readers reported, oldest first.
@@ -363,8 +308,6 @@ impl Asset {
 
 const CODE_NOT_READER: &str = "WM4015";
 const CODE_KIND: &str = "WM4016";
-const CODE_NO_DICTIONARY: &str = "WM4017";
-const CODE_LIMIT: &str = "WM4018";
 const CODE_NOT_CLAIMED: &str = "WM4019";
 
 fn gone(what: &str) -> Problem {
@@ -478,29 +421,129 @@ impl WittyHost {
         }
     }
 
-    /// The picture of a comic's page an address made for it serves.
-    pub fn reader_page(&self, item: &str, n: usize, ticket: &str) -> Result<(&'static str, Vec<u8>), Problem> {
-        self.reader_ticket(item, &Asset::Page(n), ticket)?;
+    /// The picture of a page an address made for it serves: the module's own route when it takes
+    /// books apart (`book: true`), at most 16 MiB, else the comic of the test library.
+    pub async fn reader_page(&self, item: &str, n: usize, ticket: &str) -> Result<(String, Vec<u8>), Problem> {
+        let person = self.reader_ticket(item, &Asset::Page(n), ticket)?;
+        if let Some(b) = book(item).filter(|b| self.takes_books(b.format)) {
+            let path = format!("/reader/{}/pages/{n}", witty_api::rt::escape(b.item));
+            return self.book_route(&person, "readerPage", &path, PAGE_MOST).await;
+        }
         match book(item) {
-            Some(b) if b.format == "cbz" && n < PAGES => Ok(("image/svg+xml", page_svg(n).into_bytes())),
+            Some(b) if b.format == "cbz" && n < PAGES => Ok(("image/svg+xml".into(), page_svg(n).into_bytes())),
             Some(b) if b.format == "cbz" => Err(gone(&format!("page {n}"))),
             _ => Err(wrong_kind(item, "a page")),
         }
     }
 
-    /// The chapter an address made for it serves, sanitised.
-    pub fn reader_chapter(&self, item: &str, path: &str, ticket: &str) -> Result<(&'static str, Vec<u8>), Problem> {
-        self.reader_ticket(item, &Asset::Chapter(path.to_owned()), ticket)?;
+    /// The chapter an address made for it serves, sanitised: the module's own route when it takes
+    /// books apart (`book: true`), at most 8 MiB, else the EPUB of the test library.
+    pub async fn reader_chapter(&self, item: &str, path: &str, ticket: &str) -> Result<(String, Vec<u8>), Problem> {
+        let person = self.reader_ticket(item, &Asset::Chapter(path.to_owned()), ticket)?;
+        if let Some(b) = book(item).filter(|b| self.takes_books(b.format)) {
+            let at = format!("/reader/{}/chapter?path={}", witty_api::rt::escape(b.item), witty_api::rt::escape(path));
+            return self.book_route(&person, "readerChapter", &at, CHAPTER_MOST).await;
+        }
         match book(item) {
             Some(b) if b.format == "epub" => {
                 let c = CHAPTERS.iter().find(|c| c.0 == path).ok_or_else(|| gone(&format!("chapter {path:?}")))?;
-                Ok(("text/html; charset=utf-8", sanitise(c.2).into_bytes()))
+                Ok(("text/html; charset=utf-8".into(), sanitise(c.2).into_bytes()))
             }
             _ => Err(wrong_kind(item, "a chapter")),
         }
     }
 
-    /// Answers a reader call of a view that was opened for an item, as the person looking. `item` is
+    /// Whether the module takes books of this format apart: a reader entry with `book: true`
+    /// that lists the format. Then it answers info, page, chapter and search; the host keeps the
+    /// file, progress and report.
+    pub fn takes_books(&self, format: &str) -> bool {
+        self.0.o.manifest.extends.readers.iter().any(|r| r.book && r.formats.iter().any(|f| f.eq_ignore_ascii_case(format)))
+    }
+
+    /// Asks one of the module's host routes, as the host does for a person, and gives its answer's
+    /// Content-Type and body, which can't be longer than `most` bytes.
+    async fn book_route(&self, person: &Person, operation: &str, target: &str, most: usize) -> Result<(String, Vec<u8>), Problem> {
+        let broken = |why: String| Problem::new(502, "WM3004", "Something went wrong", format!("{operation}: {why}"));
+        let table = self.0.routes.as_ref().ok_or_else(|| Problem::not_answered("any route: the manifest has no routes"))?;
+        let op = table.named(operation).ok_or_else(|| Problem::not_answered(operation))?;
+        let name = match routes::process(op) {
+            "" => self.0.o.manifest.main().unwrap_or("main"),
+            n => n,
+        };
+        let req = Request::get(target).body(Body::empty()).map_err(|_| Problem::mismatch("the request can't be made"))?;
+        let asked = self.asked(Some(person), name, Duration::from_secs(30));
+        let a = routes::forward(self.process(name)?.acquire().await?, &asked, req).await?;
+        let status = a.status();
+        if !status.is_success() {
+            return Err(match status.as_u16() {
+                404 => gone(&format!("answer of {operation}")),
+                n => broken(format!("the module answered {n}")),
+            });
+        }
+        let kind = a.headers().get("content-type").and_then(|v| v.to_str().ok()).unwrap_or("application/octet-stream").to_owned();
+        let body = axum::body::to_bytes(a.into_body(), most)
+            .await
+            .map_err(|_| broken(format!("the answer is longer than {most} bytes, or could not be read")))?;
+        Ok((kind, body.to_vec()))
+    }
+
+    /// `reader.info` or `reader.search` from the module's route, checked as the bridge's answer is.
+    async fn book_json(&self, person: &Person, method: &str, item: &str, params: &Value) -> Result<Value, Problem> {
+        let id = witty_api::rt::escape(item);
+        let (operation, target) = match method {
+            "reader.info" => ("readerInfo", format!("/reader/{id}/info")),
+            _ => ("readerSearch", format!("/reader/{id}/search?q={}", witty_api::rt::escape(params["q"].as_str().unwrap_or_default()))),
+        };
+        let (_, bytes) = self.book_route(person, operation, &target, CHAPTER_MOST).await?;
+        let mut answer: Value = serde_json::from_slice(&bytes)
+            .map_err(|e| Problem::new(502, "WM3004", "Something went wrong", format!("{operation}: the answer isn't JSON: {e}")))?;
+        if let Some(hits) = answer.get_mut("hits").and_then(Value::as_array_mut) {
+            hits.truncate(MAX_SEARCH_HITS);
+        }
+        if let Some(m) = witty_schemas::check_reader_result(method, &answer).first() {
+            return Err(Problem::new(502, "WM3004", "Something went wrong", format!("{operation}: {}: {}", m.pointer, m.message)));
+        }
+        Ok(answer)
+    }
+
+    /// Answers a reader call as a real host does. With a module that takes this book's format apart
+    /// (`book: true`), `reader.info` and `reader.search` are the module's answers, and
+    /// `reader.page` and `reader.chapter` give addresses that [`reader_page`](Self::reader_page)
+    /// and [`reader_chapter`](Self::reader_chapter) answer from the module. Everything else is
+    /// the host's, as [`reader_call`](Self::reader_call) answers it.
+    pub async fn reader_ask(
+        &self,
+        base: &str,
+        person: &Person,
+        view: &str,
+        item: Option<&str>,
+        method: &str,
+        params: Value,
+    ) -> Result<Value, Problem> {
+        if matches!(method, "reader.info" | "reader.search") {
+            let b = self.reader_ready(view, item, method, &params)?;
+            if self.takes_books(b.format) {
+                return self.book_json(person, method, b.item, &params).await;
+            }
+        }
+        self.reader_call(base, person, view, item, method, params)
+    }
+
+    /// Checks what every reader call starts with: the method, the view, the item and the params.
+    fn reader_ready(&self, view: &str, item: Option<&str>, method: &str, params: &Value) -> Result<&'static Book, Problem> {
+        if !witty_schemas::READER_METHODS.contains(&method) {
+            return Err(Problem::mismatch(format!("{method} isn't a reader call")));
+        }
+        let b = self.reader_of(view, item)?;
+        let message = json!({"jsonrpc": "2.0", "id": 1, "method": method, "params": params});
+        if let Some(m) = witty_schemas::check_bridge(&message).first() {
+            return Err(Problem::mismatch(format!("{method}: {}: {}", m.pointer, m.message)));
+        }
+        Ok(b)
+    }
+
+    /// Answers a reader call of a view that was opened for an item, as the person looking, from the
+    /// test library alone (`reader_ask` asks the module first when it takes books apart). `item` is
     /// what the host opened the view with; the view can't change it. Everything else about the book
     /// follows from it.
     pub fn reader_call(
@@ -512,14 +555,8 @@ impl WittyHost {
         method: &str,
         params: Value,
     ) -> Result<Value, Problem> {
-        if !witty_schemas::READER_METHODS.contains(&method) {
-            return Err(Problem::mismatch(format!("{method} isn't a reader call")));
-        }
-        let b = self.reader_of(view, item)?;
-        let message = json!({"jsonrpc": "2.0", "id": 1, "method": method, "params": params});
-        if let Some(m) = witty_schemas::check_bridge(&message).first() {
-            return Err(Problem::mismatch(format!("{method}: {}: {}", m.pointer, m.message)));
-        }
+        let b = self.reader_ready(view, item, method, &params)?;
+        let own = !self.takes_books(b.format);
         let p = params.as_object().cloned().unwrap_or_default();
         let r = &self.0.o.readers;
         let key = (person.id, b.item.to_owned());
@@ -536,10 +573,11 @@ impl WittyHost {
             }),
             "reader.page" => {
                 let n = p["n"].as_u64().unwrap_or_default() as usize;
-                if b.format != "cbz" {
+                // A module that takes books apart knows its pages; the address is its to answer.
+                if own && b.format != "cbz" {
                     return Err(wrong_kind(b.item, method));
                 }
-                if n >= PAGES {
+                if own && n >= PAGES {
                     return Err(gone(&format!("page {n}")));
                 }
                 Ok(json!({"url": self.reader_url_lasting(base, person, b.item, &Asset::Page(n), LASTS)}))
@@ -551,9 +589,11 @@ impl WittyHost {
                 Ok(json!({"url": self.reader_url_lasting(base, person, b.item, &Asset::File, FILE_LASTS), "size": PDF.len()}))
             }
             "reader.chapter" => {
-                epub()?;
                 let path = p["path"].as_str().unwrap_or_default();
-                if !CHAPTERS.iter().any(|c| c.0 == path) {
+                if own {
+                    epub()?;
+                }
+                if own && !CHAPTERS.iter().any(|c| c.0 == path) {
                     return Err(gone(&format!("chapter {path:?}")));
                 }
                 Ok(json!({"url": self.reader_url_lasting(base, person, b.item, &Asset::Chapter(path.to_owned()), LASTS)}))
@@ -584,78 +624,8 @@ impl WittyHost {
                 }
                 Ok(json!({"hits": hits}))
             }
-            "reader.annotations.list" => {
-                let list = r.get().annotations.get(&key).cloned().unwrap_or_default();
-                Ok(json!({"annotations": list}))
-            }
-            "reader.annotations.add" => {
-                let mut s = r.get();
-                if s.annotations.get(&key).map_or(0, Vec::len) >= MAX_ANNOTATIONS {
-                    return Err(Problem::new(
-                        413,
-                        CODE_LIMIT,
-                        "A reader's limit",
-                        format!("a person may have {MAX_ANNOTATIONS} annotations in one book"),
-                    )
-                    .fix("Remove some annotations first."));
-                }
-                let a = &p["annotation"];
-                let text = |k: &str| a[k].as_str().unwrap_or_default().to_owned();
-                let ann = Ann {
-                    id: s.next,
-                    kind: text("kind"),
-                    chapter: a["chapter"].as_i64().unwrap_or_default(),
-                    pos: a["pos"].as_f64().unwrap_or_default(),
-                    quote: text("quote"),
-                    prefix: text("prefix"),
-                    suffix: text("suffix"),
-                    color: text("color"),
-                    note: text("note"),
-                    data: a["data"].as_str().map(str::to_owned),
-                    created: jiff::Timestamp::now().as_millisecond(),
-                };
-                s.next += 1;
-                s.annotations.entry(key).or_default().push(ann.clone());
-                Ok(json!({"annotation": ann}))
-            }
-            "reader.annotations.update" => {
-                let id = p["id"].as_i64().unwrap_or_default();
-                let mut s = r.get();
-                let ann = s
-                    .annotations
-                    .get_mut(&key)
-                    .and_then(|l| l.iter_mut().find(|a| a.id == id))
-                    .ok_or_else(|| gone(&format!("annotation {id}")))?;
-                let mut v = serde_json::to_value(&*ann).expect("it is JSON");
-                v.as_object_mut().expect("an object").extend(p["patch"].as_object().cloned().unwrap_or_default());
-                *ann = serde_json::from_value(v).map_err(|e| Problem::mismatch(e.to_string()))?;
-                Ok(json!({}))
-            }
-            "reader.annotations.remove" => {
-                let id = p["id"].as_i64().unwrap_or_default();
-                let mut s = r.get();
-                let list = s
-                    .annotations
-                    .get_mut(&key)
-                    .filter(|l| l.iter().any(|a| a.id == id))
-                    .ok_or_else(|| gone(&format!("annotation {id}")))?;
-                list.retain(|a| a.id != id);
-                Ok(json!({}))
-            }
             "reader.progress" => {
                 r.get().progress.insert(key, (p["position"].as_f64().unwrap_or_default(), p["total"].as_f64().unwrap_or_default()));
-                Ok(json!({}))
-            }
-            "reader.define" => {
-                if !r.get().dictionary {
-                    return Err(Problem::new(404, CODE_NO_DICTIONARY, "No dictionary", "this host has no dictionary to define words from")
-                        .fix("Hide the define button when the call is answered with this code."));
-                }
-                Ok(json!({"definitions": dictionary(p["word"].as_str().unwrap_or_default())}))
-            }
-            "reader.settings.get" => Ok(json!({"values": r.settings(person.id)})),
-            "reader.settings.save" => {
-                r.get().settings.insert(person.id, p["values"].clone());
                 Ok(json!({}))
             }
             _ => {

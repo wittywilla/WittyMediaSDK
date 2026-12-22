@@ -27,7 +27,7 @@ const witty = await connect()
 | `witty.socket(operation, { path, query })` | Opens a WebSocket to one of the module's routes, below. |
 | `witty.media(operation, { path, query })` | The address of audio or video one of the module's routes streams, below. |
 | `witty.on(name, fn)` | Hears `theme.changed`, `visibility`, `settings` and `message`; answers `back` and `control`, below. |
-| `witty.reader.*` | The calls of a reader view: the book's pages, file and chapters, search, annotations, progress, definitions, settings and a log line. See "Readers", below. |
+| `witty.reader.*` | The calls of a reader view: the book's pages, file and chapters, search, progress and a log line. Annotations, settings and definitions are the reader module's own routes, called with `witty.call`. See "Readers", below. |
 
 ## Saving a file the view made
 
@@ -77,6 +77,8 @@ A module's `settings.json` properties marked `"x-witty-scope": "person"` are set
 - `witty.navigate({ view, params? })` opens **another view of the same module**; `witty.navigate({ page, params? })` opens a page of the app, by its SDUI page id. **Exactly one** of `view` and `page` is allowed. `params` is an object of text, numbers and true or false, at most 4 KB written out; the opened view has it as `witty.params`. (An item or library is opened with `page`.)
 - `witty.play({ item, at?, mini? })` or `witty.play({ stream, at?, mini? })` hands playback to the app's own player: exactly one of `item` (an item id) and `stream` (an `http://` or `https://` address of a network stream). `at` is the seconds to begin at, and `mini: true` is the player's corner mode.
 - `witty.cast({ item?, view?, params? })` opens the host's device picker and answers `{ device: { id, name } }`, or `{ cancelled: true }` when the person picks none or the host has no device to offer. It casts the `item`, or a `view` of this module (not both), or what is playing when neither is given. WittyStudio offers two made-up devices, and a setting above the view says which one the picker picks (none, so cancelled, at first).
+- `witty.copy({ text })` puts `text` on the person's clipboard and answers `{ copied: true }`. The text is at most 1 MiB, or the call is a bad request. Where the app can't, it shows its own "Press Ctrl+C to copy" with the text selected and answers `{ copied: false }`. A view never uses `navigator.clipboard`, so every app behaves the same.
+- `witty.open({ url })` opens a link outside the app, in the system browser or mail app, under the host's link rules. Only `http:`, `https:` and `mailto:` addresses of at most 2 KiB; anything else is a bad request. It answers `{ opened: true }`, or `{ opened: false }` when the link rules refuse it.
 
 ## The host asks the view: `back` and `control`
 
@@ -99,7 +101,7 @@ witty.on('control', ({ action, value }) => {
 
 ## The host kit
 
-Every view's `script-src` allows its own files and `http://<host>/api/kit/`, where the host serves **vetted shared scripts**: a view loads one with `<script src="/api/kit/hls.js">` (`import` of a module works too), and it is the same file on every host of the same SDK version, cached for good (`immutable`). `/api/kit/hls.js` is **hls.js, provided by hosts**: use it to play HLS streams (the `witty.media` and `witty.image` addresses) in a browser without native HLS. A view can't load any other script from outside itself. WittyStudio serves `/api/kit/<file>` from `kit/view/` of the SDK, where hls.js is to be vendored with its licence, pinned per SDK version (see `kit/view/README.md`); until it is, the address is a 404 and a view should check `Hls.isSupported()` after loading and fall back to the video element's own HLS where it has it.
+A view may start a worker (`new Worker(...)`, as pdf.js does) from its own files or from `blob:`, and its `script-src` has `'wasm-unsafe-eval'`, so it can run its own WebAssembly. Every view's `script-src` allows its own files and `http://<host>/api/kit/`, where the host serves **vetted shared scripts**: a view loads one with `<script src="/api/kit/hls.js">` (`import` of a module works too), and it is the same file on every host of the same SDK version, cached for good (`immutable`). `/api/kit/hls.js` is **hls.js, provided by hosts**: use it to play HLS streams (the `witty.media` and `witty.image` addresses) in a browser without native HLS. A view can't load any other script from outside itself. WittyStudio serves `/api/kit/<file>` from `kit/view/` of the SDK, where hls.js is to be vendored with its licence, pinned per SDK version (see `kit/view/README.md`); until it is, the address is a 404 and a view should check `Hls.isSupported()` after loading and fall back to the video element's own HLS where it has it.
 
 ## The look: theme tokens
 
@@ -234,6 +236,36 @@ A reader is a view that opens a book. The manifest says which formats it reads, 
 
 `witty check` says WM1006 when `extends.readers[].view` isn't one of the module's `views`. A view of a reader doesn't draw on a TV that has no web views, so it usually has `fallback: false`.
 
+
+### Who answers what: `book: true`
+
+A reader that takes books apart itself says `book: true`. Taking a book apart (its formats, chapters, comic archives, DjVu) is then the module's work, and the host only asks for the result:
+
+```json
+"extends": { "readers": [{ "formats": ["cbz", "epub"], "view": "read", "book": true }] }
+```
+
+For an item whose format the entry lists, the module answers the book half of the calls below, and the host keeps the rest:
+
+| Call | Answered by | How |
+| --- | --- | --- |
+| `reader.info`, `reader.search` | the module | The host asks `readerInfo` and `readerSearch` and gives the view the JSON as it is. |
+| `reader.page`, `reader.chapter` | the module | The view is given a signed address as ever; when it opens it, the host asks `readerPage` or `readerChapter` and passes the body on with its `Content-Type`. |
+| `reader.file`, `reader.progress`, `reader.report` | the host | A module has no part in them. |
+
+With no `book: true` entry for the item's format, the host answers all of them itself.
+
+The module has four routes, all `x-witty-auth: "host"` (only the host asks them; a person or a ticket gets 404), all `GET`, with the item the view was opened for in the path. `witty check` says WM1033 when one is missing or its operationId, method, path, query parameter or `x-witty-auth` is not as below.
+
+| operationId | Route | Query | Answers |
+| --- | --- | --- | --- |
+| `readerInfo` | `/reader/{item}/info` | | JSON as `reader.info` (schema `readerInfoResult`): `{ pages }` for a comic or a PDF, `{ spine, toc, words }` for an EPUB. At most 8 MiB. |
+| `readerPage` | `/reader/{item}/pages/{n}` | | The bytes of page `n` (from 0) as an image, with its `Content-Type`. At most 16 MiB. |
+| `readerChapter` | `/reader/{item}/chapter` | `path`: a path from `spine` | The chapter as sanitised HTML, with its pictures inline as `data:` addresses so the view needs no more calls, `Content-Type: text/html`. No script, frame, event handler or address that runs code. At most 8 MiB. |
+| `readerSearch` | `/reader/{item}/search` | `q` | JSON as `reader.search` (schema `readerSearchResult`): `{ hits }`, at most 200 of `{ chapter, snippet, quote, prefix }`; the host cuts a longer list. At most 8 MiB. |
+
+An answer over its limit, one that isn't what it should be, or a status that isn't 2xx is an error for the view (502 with WM3004; a 404 stays 404). The module reads the book's bytes with the Host API's `readItemFile`, which takes `Range` (at most 4 MiB a call), so it never has to hold a whole file.
+
 ### What the host opens a reader with
 
 When a view is opened for an item, the answer to `hello` carries these `params` (also `witty.params`, [schema `readerParams`](../schemas/7/view-bridge.json)):
@@ -260,15 +292,19 @@ They are only for a reader view, and only about its own item. In any other view,
 | `witty.reader.file()` | `{ url, size }`: the book's bytes, for pdf.js. A signed address good for an hour that answers range requests (`206` with `Content-Range`, `Accept-Ranges: bytes`, and CORS that lets the view read them). |
 | `witty.reader.chapter(path)` | `{ url }`: an EPUB chapter's HTML, which the host has made safe, good for 10 minutes. See "Loading a chapter". |
 | `witty.reader.search(q)` | `{ hits }`: at most 200 of `{ chapter, snippet, quote, prefix }`. |
-| `witty.reader.annotations.list()` | `{ annotations }`: this person's in this book. |
-| `witty.reader.annotations.add(annotation)` | `{ annotation }`: a bookmark, highlight or ink stroke (WittyInk's `Ann`); the host makes its `id` and `created`. |
-| `witty.reader.annotations.update(id, patch)`, `.remove(id)` | `{}`. An id that isn't this person's, in this book, is a 404. |
 | `witty.reader.progress(position, total)` | `{}`: where the person is. The host keeps every call, so the view debounces. |
-| `witty.reader.define(word)` | `{ definitions }`, in the free dictionary format (`Definition`). A host with no dictionary answers `WM4017`, so leave the button out; a word it doesn't know gets `[]`. |
-| `witty.reader.settings.get()`, `.save(values)` | `{ values }`, `{}`: the reader settings of this person, **shared by every reader module** (not one set per module), at most 16 KB written out. `save` replaces what was kept. |
 | `witty.reader.report(level, message, detail)` | `{}`: a line for the host's log. `level` is `error`, `warn` or `info`; `message` is at most 200 characters and fixed text, such as "a chapter could not be loaded": **never book text, never an address** (it has a ticket in it). `detail` is `{ stack?, page? }`. |
 
-Limits: at most 10,000 annotations per person and book, and an annotation's `data` (ink) at most 256 KB written out. A call that would go over is `WM4018` (too many) or refused by the bridge (too big), and changes nothing.
+Annotations, bookmarks, the reader settings and dictionary lookups are not bridge calls: they are the reader module's own data, and the view calls the module's person routes with `witty.call` (the module declares them in its routes document, `x-witty-auth: "user"`):
+
+| Operation | Route | What |
+| --- | --- | --- |
+| list, add | `GET`, `POST /reader/{item}/annotations` | This person's annotations in the book (a bookmark, highlight or ink stroke), and a new one. |
+| update, remove | `PUT`, `DELETE /reader/{item}/annotations/{id}` | One of them. An id that isn't this person's, in this book, is a 404. |
+| get, save | `GET`, `PUT /reader/settings` | The reader settings of this person. |
+| define | `GET /reader/define?word=` | The definitions of a word. |
+
+The module keeps the limits: at most 10,000 annotations per person and book, an annotation's `data` (ink) at most 256 KB written out, and the reader settings at most 16 KB written out. A call that would go over is refused, and changes nothing.
 
 ### The view's content rules
 
@@ -315,4 +351,4 @@ const host = await readerHost(await connect())
 - `settings.get` answers at once, from what the kit read when it was made. `settings.save(module, values)` merges. The `module` argument isn't used: the settings are shared.
 - `define` is only there when the host has a dictionary.
 
-`witty dev` and WittyStudio run a made-up library of one book of each format (a comic of five pictures drawn by code, a PDF of a few hundred bytes, an EPUB of two chapters), and the Views page has a list, "Open as a reader for", for a view that `extends.readers` names. Annotations, progress, settings and reports are kept for the people of the test host, so a reader can be tried all the way. The test host's chapter sanitiser is a few lines for its own made-up chapters; a real host's is stricter.
+`witty dev` and WittyStudio run a made-up library of one book of each format (a comic of five pictures drawn by code, a PDF of a few hundred bytes, an EPUB of two chapters), and the Views page has a list, "Open as a reader for", for a view that `extends.readers` names. Progress and reports are kept for the people of the test host; annotations and settings are the module's own. The test host's chapter sanitiser is a few lines for its own made-up chapters; a real host's is stricter.

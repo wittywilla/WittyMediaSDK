@@ -96,6 +96,13 @@ pub struct State {
     /// The items the module's scan hook identified.
     #[serde(skip)]
     pub identified: std::collections::BTreeSet<String>,
+    /// Pictures the module put on items its scan hook identified, by item and kind: the picture's
+    /// id, type and bytes.
+    #[serde(skip)]
+    pub identified_images: BTreeMap<(String, String), (String, &'static str, Vec<u8>)>,
+    /// The pictures (item and kind) an administrator set by hand, which a module's own never replaces.
+    #[serde(skip)]
+    pub admin_pictures: std::collections::BTreeSet<(String, String)>,
     /// The items the module's scan hook described.
     #[serde(skip)]
     pub described: std::collections::BTreeSet<String>,
@@ -232,6 +239,9 @@ pub struct ScanArtwork {
 /// How long after scanIdentify sent a file the module may read it: ten minutes.
 pub const SCAN_READ_FOR: Duration = Duration::from_secs(600);
 
+/// The most readItemFile gives in one ranged call: 4 MiB.
+pub const ITEM_READ_MOST: usize = 4 << 20;
+
 /// The most readScanFile gives in one call: 1 MiB.
 pub const SCAN_READ_MOST: usize = 1 << 20;
 
@@ -339,6 +349,7 @@ impl State {
         s.logo_consent = o.logo_consent;
         s.identified = o.identified.iter().cloned().collect();
         s.described = o.described.iter().cloned().collect();
+        s.admin_pictures = o.admin_pictures.iter().cloned().collect();
         for (item, by, route) in &o.routes_by {
             s.play_routes.insert(item.clone(), SetRoute { route: route.clone(), by: by.clone() });
         }
@@ -685,7 +696,7 @@ impl State {
         self.all_items().find(|i| i.id == id)
     }
 
-    fn item_for_change(&mut self, id: &str) -> Option<&mut Item> {
+    pub(crate) fn item_for_change(&mut self, id: &str) -> Option<&mut Item> {
         let held = self.held.iter_mut().flat_map(|h| h.items.iter_mut()).map(|i| &mut i.item);
         self.items.iter_mut().chain(held).find(|i| i.id == id)
     }
@@ -1794,6 +1805,7 @@ fn ranged(h: &HeaderMap, all: Vec<u8>) -> Response {
     if from > to || from >= len {
         return (StatusCode::RANGE_NOT_SATISFIABLE, [(header::CONTENT_RANGE, format!("bytes */{len}"))]).into_response();
     }
+    let to = to.min(from + ITEM_READ_MOST - 1);
     let range = (header::CONTENT_RANGE, format!("bytes {from}-{to}/{len}"));
     (StatusCode::PARTIAL_CONTENT, [kind, takes, range], all[from..=to].to_vec()).into_response()
 }

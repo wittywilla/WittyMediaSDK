@@ -633,7 +633,8 @@
     "/v1/items/{id}/files/{index}": {
       "get": {
         "operationId": "readItemFile",
-        "summary": "Read one of an item's files, by its index or its relative path. Supports Range.",
+        "summary": "Read one of an item's files, by its index or its relative path. Supports Range, at most 4 MiB a call.",
+        "description": "Without Range the answer is 200 with the whole file. With Range (bytes=a-b, bytes=a- or bytes=-n) it is 206 with Content-Range, and gives at most 4 MiB; a longer range is cut to 4 MiB, and Content-Range says what was given. A range that starts at or past the end of the file is 416.",
         "x-witty-since": "7.0",
         "tags": [
           "media"
@@ -665,11 +666,20 @@
             },
             "description": "The file by its relative path (see ItemFile.path), in place of index, which is then ignored (give 0). A path that leaves the item, with .. or a leading / or a drive, is refused with 400 and WM4010.",
             "required": false
+          },
+          {
+            "name": "Range",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "The bytes wanted: bytes=a-b, bytes=a- or bytes=-n. Without it the whole file is answered.",
+            "required": false
           }
         ],
         "responses": {
           "200": {
-            "description": "The bytes.",
+            "description": "The bytes: of the whole file with no Range, or with a Range 206 and Content-Range, at most 4 MiB.",
             "content": {
               "application/octet-stream": {
                 "schema": {
@@ -1891,7 +1901,7 @@
       "put": {
         "operationId": "putItemPicture",
         "summary": "Set a picture of an item of a library this module holds.",
-        "description": "The body is the picture, at most 2 MB: PNG, JPEG or WebP, checked by its first bytes, and Content-Type must agree. An item of another library is refused with 403 and WM4009.",
+        "description": "The body is the picture, at most 2 MB: PNG, JPEG or WebP, checked by its first bytes, and Content-Type must agree. For items of a library this module holds and items its scan hook identified; others are refused with 403 and WM4009. A picture an administrator set by hand stays: the module's PUT is refused with 409 and WM4025.",
         "x-witty-since": "7.0",
         "tags": [
           "library"
@@ -1947,6 +1957,7 @@
       "delete": {
         "operationId": "deleteItemPicture",
         "summary": "Remove a picture of an item of a library this module holds.",
+        "description": "For items of a library this module holds and items its scan hook identified; others are refused with 403 and WM4009. A picture an administrator set by hand stays: the module's DELETE is refused with 409 and WM4025.",
         "x-witty-since": "7.0",
         "tags": [
           "library"

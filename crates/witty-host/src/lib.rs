@@ -102,7 +102,7 @@ pub const CODES: &[Code] = &[
     Code {
         code: "WM4009",
         title: "The module doesn't hold it",
-        explain: "A module changes, fills, empties and removes only the libraries it made with createLibrary, and the items in them. A library or item of the server's own, or of another module, is refused with 403.",
+        explain: "A module changes, fills, empties and removes only the libraries it made with createLibrary, and the items in them. A library or item of the server's own, or of another module, is refused with 403. A module may also set and remove the pictures of the items its scan hook identified.",
         fix: "Make the library with createLibrary and change that one.",
     },
     Code {
@@ -146,18 +146,6 @@ pub const CODES: &[Code] = &[
         title: "Not for this kind of book",
         explain: "A reader view asked for something its book's format doesn't have: a page picture of an EPUB, a chapter of a comic, or the file of a book the host serves as pages.",
         fix: "Ask reader.info what the book has, or look at the format in the view's hello params.",
-    },
-    Code {
-        code: "WM4017",
-        title: "The host has no dictionary",
-        explain: "A reader view called reader.define, and the host has no dictionary service to look words up in. A host that has none says so with this, and a word it doesn't know gets an empty list instead.",
-        fix: "Leave the define button out of the reader when the call is answered with this code.",
-    },
-    Code {
-        code: "WM4018",
-        title: "A reader's limit",
-        explain: "A person may have at most 10,000 annotations in one book, an annotation's ink is at most 256 KB, and the reader settings are at most 16 KB. A call that would go over is refused and changes nothing.",
-        fix: "Remove annotations, or keep less in them.",
     },
     Code {
         code: "WM4019",
@@ -230,6 +218,10 @@ pub const CODES: &[Code] = &[
         title: "Too many tasks",
         explain: "A module may have at most 16 tasks open (running) on the host's Tasks page at once (createTask). A call that would make a 17th is refused with 429 and changes nothing. A task that has ended with done or failed no longer counts.",
         fix: "End a task with patchTask (state done or failed) first, or show one task for several things.",
+        code: "WM4025",
+        title: "An administrator's picture stays",
+        explain: "An administrator set this picture of the item by hand, and a picture set by hand wins over a module's. putItemPicture and deleteItemPicture for it are refused with 409, and nothing changes.",
+        fix: "Leave the picture alone, or ask the administrator to remove theirs.",
     },
     Code {
         code: "WM4020",
@@ -305,7 +297,7 @@ pub struct Options {
     pub adjust: fn(&mut Policy),
     /// What its sockets are held to. The defaults are a real host's; tests shorten them.
     pub sockets: SocketLimits,
-    /// What reader views keep: annotations, where people stopped and the reader settings. Hosts
+    /// What reader views keep: where people stopped and what they reported. Hosts
     /// started with clones of the same one share them, as two reader modules on one server do.
     pub readers: Readers,
     /// Items whose files have real bytes, made by [`item_files`](Self::item_files).
@@ -314,6 +306,8 @@ pub struct Options {
     pub identified: Vec<String>,
     /// Items the module's scan hook described, made by [`described`](Self::described).
     pub described: Vec<String>,
+    /// Pictures (item, kind) an administrator set by hand, made by [`admin_picture`](Self::admin_picture).
+    pub admin_pictures: Vec<(String, String)>,
     /// Play routes another module set, made by [`play_route_by`](Self::play_route_by).
     pub routes_by: Vec<(String, String, String)>,
     /// Disc detail given to items, made by [`disc`](Self::disc).
@@ -409,6 +403,7 @@ impl Options {
             item_files: vec![],
             identified: vec![],
             described: vec![],
+            admin_pictures: vec![],
             routes_by: vec![],
             discs: vec![],
             provided: vec![],
@@ -457,6 +452,15 @@ impl Options {
     #[must_use]
     pub fn identified(mut self, ids: &[&str]) -> Self {
         self.identified.extend(ids.iter().map(|i| (*i).to_owned()));
+        self
+    }
+
+    /// Marks the picture of this kind (`poster`, `backdrop`, `logo` or `thumbnail`) of an item as one
+    /// an administrator set by hand. It stays: a module's `putItemPicture` or `deleteItemPicture`
+    /// for it is refused with 409 and WM4025, as a server does.
+    #[must_use]
+    pub fn admin_picture(mut self, item: &str, kind: &str) -> Self {
+        self.admin_pictures.push((item.to_owned(), kind.to_owned()));
         self
     }
 
