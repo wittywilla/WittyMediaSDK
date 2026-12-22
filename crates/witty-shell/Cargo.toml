@@ -1,0 +1,90 @@
+[package]
+name = "witty-shell"
+description = "The window: input, focus, drawing when something changed, and the screen reader's tree"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "GPL-3.0-only"
+repository.workspace = true
+publish = false
+
+[dependencies]
+witty-scene.workspace = true
+witty-paint.workspace = true
+accesskit.workspace = true
+log.workspace = true
+percent-encoding = "2"
+pollster = "1"
+raw-window-handle = "0.6"
+softbuffer = { version = "0.4.8", default-features = false, features = ["x11", "x11-dlopen", "wayland", "wayland-dlopen"] }
+wgpu.workspace = true
+winit.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+# Words on the clipboard, and the browser and file manager, on the systems with windows of their own.
+[target.'cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))'.dependencies]
+arboard = { version = "3", default-features = false, features = ["wayland-data-control"] }
+open = "5"
+
+# One window, however often the app is started.
+[target.'cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))'.dependencies]
+interprocess = "2.4"
+
+# Game controllers. Linux reads them through libudev, which every desktop has.
+[target.'cfg(any(windows, target_os = "macos", target_os = "linux"))'.dependencies]
+gilrs = "0.11.2"
+# How full a laptop's battery is, while a game covers the system's own sign of it.
+starship-battery = "0.12"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# Searching by voice.
+block2 = "0.6"
+objc2-speech = { version = "0.3", features = ["block2", "objc2-avf-audio", "SFSpeechRecognizer", "SFSpeechRecognitionRequest", "SFSpeechRecognitionResult", "SFSpeechRecognitionTask", "SFTranscription"] }
+objc2-avf-audio = { version = "0.3", features = ["block2", "AVAudioEngine", "AVAudioNode", "AVAudioIONode", "AVAudioFormat", "AVAudioBuffer", "AVAudioTime", "AVAudioTypes", "AVAudioSession", "AVAudioSessionTypes"] }
+accesskit_macos = "0.27.3"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSWorkspace", "NSAccessibility", "NSApplication", "NSResponder", "NSView", "NSWindow", "NSColor"] }
+objc2 = "0.6"
+objc2-foundation = "0.3"
+# A controller's light and movement.
+objc2-game-controller = { version = "0.3", features = ["GCController", "GCExtendedGamepad", "GCControllerElement", "GCControllerButtonInput", "GCControllerDirectionPad", "GCControllerAxisInput", "GCPhysicalInputProfile", "GCDevice", "GCDeviceBattery", "GCMotion", "GCDeviceLight", "GCColor", "GCDeviceHaptics", "objc2-core-haptics"] }
+
+[target.'cfg(target_os = "ios")'.dependencies]
+# Searching by voice.
+block2 = "0.6"
+objc2-speech = { version = "0.3", features = ["block2", "objc2-avf-audio", "SFSpeechRecognizer", "SFSpeechRecognitionRequest", "SFSpeechRecognitionResult", "SFSpeechRecognitionTask", "SFTranscription"] }
+objc2-avf-audio = { version = "0.3", features = ["block2", "AVAudioEngine", "AVAudioNode", "AVAudioIONode", "AVAudioFormat", "AVAudioBuffer", "AVAudioTime", "AVAudioTypes", "AVAudioSession", "AVAudioSessionTypes"] }
+
+[target.'cfg(windows)'.dependencies]
+accesskit_windows = "0.35.3"
+windows = { version = "0.62", features = ["Foundation", "Media_SpeechRecognition"] }
+windows-future = "0.3"
+
+[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies]
+accesskit_unix = "0.24.2"
+
+[target.'cfg(target_os = "android")'.dependencies]
+ndk = { version = "0.9", default-features = false }
+accesskit_android = { version = "0.10", features = ["embedded-dex"] }
+winit = { workspace = true, features = ["android-native-activity"] }
+winit-android = "=0.31.0-beta.5"
+
+[target.'cfg(any(target_os = "ios", target_os = "tvos"))'.dependencies]
+accesskit_ios = "0.3"
+objc2 = "0.6"
+objc2-foundation = "0.3"
+objc2-game-controller = { version = "0.3", features = ["GCController", "GCExtendedGamepad", "GCControllerElement", "GCControllerButtonInput", "GCControllerDirectionPad", "GCControllerAxisInput", "GCPhysicalInputProfile", "GCDevice", "GCDeviceBattery", "GCMotion", "GCDeviceLight", "GCColor", "GCDeviceHaptics", "objc2-core-haptics"] }
+objc2-core-haptics = { version = "0.3", default-features = false, features = ["std", "CHHapticEngine", "CHHapticEvent", "CHHapticParameter", "CHHapticPattern", "CHHapticPatternPlayer"] }
+objc2-ui-kit = { version = "0.3", features = ["UIView", "UIResponder", "UIScene", "UIOpenURLContext", "UISceneOptions", "UISceneSession", "UISceneDefinitions", "UIWindow", "UIWindowScene", "UIScreen", "UIGestureRecognizer", "UITapGestureRecognizer", "UILongPressGestureRecognizer", "UIPress", "UIAccessibility", "UIApplication", "UIContentSizeCategory", "UITraitCollection", "UIInterface", "UIDevice", "UIPasteboard", "UIActivityViewController", "UIViewController", "UIPopoverPresentationController", "UIPresentationController"] }
+
+[dev-dependencies]
+witty-mock-server.workspace = true
+witty-page.workspace = true
+witty-screens = { workspace = true, features = ["scene"] }
+
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[lints.clippy]
+all = "warn"

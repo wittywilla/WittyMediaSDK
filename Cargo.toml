@@ -1,6 +1,8 @@
 [workspace]
 resolver = "3"
 members = ["crates/*"]
+# A patched copy of a crate from crates.io; see [patch.crates-io].
+exclude = ["vendor"]
 
 [workspace.package]
 version = "0.10.0-alpha"
@@ -36,6 +38,27 @@ witty-studio = { path = "crates/witty-studio", version = "0.10.0-alpha" }
 witty-host = { path = "crates/witty-host", version = "0.10.0-alpha" }
 witty-app = { path = "crates/witty-app", version = "0.10.0-alpha" }
 witty-viewhost = { path = "crates/witty-viewhost", version = "0.10.0-alpha" }
+witty-visualizer-core = { path = "crates/witty-visualizer-core", version = "0.10.0-alpha" }
+
+# An app's building blocks (docs/app).
+witty-scene = { path = "crates/witty-scene", version = "0.10.0-alpha" }
+witty-text = { path = "crates/witty-text", version = "0.10.0-alpha" }
+witty-paint = { path = "crates/witty-paint", version = "0.10.0-alpha" }
+witty-page = { path = "crates/witty-page", version = "0.10.0-alpha" }
+witty-webview = { path = "crates/witty-webview", version = "0.10.0-alpha" }
+witty-webview-system = { path = "crates/witty-webview-system", version = "0.10.0-alpha" }
+witty-mock-server = { path = "crates/witty-mock-server", version = "0.10.0-alpha" }
+
+# What an app draws with. vello_gpu, vello_cpu and wgpu move together: both Vello crates must share one vello_common, and
+# wgpu must be the version vello_gpu draws with. An app that uses one of these itself takes the same version.
+vello_gpu = { version = "0.5", default-features = false, features = ["wgpu", "text", "full_image_support"] }
+vello_common = { version = "0.5", default-features = false }
+vello_cpu = { version = "0.5", default-features = false, features = ["std", "text", "png", "u8_pipeline"] }
+wgpu = { version = "30", default-features = false, features = ["std", "wgsl", "metal", "vulkan", "gles", "dx12"] }
+parley = "0.14"
+winit = "=0.31.0-beta.5"
+accesskit = "0.25"
+log = "0.4"
 
 serde = { version = "1", default-features = false, features = ["derive", "std"] }
 serde_json = { version = "1", features = ["preserve_order"] }
@@ -80,6 +103,11 @@ toml = { version = "1.2", default-features = false, features = ["parse", "serde"
 tokio-stream = { version = "0.1", features = ["sync"] }
 tokio-tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+
+# With a game controller's sticks, which winit leaves out on Android (its README.md). Cargo takes patches from the
+# workspace that is built, so an app for Android has this line too, with this repository's address (docs/app/README.md).
+[patch.crates-io]
+winit-android = { path = "vendor/winit-android" }
 
 # The browser's frame (witty-screens-wasm): built for speed; its size is measured and reported.
 [profile.wasm]
