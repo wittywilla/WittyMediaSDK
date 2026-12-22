@@ -218,7 +218,7 @@ inside; `witty screens test` holds them to [frames.json](../../schemas/sdui/9/fr
 
 A browser can't run `Frame` as Rust, so `crates/witty-screens-wasm` builds it as WebAssembly:
 `crates/witty-screens-wasm/build.sh <folder>` writes an ES module, `witty_screens.js`, with its `.wasm`.
-CI holds it to `frame.wasmGzipBytes` in `budgets.json`: about 400 KB with gzip, downloaded once and kept.
+CI says what it weighs next to `frame.wasmGzipBytes` in `budgets.json`: downloaded once and kept.
 
 ```js
 import init, { Frame } from './witty_screens.js';
@@ -242,8 +242,8 @@ Load `crates/witty-screens-assets/fonts/Inter.woff2` as the web font before the 
 `font-weight: 100 900` in its `@font-face`: the same Inter the apps embed, one file for every weight, its
 optical size held at 14 so the browser can't change it with the text's size. Serve it, not another
 Inter. Measured that way, every golden
-frame comes out the same as the Rust apps' own. A package built with `--golden` adds `Frame.golden` and
-`goldenDocument`, to write `<id>.frame.json` for `--layouts`; a page never loads that one.
+frame comes out the same as the Rust apps' own. A package built with `--golden` adds `Frame.golden`,
+`Frame.normalise` and `goldenDocument`, to write `<id>.frame.json` for `--layouts`; a page never loads that one.
 
 ## A profile's choices
 

@@ -11,11 +11,10 @@
 //! the screen, the same points as the page's, which is laid out in [`Frame::page`]: the whole
 //! screen, with insets where the frame is.
 
-use crate::catalogue::{catalogue, experience};
 use crate::scene::{
     Access, Align, Colour, Family, Paint, Piece, Rect, Scene, Scroller, Stop, TextMeasure, TextStyle, Theme, Towards, View, When, Window,
 };
-use crate::{Action, Document, Focus, Layout, Menu, MenuEntry, Placement, Shell, profile_for};
+use crate::{Action, Document, Focus, Layout, Menu, MenuEntry, Placement, Shell, catalogue, profile_for};
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 use unicode_bidi::{BidiInfo, Level};
@@ -448,7 +447,7 @@ pub struct Frame<'d> {
 fn style(l: &Layout, theme: &Theme, window: &Window, role: &str, bold: bool) -> TextStyle {
     let size = l.text.get(role).copied().unwrap_or(16) as f32 * window.text_scale;
     let heading = matches!(role, "display" | "heading" | "pageTitle");
-    let weight = if bold { "strong" } else { catalogue().theme["typeRoles"][role]["weight"].as_str().unwrap_or("body") };
+    let weight = if bold { "strong" } else { catalogue::theme()["typeRoles"][role]["weight"].as_str().unwrap_or("body") };
     TextStyle {
         size,
         line: (size * if heading { 1.2 } else { 1.35 }).round(),
@@ -530,7 +529,7 @@ impl<'d> Frame<'d> {
             heading: style(&l, theme, window, "heading", false),
             title: style(&l, theme, window, "title", false),
         };
-        let wire = experience(&shell.experience).map(|x| &x.wire[ff]);
+        let wire = catalogue::wire(&shell.experience).map(|x| &x[ff]);
         let wired = |key: &str| wire.and_then(|w| w[key].as_str()).unwrap_or("");
         let (kind, finish) = match shell.nav.as_str() {
             "sidebar" | "rail" | "railDrawer" | "tvSideMenu" => (Kind::Column, Finish::Pill),

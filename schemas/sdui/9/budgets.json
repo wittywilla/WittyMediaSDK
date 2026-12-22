@@ -12,7 +12,7 @@
   "scrollAllocatedBytes": 196608,
   "catalogueBytes": 2359296,
   "frame": {
-    "wasmGzipBytes": 491520,
+    "wasmGzipBytes": 326683,
     "layoutMicros": 100,
     "layoutAllocatedBytes": 65536,
     "sceneMicros": 50,

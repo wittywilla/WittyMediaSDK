@@ -45,6 +45,12 @@ fn main() {
                 pages.push_str(&format!("    ({id:?}, include_bytes!(concat!(env!(\"OUT_DIR\"), \"/stock-{i}.json.z\"))),\n"));
             }
         } else {
+            if scene && name == "components" {
+                pack(&out.join("tokens.json.z"), &picked(&v, "type", |c| c["tokens"]["colors"].clone()));
+            }
+            if scene && name == "experiences" {
+                pack(&out.join("wires.json.z"), &picked(&v, "id", |e| e["wire"].clone()));
+            }
             pack(&out.join(format!("{name}.json.z")), &v);
         }
     }
@@ -56,6 +62,13 @@ fn pack(to: &Path, v: &Value) {
     let mut z = flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::best());
     z.write_all(v.to_string().as_bytes()).expect("it deflates");
     std::fs::write(to, z.finish().expect("it deflates")).expect("it is written");
+}
+
+/// One thing of each in a part, by its name: what laying out reads on its own, so that the browser's frame
+/// doesn't carry the rest.
+fn picked(all: &Value, name: &str, one: impl Fn(&Value) -> Value) -> Value {
+    let all = all.as_array().expect("the part is a list").iter();
+    all.map(|x| (x[name].as_str().expect("each has a name").to_owned(), one(x))).filter(|(_, v)| !v.is_null()).collect()
 }
 
 /// Takes out what a build has no use for, wherever it is.

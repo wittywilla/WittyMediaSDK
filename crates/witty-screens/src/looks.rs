@@ -5,7 +5,7 @@
 //! `elevation` and `loading` tables of the catalogue's theme, the same in every app. A person who
 //! asked for less motion gets none of it moving.
 
-use crate::catalogue::catalogue;
+use crate::catalogue::theme;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
@@ -68,7 +68,7 @@ struct Tables {
 }
 
 static TABLES: LazyLock<Tables> = LazyLock::new(|| {
-    let t = &catalogue().theme;
+    let t = theme();
     let read = |key: &str| t[key].clone();
     serde_json::from_value(serde_json::json!({"motion": read("motion"), "elevation": read("elevation"), "loading": read("loading")}))
         .unwrap_or_else(|e| panic!("catalogue/theme.json: {e}"))

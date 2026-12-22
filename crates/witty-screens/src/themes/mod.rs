@@ -28,7 +28,7 @@ pub use resolve::{
     Layers, MAX_OVERRIDES, MAX_SCOPES, PersonalColours, Resolved, ThemeWarning, Variant, check_overrides, resolve, valid_scope,
 };
 
-use crate::catalogue::catalogue;
+use crate::catalogue::{self, catalogue};
 use colour::{for_distance, mix_rgb, opaque_rgb, same_colour};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -548,7 +548,7 @@ pub struct ThemeData {
 
 /// The themes part of the catalogue.
 pub fn theme_set() -> &'static ThemeSet {
-    &catalogue().themes
+    catalogue::themes()
 }
 
 /// The design tables every theme shares.
@@ -558,12 +558,12 @@ pub fn design() -> &'static Value {
 
 /// The colour tokens every theme has (`theme.json` in the catalogue, `colorTokens`).
 pub fn colour_tokens() -> Vec<&'static str> {
-    catalogue().theme["colorTokens"].as_array().map(|l| l.iter().filter_map(Value::as_str).collect()).unwrap_or_default()
+    catalogue::theme()["colorTokens"].as_array().map(|l| l.iter().filter_map(Value::as_str).collect()).unwrap_or_default()
 }
 
 /// Whether a name is one of the colour tokens.
 pub fn is_colour_token(name: &str) -> bool {
-    catalogue().theme["colorTokens"].as_array().is_some_and(|l| l.iter().any(|t| t == name))
+    catalogue::theme()["colorTokens"].as_array().is_some_and(|l| l.iter().any(|t| t == name))
 }
 
 static BUILT_IN: LazyLock<HashMap<&'static str, ThemeData>> = LazyLock::new(|| {

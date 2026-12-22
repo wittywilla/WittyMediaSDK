@@ -10,7 +10,7 @@
 //! are all of one size, worked out from their style, so a row of a thousand costs what a row of
 //! ten does.
 
-use crate::catalogue::{card_style, catalogue};
+use crate::catalogue::{self, card_style};
 use crate::live::OPEN;
 use crate::normalise::{Normaliser, clock, control_role, join, objects, plain_text, tick_label};
 use crate::scene::{
@@ -33,7 +33,7 @@ mod parts;
 
 /// The name of the weight each type role is set in, read from the catalogue once.
 static TYPE_WEIGHTS: LazyLock<HashMap<&'static str, &'static str>> = LazyLock::new(|| {
-    let roles = catalogue().theme["typeRoles"].as_object();
+    let roles = catalogue::theme()["typeRoles"].as_object();
     roles.into_iter().flatten().filter_map(|(role, v)| Some((role.as_str(), v["weight"].as_str()?))).collect()
 });
 
