@@ -178,12 +178,14 @@ export async function connect({ timeout = 10000 } = {}) {
       return bad ? refuse(bad) : ask('navigate', to)
     },
     /**
-     * Hands playback to the app's own player: `{ item }` or `{ stream }` (an http or https address),
-     * exactly one; `at` is the seconds to begin at, and `mini: true` starts the player's corner mode.
+     * Hands playback to the app's own player: `{ item }`, `{ key }` (the module's own name of what
+     * to play, such as a station: the host asks the module with playOpen) or `{ stream }` (an http or
+     * https address), exactly one. A stream may have a `title`, a `subtitle` and `live: true`; `at` is the seconds to begin at, and `mini: true` starts the player's corner mode.
      * @param {{ item: string, at?: number, mini?: boolean } | { stream: string, at?: number, mini?: boolean }} what
      */
     play: (what) => {
-      if (!what || ('item' in what) === ('stream' in what)) return refuse('play takes exactly one of item and stream')
+      if (!what || ['item', 'key', 'stream'].filter((k) => k in what).length !== 1) return refuse('play takes exactly one of item, key and stream')
+      if (!('stream' in what) && ['title', 'subtitle', 'live'].some((k) => k in what)) return refuse('title, subtitle and live are for a stream')
       return ask('play', what)
     },
     /**

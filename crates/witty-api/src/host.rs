@@ -55,6 +55,9 @@ pub struct Grant {
     /// devices
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub devices: Vec<String>,
+    /// For containers: the images it may run.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub images: Vec<String>,
     /// features
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub features: Vec<String>,
@@ -112,11 +115,17 @@ pub struct Item {
     pub id: String,
     /// library
     pub library: String,
-    /// The media kind.
+    /// The media kind: one of the host's own closed list, or one a module declares in declares.mediaKinds. Apps choose by it how to show and play an item, so a module's finer word goes in moduleKind, never here.
     pub kind: String,
+    /// The id of the module whose item it is: the one whose scan claimed it, or that holds its library. Left out for an item no module claimed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub module: Option<String>,
+    /// That module's own word for what the item is, such as game or cd (Identified.moduleKind or LibraryEntry.moduleKind). It means something only together with module: two modules may use one word for two things. Left out when the module gave none.
+    #[serde(rename = "moduleKind", default, skip_serializing_if = "Option::is_none")]
+    pub module_kind: Option<String>,
     /// title
     pub title: String,
-    /// year
+    /// The year it came out. Left out when there is none: it is never 0.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub year: Option<i64>,
     /// added
@@ -233,7 +242,7 @@ pub struct ItemPatch {
     /// title
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
-    /// year
+    /// The year it came out. 0 means none: a year the item had is taken away. Left out, it stays as it was.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub year: Option<i64>,
     /// fields
@@ -263,10 +272,13 @@ pub struct LibraryScan {
     /// The running scan's id, as library.scan.started gave it. Left out when none is running.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scan: Option<String>,
-    /// How many files the scan has looked at so far.
+    /// How many files the scan has looked at so far, claimed or not.
     pub done: i64,
-    /// How many of them it has taken in as items so far.
+    /// How many of them became items, or part of one, so far. Never more than done.
     pub found: i64,
+    /// How many files the scan will look at, once the host has counted them. Left out until then: show how many are done, not a share. It may still grow while files are added.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub total: Option<i64>,
     /// When the running scan started. Left out when none is running.
     #[serde(rename = "startedAt", default, skip_serializing_if = "Option::is_none")]
     pub started_at: Option<Timestamp>,
@@ -289,7 +301,7 @@ pub struct TranscodeRequest {
     /// How many seconds to play from start (or from 0), more than 0: the stream stops there. With item, input or media. The host ends the playlist at the cut with #EXT-X-ENDLIST, so a player sees the end there. Not with live, playout, stream, feature, route or still.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub length: Option<f64>,
-    /// Copy the video stream as it is and make only the audio and container anew, when the client can play the source's video codec; the host falls back to a full transcode when it can't (or the stream needs burned-in subtitles, deinterlacing, a smaller maxHeight or an angle cut that can't be copied).
+    /// Copy the video stream as it is and make only the audio and container anew, when the client can play the source's video codec; the host falls back to a full transcode when it can't (or the stream needs burned-in subtitles, deinterlacing, a smaller maxHeight or an angle cut that can't be copied). The answer says which it was (videoCopied, and videoNotCopied when it wasn't): a host may not ignore the wish without saying so.
     #[serde(rename = "copyVideo", default, skip_serializing_if = "Option::is_none")]
     pub copy_video: Option<bool>,
     /// Entries played one after another, at most 2000.
@@ -316,9 +328,12 @@ pub struct TranscodeRequest {
     /// 4:3 or 16:9. Needs media.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub aspect: Option<String>,
-    /// The tallest picture to make, in pixels.
+    /// The tallest picture to make, in pixels, whatever the source: an item, a disc's media, a playout, a stream. The width follows the shape, and a picture that isn't taller stays as it is. changeTranscode changes it while it plays.
     #[serde(rename = "maxHeight", default, skip_serializing_if = "Option::is_none")]
     pub max_height: Option<i64>,
+    /// What to do with a picture in high dynamic range. keep passes it on as it is, for a screen that shows it. normal maps it to the normal range, so the video can't be copied. A picture in the normal range stays as it is either way. Left out, the host decides by what the player shows. A host that can't do what is asked refuses it (501, WM4061).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hdr: Option<TranscodeRequestHdr>,
     /// The angle of a multi-angle title, from 1.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub angle: Option<i64>,
@@ -343,6 +358,12 @@ pub struct TranscodeRequest {
     /// The title of a disc item to play: the id of one of disc.titles in the item's detail, the module's stable title id (DVD title number, Blu-ray playlist number; 0 = main), never a position in the list. With item; 400 when the item has no disc detail or no title with that id.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<i64>,
+    /// A second sound mixed into the first, such as a disc's commentary. Needs media, and not with still.
+    #[serde(rename = "secondAudio", default, skip_serializing_if = "Option::is_none")]
+    pub second_audio: Option<SecondAudio>,
+    /// A second picture shown over the first, such as a disc's picture in picture. Needs media and a profile with a picture, and not with still. The video can't be copied then.
+    #[serde(rename = "secondVideo", default, skip_serializing_if = "Option::is_none")]
+    pub second_video: Option<SecondVideo>,
 }
 
 /// A session the host runs, or a still. A session ends when it is deleted, or when nobody has asked for a segment of it for 60 seconds.
@@ -353,6 +374,12 @@ pub struct TranscodeStream {
     pub session: Option<String>,
     /// Where apps play it, relative to the server: the host's HLS playlist for the session, which the host serves with its segments. For a still, the picture.
     pub url: String,
+    /// Whether the video stream is copied. Always there when the request asked for copyVideo, and only then.
+    #[serde(rename = "videoCopied", default, skip_serializing_if = "Option::is_none")]
+    pub video_copied: Option<bool>,
+    /// Why it is made anew, in a sentence for the log, when copyVideo was asked for and videoCopied is false.
+    #[serde(rename = "videoNotCopied", default, skip_serializing_if = "Option::is_none")]
+    pub video_not_copied: Option<String>,
 }
 
 /// The module's settings: what an admin set, validated against the module's settings schema. Person-scoped properties have their defaults in values too, so a call without a person still reads something.
@@ -1431,7 +1458,7 @@ pub struct ItemShow {
     /// The show's rating label, such as TV-14.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rating: Option<String>,
-    /// The collections the show is in.
+    /// The collections the show itself is in. Only the ones it is a direct member of: a collection that holds one of these isn't listed. A collection that is private to a person is listed only on a call that acts for that person: never for anyone else, administrators included, and never on a call that acts for nobody.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub collections: Vec<ItemCollection>,
     /// The show's id at each metadata provider, by provider name.
@@ -1454,7 +1481,7 @@ pub struct ItemDetail {
     /// The air date, as YYYY-MM-DD.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub aired: Option<String>,
-    /// The release year.
+    /// The release year. Left out when there is none: it is never 0.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub year: Option<i64>,
     /// The rating label, such as PG-13.
@@ -1481,7 +1508,7 @@ pub struct ItemDetail {
     /// A special, outside the numbered seasons.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub special: Option<bool>,
-    /// The collections the item is in.
+    /// The collections the item is in. Only the ones it is a direct member of: a collection that holds one of these isn't listed. A collection that is private to a person is listed only on a call that acts for that person: never for anyone else, administrators included, and never on a call that acts for nobody.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub collections: Vec<ItemCollection>,
     /// sortTitle
@@ -1549,6 +1576,9 @@ pub struct PlayoutEntry {
     /// The title of a disc item to play: the id of one of disc.titles in the item's detail, the module's stable title id (DVD title number, Blu-ray playlist number; 0 = main), never a position in the list, as in the transcode request's title. 400 when the item has no title with that id.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<i64>,
+    /// With item only. An item whose credits marker isn't known, or isn't before the entry's end, plays as it is: never a guess. The pictures of next are checked as a slate's are.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub squeeze: Option<Squeeze>,
 }
 
 /// A network stream to take in.
@@ -1718,6 +1748,9 @@ pub struct LibraryEntry {
     pub path: String,
     /// kind
     pub kind: String,
+    /// The module's own word for what it is, given back as Item.moduleKind. kind stays one of the host's kinds or of declares.mediaKinds.
+    #[serde(rename = "moduleKind", default, skip_serializing_if = "Option::is_none")]
+    pub module_kind: Option<String>,
     /// title
     pub title: String,
     /// tags
@@ -1726,9 +1759,12 @@ pub struct LibraryEntry {
     /// Module-specific fields, namespaced \<module>.\<name>.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub fields: BTreeMap<String, Value>,
-    /// The item's rating, such as {system: us-tv, value: TV-14}: the same value ratingsAllowed takes, so apps hold the item to each person's age limit.
+    /// The item's content rating, such as {system: us-tv, value: TV-14}: the same value ratingsAllowed takes. A host holds the item to each person's age limit with it everywhere it lists, shows or plays items, or refuses the call: it may not ignore it. A rating the host doesn't know hides the item from everyone whose profile is limited. An entry without one is held to nothing.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rating: Option<RatingValue>,
+    /// The path in the library's folder of a file the module wrote there with putLibraryFile, which this entry is: a downloaded episode. The item keeps its id and gets the file, and the item the file made by itself goes. A path of no such file is refused with 404 and WM4059, and one file for two entries with 400. Without file the item has none, and a written file that no entry names has an item of its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file: Option<String>,
 }
 
 /// The whole set of a held library's items, at most 20000.
@@ -1778,7 +1814,7 @@ pub struct PlaySession {
     pub session: String,
 }
 
-/// What is happening now, for now playing.
+/// What is happening now, for now playing. What is left out stays as it is.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct PlayChange {
     /// Seconds in, or the module's own measure for a game.
@@ -1787,14 +1823,23 @@ pub struct PlayChange {
     /// state
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub state: Option<PlayChangeState>,
+    /// What plays now, when it changes while the stream goes on: the song or programme on a station. Apps show it at once.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// The line under the title, such as the artist or the station. Empty takes it away.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subtitle: Option<String>,
+    /// A GET route of the module's own with x-witty-auth ticket that gives the picture, as a path with its query. The host tickets it. Empty goes back to the picture it started with.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picture: Option<String>,
 }
 
-/// The server ended a play session.
+/// A play session ended other than by the module.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct SessionStopped {
     /// session
     pub session: String,
-    /// Why the server ended it: screen-time, kind-off, signed-out or server.
+    /// Why it ended: screen-time, kind-off, signed-out or server when the server ended it, or stopped when the person closed the player of what playOpen answered.
     pub reason: String,
 }
 
@@ -2089,10 +2134,13 @@ pub struct ScanProgress {
     pub library: String,
     /// scan
     pub scan: String,
-    /// How many files the scan has looked at so far.
+    /// How many files the scan has looked at so far, claimed or not.
     pub done: i64,
-    /// How many of them it has taken in as items so far.
+    /// How many of them became items, or part of one, so far. Never more than done.
     pub found: i64,
+    /// How many files the scan will look at, once the host has counted them. Left out until then: show how many are done, not a share. It may still grow while files are added.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub total: Option<i64>,
 }
 
 /// A task to show on the server's Tasks page.
@@ -2225,6 +2273,74 @@ pub struct ItemsChange {
     pub removed: Vec<String>,
 }
 
+/// Over the credits the host shrinks the picture and announces what is next beside it. It begins at the item's credits marker (ItemDetail.markers.credits) and lasts until the entry ends; the sound goes on. The entry is as long as it is without it.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Squeeze {
+    /// next
+    pub next: SlateNext,
+}
+
+/// The container engine of the computer the host runs on.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ContainerEngine {
+    /// Whether an engine the module may use answers now.
+    pub there: bool,
+    /// engine
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub engine: Option<ContainerEngineEngine>,
+    /// version
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+    /// Where its API is: unix:///path or npipe:////./pipe/name. Both engines speak the same API there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub address: Option<String>,
+    /// Why there is none, in a sentence an administrator reads.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
+}
+
+/// UserLimitsChanged
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct UserLimitsChanged {
+    /// Whose limits changed. What they are now isn't said: ask itemsAllowed or ratingsAllowed.
+    pub user: String,
+}
+
+/// A sound mixed into another. A host that can't refuses the request (501, WM4061): it never plays the first alone without saying so.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct SecondAudio {
+    /// Where it is read from, when that isn't the request's own media: ranges of the same item's files, checked as the first's are, with the host's encryption guard on every pack.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub media: Option<DiscMedia>,
+    /// Its stream id or PID.
+    pub audio: i64,
+    /// Seconds into the first at which it begins; 0 without it. It ends by itself, and the first goes on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<f64>,
+    /// How much louder it is made, in decibels; negative is quieter.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gain: Option<f64>,
+}
+
+/// A picture over another. It lies within the first: x and width together are at most 1. A host that can't refuses the request (501, WM4061): it never plays the first alone without saying so.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct SecondVideo {
+    /// Where it is read from, when that isn't the request's own media: ranges of the same item's files, checked as the first's are, with the host's encryption guard on every pack.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub media: Option<DiscMedia>,
+    /// Its stream id or PID.
+    pub video: i64,
+    /// Seconds into the first at which it begins; 0 without it. It ends by itself, and the first goes on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<f64>,
+    /// Its left edge, as a share of the first picture's width.
+    pub x: f64,
+    /// Its top edge, as a share of the first picture's height.
+    pub y: f64,
+    /// Its width, as a share of the first picture's; more than 0. Its height follows its shape.
+    pub width: f64,
+}
+
 /// One of these.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TranscodeRequestProfile {
@@ -2241,6 +2357,18 @@ pub enum TranscodeRequestProfile {
     /// `audio-file`
     #[serde(rename = "audio-file")]
     AudioFile,
+}
+
+/// One of these.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum TranscodeRequestHdr {
+    /// `keep`
+    #[default]
+    #[serde(rename = "keep")]
+    Keep,
+    /// `normal`
+    #[serde(rename = "normal")]
+    Normal,
 }
 
 /// One of these.
@@ -2432,6 +2560,18 @@ pub enum DiagnoseCheckStatus {
     Fail,
 }
 
+/// One of these.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ContainerEngineEngine {
+    /// `docker`
+    #[default]
+    #[serde(rename = "docker")]
+    Docker,
+    /// `podman`
+    #[serde(rename = "podman")]
+    Podman,
+}
+
 /// What a call of `listItems` may say beyond its path.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ListItemsParams {
@@ -2439,6 +2579,10 @@ pub struct ListItemsParams {
     pub library: Option<String>,
     /// kind
     pub kind: Option<String>,
+    /// Only the items of this module: those its scan claimed, and those of the libraries it holds.
+    pub module: Option<String>,
+    /// Only the items with this moduleKind. It is each module's own word, so give module with it unless every module's is meant.
+    pub module_kind: Option<String>,
     /// Only the items of this kind of library.
     pub library_kind: Option<String>,
     /// Words to search for.
@@ -2476,6 +2620,10 @@ pub struct ListFacetsParams {
     pub library: Option<String>,
     /// kind
     pub kind: Option<String>,
+    /// Only the items of this module: those its scan claimed, and those of the libraries it holds.
+    pub module: Option<String>,
+    /// Only the items with this moduleKind. It is each module's own word, so give module with it unless every module's is meant.
+    pub module_kind: Option<String>,
     /// Only the items of this kind of library.
     pub library_kind: Option<String>,
     /// Words to search for.
@@ -2615,6 +2763,7 @@ pub const OPERATIONS: &[&Operation] = &[
     &CALL_FEATURE,
     &EMIT_EVENT,
     &LIST_TOOLS,
+    &GET_CONTAINER_ENGINE,
     &LIST_PLACES,
     &LIST_FOLDER,
     &GET_STATS_CATALOG,
@@ -2623,6 +2772,7 @@ pub const OPERATIONS: &[&Operation] = &[
     &GET_STATS_HISTORY,
     &GET_STATS_DRIVES,
     &GET_STATS_REPORT,
+    &GET_TRANSCODE,
     &END_TRANSCODE,
     &CHANGE_TRANSCODE,
     &CREATE_TICKET,
@@ -3028,6 +3178,16 @@ pub const LIST_TOOLS: Operation = Operation {
     status: 200,
 };
 
+/// GET /v1/containers
+pub const GET_CONTAINER_ENGINE: Operation = Operation {
+    id: "getContainerEngine",
+    method: "GET",
+    path: "/v1/containers",
+    capability: "containers",
+    since: "7.0",
+    status: 200,
+};
+
 /// GET /v1/files/places
 pub const LIST_PLACES: Operation = Operation {
     id: "listPlaces",
@@ -3106,6 +3266,16 @@ pub const GET_STATS_REPORT: Operation = Operation {
     capability: "stats.read",
     since: "7.0",
     status: 200,
+};
+
+/// GET /v1/transcode/{session}
+pub const GET_TRANSCODE: Operation = Operation {
+    id: "getTranscode",
+    method: "GET",
+    path: "/v1/transcode/{session}",
+    capability: "transcode",
+    since: "7.0",
+    status: 204,
 };
 
 /// DELETE /v1/transcode/{session}
@@ -3460,6 +3630,8 @@ pub mod events {
     pub const LIBRARY_REMOVED: &str = "library.removed";
     /// An account was deleted: remove everything kept about it. Its data is a [`UserDeleted`](super::UserDeleted).
     pub const USER_DELETED: &str = "user.deleted";
+    /// What a person may see or play changed: their age limit, the kinds turned off for them, or a module's parental features. A module with streams running for them checks those again at once. Needs the capability users.read to subscribe. Its data is a [`UserLimitsChanged`](super::UserLimitsChanged).
+    pub const USER_LIMITS_CHANGED: &str = "user.limits.changed";
     /// Someone started playing an item. Its data is a [`PlaybackChange`](super::PlaybackChange).
     pub const PLAYBACK_STARTED: &str = "playback.started";
     /// Someone stopped playing an item. Its data is a [`PlaybackChange`](super::PlaybackChange).
@@ -3488,6 +3660,7 @@ pub mod events {
         ITEM_REACTION_CHANGED,
         LIBRARY_REMOVED,
         USER_DELETED,
+        USER_LIMITS_CHANGED,
         PLAYBACK_STARTED,
         PLAYBACK_STOPPED,
         SETTINGS_CHANGED,
@@ -3596,6 +3769,12 @@ impl HostClient {
         if let Some(v) = &q.kind {
             rt_call = rt_call.query("kind", &v.to_string());
         }
+        if let Some(v) = &q.module {
+            rt_call = rt_call.query("module", &v.to_string());
+        }
+        if let Some(v) = &q.module_kind {
+            rt_call = rt_call.query("moduleKind", &v.to_string());
+        }
         if let Some(v) = &q.library_kind {
             rt_call = rt_call.query("libraryKind", &v.to_string());
         }
@@ -3649,6 +3828,12 @@ impl HostClient {
         }
         if let Some(v) = &q.kind {
             rt_call = rt_call.query("kind", &v.to_string());
+        }
+        if let Some(v) = &q.module {
+            rt_call = rt_call.query("module", &v.to_string());
+        }
+        if let Some(v) = &q.module_kind {
+            rt_call = rt_call.query("moduleKind", &v.to_string());
         }
         if let Some(v) = &q.library_kind {
             rt_call = rt_call.query("libraryKind", &v.to_string());
@@ -3875,6 +4060,14 @@ impl HostClient {
         rt_call.json(None::<&()>).await
     }
 
+    /// The container engine this computer has, if any.
+    ///
+    /// Needs the capability `containers`.
+    pub async fn get_container_engine(&self) -> Result<ContainerEngine, Problem> {
+        let rt_call = self.0.call(&GET_CONTAINER_ENGINE, &[]);
+        rt_call.json(None::<&()>).await
+    }
+
     /// The drives and usual folders of the server's computer, to start browsing from. Only for an administrator's call: anyone else gets 403 (WM4004).
     ///
     /// Needs the capability `files.browse`.
@@ -3954,6 +4147,14 @@ impl HostClient {
     pub async fn get_stats_report(&self) -> Result<StatsReport, Problem> {
         let rt_call = self.0.call(&GET_STATS_REPORT, &[]);
         rt_call.json(None::<&()>).await
+    }
+
+    /// Whether a transcode session still exists.
+    ///
+    /// Needs the capability `transcode`.
+    pub async fn get_transcode(&self, session: &str) -> Result<(), Problem> {
+        let rt_call = self.0.call(&GET_TRANSCODE, &[session]);
+        rt_call.empty(None::<&()>).await
     }
 
     /// End a transcode session.
@@ -4501,6 +4702,14 @@ pub trait HostApi: Send + Sync + 'static {
         async { Err(Problem::not_answered("listTools")) }
     }
 
+    /// The container engine this computer has, if any.
+    ///
+    /// Needs the capability `containers`.
+    fn get_container_engine(&self, ctx: Self::Ctx) -> impl Future<Output = Result<ContainerEngine, Problem>> + Send {
+        let _ = (ctx,);
+        async { Err(Problem::not_answered("getContainerEngine")) }
+    }
+
     /// The drives and usual folders of the server's computer, to start browsing from. Only for an administrator's call: anyone else gets 403 (WM4004).
     ///
     /// Needs the capability `files.browse`.
@@ -4563,6 +4772,14 @@ pub trait HostApi: Send + Sync + 'static {
     fn get_stats_report(&self, ctx: Self::Ctx) -> impl Future<Output = Result<StatsReport, Problem>> + Send {
         let _ = (ctx,);
         async { Err(Problem::not_answered("getStatsReport")) }
+    }
+
+    /// Whether a transcode session still exists.
+    ///
+    /// Needs the capability `transcode`.
+    fn get_transcode(&self, ctx: Self::Ctx, session: String) -> impl Future<Output = Result<(), Problem>> + Send {
+        let _ = (ctx, session,);
+        async { Err(Problem::not_answered("getTranscode")) }
     }
 
     /// End a transcode session.
@@ -4905,6 +5122,8 @@ where
             let q = ListItemsParams {
                 library: rt_call.query("library")?,
                 kind: rt_call.query("kind")?,
+                module: rt_call.query("module")?,
+                module_kind: rt_call.query("moduleKind")?,
                 library_kind: rt_call.query("libraryKind")?,
                 q: rt_call.query("q")?,
                 ids: rt_call.query("ids")?,
@@ -4928,6 +5147,8 @@ where
                 by: rt_call.query("by")?.ok_or_else(|| Problem::missing("by"))?,
                 library: rt_call.query("library")?,
                 kind: rt_call.query("kind")?,
+                module: rt_call.query("module")?,
+                module_kind: rt_call.query("moduleKind")?,
                 library_kind: rt_call.query("libraryKind")?,
                 q: rt_call.query("q")?,
                 r#where: rt_call.query("where")?,
@@ -5126,6 +5347,11 @@ where
                 rt::json(&LIST_TOOLS, &api.list_tools(ctx).await?)
             }))
         }),
+        rt::on(&GET_CONTAINER_ENGINE, &api, &guard, |api, ctx, _: Call| {
+            Ok(Box::pin(async move {
+                rt::json(&GET_CONTAINER_ENGINE, &api.get_container_engine(ctx).await?)
+            }))
+        }),
         rt::on(&LIST_PLACES, &api, &guard, |api, ctx, _: Call| {
             Ok(Box::pin(async move {
                 rt::json(&LIST_PLACES, &api.list_places(ctx).await?)
@@ -5181,6 +5407,13 @@ where
         rt::on(&GET_STATS_REPORT, &api, &guard, |api, ctx, _: Call| {
             Ok(Box::pin(async move {
                 rt::json(&GET_STATS_REPORT, &api.get_stats_report(ctx).await?)
+            }))
+        }),
+        rt::on(&GET_TRANSCODE, &api, &guard, |api, ctx, rt_call: Call| {
+            let session = rt_call.path(0, "session")?;
+            Ok(Box::pin(async move {
+                api.get_transcode(ctx, session).await?;
+                rt::empty(&GET_TRANSCODE)
             }))
         }),
         rt::on(&END_TRANSCODE, &api, &guard, |api, ctx, rt_call: Call| {

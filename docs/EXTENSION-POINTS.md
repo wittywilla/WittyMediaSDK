@@ -35,6 +35,9 @@ and every call a server makes.
 - [Tasks](#tasks)
 - [Diagnose](#diagnose)
 - [Uploads](#uploads)
+- [Backup, restore, export and removal](#backup-restore-export-and-removal)
+- [Why a module can't do something now](#why-a-module-cant-do-something-now)
+- [Containers](#containers)
 - [API routes](#api-routes)
 - [Bundled native code](#bundled-native-code)
 - [Shared features](#shared-features)
@@ -253,6 +256,22 @@ A library scan is the server walking a library's folder, asking the module that 
 own (`scanIdentify`) and making items. A module can follow a scan, ask how it is going, cancel one, take a folder's
 files at once, ask for their hashes and name the pictures that go with a file.
 
+### What an item is: `kind` and `moduleKind`
+
+`Item.kind` is one of the host's own closed list, or one the module declares in `declares.mediaKinds`: apps choose by it how to show and play an item. The module's **own word** goes in `moduleKind` (`Identified.moduleKind`, `LibraryEntry.moduleKind`; a small letter, then letters, digits and `-`), such as `cd`. The host keeps it on the item beside `Item.module`, the module whose item it is. `listItems` and `listFacets` filter on `module` and `moduleKind`, and `listFacets` counts by either. Two modules may use one word for two things, so filter on both.
+
+`listItems` with `ids` (at most 500) and `detail=true` gives the collections and the intro and credits markers of a page of items in one call. `ItemDetail.collections` and `ItemShow.collections` list only the collections the item or show is a **direct member** of. A collection that is private to a person is there only when the call acts for that person: never for anyone else, administrators included, nor for the module itself.
+
+An item that a person may not see, by library or by age limit, is left out of `listItems` and `listFacets`, and is a 404 everywhere else, on a call that acts for that person.
+
+### The order of a scan's calls
+
+The host asks `scanIdentify` (or `scanIdentifyBatch`) for the files, makes the items, and then **always** asks `scanDescribe` for each item that is new or whose files changed, when `extends.scan.describe` is set: once an item, not once a file, and before `library.item.added` or `library.item.changed` tells of it. When it fails, the item stays as identified and the next scan asks again.
+
+A `year` of **0 means none**, in `scanDescribe`'s answer and in `updateItem`: the year the item had is taken away. Leave `year` out to keep it. An item's own `year` is never 0: it is left out.
+
+`getLibraryScan` and `library.scan.progress` say `done` (files looked at), `found` (those that became items, never more than `done`) and, once the host has counted them, `total`. Without `total`, show how many are done and no share.
+
 ### Hearing a scan: `scans.read`
 
 The capability `scans.read` (medium risk) lets a module subscribe to two events, besides `library.scan.finished`
@@ -444,6 +463,48 @@ module's command with `params.upload` set to the upload's id.
   `params.upload` (or `h.upload_command(person, name, screen, id)`) gives it to the module. `Options::durations`
   shortens the 10 minutes and the hour for a test.
 
+## Backup, restore, export and removal
+
+`data` in the manifest says what of the module is kept: `backup` is `settings` (only what the host keeps for the module), `library` or `saves` (its data folder too), or `none`. The cache folder is never kept, and secrets never are. The module hears of each step, and its error stops it:
+
+| What happens | The calls, in order | When one fails |
+|---|---|---|
+| Backup | `lifecycleBackup` (finish writing; answer `extra`, the paths beside `db/` and `files/` to keep), the copy, `lifecycleBackedUp` with `worked` (always sent) | No backup is made |
+| Restore | `lifecycleRestoring` (close the files), stop, the data folder is replaced, start, `lifecycleMigrate` if the backup is of an older format, `lifecycleRestore` | The data that was there is put back |
+| Export | `lifecycleExport`, only with `data.export`: a zip, without secrets | Nothing is given |
+| Removal | `lifecycleUninstall` with `removeData`, stop, and then the data goes if it is to | The module and its data stay |
+
+`removeData` is the administrator's answer with `data.uninstall: ask`, and no answer keeps the data. A path of `extra` that leaves the data folder, by `..` or through a link, stops the backup. In a `witty` module these are `backup`, `backed_up`, `restoring`, `restore`, `export` and `uninstall`. A test does them with `WittyHost::backup`, `restore`, `export` and `uninstall`.
+
+## Why a module can't do something now
+
+A module answers any call it can't do now with a problem of one of four codes. A host has its own words for each, so a person reads the same thing from every module:
+
+| `witty::Failure` | Code | Status | What a host does |
+|---|---|---|---|
+| `Busy(time)` | WM4053 | 503, with `retryAfter` and `Retry-After` | Tells the person when to try again. A job runs again after that time, and an event waits |
+| `Off` | WM4054 | 403 | Says that part is turned off |
+| `NotSetUp` | WM4055 | 409 | Leads an administrator to the module's setup |
+| `Lacks(what)` | WM4056 | 424 | Says what is missing: `detail` names it |
+
+`Err(Failure::Busy(Duration::from_secs(60)).into())` is the whole answer, and `Problem::failure()` reads one, such as what a shared feature's provider said.
+
+**Log topics:** `declares.logTopics` lists the topics an administrator can turn on for more detail. Each is **off** until then. A process is told which are on as it starts (`logTopics` in the first line the host writes to it) and, while it runs, each time that changes (`PUT /v1/log/topics`, `setLogTopics`). A `witty` module does both by itself: `witty::log("info", "scan", "20 files")` writes nothing while `scan` is off, and `witty::logs("scan")` says whether it is on. Errors and warnings are always written. Any other program writes one JSON object a line on standard error, `{"level": "info", "topic": "scan", "message": "20 files"}`, and answers `setLogTopics`. The host filters by `topic` and `level` too, so a line of a topic that is off isn't kept. A topic that isn't declared is a field like any other. `WittyHost::set_log_topics` turns them on in a test.
+
+## Containers
+
+A module that runs programs in containers asks for the capability `containers`, and lists **every image** it runs, with a tag that says the version or a digest (WM1092), and the engines it works with:
+
+```json
+{ "capability": "containers", "why": "Runs the emulators.", "images": ["registry.example.org/emulator:1.4.2"], "engines": ["podman", "docker"] }
+```
+
+`getContainerEngine` says whether an engine answers on this computer **now**, which it is, its version and the address of its API; or `there: false` and why, in words for an administrator. The module talks to the engine itself.
+
+- **Nobody's computer gets an engine without them.** The host doesn't install, start or update one, and neither may the module. Say on the module's page or in a setup step that it is needed; the administrator installs it. Until then answer `Failure::Lacks`.
+- The capability is high risk: whoever controls the engine controls the computer. The host shows the images at consent, and lets the module reach the engine's socket only with it.
+- `WittyHost` looks for a real engine; `Options::container_engine` gives a test one, or none.
+
 ## API routes
 
 `witty.json` `routes`, an OpenAPI 3.1 document. The server mounts each route at
@@ -567,7 +628,7 @@ The server draws a module's settings. The manifest says how they are laid out; t
 - A property of the settings schema says `"x-witty-page": "<page id>"`. One without goes on the **first page**. An id that isn't in `settingsPages` is WM1023, and two pages with one id is WM1008.
 - A property may say `"x-witty-group": "Playback"` (1 to 60 characters, WM1025 otherwise). Groups are drawn in the order they first appear, **inside the property's page**.
 - `"format": "uri", "x-witty-egress": true` on a **server** setting (never one with `x-witty-scope: person`, WM1024) lets the module reach **the host of the address an administrator saves there** through the egress proxy, in addition to `network.hosts`; it needs the `network` capability. The server shows it at install as "addresses an administrator types". `witty_hostkit::egress::Allowed::for_module(hosts, any, lan, typed)` builds the allowlist from them: a typed name is allowed for its host only, and a **private address is refused unless the module has `network.listen.lan`** (never this computer or the link-local range).
-- `declares.logTopics` is `[{ id, label, description? }]`; a string is no longer a topic.
+- `declares.logTopics` is `[{ id, label, description? }]`; a string is no longer a topic. How a line names one is in [Why a module can't do something now](#why-a-module-cant-do-something-now).
 - `extends.scan.extensions` may list up to 256 endings.
 
 ### The visualizer's files
@@ -585,6 +646,24 @@ An `extends.players` entry opens a view for media kinds. Add `stream: "<operatio
 - The operation is a GET route of the module with `x-witty-auth` `user` or `ticket` that takes the `item` (a query parameter, or in its path) and answers a `Range` as a file does. `witty check` says WM1007 for a route that isn't there and WM1020 for one that isn't such a GET route.
 - While the view is open it is the player's screen (it may show controls, lyrics or a queue). `witty.play(item)` in a view **hands the item over** to the app's player, which plays from that route. A player with no `stream` is only its view, and playback stops when the view closes.
 - WittyHost and WittyStudio show which route each player would use (Studio's Players section).
+
+### Playing without a page: `open` and `playOpen`
+
+A module needs no view to have something played: a station, an episode, a live address. Its `extends.players` entry says `open: true`, and the app's own player plays what the module answers:
+
+```json
+"extends": { "players": [ { "mediaKinds": ["radio"], "open": true } ] }
+```
+
+- The host calls **`playOpen`** when a person plays an item of `mediaKinds`, or a **key**: the module's own name of something that isn't an item, such as `station/7`. A view plays a key with `witty.play({ key })`, and a module's page with its `play` action. In a `witty` module it is `Module::play`.
+- The answer says the `kind` (`video` or `music`), the `stream`, the `title`, and what else there is: `subtitle`, `picture`, `contentType`, `duration`, `rating`. `stream` and `picture` are **GET routes of the module's own with `x-witty-auth: ticket`**, as paths; the host adds the ticket. An address elsewhere is refused (WM4058): the module fetches it under its own network permission and passes it on.
+- The ticket is for the stream's path and what is under it. A playlist's segments need a ticket in their own addresses: `createTicket`.
+- `live: true` has no time line. `keep: true` has the host keep where the person stopped, for an item in its history and for a key beside it, and give it as `at` the next time.
+- `next` and `previous` name an item or a key each: the player goes on with `next` when this ends, and the host asks `playOpen` again for it. That is the whole queue: the module decides what follows.
+- `session` in the call is the play session. With the capability `sessions`, `changeSession` changes the `title`, `subtitle` and `picture` while the stream goes on: a station's next song. An empty `subtitle` takes it away, and an empty `picture` goes back to the first one. `session.stopped` says that it ended.
+- **Limits hold first.** The host checks that the person may see the item, their screen time and what kinds they may play, and the `rating` of a key: one that is over their age limit, or that the host doesn't know, isn't played for a person with a limited profile.
+
+An entry has a `view`, a `stream` or `open`, and not both of the last two (WM1090). `WittyHost::open_play`, `play`, `play_at` and `stop_play` do in a test what an app's player does.
 
 ### Readers that take books apart
 
@@ -637,6 +716,30 @@ module sees only `cx.confirmed()`.
 A process is started with `WITTY_MODULE`, the module's id, beside `WITTY_PROCESS`. In Rust, `cx.module_id()` (or
 `witty::module_id()`) gives it, and `witty::routes_base()` gives `/api/v2/modules/<id>`, where the server serves the
 module's routes: a route `/clips/{id}` of the routes document is `{routes_base()}/clips/4` to an app or a view.
+
+### Copying the video: `TranscodeRequest.copyVideo`
+
+`copyVideo` asks for the video stream as it is, and a host may not ignore it in silence: the answer has `videoCopied`, and `videoNotCopied` with the reason when the picture has to be made anew (a `maxHeight`, burned-in subtitles, deinterlacing, a slate or a squeeze in the playout, or a source the player can't take).
+
+### High dynamic range, picture height, and a disc's second streams
+
+- `maxHeight` goes for **every** source, a disc's `media` too: the tallest picture to make. `changeTranscode` changes it while the stream plays.
+- `hdr: "keep"` passes a picture in high dynamic range on as it is; `"normal"` maps it to the normal range. Without it the host decides by what the player shows.
+- `secondAudio: { audio, media?, at?, gain? }` mixes a second sound into a disc's `media`, such as a commentary. `secondVideo: { video, x, y, width, media?, at? }` shows a second picture over the first, with its place as shares of the first's size. Each is read from the request's own `media`, or from ranges of its own in the same item's files. Those are **checked as the first's are**, and the host's encryption guard is on every pack of them.
+
+A host that can't do one of these answers 501 and WM4061. It never plays the first alone without saying so. `Options::plain_pictures` makes a `WittyHost` that can't.
+
+### Whether a stream still runs: `getTranscode`
+
+`getTranscode` (`GET /v1/transcode/{session}`) answers 204 while a session **this module** started is running, a recording too. One that ended, never was, or is another module's is 404. Asking doesn't keep it going.
+
+### When a person's limits change: `user.limits.changed`
+
+A module with `users.read` may subscribe to `user.limits.changed`. It says **who** (`user`) and never what changed: ask `itemsAllowed` or `ratingsAllowed` again for what is running for them, and end what they may no longer see. A subscription without `users.read` is WM2002. `WittyHost::change_limits` changes a person's limits in a test.
+
+### Announcing what is next over the credits: `PlayoutEntry.squeeze`
+
+An item of a playout list may have `squeeze: { next: { title, image?, picture?, at? } }`. From the item's **credits marker** to the end of the entry the host shrinks the picture and shows beside it what comes next, with the sound going on. `next` is what a slate's `next` is, and is checked the same way. An item whose credits aren't known, or that ends before them, plays as it is: the host never guesses. A slate has no squeeze. `WittyHost::session_squeezes` says where they are.
 
 ### Stopping a stream: `TranscodeRequest.length`
 
@@ -695,6 +798,14 @@ manifest: 4 GiB when left out, 64 GiB at most (413, WM4046, decided from the len
 - The answer is 201 with `{ item }`, or 202 with `{ pending: true }` when the scan takes over 30 seconds: `library.item.added` follows.
 - `DELETE` of the same route takes away a file **this module wrote**, and its item. Anything else is 404 with WM4001.
 
+### A written file as an entry's file: `LibraryEntry.file`
+
+A file written with `putLibraryFile` becomes an item of its own. To make it the file of an item the module put there itself, such as an episode it has now downloaded, name its path in that entry: `putLibraryItems` with `file: "show/one.mp3"`. The item keeps its id, history and reactions, and the item the file made goes.
+
+- Only a file this module wrote into that library can be named: any other is 404 and WM4059. Two entries can't share one.
+- Items of written files aren't part of the set `putLibraryItems` replaces. One goes when its file is deleted, or when an entry takes the file in.
+- `deleteLibraryFile` on an entry's file leaves the entry, without a file. An entry that no longer names its file gives it back: it is an item of its own again.
+
 ### The internet only: `network.internet`
 
 `network.internet` (high risk, no `hosts`) is a way out to any name on the public internet and to nothing else.
@@ -705,6 +816,8 @@ addresses, after the name is resolved and again at every redirect. `network` wit
 
 `LibraryEntry.rating` is `{ system, value }`, the rating value used everywhere else. The server holds the item to each
 person's age limit by it, as for any item with a rating.
+A host that has the call **holds the item to it everywhere**: what a person with an age limit lists, counts, opens and plays. It may refuse the call; it may not take the rating and ignore it. A rating the host doesn't know hides the item from everyone whose profile is limited.
+
 ### How `witty test` tries a route
 
 `routes.answer` calls each route with the examples in its document: `examples` or `default` of each required parameter, and the `example` of the request body. For a body of bytes that example is text, or a file as `data:image/png;base64,…`. A route without them is skipped, and the test says which.
@@ -847,8 +960,10 @@ and the signature covers it as any file.
 the C runtime linked in (`-C target-feature=+crt-static`, added to the `RUSTFLAGS` or
 `CARGO_ENCODED_RUSTFLAGS` already set, for that build only), so it starts on a computer without
 the Visual C++ Redistributable. A `.exe` or `.dll` in the package that still imports
-`vcruntime*.dll`, `msvcp*.dll`, `ucrtbase.dll` or `api-ms-win-crt-*.dll` is refused (WM1042),
-a bundled third-party DLL too: rebuild it with the static runtime (`/MT`).
+`vcruntime*.dll` or `msvcp*.dll` is refused (WM1042), a bundled third-party DLL too: rebuild it with
+the static runtime (`/MT`), or bundle that very DLL **in the same folder** as the file that imports it.
+`ucrtbase.dll` and `api-ms-win-crt-*.dll` need no copy: they are part of Windows 10, the oldest Windows
+a server runs on.
 
 **What `witty check` and `witty pack` refuse:**
 
@@ -860,7 +975,7 @@ a bundled third-party DLL too: rebuild it with the static runtime (`/MT`).
 | WM1039 | A linked crate with no licence text either way |
 | WM1040 | A helper with no program for a platform being packed, a bad `entry` path, bad `args` (more than 64, one empty or over 1024 characters, or on a process that isn't a helper), or an `x-witty-user-library` setting without `native.userLibrary`, without a helper, not a server string, or twice |
 | WM1041 | A file whose path names `dvdcss`, `aacs` or `bdplus`, in any case: never packed, and it can't be waived |
-| WM1042 | A Windows `.exe` or `.dll` that imports the Visual C++ runtime (`vcruntime*`, `msvcp*`, `ucrtbase`, `api-ms-win-crt-*`) |
+| WM1042 | A Windows `.exe` or `.dll` that imports the Visual C++ runtime (`vcruntime*`, `msvcp*`) without that DLL in its own folder of the package |
 ### Writing a file beside an item: `files.writeBeside`
 
 A module that makes a sheet, a description or a small picture for an item (a `.nfo`, a `cover.jpg`) keeps it next to the item's own files, where a person's other programs find it. It says which names it writes, and the administrator sees them at install:

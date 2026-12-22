@@ -773,6 +773,7 @@ impl Run<'_> {
             item: "1".into(),
             library: "test".into(),
             kind: scan.library_kinds.first().cloned().unwrap_or_default(),
+            module_kind: None,
             path: format!("test{}", scan.extensions.first().map_or("", String::as_str)),
         };
         let within = Duration::from_secs(30);
@@ -795,6 +796,7 @@ impl Run<'_> {
             "library.items.changed" => json!({"library": "101", "kind": "movie", "added": ["1"], "changed": [], "removed": []}),
             "library.removed" => json!({"library": "101", "kind": "movies"}),
             "user.deleted" => json!({"user": "999"}),
+            "user.limits.changed" => json!({"user": "adult"}),
             "item.reaction.changed" => json!({"item": "1", "person": "adult", "value": 1}),
             "settings.changed" => json!({"keys": []}),
             k if k.starts_with("playback.") => json!({"item": "1", "user": "2", "position": 1.0}),
@@ -848,7 +850,10 @@ impl Run<'_> {
         let c = p.acquire().await?.client(&Asked::default())?;
         c.lifecycle_backup().await?;
         let copy = tempfile::tempdir().map_err(|e| Found::Wrong(vec![e.to_string()]))?;
-        copy_all(self.h.data(), copy.path()).map_err(|e| Found::Wrong(vec![format!("copying the data folder: {e}")]))?;
+        let copied = copy_all(self.h.data(), copy.path());
+        c.lifecycle_backed_up(&witty_api::module::BackedUp { worked: copied.is_ok() }).await?;
+        copied.map_err(|e| Found::Wrong(vec![format!("copying the data folder: {e}")]))?;
+        c.lifecycle_restoring().await?;
         c.lifecycle_restore().await?;
         c.health().await?;
         Ok(())

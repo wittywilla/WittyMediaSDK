@@ -209,7 +209,7 @@
     "/v1/lifecycle/backup": {
       "post": {
         "operationId": "lifecycleBackup",
-        "summary": "A backup is about to copy the data folder: flush.",
+        "summary": "A backup is about to copy the data folder: flush, and say what else to keep.",
         "x-witty-since": "7.0",
         "tags": [
           "lifecycle"
@@ -224,6 +224,54 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "description": "Sent only when data.backup isn't none. An error stops the backup of this module. Whatever happens after it, lifecycleBackedUp follows."
+      }
+    },
+    "/v1/lifecycle/backed-up": {
+      "post": {
+        "operationId": "lifecycleBackedUp",
+        "summary": "The backup is over: write again.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "lifecycle"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BackedUp"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/v1/lifecycle/restoring": {
+      "post": {
+        "operationId": "lifecycleRestoring",
+        "summary": "The data folder is about to be replaced from a backup: let go of its files.",
+        "description": "The host stops the module after it, puts the copy in place and starts the module again. An error keeps the data as it is, and nothing is restored.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "lifecycle"
+        ],
+        "responses": {
+          "204": {
+            "description": "Done."
           },
           "default": {
             "$ref": "#/components/responses/Problem"
@@ -246,7 +294,8 @@
           "default": {
             "$ref": "#/components/responses/Problem"
           }
-        }
+        },
+        "description": "The first call after the module starts on the restored data, after lifecycleMigrate when the backup is of an older format. An error, or a migration that fails, puts back the data that was there before."
       }
     },
     "/v1/lifecycle/uninstall": {
@@ -274,7 +323,8 @@
           "default": {
             "$ref": "#/components/responses/Problem"
           }
-        }
+        },
+        "description": "The last call to the module. removeData is what the administrator chose (data.uninstall: ask), or what the manifest says. An error stops the removal: the module and its data stay as they are, and the administrator is told why. The host deletes the data folder itself, after the module has stopped, and only with removeData true."
       }
     },
     "/v1/lifecycle/export": {
@@ -296,6 +346,36 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "description": "Sent only when data.export is true, when an administrator asks for the module's data. The module goes on as usual meanwhile. Leave out secrets, and files that can be made again."
+      }
+    },
+    "/v1/log/topics": {
+      "put": {
+        "operationId": "setLogTopics",
+        "summary": "An administrator turned log topics on or off.",
+        "description": "Each running process hears it, with every topic that is on. What is on when a process starts is in the first line the host writes to it (logTopics). A line with a topic is written only while the topic is on; a warning or an error always is.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "lifecycle"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LogTopics"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done."
           },
           "default": {
             "$ref": "#/components/responses/Problem"
@@ -486,7 +566,7 @@
     "/v1/scan/describe": {
       "post": {
         "operationId": "scanDescribe",
-        "summary": "Describe an item the module claimed.",
+        "summary": "Describe an item the module claimed. Always after identify.",
         "x-witty-since": "7.0",
         "tags": [
           "scan"
@@ -515,7 +595,8 @@
           "default": {
             "$ref": "#/components/responses/Problem"
           }
-        }
+        },
+        "description": "With extends.scan.describe the host always sends it for each item that is new or whose files changed: after scanIdentify (or scanIdentifyBatch) claimed the item's files and the host made the item, and before library.item.added or library.item.changed tells of it. It is one call for each item, not for each file, and an item that hasn't changed isn't described again. When it fails, the item stays as identified and the next scan asks again."
       }
     },
     "/v1/ui/sources/{source}": {
@@ -716,6 +797,42 @@
           }
         }
       }
+    },
+    "/v1/play/open": {
+      "post": {
+        "operationId": "playOpen",
+        "summary": "Say what the app's own player plays for an item or a key of the module.",
+        "description": "The host asks when a person plays an item of an extends.players entry with open: true, or a key of the module's: an episode, a radio station, a live address. No view is needed. The host has checked that the person may see the item; the module refuses with a Problem what it can't play now (WM4053 to WM4056 say why). An answer the host can't play is WM4058.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "play"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlayOpen"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Playing"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -745,6 +862,13 @@
           "fix": {
             "type": "string",
             "description": "What to do about it."
+          },
+          "retryAfter": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "maximum": 86400,
+            "description": "Seconds after which it is worth trying again, with WM4053. Retry-After says it too."
           }
         },
         "additionalProperties": true,
@@ -753,7 +877,7 @@
           "status",
           "code"
         ],
-        "description": "An RFC 9457 problem. Every error answer is one."
+        "description": "An RFC 9457 problem. Every error answer is one. A module says why it can't do something now with one of four codes, which hosts put in words of their own: WM4053 it is busy (503, with retryAfter), WM4054 that part is off (403), WM4055 it isn't set up (409) and WM4056 it lacks something (424, detail names what)."
       },
       "Health": {
         "type": "object",
@@ -948,7 +1072,13 @@
             "description": "The module takes this file."
           },
           "kind": {
-            "type": "string"
+            "type": "string",
+            "description": "The item's media kind: one of the host's own list, or one of the module's declares.mediaKinds."
+          },
+          "moduleKind": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,31}$",
+            "description": "The module's own word for what the file is, such as game or cd. The host keeps it as Item.moduleKind, beside Item.module; it is never a media kind. Of the files of one group, the first one's counts."
           },
           "title": {
             "type": "string"
@@ -986,6 +1116,11 @@
           "kind": {
             "type": "string"
           },
+          "moduleKind": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,31}$",
+            "description": "The word scanIdentify gave for it."
+          },
           "path": {
             "type": "string",
             "description": "Where the item is, relative to the library's folder, with / between names: its file, or the folder of an item made of several files."
@@ -1007,7 +1142,8 @@
           },
           "year": {
             "type": "integer",
-            "format": "int64"
+            "format": "int64",
+            "description": "The year it came out. 0 means none: a year the item had is taken away. Left out, it stays as it was."
           },
           "fields": {
             "type": "object",
@@ -1457,6 +1593,179 @@
           "path"
         ],
         "description": "A diagnose to start."
+      },
+      "RatingValue": {
+        "type": "object",
+        "properties": {
+          "system": {
+            "type": "string",
+            "maxLength": 32,
+            "description": "The rating system: us-tv, mpaa or age."
+          },
+          "value": {
+            "type": "string",
+            "maxLength": 32,
+            "description": "The rating in that system, such as TV-14."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "system",
+          "value"
+        ],
+        "description": "A rating."
+      },
+      "PlayOpen": {
+        "type": "object",
+        "properties": {
+          "item": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "The item to play, when it is one of the library."
+          },
+          "key": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "The module's own name of what to play, when it isn't an item, such as station/7: what its page's play action, witty.play or an earlier next or previous named."
+          },
+          "session": {
+            "type": "string",
+            "description": "The play session the host made for it, for changeSession: now-playing text, with the capability sessions. The host ends it."
+          },
+          "at": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Seconds in the person asked to begin at, or where the host has kept that they stopped."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "session"
+        ],
+        "description": "Something of the module's to play in the app's own player: exactly one of item and key. The request context says who plays."
+      },
+      "PlayRef": {
+        "type": "object",
+        "properties": {
+          "item": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "key": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "What the player shows for it before it plays."
+          }
+        },
+        "additionalProperties": false,
+        "description": "What comes next or came before: exactly one of item and key."
+      },
+      "Playing": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "video",
+              "music"
+            ],
+            "description": "What it counts as for screen time and for what a profile may play."
+          },
+          "stream": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 1024,
+            "description": "A GET route of the module's own with x-witty-auth ticket, as a path with its query, such as /stations/7/live.m3u8. The host gives the app its address with a ticket for that path and what is under it. The route answers a Range as a file does, unless it is live or a playlist. It is never an address elsewhere: the module fetches those itself, under its network permission."
+          },
+          "contentType": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "The media type of the stream, such as audio/mpeg or application/vnd.apple.mpegurl, so a player needn't guess."
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "subtitle": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "picture": {
+            "type": "string",
+            "maxLength": 512,
+            "description": "A GET route of the module's own with x-witty-auth ticket that gives the picture. Without one, the item's own picture."
+          },
+          "live": {
+            "type": "boolean",
+            "description": "It has no beginning or end: the player shows no time line, and at and keep mean nothing."
+          },
+          "duration": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Seconds, when known."
+          },
+          "keep": {
+            "type": "boolean",
+            "description": "The host keeps where the person stopped, and gives it as at the next time: in the item's history, or for a key beside it."
+          },
+          "rating": {
+            "$ref": "#/components/schemas/RatingValue",
+            "description": "The rating of a key. The host doesn't play it for a person whose age limit it is over, nor, when it doesn't know the rating, for anyone whose profile is limited. An item is held to its own as well."
+          },
+          "next": {
+            "$ref": "#/components/schemas/PlayRef",
+            "description": "What the player goes on with when this ends or the person presses next: the host opens it with playOpen."
+          },
+          "previous": {
+            "$ref": "#/components/schemas/PlayRef",
+            "description": "What previous opens."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "stream",
+          "title"
+        ],
+        "description": "What the app's own player plays, and shows while it does."
+      },
+      "BackedUp": {
+        "type": "object",
+        "properties": {
+          "worked": {
+            "type": "boolean",
+            "description": "Whether the copy was made. False also when it was cancelled."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "worked"
+        ]
+      },
+      "LogTopics": {
+        "type": "object",
+        "properties": {
+          "on": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The ids of declares.logTopics that are on. Every other is off."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "on"
+        ],
+        "description": "Which log topics are on."
       }
     },
     "responses": {

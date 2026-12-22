@@ -82,7 +82,7 @@ async fn start(m: Module, lasts: Duration) -> Running {
     tokio::spawn(axum::serve(socket::Listener::bind(&h).unwrap(), host::router(Arc::new(Host(renewals.clone())), guard)).into_future());
     let (boot, booted) = oneshot::channel();
     let (end, ended) = oneshot::channel();
-    boot.send(Boot { token: "first".into(), expires: Timestamp::now() + lasts, secret: "s3cret".into() }).unwrap();
+    boot.send(Boot { token: "first".into(), expires: Timestamp::now() + lasts, secret: "s3cret".into(), log_topics: vec![] }).unwrap();
     let to = at.clone();
     let done = tokio::spawn(async move { m.serve(&h, &to, (booted, ended)).await });
     let http = Http::new(&at);
@@ -306,7 +306,7 @@ async fn scan_hooks_and_checks_answer_and_are_missing_when_left_out() {
     assert_eq!(claims, [true, false], "one answer for each file, in order");
     assert!(r.client.run_check("up").await.unwrap().ok);
     assert_eq!(r.client.run_check("down").await.unwrap_err().code, "WM3001");
-    let item = Describe { item: "i".into(), library: "l".into(), kind: "games".into(), path: "a.rom".into() };
+    let item = Describe { item: "i".into(), library: "l".into(), kind: "games".into(), module_kind: None, path: "a.rom".into() };
     assert!(r.client.scan_describe(&item).await.unwrap().fields.contains_key("console"));
 
     let r = start(Module::new(), Duration::from_secs(900)).await;

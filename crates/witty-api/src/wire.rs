@@ -58,6 +58,9 @@ pub struct Boot {
     pub expires: Timestamp,
     /// What the host's own calls carry, so nobody else's are answered.
     pub secret: String,
+    /// The log topics that are on (`declares.logTopics`); `setLogTopics` says when that changes.
+    #[serde(default, rename = "logTopics", skip_serializing_if = "Vec::is_empty")]
+    pub log_topics: Vec<String>,
 }
 
 /// The most one message may hold, in bytes. A host holds it to the same.

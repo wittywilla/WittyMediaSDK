@@ -62,9 +62,28 @@ fn missing(what: &str, id: &str) -> Problem {
     Problem::new(404, "WM4001", "It isn't there", format!("there is no {what} {id:?}"))
 }
 
-fn kind_ok(k: &str) -> bool {
+/// Whether a word is a kind: a small letter, then at most 31 of a-z, 0-9 and -.
+pub(crate) fn kind_ok(k: &str) -> bool {
     let mut c = k.chars();
     k.len() <= 32 && c.next().is_some_and(|c| c.is_ascii_lowercase()) && c.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+}
+
+/// Whether a held item is known by the path of a file written into the library, and not by an
+/// entry's own address.
+fn is_file(path: &str) -> bool {
+    scheme(path).is_none()
+}
+
+/// A file written into a library, as its item has it.
+fn written_file(path: &str, size: u64) -> ItemFile {
+    ItemFile {
+        index: 0,
+        name: path.rsplit('/').next().unwrap_or(path).to_owned(),
+        path: path.to_owned(),
+        size: i64::try_from(size).unwrap_or(i64::MAX),
+        mime: Some("application/octet-stream".into()),
+        modified: Some(jiff::Timestamp::now()),
+    }
 }
 
 /// The scheme of a module's own address, `scheme://rest`.
@@ -188,6 +207,9 @@ impl State {
             if !kind_ok(&e.kind) || e.title.trim().is_empty() || e.title.chars().count() > 500 {
                 return Err(bad("kind is lowercase letters, digits and dashes, and title is 1 to 500 characters"));
             }
+            if e.module_kind.as_ref().is_some_and(|k| !kind_ok(k)) {
+                return Err(bad("moduleKind is 1 to 32 lowercase letters, digits and dashes"));
+            }
             if e.tags.len() > 64 || e.tags.iter().any(|t| t.chars().count() > 64) {
                 return Err(bad("tags are at most 64, of at most 64 characters"));
             }
@@ -202,7 +224,31 @@ impl State {
             }
         }
         let library = self.held[at].library.id.clone();
-        let mut old: BTreeMap<String, HeldItem> = self.held[at].items.drain(..).map(|i| (i.path.clone(), i)).collect();
+        // A file an entry names is one this module wrote into this library, for that entry alone.
+        let mut named = BTreeSet::new();
+        for (n, f) in entries.iter().enumerate().filter_map(|(n, e)| Some((n, e.file.as_ref()?))) {
+            if !self.written.contains(&(library.clone(), f.clone())) {
+                return Err(Problem::new(
+                    404,
+                    "WM4059",
+                    "The module wrote no such file",
+                    format!("entry {n}: there is no file {f:?} in the library {library:?} that this module wrote"),
+                )
+                .fix("Write the file with putLibraryFile first, and name it by the same path."));
+            }
+            if !named.insert(f.clone()) {
+                return Err(Problem::mismatch(format!("entry {n}: the file {f:?} is another entry's already")));
+            }
+        }
+        // What the written files are: from the items that have them, or the scans that still go on.
+        let mut files: BTreeMap<String, ItemFile> =
+            self.held[at].items.iter().filter_map(|i| i.item.files.first()).map(|f| (f.path.clone(), f.clone())).collect();
+        for (_, path, size) in self.scanning.iter().filter(|(l, p, _)| *l == library && named.contains(p)) {
+            files.entry(path.clone()).or_insert_with(|| written_file(path, *size));
+        }
+        self.scanning.retain(|(l, p, _)| !(*l == library && named.contains(p)));
+        let (own, entered): (Vec<HeldItem>, Vec<HeldItem>) = self.held[at].items.drain(..).partition(|i| is_file(&i.path));
+        let mut old: BTreeMap<String, HeldItem> = entered.into_iter().map(|i| (i.path.clone(), i)).collect();
         let mut ids = vec![];
         for e in entries {
             let mut held = old.remove(&e.path).unwrap_or_else(|| {
@@ -216,6 +262,9 @@ impl State {
             });
             held.rating = e.rating.clone();
             held.item.kind = e.kind.clone();
+            held.item.module = Some(module.to_owned());
+            held.item.module_kind = e.module_kind.clone();
+            held.item.files = e.file.as_ref().and_then(|f| files.get(f)).cloned().into_iter().collect();
             held.item.title = e.title.trim().into();
             held.item.tags = e.tags.clone();
             held.item.fields = e.fields.clone();
@@ -223,6 +272,23 @@ impl State {
             self.held[at].items.push(held);
         }
         old.values().for_each(|i| self.drop_files(i));
+        // The items of written files aren't part of the set: they stay, unless an entry took the file in.
+        let mut alone: BTreeSet<String> = own.iter().map(|i| i.path.clone()).collect();
+        for i in own {
+            if named.contains(&i.path) {
+                self.drop_files(&i);
+            } else {
+                self.held[at].items.push(i);
+            }
+        }
+        // A file its entry let go of is an item of its own again.
+        alone.extend(named);
+        let waiting: BTreeSet<String> = self.scanning.iter().filter(|(l, _, _)| *l == library).map(|(_, p, _)| p.clone()).collect();
+        let written = self.written.clone();
+        for (_, path) in written.into_iter().filter(|(l, p)| *l == library && !alone.contains(p) && !waiting.contains(p)) {
+            let size = files.get(&path).map_or(0, |f| f.size.unsigned_abs());
+            self.add_scanned(&library, &path, size)?;
+        }
         self.save()?;
         Ok(ids)
     }
@@ -243,18 +309,12 @@ impl State {
         let kind = self.all_libraries().into_iter().find(|l| l.id == library).ok_or_else(|| missing("library", library))?.kind;
         let name = path.rsplit('/').next().unwrap_or(path);
         let title = name.rsplit_once('.').filter(|(stem, _)| !stem.is_empty()).map_or(name, |(stem, _)| stem);
-        let file = ItemFile {
-            index: 0,
-            name: name.to_owned(),
-            path: path.to_owned(),
-            size: i64::try_from(size).unwrap_or(i64::MAX),
-            mime: Some("application/octet-stream".into()),
-            modified: Some(jiff::Timestamp::now()),
-        };
+        let file = written_file(path, size);
         let item = Item {
             id: self.take_id().to_string(),
             library: library.to_owned(),
             kind,
+            module: Some(self.module.clone()),
             title: title.to_owned(),
             added: Some(jiff::Timestamp::now()),
             files: vec![file],
@@ -271,6 +331,8 @@ impl State {
     pub(crate) fn remove_scanned(&mut self, library: &str, path: &str) {
         let made_by = |i: &Item| i.library == library && i.files.first().is_some_and(|f| f.path == path);
         if let Some(h) = self.held.iter_mut().find(|h| h.library.id == library) {
+            // An entry that had the file stays, without it.
+            h.items.iter_mut().filter(|i| !is_file(&i.path) && made_by(&i.item)).for_each(|i| i.item.files.clear());
             let (gone, kept): (Vec<_>, Vec<_>) = h.items.drain(..).partition(|i| made_by(&i.item));
             h.items = kept;
             gone.iter().for_each(|i| self.drop_files(i));

@@ -72,9 +72,25 @@ Answers 204: nothing.
 
 `POST /v1/lifecycle/backup`
 
-A backup is about to copy the data folder: flush.
+A backup is about to copy the data folder: flush, and say what else to keep.
 
 Answers 200: `BackupPrepared`.
+
+## lifecycleBackedUp
+
+`POST /v1/lifecycle/backed-up`
+
+The backup is over: write again.
+
+Takes `BackedUp`. Answers 204: nothing.
+
+## lifecycleRestoring
+
+`POST /v1/lifecycle/restoring`
+
+The data folder is about to be replaced from a backup: let go of its files.
+
+Answers 204: nothing.
 
 ## lifecycleRestore
 
@@ -99,6 +115,14 @@ Takes `Uninstall`. Answers 204: nothing.
 Stream the module's data as a zip.
 
 Answers 200: a stream of bytes.
+
+## setLogTopics
+
+`PUT /v1/log/topics`
+
+An administrator turned log topics on or off.
+
+Takes `LogTopics`. Answers 204: nothing.
 
 ## runJob
 
@@ -152,7 +176,7 @@ Takes `IdentifyBatch`. Answers 200: `IdentifiedBatch`.
 
 `POST /v1/scan/describe`
 
-Describe an item the module claimed.
+Describe an item the module claimed. Always after identify.
 
 Takes `Describe`. Answers 200: `Described`.
 
@@ -208,3 +232,11 @@ Takes `Event`. Answers 204: nothing.
 What the module finds when it looks at itself and its surroundings.
 
 Answers 200: `DoctorAnswer`.
+
+## playOpen
+
+`POST /v1/play/open`
+
+Say what the app's own player plays for an item or a key of the module.
+
+Takes `PlayOpen`. Answers 200: `Playing`.

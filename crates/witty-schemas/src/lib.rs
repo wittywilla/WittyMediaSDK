@@ -1174,11 +1174,14 @@ mod tests {
         needs(&["writeBeside", "readBeside", "deleteBeside"], "files.writeBeside");
         needs(&["getItemLocation"], "media.read.direct");
         needs(&["getEncoders"], "transcode");
+        needs(&["getContainerEngine"], "containers");
         needs(&["putItemReaction"], "reactions.write");
         let hook = &parse(HOST_API)["webhooks"]["item.reaction.changed"]["post"];
         assert_eq!(hook["x-witty-capability"], "reactions.read", "hearing a reaction needs reactions.read");
         assert_eq!(hook["x-witty-event"], "item.reaction.changed");
-        needs(&["endTranscode"], "transcode");
+        needs(&["endTranscode", "getTranscode"], "transcode");
+        let hook = &parse(HOST_API)["webhooks"]["user.limits.changed"]["post"];
+        assert_eq!(hook["x-witty-capability"], "users.read", "hearing whose limits changed needs users.read");
         needs(&["startSession", "changeSession", "endSession"], "sessions");
         needs(&["addAudit", "listAudit"], "audit");
         let ticket = ops.iter().find(|o| o["operationId"] == "createTicket").expect("createTicket is a call");

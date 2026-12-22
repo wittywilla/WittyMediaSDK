@@ -171,6 +171,8 @@ pub struct Config {
     pub sandbox: Option<Contained>,
     /// Makes its first token.
     pub token: Arc<dyn Fn() -> (String, Timestamp) + Send + Sync>,
+    /// Says which of the module's log topics are on, as it starts.
+    pub log_topics: Arc<dyn Fn() -> Vec<String> + Send + Sync>,
     /// Gets each line it prints.
     pub log: Told<String>,
     /// Hears each change, and why.
@@ -558,7 +560,8 @@ impl Process {
         }
         let (token, expires) = (c.token)();
         let secret = crate::secret();
-        let boot = serde_json::to_string(&witty_api::wire::Boot { token, expires, secret: secret.clone() }).map_err(|e| e.to_string())?;
+        let boot = serde_json::to_string(&witty_api::wire::Boot { token, expires, secret: secret.clone(), log_topics: (c.log_topics)() })
+            .map_err(|e| e.to_string())?;
 
         let (end, ended) = watch::channel(None);
         tokio::spawn(async move {
@@ -832,6 +835,19 @@ impl Process {
         if self.state() != State::Stopped {
             self.set(&mut now, State::Stopped, "");
         }
+    }
+
+    /// Lets a process that was [stopped](Self::stop) run again, as after its data folder was put
+    /// back from a backup: an always-on one starts now, and another with the next call.
+    pub async fn resume(&self) {
+        // A stop with nothing starting leaves its word behind, which would end the next start.
+        drop(tokio::time::timeout(Duration::ZERO, self.0.stopping.notified()).await);
+        {
+            let mut now = self.now();
+            now.closed = false;
+            now.retry = Instant::now();
+        }
+        self.start();
     }
 
     /// The id of the running program.

@@ -61,6 +61,10 @@ pub struct Record(Arc<Shared>);
 
 #[derive(Debug)]
 struct Shared {
+    /// The log topics the module declares.
+    topics: Vec<String>,
+    /// Those of them that are on.
+    on: Mutex<Vec<String>>,
     kept: Mutex<Kept>,
     live: broadcast::Sender<Entry>,
 }
@@ -73,11 +77,25 @@ struct Kept {
 
 impl Default for Record {
     fn default() -> Self {
-        Self(Arc::new(Shared { kept: Mutex::default(), live: broadcast::Sender::new(1024) }))
+        Self::of(vec![])
     }
 }
 
 impl Record {
+    /// A record for a module that declares these log topics (`declares.logTopics`).
+    pub(crate) fn of(topics: Vec<String>) -> Self {
+        Self(Arc::new(Shared { topics, on: Mutex::default(), kept: Mutex::default(), live: broadcast::Sender::new(1024) }))
+    }
+
+    /// Says which topics are on: a line of any other is dropped, unless it is a warning or an error.
+    pub(crate) fn turn(&self, on: Vec<String>) {
+        *self.0.on.lock().expect("never held over a panic") = on;
+    }
+
+    pub(crate) fn topics_on(&self) -> Vec<String> {
+        self.0.on.lock().expect("never held over a panic").clone()
+    }
+
     pub(crate) fn add(&self, kind: Kind, process: &str, data: Value) {
         let mut l = self.0.kept.lock().expect("never held over a panic");
         l.last += 1;
@@ -89,14 +107,25 @@ impl Record {
         let _ = self.0.live.send(e); // nobody may be listening
     }
 
-    /// Adds a line a module printed: the SDK's are JSON, and anything else is as it is.
+    /// Adds a line a module printed: the SDK's are JSON, and anything else is as it is. A line's
+    /// `topic` is told apart when the module declares it, and is a field like any other when not.
     pub(crate) fn log(&self, process: &str, line: &str) {
         let data = match serde_json::from_str::<Value>(line) {
             Ok(Value::Object(mut o)) => {
                 let level = o.remove("level").and_then(|l| l.as_str().map(str::to_lowercase)).unwrap_or_else(|| "info".into());
                 let text = o.remove("message").or_else(|| o.remove("msg")).unwrap_or_default();
                 o.remove("timestamp");
-                json!({"level": level, "text": text, "fields": o})
+                let declared = o.get("topic").and_then(Value::as_str).is_some_and(|t| self.0.topics.iter().any(|d| d == t));
+                let topic = declared.then(|| o.remove("topic")).flatten();
+                let mut data = json!({"level": level, "text": text, "fields": o});
+                if let Some(t) = topic {
+                    let on = self.0.on.lock().expect("never held over a panic").iter().any(|o| t == o.as_str());
+                    if !on && !matches!(data["level"].as_str(), Some("error" | "warn" | "warning")) {
+                        return;
+                    }
+                    data["topic"] = t;
+                }
+                data
             }
             _ => json!({"level": "info", "text": line}),
         };

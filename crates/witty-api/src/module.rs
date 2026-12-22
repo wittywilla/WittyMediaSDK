@@ -125,9 +125,12 @@ pub struct Identify {
 pub struct Identified {
     /// The module takes this file.
     pub claim: bool,
-    /// kind
+    /// The item's media kind: one of the host's own list, or one of the module's declares.mediaKinds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<String>,
+    /// The module's own word for what the file is, such as game or cd. The host keeps it as Item.moduleKind, beside Item.module; it is never a media kind. Of the files of one group, the first one's counts.
+    #[serde(rename = "moduleKind", default, skip_serializing_if = "Option::is_none")]
+    pub module_kind: Option<String>,
     /// title
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
@@ -151,6 +154,9 @@ pub struct Describe {
     pub library: String,
     /// kind
     pub kind: String,
+    /// The word scanIdentify gave for it.
+    #[serde(rename = "moduleKind", default, skip_serializing_if = "Option::is_none")]
+    pub module_kind: Option<String>,
     /// Where the item is, relative to the library's folder, with / between names: its file, or the folder of an item made of several files.
     pub path: String,
 }
@@ -161,7 +167,7 @@ pub struct Described {
     /// title
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
-    /// year
+    /// The year it came out. 0 means none: a year the item had is taken away. Left out, it stays as it was.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub year: Option<i64>,
     /// fields
@@ -396,6 +402,97 @@ pub struct DiagnoseRequest {
     pub options: BTreeMap<String, Value>,
 }
 
+/// A rating.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct RatingValue {
+    /// The rating system: us-tv, mpaa or age.
+    pub system: String,
+    /// The rating in that system, such as TV-14.
+    pub value: String,
+}
+
+/// Something of the module's to play in the app's own player: exactly one of item and key. The request context says who plays.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct PlayOpen {
+    /// The item to play, when it is one of the library.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item: Option<String>,
+    /// The module's own name of what to play, when it isn't an item, such as station/7: what its page's play action, witty.play or an earlier next or previous named.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
+    /// The play session the host made for it, for changeSession: now-playing text, with the capability sessions. The host ends it.
+    pub session: String,
+    /// Seconds in the person asked to begin at, or where the host has kept that they stopped.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<f64>,
+}
+
+/// What comes next or came before: exactly one of item and key.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct PlayRef {
+    /// item
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item: Option<String>,
+    /// key
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
+    /// What the player shows for it before it plays.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+}
+
+/// What the app's own player plays, and shows while it does.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Playing {
+    /// What it counts as for screen time and for what a profile may play.
+    pub kind: PlayingKind,
+    /// A GET route of the module's own with x-witty-auth ticket, as a path with its query, such as /stations/7/live.m3u8. The host gives the app its address with a ticket for that path and what is under it. The route answers a Range as a file does, unless it is live or a playlist. It is never an address elsewhere: the module fetches those itself, under its network permission.
+    pub stream: String,
+    /// The media type of the stream, such as audio/mpeg or application/vnd.apple.mpegurl, so a player needn't guess.
+    #[serde(rename = "contentType", default, skip_serializing_if = "Option::is_none")]
+    pub content_type: Option<String>,
+    /// title
+    pub title: String,
+    /// subtitle
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subtitle: Option<String>,
+    /// A GET route of the module's own with x-witty-auth ticket that gives the picture. Without one, the item's own picture.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picture: Option<String>,
+    /// It has no beginning or end: the player shows no time line, and at and keep mean nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub live: Option<bool>,
+    /// Seconds, when known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duration: Option<f64>,
+    /// The host keeps where the person stopped, and gives it as at the next time: in the item's history, or for a key beside it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keep: Option<bool>,
+    /// The rating of a key. The host doesn't play it for a person whose age limit it is over, nor, when it doesn't know the rating, for anyone whose profile is limited. An item is held to its own as well.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rating: Option<RatingValue>,
+    /// What the player goes on with when this ends or the person presses next: the host opens it with playOpen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<PlayRef>,
+    /// What previous opens.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous: Option<PlayRef>,
+}
+
+/// BackedUp
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct BackedUp {
+    /// Whether the copy was made. False also when it was cancelled.
+    pub worked: bool,
+}
+
+/// Which log topics are on.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct LogTopics {
+    /// The ids of declares.logTopics that are on. Every other is off.
+    pub on: Vec<String>,
+}
+
 /// One of these.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum HealthStatus {
@@ -525,6 +622,18 @@ pub enum DoctorCheckStatus {
     Fail,
 }
 
+/// One of these.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PlayingKind {
+    /// `video`
+    #[default]
+    #[serde(rename = "video")]
+    Video,
+    /// `music`
+    #[serde(rename = "music")]
+    Music,
+}
+
 /// Every operation of this API.
 pub const OPERATIONS: &[&Operation] = &[
     &READY,
@@ -536,9 +645,12 @@ pub const OPERATIONS: &[&Operation] = &[
     &LIFECYCLE_DISABLE,
     &LIFECYCLE_QUIESCE,
     &LIFECYCLE_BACKUP,
+    &LIFECYCLE_BACKED_UP,
+    &LIFECYCLE_RESTORING,
     &LIFECYCLE_RESTORE,
     &LIFECYCLE_UNINSTALL,
     &LIFECYCLE_EXPORT,
+    &SET_LOG_TOPICS,
     &RUN_JOB,
     &RUN_CHECK,
     &DIAGNOSE,
@@ -550,6 +662,7 @@ pub const OPERATIONS: &[&Operation] = &[
     &ANSWER_FEATURE,
     &DELIVER_EVENT,
     &DOCTOR,
+    &PLAY_OPEN,
 ];
 
 /// GET /.well-known/witty/ready
@@ -642,6 +755,26 @@ pub const LIFECYCLE_BACKUP: Operation = Operation {
     status: 200,
 };
 
+/// POST /v1/lifecycle/backed-up
+pub const LIFECYCLE_BACKED_UP: Operation = Operation {
+    id: "lifecycleBackedUp",
+    method: "POST",
+    path: "/v1/lifecycle/backed-up",
+    capability: "",
+    since: "7.0",
+    status: 204,
+};
+
+/// POST /v1/lifecycle/restoring
+pub const LIFECYCLE_RESTORING: Operation = Operation {
+    id: "lifecycleRestoring",
+    method: "POST",
+    path: "/v1/lifecycle/restoring",
+    capability: "",
+    since: "7.0",
+    status: 204,
+};
+
 /// POST /v1/lifecycle/restore
 pub const LIFECYCLE_RESTORE: Operation = Operation {
     id: "lifecycleRestore",
@@ -670,6 +803,16 @@ pub const LIFECYCLE_EXPORT: Operation = Operation {
     capability: "",
     since: "7.0",
     status: 200,
+};
+
+/// PUT /v1/log/topics
+pub const SET_LOG_TOPICS: Operation = Operation {
+    id: "setLogTopics",
+    method: "PUT",
+    path: "/v1/log/topics",
+    capability: "",
+    since: "7.0",
+    status: 204,
 };
 
 /// POST /v1/jobs/{id}
@@ -782,6 +925,16 @@ pub const DOCTOR: Operation = Operation {
     status: 200,
 };
 
+/// POST /v1/play/open
+pub const PLAY_OPEN: Operation = Operation {
+    id: "playOpen",
+    method: "POST",
+    path: "/v1/play/open",
+    capability: "",
+    since: "7.0",
+    status: 200,
+};
+
 /// Calls the WittyMediaServer Module API.
 #[derive(Debug, Clone)]
 pub struct ModuleClient(pub Caller);
@@ -835,10 +988,22 @@ impl ModuleClient {
         rt_call.empty(None::<&()>).await
     }
 
-    /// A backup is about to copy the data folder: flush.
+    /// A backup is about to copy the data folder: flush, and say what else to keep.
     pub async fn lifecycle_backup(&self) -> Result<BackupPrepared, Problem> {
         let rt_call = self.0.call(&LIFECYCLE_BACKUP, &[]);
         rt_call.json(None::<&()>).await
+    }
+
+    /// The backup is over: write again.
+    pub async fn lifecycle_backed_up(&self, body: &BackedUp) -> Result<(), Problem> {
+        let rt_call = self.0.call(&LIFECYCLE_BACKED_UP, &[]);
+        rt_call.empty(Some(body)).await
+    }
+
+    /// The data folder is about to be replaced from a backup: let go of its files.
+    pub async fn lifecycle_restoring(&self) -> Result<(), Problem> {
+        let rt_call = self.0.call(&LIFECYCLE_RESTORING, &[]);
+        rt_call.empty(None::<&()>).await
     }
 
     /// The data folder was restored from a backup.
@@ -857,6 +1022,12 @@ impl ModuleClient {
     pub async fn lifecycle_export(&self, headers: HeaderMap) -> Result<Response, Problem> {
         let rt_call = self.0.call(&LIFECYCLE_EXPORT, &[]).headers(headers);
         rt_call.stream(None::<&()>).await
+    }
+
+    /// An administrator turned log topics on or off.
+    pub async fn set_log_topics(&self, body: &LogTopics) -> Result<(), Problem> {
+        let rt_call = self.0.call(&SET_LOG_TOPICS, &[]);
+        rt_call.empty(Some(body)).await
     }
 
     /// Run one of the module's declared jobs.
@@ -889,7 +1060,7 @@ impl ModuleClient {
         rt_call.json(Some(body)).await
     }
 
-    /// Describe an item the module claimed.
+    /// Describe an item the module claimed. Always after identify.
     pub async fn scan_describe(&self, body: &Describe) -> Result<Described, Problem> {
         let rt_call = self.0.call(&SCAN_DESCRIBE, &[]);
         rt_call.json(Some(body)).await
@@ -923,6 +1094,12 @@ impl ModuleClient {
     pub async fn doctor(&self) -> Result<DoctorAnswer, Problem> {
         let rt_call = self.0.call(&DOCTOR, &[]);
         rt_call.json(None::<&()>).await
+    }
+
+    /// Say what the app's own player plays for an item or a key of the module.
+    pub async fn play_open(&self, body: &PlayOpen) -> Result<Playing, Problem> {
+        let rt_call = self.0.call(&PLAY_OPEN, &[]);
+        rt_call.json(Some(body)).await
     }
 
 }
@@ -980,10 +1157,22 @@ pub trait ModuleApi: Send + Sync + 'static {
         async { Err(Problem::not_answered("lifecycleQuiesce")) }
     }
 
-    /// A backup is about to copy the data folder: flush.
+    /// A backup is about to copy the data folder: flush, and say what else to keep.
     fn lifecycle_backup(&self, ctx: Self::Ctx) -> impl Future<Output = Result<BackupPrepared, Problem>> + Send {
         let _ = (ctx,);
         async { Err(Problem::not_answered("lifecycleBackup")) }
+    }
+
+    /// The backup is over: write again.
+    fn lifecycle_backed_up(&self, ctx: Self::Ctx, body: BackedUp) -> impl Future<Output = Result<(), Problem>> + Send {
+        let _ = (ctx, body,);
+        async { Err(Problem::not_answered("lifecycleBackedUp")) }
+    }
+
+    /// The data folder is about to be replaced from a backup: let go of its files.
+    fn lifecycle_restoring(&self, ctx: Self::Ctx) -> impl Future<Output = Result<(), Problem>> + Send {
+        let _ = (ctx,);
+        async { Err(Problem::not_answered("lifecycleRestoring")) }
     }
 
     /// The data folder was restored from a backup.
@@ -1002,6 +1191,12 @@ pub trait ModuleApi: Send + Sync + 'static {
     fn lifecycle_export(&self, ctx: Self::Ctx, headers: HeaderMap) -> impl Future<Output = Result<Response, Problem>> + Send {
         let _ = (ctx, headers,);
         async { Err(Problem::not_answered("lifecycleExport")) }
+    }
+
+    /// An administrator turned log topics on or off.
+    fn set_log_topics(&self, ctx: Self::Ctx, body: LogTopics) -> impl Future<Output = Result<(), Problem>> + Send {
+        let _ = (ctx, body,);
+        async { Err(Problem::not_answered("setLogTopics")) }
     }
 
     /// Run one of the module's declared jobs.
@@ -1034,7 +1229,7 @@ pub trait ModuleApi: Send + Sync + 'static {
         async { Err(Problem::not_answered("scanIdentifyBatch")) }
     }
 
-    /// Describe an item the module claimed.
+    /// Describe an item the module claimed. Always after identify.
     fn scan_describe(&self, ctx: Self::Ctx, body: Describe) -> impl Future<Output = Result<Described, Problem>> + Send {
         let _ = (ctx, body,);
         async { Err(Problem::not_answered("scanDescribe")) }
@@ -1068,6 +1263,12 @@ pub trait ModuleApi: Send + Sync + 'static {
     fn doctor(&self, ctx: Self::Ctx) -> impl Future<Output = Result<DoctorAnswer, Problem>> + Send {
         let _ = (ctx,);
         async { Err(Problem::not_answered("doctor")) }
+    }
+
+    /// Say what the app's own player plays for an item or a key of the module.
+    fn play_open(&self, ctx: Self::Ctx, body: PlayOpen) -> impl Future<Output = Result<Playing, Problem>> + Send {
+        let _ = (ctx, body,);
+        async { Err(Problem::not_answered("playOpen")) }
     }
 
 }
@@ -1138,6 +1339,20 @@ where
                 rt::json(&LIFECYCLE_BACKUP, &api.lifecycle_backup(ctx).await?)
             }))
         }),
+        rt::on(&LIFECYCLE_BACKED_UP, &api, &guard, |api, ctx, rt_call: Call| {
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                api.lifecycle_backed_up(ctx, body).await?;
+                rt::empty(&LIFECYCLE_BACKED_UP)
+            }))
+        }),
+        rt::on(&LIFECYCLE_RESTORING, &api, &guard, |api, ctx, _: Call| {
+            Ok(Box::pin(async move {
+                api.lifecycle_restoring(ctx).await?;
+                rt::empty(&LIFECYCLE_RESTORING)
+            }))
+        }),
         rt::on(&LIFECYCLE_RESTORE, &api, &guard, |api, ctx, _: Call| {
             Ok(Box::pin(async move {
                 api.lifecycle_restore(ctx).await?;
@@ -1156,6 +1371,14 @@ where
             let headers = rt_call.headers();
             Ok(Box::pin(async move {
                 api.lifecycle_export(ctx, headers).await
+            }))
+        }),
+        rt::on(&SET_LOG_TOPICS, &api, &guard, |api, ctx, rt_call: Call| {
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                api.set_log_topics(ctx, body).await?;
+                rt::empty(&SET_LOG_TOPICS)
             }))
         }),
         rt::on(&RUN_JOB, &api, &guard, |api, ctx, rt_call: Call| {
@@ -1237,6 +1460,13 @@ where
         rt::on(&DOCTOR, &api, &guard, |api, ctx, _: Call| {
             Ok(Box::pin(async move {
                 rt::json(&DOCTOR, &api.doctor(ctx).await?)
+            }))
+        }),
+        rt::on(&PLAY_OPEN, &api, &guard, |api, ctx, rt_call: Call| {
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                rt::json(&PLAY_OPEN, &api.play_open(ctx, body).await?)
             }))
         }),
     ])

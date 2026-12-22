@@ -7,6 +7,7 @@
 
 pub mod catalog;
 pub mod contained;
+pub mod containers;
 pub mod egress;
 pub mod outbox;
 pub mod package;

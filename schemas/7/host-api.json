@@ -291,7 +291,7 @@
       "put": {
         "operationId": "putLibraryFile",
         "summary": "Write a new file into a library's folder, and have the host scan it.",
-        "description": "Writes a file that isn't there yet into the folder of a library this module holds (one made with createLibrary and folder: true) or one an administrator picked for it in a settings property of format library with x-witty-access write. The body is the file's bytes, sent as they come: the host writes them to disk as it reads them, and never holds the file in memory. Content-Length is required (411 and WM4047 without it) and may be at most libraryFiles.maxBytes of the manifest (4 GiB without it, and at most 64 GiB), or the call is refused with 413 and WM4046 before any of the body is read. path is the file's place in the library's folder, written as one path segment: / between folders is %2F. It has 1 to 8 names, each a plain name of 1 to 255 bytes, which is not . or .. and has no backslash or NUL; it is never absolute, and nothing in the way may be a link (400 and WM4010). The folders are made as needed. A file is never replaced: one that is there already is 409 and WM4043, and so is a library that is read-only or has no folder (WM4044). A library that isn't one this module holds or was given is 403 and WM4048, and one that isn't there is 404. A disk with no room for it is 507 and WM4045, and what was written is taken away. When the file is all there the host scans it, as a scan of the library would: if that takes 30 seconds or less the answer is 201 with the item (item), and if it takes longer 202 with pending: true, and the event library.item.added follows when it is done.",
+        "description": "Writes a file that isn't there yet into the folder of a library this module holds (one made with createLibrary and folder: true) or one an administrator picked for it in a settings property of format library with x-witty-access write. The body is the file's bytes, sent as they come: the host writes them to disk as it reads them, and never holds the file in memory. Content-Length is required (411 and WM4047 without it) and may be at most libraryFiles.maxBytes of the manifest (4 GiB without it, and at most 64 GiB), or the call is refused with 413 and WM4046 before any of the body is read. path is the file's place in the library's folder, written as one path segment: / between folders is %2F. It has 1 to 8 names, each a plain name of 1 to 255 bytes, which is not . or .. and has no backslash or NUL; it is never absolute, and nothing in the way may be a link (400 and WM4010). The folders are made as needed. A file is never replaced: one that is there already is 409 and WM4043, and so is a library that is read-only or has no folder (WM4044). A library that isn't one this module holds or was given is 403 and WM4048, and one that isn't there is 404. A disk with no room for it is 507 and WM4045, and what was written is taken away. When the file is all there the host scans it, as a scan of the library would: if that takes 30 seconds or less the answer is 201 with the item (item), and if it takes longer 202 with pending: true, and the event library.item.added follows when it is done. To make it the file of an item the module put there with putLibraryItems, such as an episode it has now downloaded, name it in that entry's file.",
         "x-witty-since": "7.0",
         "tags": [
           "library"
@@ -419,6 +419,24 @@
             "schema": {
               "type": "string"
             },
+            "required": false
+          },
+          {
+            "name": "module",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Only the items of this module: those its scan claimed, and those of the libraries it holds.",
+            "required": false
+          },
+          {
+            "name": "moduleKind",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Only the items with this moduleKind. It is each module's own word, so give module with it unless every module's is meant.",
             "required": false
           },
           {
@@ -560,14 +578,15 @@
           "default": {
             "$ref": "#/components/responses/Problem"
           }
-        }
+        },
+        "description": "To know the collections or the intro and credits markers of many items, ask for them here, with ids (at most 500) and detail=true, not with one getItem for each. A host reads what detail needs for the whole page at once (the page's collections together and its markers together, not item by item), so a page costs about what one item does. Items the person the call acts for may not see, by library or by age limit, are left out."
       }
     },
     "/v1/facets": {
       "get": {
         "operationId": "listFacets",
         "summary": "How many items there are of each genre, year or other facet.",
-        "description": "Counts the items the person may see, by what they have in common: what a filter offers, and what a page of consoles says it holds. The facets are genre, studio, network, certificate, year, decade (such as 1990), kind, library, tag, and any of a module's own fields, as <module>.<name>. An item with several values of a facet counts for each. where, listItems' own, takes the same names.",
+        "description": "Counts the items the person may see, by what they have in common: what a filter offers, and what a page of consoles says it holds. The facets are genre, studio, network, certificate, year, decade (such as 1990), kind, module, moduleKind, library, tag, and any of a module's own fields, as <module>.<name>. An item with several values of a facet counts for each. where, listItems' own, takes the same names.",
         "x-witty-since": "7.0",
         "tags": [
           "library"
@@ -597,6 +616,24 @@
             "schema": {
               "type": "string"
             },
+            "required": false
+          },
+          {
+            "name": "module",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Only the items of this module: those its scan claimed, and those of the libraries it holds.",
+            "required": false
+          },
+          {
+            "name": "moduleKind",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Only the items with this moduleKind. It is each module's own word, so give module with it unless every module's is meant.",
             "required": false
           },
           {
@@ -1564,6 +1601,33 @@
         }
       }
     },
+    "/v1/containers": {
+      "get": {
+        "operationId": "getContainerEngine",
+        "summary": "The container engine this computer has, if any.",
+        "description": "Looks each time it is asked, and answers there: false with a reason when no engine of the kinds the permission lists answers. The host never installs, starts or updates an engine by itself: a module that needs one says so on its page or in a setup step, and the administrator installs it. A module without one stays installed, and answers WM4056 for what needs it.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "host"
+        ],
+        "x-witty-capability": "containers",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContainerEngine"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/v1/files/places": {
       "get": {
         "operationId": "listPlaces",
@@ -1866,6 +1930,34 @@
       }
     },
     "/v1/transcode/{session}": {
+      "get": {
+        "operationId": "getTranscode",
+        "summary": "Whether a transcode session still exists.",
+        "description": "204 while a session this module started is running, a recording too. One that ended, one that never was and another module's are all 404. Asking doesn't keep the session going: only its segments do.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "media"
+        ],
+        "x-witty-capability": "transcode",
+        "parameters": [
+          {
+            "name": "session",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "It is running."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
       "delete": {
         "operationId": "endTranscode",
         "summary": "End a transcode session.",
@@ -2085,7 +2177,7 @@
       "put": {
         "operationId": "putLibraryItems",
         "summary": "Set the whole content of a library this module holds.",
-        "description": "Entries are matched by path: one that is there keeps its id and is updated, a new one is added, and items no longer listed are removed. At most 20000. A library the module doesn't hold is refused with 403 and WM4009.",
+        "description": "Entries are matched by path: one that is there keeps its id and is updated, a new one is added, and items no longer listed are removed. At most 20000. A library the module doesn't hold is refused with 403 and WM4009. Items of files written with putLibraryFile aren't part of the set: they stay until deleteLibraryFile, or until an entry that names the file takes it in.",
         "x-witty-since": "7.0",
         "tags": [
           "library"
@@ -3433,6 +3525,41 @@
         }
       }
     },
+    "user.limits.changed": {
+      "post": {
+        "operationId": "on_user_limits_changed",
+        "summary": "What a person may see or play changed: their age limit, the kinds turned off for them, or a module's parental features. A module with streams running for them checks those again at once. Needs the capability users.read to subscribe.",
+        "x-witty-since": "7.0",
+        "x-witty-event": "user.limits.changed",
+        "x-witty-capability": "users.read",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Event"
+                  },
+                  {
+                    "properties": {
+                      "data": {
+                        "$ref": "#/components/schemas/UserLimitsChanged"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Handled."
+          }
+        }
+      }
+    },
     "playback.started": {
       "post": {
         "operationId": "on_playback_started",
@@ -3734,6 +3861,13 @@
           "fix": {
             "type": "string",
             "description": "What to do about it."
+          },
+          "retryAfter": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "maximum": 86400,
+            "description": "Seconds after which it is worth trying again, with WM4053. Retry-After says it too."
           }
         },
         "additionalProperties": true,
@@ -3742,7 +3876,7 @@
           "status",
           "code"
         ],
-        "description": "An RFC 9457 problem. Every error answer is one."
+        "description": "An RFC 9457 problem. Every error answer is one. A module says why it can't do something now with one of four codes, which hosts put in words of their own: WM4053 it is busy (503, with retryAfter), WM4054 that part is off (403), WM4055 it isn't set up (409) and WM4056 it lacks something (424, detail names what)."
       },
       "HostInfo": {
         "type": "object",
@@ -3827,6 +3961,13 @@
             "items": {
               "type": "string"
             }
+          },
+          "images": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "For containers: the images it may run."
           },
           "features": {
             "type": "array",
@@ -3946,14 +4087,24 @@
           },
           "kind": {
             "type": "string",
-            "description": "The media kind."
+            "description": "The media kind: one of the host's own closed list, or one a module declares in declares.mediaKinds. Apps choose by it how to show and play an item, so a module's finer word goes in moduleKind, never here."
+          },
+          "module": {
+            "type": "string",
+            "description": "The id of the module whose item it is: the one whose scan claimed it, or that holds its library. Left out for an item no module claimed."
+          },
+          "moduleKind": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,31}$",
+            "description": "That module's own word for what the item is, such as game or cd (Identified.moduleKind or LibraryEntry.moduleKind). It means something only together with module: two modules may use one word for two things. Left out when the module gave none."
           },
           "title": {
             "type": "string"
           },
           "year": {
             "type": "integer",
-            "format": "int64"
+            "format": "int64",
+            "description": "The year it came out. Left out when there is none: it is never 0."
           },
           "added": {
             "type": "string",
@@ -4165,7 +4316,8 @@
           },
           "year": {
             "type": "integer",
-            "format": "int64"
+            "format": "int64",
+            "description": "The year it came out. 0 means none: a year the item had is taken away. Left out, it stays as it was."
           },
           "fields": {
             "type": "object",
@@ -4220,13 +4372,19 @@
             "type": "integer",
             "format": "int64",
             "minimum": 0,
-            "description": "How many files the scan has looked at so far."
+            "description": "How many files the scan has looked at so far, claimed or not."
           },
           "found": {
             "type": "integer",
             "format": "int64",
             "minimum": 0,
-            "description": "How many of them it has taken in as items so far."
+            "description": "How many of them became items, or part of one, so far. Never more than done."
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "How many files the scan will look at, once the host has counted them. Left out until then: show how many are done, not a share. It may still grow while files are added."
           },
           "startedAt": {
             "type": "string",
@@ -4272,7 +4430,7 @@
           "copyVideo": {
             "type": "boolean",
             "default": false,
-            "description": "Copy the video stream as it is and make only the audio and container anew, when the client can play the source's video codec; the host falls back to a full transcode when it can't (or the stream needs burned-in subtitles, deinterlacing, a smaller maxHeight or an angle cut that can't be copied)."
+            "description": "Copy the video stream as it is and make only the audio and container anew, when the client can play the source's video codec; the host falls back to a full transcode when it can't (or the stream needs burned-in subtitles, deinterlacing, a smaller maxHeight or an angle cut that can't be copied). The answer says which it was (videoCopied, and videoNotCopied when it wasn't): a host may not ignore the wish without saying so."
           },
           "playout": {
             "type": "array",
@@ -4311,8 +4469,15 @@
           "maxHeight": {
             "type": "integer",
             "format": "int64",
-            "description": "The tallest picture to make, in pixels.",
+            "description": "The tallest picture to make, in pixels, whatever the source: an item, a disc's media, a playout, a stream. The width follows the shape, and a picture that isn't taller stays as it is. changeTranscode changes it while it plays.",
             "minimum": 1
+          },
+          "hdr": {
+            "enum": [
+              "keep",
+              "normal"
+            ],
+            "description": "What to do with a picture in high dynamic range. keep passes it on as it is, for a screen that shows it. normal maps it to the normal range, so the video can't be copied. A picture in the normal range stays as it is either way. Left out, the host decides by what the player shows. A host that can't do what is asked refuses it (501, WM4061)."
           },
           "angle": {
             "type": "integer",
@@ -4346,6 +4511,14 @@
             "format": "int64",
             "description": "The title of a disc item to play: the id of one of disc.titles in the item's detail, the module's stable title id (DVD title number, Blu-ray playlist number; 0 = main), never a position in the list. With item; 400 when the item has no disc detail or no title with that id.",
             "minimum": 0
+          },
+          "secondAudio": {
+            "$ref": "#/components/schemas/SecondAudio",
+            "description": "A second sound mixed into the first, such as a disc's commentary. Needs media, and not with still."
+          },
+          "secondVideo": {
+            "$ref": "#/components/schemas/SecondVideo",
+            "description": "A second picture shown over the first, such as a disc's picture in picture. Needs media and a profile with a picture, and not with still. The video can't be copied then."
           }
         },
         "additionalProperties": false,
@@ -4364,6 +4537,14 @@
           "url": {
             "type": "string",
             "description": "Where apps play it, relative to the server: the host's HLS playlist for the session, which the host serves with its segments. For a still, the picture."
+          },
+          "videoCopied": {
+            "type": "boolean",
+            "description": "Whether the video stream is copied. Always there when the request asked for copyVideo, and only then."
+          },
+          "videoNotCopied": {
+            "type": "string",
+            "description": "Why it is made anew, in a sentence for the log, when copyVideo was asked for and videoCopied is false."
           }
         },
         "additionalProperties": false,
@@ -6387,7 +6568,7 @@
             "items": {
               "$ref": "#/components/schemas/ItemCollection"
             },
-            "description": "The collections the show is in."
+            "description": "The collections the show itself is in. Only the ones it is a direct member of: a collection that holds one of these isn't listed. A collection that is private to a person is listed only on a call that acts for that person: never for anyone else, administrators included, and never on a call that acts for nobody."
           },
           "providers": {
             "type": "object",
@@ -6427,7 +6608,7 @@
           "year": {
             "type": "integer",
             "format": "int64",
-            "description": "The release year."
+            "description": "The release year. Left out when there is none: it is never 0."
           },
           "certificate": {
             "type": "string",
@@ -6468,7 +6649,7 @@
             "items": {
               "$ref": "#/components/schemas/ItemCollection"
             },
-            "description": "The collections the item is in."
+            "description": "The collections the item is in. Only the ones it is a direct member of: a collection that holds one of these isn't listed. A collection that is private to a person is listed only on a call that acts for that person: never for anyone else, administrators included, and never on a call that acts for nobody."
           },
           "sortTitle": {
             "type": "string"
@@ -6573,6 +6754,10 @@
             "format": "int64",
             "description": "The title of a disc item to play: the id of one of disc.titles in the item's detail, the module's stable title id (DVD title number, Blu-ray playlist number; 0 = main), never a position in the list, as in the transcode request's title. 400 when the item has no title with that id.",
             "minimum": 0
+          },
+          "squeeze": {
+            "$ref": "#/components/schemas/Squeeze",
+            "description": "With item only. An item whose credits marker isn't known, or isn't before the entry's end, plays as it is: never a guess. The pictures of next are checked as a slate's are."
           }
         },
         "additionalProperties": false,
@@ -6907,6 +7092,11 @@
             "type": "string",
             "pattern": "^[a-z][a-z0-9-]{0,31}$"
           },
+          "moduleKind": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,31}$",
+            "description": "The module's own word for what it is, given back as Item.moduleKind. kind stays one of the host's kinds or of declares.mediaKinds."
+          },
           "title": {
             "type": "string",
             "minLength": 1,
@@ -6929,7 +7119,12 @@
           },
           "rating": {
             "$ref": "#/components/schemas/RatingValue",
-            "description": "The item's rating, such as {system: us-tv, value: TV-14}: the same value ratingsAllowed takes, so apps hold the item to each person's age limit."
+            "description": "The item's content rating, such as {system: us-tv, value: TV-14}: the same value ratingsAllowed takes. A host holds the item to each person's age limit with it everywhere it lists, shows or plays items, or refuses the call: it may not ignore it. A rating the host doesn't know hides the item from everyone whose profile is limited. An entry without one is held to nothing."
+          },
+          "file": {
+            "type": "string",
+            "maxLength": 2048,
+            "description": "The path in the library's folder of a file the module wrote there with putLibraryFile, which this entry is: a downloaded episode. The item keeps its id and gets the file, and the item the file made by itself goes. A path of no such file is refused with 404 and WM4059, and one file for two entries with 400. Without file the item has none, and a written file that no entry names has an item of its own."
           }
         },
         "additionalProperties": false,
@@ -7046,10 +7241,26 @@
               "playing",
               "paused"
             ]
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "What plays now, when it changes while the stream goes on: the song or programme on a station. Apps show it at once."
+          },
+          "subtitle": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "The line under the title, such as the artist or the station. Empty takes it away."
+          },
+          "picture": {
+            "type": "string",
+            "maxLength": 512,
+            "description": "A GET route of the module's own with x-witty-auth ticket that gives the picture, as a path with its query. The host tickets it. Empty goes back to the picture it started with."
           }
         },
         "additionalProperties": false,
-        "description": "What is happening now, for now playing.",
+        "description": "What is happening now, for now playing. What is left out stays as it is.",
         "x-witty-patch": true
       },
       "SessionStopped": {
@@ -7060,7 +7271,7 @@
           },
           "reason": {
             "type": "string",
-            "description": "Why the server ended it: screen-time, kind-off, signed-out or server."
+            "description": "Why it ended: screen-time, kind-off, signed-out or server when the server ended it, or stopped when the person closed the player of what playOpen answered."
           }
         },
         "additionalProperties": false,
@@ -7068,7 +7279,7 @@
           "session",
           "reason"
         ],
-        "description": "The server ended a play session."
+        "description": "A play session ended other than by the module."
       },
       "AuditEntry": {
         "type": "object",
@@ -7661,13 +7872,19 @@
             "type": "integer",
             "format": "int64",
             "minimum": 0,
-            "description": "How many files the scan has looked at so far."
+            "description": "How many files the scan has looked at so far, claimed or not."
           },
           "found": {
             "type": "integer",
             "format": "int64",
             "minimum": 0,
-            "description": "How many of them it has taken in as items so far."
+            "description": "How many of them became items, or part of one, so far. Never more than done."
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "How many files the scan will look at, once the host has counted them. Left out until then: show how many are done, not a share. It may still grow while files are added."
           }
         },
         "additionalProperties": false,
@@ -7988,6 +8205,142 @@
           "changed",
           "removed"
         ]
+      },
+      "Squeeze": {
+        "type": "object",
+        "properties": {
+          "next": {
+            "$ref": "#/components/schemas/SlateNext"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "next"
+        ],
+        "description": "Over the credits the host shrinks the picture and announces what is next beside it. It begins at the item's credits marker (ItemDetail.markers.credits) and lasts until the entry ends; the sound goes on. The entry is as long as it is without it."
+      },
+      "ContainerEngine": {
+        "type": "object",
+        "properties": {
+          "there": {
+            "type": "boolean",
+            "description": "Whether an engine the module may use answers now."
+          },
+          "engine": {
+            "enum": [
+              "docker",
+              "podman"
+            ]
+          },
+          "version": {
+            "type": "string"
+          },
+          "address": {
+            "type": "string",
+            "description": "Where its API is: unix:///path or npipe:////./pipe/name. Both engines speak the same API there."
+          },
+          "why": {
+            "type": "string",
+            "description": "Why there is none, in a sentence an administrator reads."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "there"
+        ],
+        "description": "The container engine of the computer the host runs on."
+      },
+      "UserLimitsChanged": {
+        "type": "object",
+        "properties": {
+          "user": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "Whose limits changed. What they are now isn't said: ask itemsAllowed or ratingsAllowed."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "user"
+        ]
+      },
+      "SecondAudio": {
+        "type": "object",
+        "properties": {
+          "media": {
+            "$ref": "#/components/schemas/DiscMedia",
+            "description": "Where it is read from, when that isn't the request's own media: ranges of the same item's files, checked as the first's are, with the host's encryption guard on every pack."
+          },
+          "audio": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "description": "Its stream id or PID."
+          },
+          "at": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Seconds into the first at which it begins; 0 without it. It ends by itself, and the first goes on."
+          },
+          "gain": {
+            "type": "number",
+            "minimum": -60,
+            "maximum": 12,
+            "description": "How much louder it is made, in decibels; negative is quieter."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "audio"
+        ],
+        "description": "A sound mixed into another. A host that can't refuses the request (501, WM4061): it never plays the first alone without saying so."
+      },
+      "SecondVideo": {
+        "type": "object",
+        "properties": {
+          "media": {
+            "$ref": "#/components/schemas/DiscMedia",
+            "description": "Where it is read from, when that isn't the request's own media: ranges of the same item's files, checked as the first's are, with the host's encryption guard on every pack."
+          },
+          "video": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "description": "Its stream id or PID."
+          },
+          "at": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Seconds into the first at which it begins; 0 without it. It ends by itself, and the first goes on."
+          },
+          "x": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "description": "Its left edge, as a share of the first picture's width."
+          },
+          "y": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "description": "Its top edge, as a share of the first picture's height."
+          },
+          "width": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "description": "Its width, as a share of the first picture's; more than 0. Its height follows its shape."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "video",
+          "x",
+          "y",
+          "width"
+        ],
+        "description": "A picture over another. It lies within the first: x and width together are at most 1. A host that can't refuses the request (501, WM4061): it never plays the first alone without saying so."
       }
     },
     "responses": {

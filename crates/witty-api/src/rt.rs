@@ -8,7 +8,7 @@ use axum::{
     body::Body,
     http::{
         HeaderMap, HeaderName, HeaderValue, Method, Request, StatusCode, Uri,
-        header::{AUTHORIZATION, CACHE_CONTROL, CONTENT_LENGTH, CONTENT_TYPE},
+        header::{AUTHORIZATION, CACHE_CONTROL, CONTENT_LENGTH, CONTENT_TYPE, RETRY_AFTER},
         request::Parts,
     },
     response::{IntoResponse, Response},
@@ -25,6 +25,7 @@ use std::{
     borrow::Cow,
     fmt,
     future::Future,
+    num::NonZeroU32,
     pin::Pin,
     str::FromStr,
     sync::Arc,
@@ -42,6 +43,7 @@ pub const CALL_TIME: Duration = Duration::from_secs(30);
 
 /// An error on the wire (RFC 9457), and every failure of a call.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Problem {
     /// A URI naming the kind of problem, if it has one.
     #[serde(rename = "type", default, skip_serializing_if = "str::is_empty")]
@@ -58,6 +60,45 @@ pub struct Problem {
     /// What to do about it.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub fix: String,
+    /// Seconds after which it is worth trying again. `Retry-After` says it too.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retry_after: Option<NonZeroU32>,
+}
+
+/// Why a module can't do something now, in a way every host can put in its own words. Each has a
+/// code that never changes; what the [`Problem`] made of it says in `detail` is for the person.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Failure {
+    /// It is doing something else (a scan, an update, another person's game): WM4053, 503. The
+    /// host tries what nobody waits for, such as a job or an event, again after this long.
+    Busy(Duration),
+    /// That part of it is turned off, by its settings or for this person: WM4054, 403.
+    Off,
+    /// An administrator hasn't set it up yet: WM4055, 409.
+    NotSetUp,
+    /// It lacks something, named in words an administrator reads: a program, a container engine,
+    /// a device, a file: WM4056, 424.
+    Lacks(String),
+}
+
+/// The longest a busy module may ask to be left alone: a day.
+pub const LONGEST_RETRY: u32 = 86_400;
+
+impl From<Failure> for Problem {
+    fn from(f: Failure) -> Self {
+        match f {
+            Failure::Busy(wait) => {
+                let s = u32::try_from(wait.as_secs()).unwrap_or(LONGEST_RETRY).clamp(1, LONGEST_RETRY);
+                let mut p = Self::new(503, "WM4053", "It is busy", format!("the module is busy; try again in {s} s"));
+                p.retry_after = NonZeroU32::new(s);
+                p
+            }
+            Failure::Off => Self::new(403, "WM4054", "It is turned off", "this part of the module is turned off"),
+            Failure::NotSetUp => Self::new(409, "WM4055", "It isn't set up", "the module isn't set up yet")
+                .fix("An administrator finishes the module's setup in its settings."),
+            Failure::Lacks(what) => Self::new(424, "WM4056", "Something it needs isn't there", what),
+        }
+    }
 }
 
 impl Problem {
@@ -70,6 +111,24 @@ impl Problem {
     pub fn fix(mut self, fix: impl Into<String>) -> Self {
         self.fix = fix.into();
         self
+    }
+
+    /// Says what went wrong this time, in place of what is there.
+    pub fn detail(mut self, detail: impl Into<String>) -> Self {
+        self.detail = detail.into();
+        self
+    }
+
+    /// Why the module can't do it now, when this is one of the four [`Failure`]s. A busy module
+    /// that gives no time is asked again after a minute.
+    pub fn failure(&self) -> Option<Failure> {
+        Some(match self.code.as_str() {
+            "WM4053" => Failure::Busy(Duration::from_secs(self.retry_after.map_or(60, |s| u64::from(s.get().min(LONGEST_RETRY))))),
+            "WM4054" => Failure::Off,
+            "WM4055" => Failure::NotSetUp,
+            "WM4056" => Failure::Lacks(self.detail.clone()),
+            _ => return None,
+        })
     }
 
     /// Nothing answers an operation.
@@ -111,7 +170,11 @@ impl IntoResponse for Problem {
         let body = serde_json::to_vec(&self).unwrap_or_default();
         let headers =
             [(CONTENT_TYPE, HeaderValue::from_static("application/problem+json")), (CACHE_CONTROL, HeaderValue::from_static("no-store"))];
-        (status, headers, body).into_response()
+        let mut r = (status, headers, body).into_response();
+        if let Some(s) = self.retry_after {
+            r.headers_mut().insert(RETRY_AFTER, s.get().into());
+        }
+        r
     }
 }
 
@@ -594,4 +657,29 @@ fn status(op: &'static Operation) -> StatusCode {
 /// The answer to what isn't in the API.
 pub async fn unknown(method: Method, uri: Uri) -> Problem {
     Problem::new(404, "WM3007", "There is no such operation", format!("{method} {}", uri.path()))
+}
+
+#[cfg(test)]
+mod failure_tests {
+    use super::*;
+
+    #[test]
+    fn why_a_module_can_t_goes_there_and_back() {
+        for (f, status, code) in [
+            (Failure::Busy(Duration::from_secs(90)), 503, "WM4053"),
+            (Failure::Off, 403, "WM4054"),
+            (Failure::NotSetUp, 409, "WM4055"),
+            (Failure::Lacks("a container engine".into()), 424, "WM4056"),
+        ] {
+            let p = Problem::from(f.clone());
+            assert_eq!((p.status, p.code.as_str()), (status, code));
+            let sent: Problem = serde_json::from_str(&serde_json::to_string(&p).unwrap()).unwrap();
+            assert_eq!(sent.failure(), Some(f));
+        }
+        let long = Problem::from(Failure::Busy(Duration::from_secs(u64::MAX)));
+        assert_eq!(long.retry_after.map(NonZeroU32::get), Some(LONGEST_RETRY));
+        assert_eq!(long.into_response().headers()[RETRY_AFTER], "86400");
+        assert!(serde_json::to_string(&Problem::from(Failure::Busy(Duration::ZERO))).unwrap().contains("\"retryAfter\":1"));
+        assert_eq!(Problem::unreachable("x").failure(), None);
+    }
 }
