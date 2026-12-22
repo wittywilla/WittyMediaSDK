@@ -2886,8 +2886,8 @@ async fn a_person_likes_and_dislikes_items_and_a_module_that_reads_them_hears_it
     assert_eq!(reaction(&writes, "2").await, None, "without reactions.read the item doesn't say");
     assert_eq!(refused(reads.put_item_reaction("1", &ItemReaction { value: 1 }).await), (403, "WM2003".into()));
     assert_eq!(refused(writes.list_items(&liked(-1)).await), (403, "WM2003".into()));
-    writes.put_item_reaction("3", &ItemReaction { value: 1 }).await.unwrap();
-    assert_eq!(reaction(&me, "3").await, Some(1));
+    writes.put_item_reaction("5", &ItemReaction { value: 1 }).await.unwrap();
+    assert_eq!(reaction(&me, "5").await, Some(1));
 
     // The host's own react does what the person's call does; an unknown item, person or value is refused.
     h.react("3", "3", -1).unwrap();
@@ -2902,7 +2902,7 @@ async fn a_person_likes_and_dislikes_items_and_a_module_that_reads_them_hears_it
         json!({"item": "1", "person": "2", "value": 1}),
         json!({"item": "2", "person": "2", "value": -1}),
         json!({"item": "1", "person": "2", "value": 0}),
-        json!({"item": "3", "person": "2", "value": 1}),
+        json!({"item": "5", "person": "2", "value": 1}),
         json!({"item": "3", "person": "3", "value": -1}),
     ];
     assert_eq!(told.len(), want.len(), "{told:?}");
