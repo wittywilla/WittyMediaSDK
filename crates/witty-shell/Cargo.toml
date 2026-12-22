@@ -52,7 +52,7 @@ winit = { workspace = true, features = ["android-native-activity"] }
 [target.'cfg(any(target_os = "ios", target_os = "tvos"))'.dependencies]
 objc2 = "0.6"
 objc2-foundation = "0.3"
-objc2-ui-kit = { version = "0.3", features = ["UIView", "UIResponder", "UIScene", "UISceneOptions", "UISceneSession", "UISceneDefinitions", "UIWindow", "UIWindowScene", "UIScreen", "UIGestureRecognizer", "UITapGestureRecognizer", "UILongPressGestureRecognizer", "UIPress", "UIAccessibility", "UIApplication", "UIContentSizeCategory", "UIPasteboard", "UIActivityViewController", "UIViewController", "UIPopoverPresentationController", "UIPresentationController"] }
+objc2-ui-kit = { version = "0.3", features = ["UIView", "UIResponder", "UIScene", "UISceneOptions", "UISceneSession", "UISceneDefinitions", "UIWindow", "UIWindowScene", "UIScreen", "UIGestureRecognizer", "UITapGestureRecognizer", "UILongPressGestureRecognizer", "UIPress", "UIAccessibility", "UIApplication", "UIContentSizeCategory", "UITraitCollection", "UIInterface", "UIPasteboard", "UIActivityViewController", "UIViewController", "UIPopoverPresentationController", "UIPresentationController"] }
 
 [dev-dependencies]
 witty-mock-server.workspace = true

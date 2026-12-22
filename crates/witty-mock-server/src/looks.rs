@@ -28,6 +28,7 @@ pub fn handles(path: &str) -> bool {
     path == "/api/v2/looks"
         || path == "/api/v2/looks/current"
         || path == "/api/v2/setup/look-preview"
+        || path == "/api/v2/theme"
         || path.starts_with("/api/v2/themes")
 }
 
@@ -118,6 +119,13 @@ pub fn answer(mut request: Request, path: &str, query: &str, state: &State) {
                 })
                 .collect();
             say(request, 200, &json!({"themes": themes}));
+        }
+        ("GET", "/api/v2/theme") => {
+            // The theme somebody chose, or the house's.
+            let kept = kept.lock().unwrap().last().and_then(|one| one["theme"].as_str().map(str::to_owned));
+            let theme = THEMES.iter().find(|theme| kept.as_deref() == Some(theme.0)).unwrap_or(&THEMES[0]);
+            let worn = json!({"id": theme.0, "tokens": tokens(*theme)["colors"]});
+            say(request, 200, &json!({"id": theme.0, "scheme": theme.2, "variants": {theme.2: worn}}));
         }
         ("GET", "/api/v2/themes/forest/file") if query.contains("forest.woff2") => {
             let [.., (_, _, letters)] = witty_screens_assets::GUIDE_WOFF2;

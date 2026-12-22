@@ -21,6 +21,8 @@ pub struct Comfort {
     pub high_contrast: bool,
     /// Heavier letters.
     pub bold_text: bool,
+    /// The system is set to light colours, not dark ones. For a theme that follows it.
+    pub light: bool,
 }
 
 impl Default for Comfort {
@@ -31,12 +33,15 @@ impl Default for Comfort {
 
 impl Comfort {
     /// Nothing asked for.
-    pub const USUAL: Self = Self { text_scale: 1.0, reduce_motion: false, high_contrast: false, bold_text: false };
+    pub const USUAL: Self =
+        Self { text_scale: 1.0, reduce_motion: false, high_contrast: false, bold_text: false, light: false };
 
     /// What the system says now.
     pub fn read(event_loop: &dyn ActiveEventLoop) -> Self {
         let comfort = system::read(event_loop);
-        Self { text_scale: text_scale(comfort.text_scale), ..comfort }
+        // The window library knows it on macOS and Windows; the other systems are asked in their own part.
+        let light = comfort.light || event_loop.system_theme() == Some(winit::window::Theme::Light);
+        Self { text_scale: text_scale(comfort.text_scale), light, ..comfort }
     }
 }
 
@@ -79,6 +84,8 @@ fn gnome(get: impl Fn(&str, &str) -> Option<String>) -> Comfort {
             .is_some_and(|text| text.trim() == "false"),
         high_contrast: on("org.gnome.desktop.a11y.interface", "high-contrast"),
         bold_text: false,
+        light: get("org.gnome.desktop.interface", "color-scheme")
+            .is_some_and(|text| text.trim().trim_matches('\'') == "prefer-light"),
     }
 }
 
@@ -110,6 +117,7 @@ fn kde(globals: &str, fonts: &str) -> Comfort {
         reduce_motion: factor.is_some_and(|factor| factor <= 0.0),
         high_contrast: false,
         bold_text: false,
+        light: ini(globals, "General", "ColorScheme").is_some_and(|name| name.ends_with("Light")),
     }
 }
 
@@ -136,7 +144,7 @@ mod system {
     use objc2::MainThreadMarker;
     use objc2_ui_kit::{
         UIAccessibilityDarkerSystemColorsEnabled, UIAccessibilityIsBoldTextEnabled,
-        UIAccessibilityIsReduceMotionEnabled, UIApplication,
+        UIAccessibilityIsReduceMotionEnabled, UIApplication, UITraitCollection, UIUserInterfaceStyle,
     };
     use winit::event_loop::ActiveEventLoop;
 
@@ -152,6 +160,8 @@ mod system {
             reduce_motion: UIAccessibilityIsReduceMotionEnabled(),
             high_contrast: UIAccessibilityDarkerSystemColorsEnabled(),
             bold_text: UIAccessibilityIsBoldTextEnabled(),
+            light: MainThreadMarker::new().is_some()
+                && UITraitCollection::currentTraitCollection().userInterfaceStyle() == UIUserInterfaceStyle::Light,
         }
     }
 }
@@ -164,6 +174,7 @@ mod system {
     };
     use winit::event_loop::ActiveEventLoop;
     use winit::platform::android::ActiveEventLoopExtAndroid;
+    use winit::platform::android::activity::ndk::configuration::UiModeNight;
 
     use super::Comfort;
     use crate::activity::with_java;
@@ -185,6 +196,7 @@ mod system {
     }
 
     pub fn read(event_loop: &dyn ActiveEventLoop) -> Comfort {
+        let light = event_loop.android_app().config().ui_mode_night() == UiModeNight::No;
         let read = with_java(event_loop.android_app(), |env, activity| {
             let sig = jni_sig!(jni = jni, "()Landroid/content/ContentResolver;");
             let resolver = env.call_method(activity, jni_str!(jni = jni, "getContentResolver"), sig, &[])?.l()?;
@@ -198,11 +210,12 @@ mod system {
                 high_contrast: int(env, &resolver, &secure, "high_text_contrast_enabled")? != 0,
                 // Android 12 and up: how much heavier, in weight, letters are made.
                 bold_text: int(env, &resolver, &secure, "font_weight_adjustment")? > 0,
+                light,
             })
         });
         read.unwrap_or_else(|error| {
             log::warn!("Android didn't say what the person asked for: {error}");
-            Comfort::default()
+            Comfort { light, ..Comfort::default() }
         })
     }
 }
@@ -280,6 +293,7 @@ mod system {
             reduce_motion: asked != 0 && animated == 0,
             high_contrast: high != 0 && contrast.flags & HCF_HIGHCONTRASTON != 0,
             bold_text: false,
+            light: false,
         }
     }
 }
@@ -356,6 +370,8 @@ mod tests {
         assert_eq!(asked("1.0", "true", "false"), Comfort::default());
         let wanted = asked("1.5", "false", "true");
         assert_eq!((wanted.text_scale, wanted.reduce_motion, wanted.high_contrast), (1.5, true, true));
+        let light = gnome(|_, key| (key == "color-scheme").then(|| "'prefer-light'\n".to_owned()));
+        assert!(light.light && !asked("1.0", "true", "false").light);
         // Without gsettings, nothing changes.
         assert_eq!(gnome(|_, _| None), Comfort::default());
     }
