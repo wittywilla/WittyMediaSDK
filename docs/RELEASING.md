@@ -61,7 +61,7 @@ whole workflow):
 | Job | What it does | Holds |
 |---|---|---|
 | `prepare` | checks that the tag equals the version, runs `witty check --strict`, the module's web tests, and finds the section of `CHANGELOG.md` for this version with `witty changelog` | `contents: read` |
-| `build` | on each system, builds and packs the module without a signature: linux x64 and arm64 (musl), macOS arm64 and x64, Windows x64 and arm64. A module with no program is the same everywhere, so it is packed on Linux only. When `package.json` has a `build` script, it runs first | `contents: read` |
+| `build` | on each system, builds and packs the module without a signature: linux x64, arm64, 32-bit ARM (armv7) and x86 (musl), macOS arm64 and x64, Windows x64 and arm64, and FreeBSD x64 (in a virtual machine). A module with native parts (a helper, or bundled files) is packed for 32-bit Linux and FreeBSD only when its `bundled` entries list files for them; the `platforms` input of the workflow narrows the list. A module with no program is the same everywhere, so it is packed on Linux only. When `package.json` has a `build` script, it runs first | `contents: read` |
 | `sign` | in the `release` environment, signs those exact packages with `witty sign`, then checks that every package is one module, at the tag's version, signed by one key | the secret `WITTY_KEY` and nothing of the repository: no checkout, no permissions |
 | `publish` | makes the GitHub release with the signed packages and the changelog section as its text | `contents: write`, and runs no code of the module |
 

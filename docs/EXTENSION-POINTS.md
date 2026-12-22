@@ -888,8 +888,9 @@ The module's other programs never load native code.
 
 `license` is an SPDX expression, `source` an https address of this very version's source,
 `text` the licence's full text in the module, `offer` (optional) a written offer of the source
-in the module. `files` lists, per platform (`linux-x64`, `linux-arm64`, `macos-x64`,
-`macos-arm64`, `windows-x64`, `windows-arm64`), the files under `bundled/<platform>/`. An entry
+in the module. `files` lists, per platform (`linux-x64`, `linux-arm64`, `linux-armv7`,
+`linux-x86`, `macos-x64`, `macos-arm64`, `windows-x64`, `windows-arm64`, `freebsd-x64`), the files under
+`bundled/<platform>/`. An entry
 without `files` credits a part linked statically into a program, or code the module downloads
 at run time (the `native.json` list of `native.run` names what may run; its parts are credited
 here).

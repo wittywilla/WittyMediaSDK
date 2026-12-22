@@ -202,12 +202,16 @@ pub struct Helper {
     pub user_library: Option<PathBuf>,
 }
 
-/// The platform this host runs on, as a package names it: `linux-x64`, `macos-arm64`,
-/// `windows-x64`…
+/// The platform this host runs on, as a package names it: `linux-x64`, `linux-armv7`,
+/// `macos-arm64`, `windows-x64`…
 pub fn platform() -> String {
-    let arch = if cfg!(target_arch = "aarch64") { "arm64" } else { "x64" };
-    let os = if cfg!(windows) { "windows" } else { std::env::consts::OS };
-    format!("{os}-{arch}")
+    let arch = match std::env::consts::ARCH {
+        "aarch64" => "arm64",
+        "arm" => "armv7",
+        "x86" => "x86",
+        _ => "x64",
+    };
+    format!("{}-{arch}", std::env::consts::OS)
 }
 
 /// The folder of a package's bundled native files for this platform: `<package>/bundled/<platform>`.

@@ -5,6 +5,7 @@ What changed in WittyMediaSDK (WittyModule before), newest first. What changed b
 
 ## 0.10.0-alpha (not released)
 
+- **Modules for every system the server runs on:** `linux-armv7`, `linux-x86` and `freebsd-x64` join the six platforms, for `witty pack`, `bundled` lists, `native.json` and the shared workflows (which take `platforms` to pack fewer).
 - **The SDKs live in WittyMediaSDK.** The address is said once, in the workspace's Cargo.toml; templates and `witty new` take it from there.
 - **Packing:** `witty pack` takes the file `extends.diagnose.options` names.
 - **Tables, logs, progress, codes and countdowns:** `Table`, `LogView`, `Progress`, `Code` and `Countdown`, each from a source or written on the page. See [admin-screens.md](docs/screens/admin-screens.md).

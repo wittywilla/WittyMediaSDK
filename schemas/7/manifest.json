@@ -1818,7 +1818,7 @@
           "description": "Its files, for each platform it is built for, each under bundled/<os>-<arch>/. An entry that ends in / lists the whole folder tree under it, which has to hold a file. witty pack puts only a platform's own into its package.",
           "type": "object",
           "propertyNames": {
-            "pattern": "^(linux|macos|windows)-(x64|arm64)$"
+            "pattern": "^((linux|macos|windows)-(x64|arm64)|linux-(armv7|x86)|freebsd-x64)$"
           },
           "additionalProperties": {
             "type": "array",
