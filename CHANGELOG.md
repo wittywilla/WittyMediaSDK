@@ -5,6 +5,7 @@ What changed in WittyModule, newest first. What changed before it had a reposito
 
 ## 0.10.0-alpha (not released)
 
+- **A failed section says why:** a source that fails with `SourceError::Said` has its words shown in place of "This couldn't be loaded.", in the document as the section's `emptyText`.
 - **Buttons modules add to a title:** a title's `actions` follow DetailHeader's own buttons, at most 12 of them, and may have an `icon`.
 - **What a route says about itself is kept:** `x-witty-timeout` and `x-witty-max-answer` end a route that takes too long or answers too much, `x-witty-csp: sandboxed-page` sandboxes a ticket page, and `x-witty-confirm` asks for the person's password, which the module never sees. `cx` says what kind of profile asks, whether it is away from home, whether it gave its password and which sign-in it is.
 - **A catalogue entry says what a version adds:** its pages and menu entries, views, settings, data, shared features and the libraries it scans. Adding an older version no longer puts old words back on a module.

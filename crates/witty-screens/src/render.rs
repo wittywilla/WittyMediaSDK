@@ -29,6 +29,9 @@ pub enum SourceError {
     /// The source failed; the section says so and offers to try again.
     #[error("{0}")]
     Failed(String),
+    /// As [`SourceError::Failed`], in words meant for whoever looks at the page: the section shows them.
+    #[error("{0}")]
+    Said(String),
 }
 
 /// Why a page, or a section of one, can't be rendered.
@@ -46,7 +49,7 @@ impl From<SourceError> for RenderError {
     fn from(e: SourceError) -> Self {
         match e {
             SourceError::NotFound => Self::NotFound,
-            SourceError::Failed(m) => Self::Source(m),
+            SourceError::Failed(m) | SourceError::Said(m) => Self::Source(m),
         }
     }
 }
@@ -505,11 +508,13 @@ const SLOT_FLAGS: [&str; 6] = ["new", "live", "recording", "reminder", "encrypte
 /// Where clocks are read with twelve hours.
 const TWELVE_HOURS: [&str; 9] = ["en", "en-US", "en-CA", "en-AU", "en-NZ", "en-PH", "en-IN", "hi", "hi-IN"];
 
-fn or_missing<T>(r: Result<T, SourceError>) -> Result<Result<T, String>, RenderError> {
+/// What was answered, or the words to show in its place (none for a failure that isn't for people).
+fn or_missing<T>(r: Result<T, SourceError>) -> Result<Result<T, Option<String>>, RenderError> {
     match r {
         Ok(v) => Ok(Ok(v)),
         Err(SourceError::NotFound) => Err(RenderError::NotFound),
-        Err(SourceError::Failed(m)) => Ok(Err(m)),
+        Err(SourceError::Failed(_)) => Ok(Err(None)),
+        Err(SourceError::Said(m)) => Ok(Err(Some(m))),
     }
 }
 
@@ -1300,11 +1305,13 @@ impl<'a> Renderer<'a> {
             return Ok(true);
         }
         self.asked += 1;
-        let Ok((res, asked)) = or_missing(self.ask(&s.source, each, offset, limit))? else {
-            n.state = "error".into();
-            drop_count(n);
-            n.props.insert("more".into(), json!({"url": self.more_url(&n.id, offset, &[])}));
-            return Ok(true);
+        let (res, asked) = match or_missing(self.ask(&s.source, each, offset, limit))? {
+            Ok(answered) => answered,
+            Err(words) => {
+                drop_count(n);
+                self.failed(n, offset, words);
+                return Ok(true);
+            }
         };
         if res.items.is_empty() && offset == 0 {
             drop_count(n);
@@ -2126,13 +2133,25 @@ impl<'a> Renderer<'a> {
         None
     }
 
+    /// Marks a section whose source failed: where to try again from `offset`, and why when that is for people to read.
+    fn failed(&self, n: &mut Node, offset: usize, words: Option<String>) {
+        n.state = "error".into();
+        n.props.insert("more".into(), json!({"url": self.more_url(&n.id, offset, &[])}));
+        if let Some(words) = words {
+            // At most what emptyText holds.
+            n.props.insert("emptyText".into(), words.chars().take(200).collect::<String>().into());
+        }
+    }
+
     /// Fills Credits: the cast and guests, then each department, a few of each unless `all`.
     fn credits(&mut self, n: &mut Node, at: &Instance<'_>, all: bool) -> Result<bool, RenderError> {
         let (s, p) = (at.sec, &at.sec.props);
-        let Ok((res, _)) = or_missing(self.ask(&s.source, at.each.as_ref(), 0, 500))? else {
-            n.state = "error".into();
-            n.props.insert("more".into(), json!({"url": self.more_url(&n.id, 0, &[])}));
-            return Ok(true);
+        let res = match or_missing(self.ask(&s.source, at.each.as_ref(), 0, 500))? {
+            Ok((res, _)) => res,
+            Err(_) => {
+                self.failed(n, 0, None);
+                return Ok(true);
+            }
         };
         let departments = list_or_default("Credits", p, "departments");
         let mut order = Vec::new();

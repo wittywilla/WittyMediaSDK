@@ -82,7 +82,7 @@ export interface NodeBase {
   action?: Action;
   /** Its place in the focus order. */
   focus?: Focus;
-  /** "" when ready; "deferred" (ask props.more.url for its items as it nears the screen), "empty" or "error". */
+  /** "" when ready; "deferred" (ask props.more.url for its items as it nears the screen), "empty" or "error". One that failed has why in props.emptyText when there is something to tell the person. */
   state?: string;
   /** The theme scope of it and everything in it. */
   scope?: string;

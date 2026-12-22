@@ -140,6 +140,8 @@ wire! {
         total: usize,
         /// It fails.
         fails: bool,
+        /// Why, in words for the person; "" for a failure with nothing to say.
+        says: String,
         /// The season it chose.
         selected: String,
         /// Why it chose these.
@@ -221,7 +223,10 @@ impl Resolver for Data {
     fn items(&self, req: &SourceRequest) -> Result<SourceResult, SourceError> {
         let Some(s) = self.sources.iter().find(|s| s.answers(req)) else { return Ok(SourceResult::default()) };
         if s.fails {
-            return Err(SourceError::Failed("the source failed".into()));
+            return Err(match s.says.as_str() {
+                "" => SourceError::Failed("the source failed".into()),
+                words => SourceError::Said(words.into()),
+            });
         }
         let total = s.total.max(s.items.len());
         let items: Vec<Item> = s.items.iter().skip(req.offset).take(req.limit).cloned().collect();
