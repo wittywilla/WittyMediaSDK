@@ -78,8 +78,8 @@ pub struct SourceResult {
     pub selected: String,
     /// What these show is changing now: ask again after this many seconds. 0: it isn't.
     pub refresh_sec: i64,
-    /// How the source's own settings say it is shown, over the section's props: a TimeGrid takes
-    /// preview, previewSize and previewSound from here.
+    /// How the person has chosen to see it, over the section's props: a TimeGrid takes its look and
+    /// its preview's settings from here, by the names its props have.
     pub options: Props,
 }
 
@@ -438,6 +438,63 @@ pub fn render_section(page: &Page, node: &str, offset: usize, season: &str, ctx:
 /// Answers `Ok` with what a source gave, `Err` when the page's subject is missing, and the
 /// failure inside for anything else, which is the section's alone.
 /// The marks a time grid's slot may carry.
+/// One of a TimeGrid's settings: the source's own, which is the person's, over the page's. What the
+/// catalogue has no such choice for is as if it weren't there.
+fn guide_choice(p: &Props, own: &Props, key: &str) -> Option<Value> {
+    let spec = component("TimeGrid").and_then(|c| c.prop(key))?;
+    let fits = |v: &Value| match spec.kind.as_str() {
+        "enum" => v.as_str().filter(|s| spec.options.iter().any(|o| o.value == *s)).map(Value::from),
+        "bool" => v.as_bool().map(Value::from),
+        "int" => v.as_i64().map(|n| n.clamp(spec.min.map_or(i64::MIN, |m| m as i64), spec.max.map_or(i64::MAX, |m| m as i64)).into()),
+        _ => Some(v.clone()),
+    };
+    own.get(key).and_then(fits).or_else(|| p.get(key).and_then(fits))
+}
+
+/// The look a TimeGrid is drawn in. The page's colours go with the page's look: a person who
+/// chooses another starts from that one's own.
+fn guide_look(p: &Props, own: &Props) -> Props {
+    let mut look = Props::new();
+    look.insert("name".into(), guide_choice(p, own, "look").unwrap_or_else(|| "modern".into()));
+    let other = own.contains_key("look") && own.get("look") != p.get("look");
+    let none = Props::new();
+    for (key, name) in [
+        ("shape", "shape"),
+        ("typeface", "typeface"),
+        ("density", "density"),
+        ("nowLine", "nowLine"),
+        ("showProgress", "progress"),
+        ("episodeNames", "episodes"),
+        ("logos", "logos"),
+        ("art", "art"),
+        ("previewSide", "side"),
+    ] {
+        let page = if other && matches!(key, "shape" | "typeface") { &none } else { p };
+        if let Some(v) = guide_choice(page, own, key).filter(|v| v.as_str() != Some("auto")) {
+            look.insert(name.into(), v);
+        }
+    }
+    let colours: Props = [if other { None } else { p.object("colors") }, own.object("colors")]
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|(k, v)| GUIDE_COLOURS.contains(&k.as_str()) && v.as_str().is_some_and(is_hex))
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect();
+    if !colours.is_empty() {
+        look.insert("colors".into(), colours.into());
+    }
+    look
+}
+
+/// The colours of a guide a person may choose.
+pub(crate) const GUIDE_COLOURS: [&str; 6] = ["background", "programmes", "onNow", "highlight", "accent", "text"];
+
+/// `#rrggbb`.
+pub(crate) fn is_hex(s: &str) -> bool {
+    s.len() == 7 && s.starts_with('#') && s[1..].bytes().all(|b| b.is_ascii_hexdigit())
+}
+
 const SLOT_FLAGS: [&str; 6] = ["new", "live", "recording", "reminder", "encrypted", "favourite"];
 
 /// Where clocks are read with twelve hours.
@@ -1556,15 +1613,14 @@ impl<'a> Renderer<'a> {
     fn time_grid(&mut self, n: &mut Node, at: &Instance<'_>) -> Result<bool, RenderError> {
         let (s, p) = (at.sec, &at.sec.props);
         let phone = self.ctx.profile.form_factor == "phone";
-        let span = p.int("span", if phone { 90 } else { 120 }).clamp(30, 360) * 60;
         let now = self.ctx.now.timestamp().as_second();
         let asked = self.fill(p.text("start"), at.each.as_ref(), Some(&s.source));
         let start = asked.trim().parse::<i64>().ok().filter(|t| *t > 0).unwrap_or(now - now.rem_euclid(1800));
-        let end = start + span;
+        let mut span = p.int("span", if phone { 90 } else { 120 }).clamp(30, 360) * 60;
         // The source is told the window, so that it sends only what is in it.
         let mut source = s.source.clone();
         source.insert("from".into(), start.into());
-        source.insert("to".into(), end.into());
+        source.insert("to".into(), (start + span).into());
         let rows = match p.int("rowsPerPage", 0) {
             r if r > 0 => r.min(500) as usize,
             _ => 500,
@@ -1573,20 +1629,42 @@ impl<'a> Renderer<'a> {
         if res.items.is_empty() {
             return Ok(false);
         }
+        // The person's own hours, which the source sent what is on for.
+        if let Some(own) = guide_choice(&Props::new(), &res.options, "span").and_then(|v| v.as_i64()) {
+            span = own * 60;
+        }
+        let end = start + span;
         self.eager += 1;
         copy(&mut n.props, p, &["shift"]);
-        // The preview: the source's settings over the page's choice. Phones have no room for it.
-        let pick = |key: &str| res.options.get(key).or_else(|| p.get(key)).cloned();
+        n.props.insert("look".into(), guide_look(p, &res.options).into());
+        // Phones have no room for a preview, unless the person asked for one.
+        let pick = |key: &str| guide_choice(p, &res.options, key);
         let mode = pick("preview").and_then(|v| v.as_str().map(str::to_owned)).unwrap_or_else(|| "highlight".into());
-        let preview = !phone && matches!(mode.as_str(), "highlight" | "last");
+        let preview = mode != "off" && (!phone || guide_choice(&Props::new(), &res.options, "preview").is_some());
         if preview {
-            let size = pick("previewSize").and_then(|v| v.as_str().map(str::to_owned)).filter(|s| matches!(s.as_str(), "s" | "m" | "l"));
-            let settle = pick("settleMs").and_then(|v| v.as_i64()).unwrap_or(600).clamp(300, 3000);
-            let sound = pick("previewSound").and_then(|v| v.as_bool()).unwrap_or(false);
-            n.props.insert(
-                "preview".into(),
-                json!({"mode": mode, "size": size.unwrap_or_else(|| "m".into()), "settleMs": settle, "sound": sound}),
-            );
+            let width = pick("previewWidth").and_then(|v| v.as_i64()).unwrap_or(0);
+            let width = match pick("previewSize").as_ref().and_then(Value::as_str) {
+                _ if width > 0 => width,
+                Some("s") => 220,
+                Some("m") => 320,
+                Some("l") => 460,
+                Some("xl") => 640,
+                Some("xxl") => 880,
+                _ => 0,
+            };
+            let mut m = json!({
+                "mode": mode,
+                "settleMs": pick("settleMs").and_then(|v| v.as_i64()).unwrap_or(600),
+                "sound": pick("previewSound").and_then(|v| v.as_bool()).unwrap_or(false),
+                "bar": pick("previewBar").unwrap_or_else(|| "under".into()),
+            });
+            if width > 0 {
+                m["width"] = width.into();
+            }
+            if pick("fullPage").and_then(|v| v.as_bool()).unwrap_or(false) {
+                m["corner"] = true.into();
+            }
+            n.props.insert("preview".into(), m);
         }
         n.props.insert("start".into(), start.into());
         n.props.insert("end".into(), end.into());
@@ -1626,6 +1704,9 @@ impl<'a> Renderer<'a> {
                 if !pr.subtitle.is_empty() {
                     slot.props.insert("subtitle".into(), truncate(&pr.subtitle, self.l.text_limits.subtitle).into());
                 }
+                if !pr.details.is_empty() {
+                    slot.props.insert("details".into(), truncate(&pr.details, self.l.text_limits.subtitle).into());
+                }
                 if gap {
                     slot.props.insert("kind".into(), "gap".into());
                 }
@@ -1663,6 +1744,13 @@ impl<'a> Renderer<'a> {
         let mut m = json!({"title": truncate(on.map_or(&it.title, |pr| &pr.title), self.l.text_limits.title)});
         if let Some(pr) = on.filter(|pr| !pr.subtitle.is_empty()) {
             m["text"] = truncate(&pr.subtitle, self.l.text_limits.subtitle).into();
+        }
+        if let Some(pr) = on {
+            m["time"] = format!("{} to {}", self.time_of_day(pr.start), self.time_of_day(pr.end)).into();
+        }
+        if let Some(pr) = it.schedule.iter().filter(|pr| pr.start > now && pr.kind != "gap").min_by_key(|pr| pr.start) {
+            let next = format!("{} {}", self.time_of_day(pr.start), pr.title);
+            m["next"] = truncate(&next, self.l.text_limits.title).into();
         }
         if let Some((_, src)) = first_image(it, &["backdrop", "still", "poster", "logo"]) {
             m["picture"] = self.picture(src, self.l.canvas.width.clamp(430, 960), "16:9", "backdrop");

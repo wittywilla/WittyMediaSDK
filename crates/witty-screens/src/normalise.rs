@@ -523,6 +523,7 @@ impl Normaliser<'_> {
                 e.named("gridcell", &slot_label(self.lang, p, p.contains_key("progress")));
                 e.says("title", p.text("title"));
                 e.says("subtitle", p.text("subtitle"));
+                e.says("details", p.text("details"));
                 e.at_most("title", 1);
             }
             "Banner" => {

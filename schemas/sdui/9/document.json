@@ -1314,8 +1314,39 @@
           "minimum": 1,
           "maximum": 500
         },
+        "look": {"$ref": "#/$defs/GuideLook", "description": "The look it is drawn in"},
+        "shape": {
+          "type": "string",
+          "enum": ["auto", "box", "modern", "receiver", "teletext", "listings", "cinema", "outline", "compact"],
+          "description": "Proportions, corners and rules, when they aren't the look's own.",
+          "default": "auto"
+        },
+        "typeface": {"type": "string", "enum": ["auto", "plain", "narrow", "mono", "serif"], "description": "Type", "default": "auto"},
+        "density": {"type": "string", "enum": ["compact", "normal", "large"], "description": "Row size", "default": "normal"},
+        "colors": {
+          "$ref": "#/$defs/GuideColors",
+          "description": "Any of background, programmes, onNow, highlight, accent and text, each as #rrggbb, over the look's own. Everything else is worked out from them, and words are moved until they can be read."
+        },
+        "nowLine": {"type": "boolean", "description": "Line at now", "default": true},
+        "showProgress": {"type": "boolean", "description": "Progress on what is on", "default": true},
+        "episodeNames": {"type": "boolean", "description": "Episode names", "default": true},
+        "logos": {"type": "boolean", "description": "Channel logos", "default": true},
+        "art": {"type": "boolean", "description": "In the layouts that have one: Modern and Outline.", "default": true},
         "preview": {"$ref": "#/$defs/GuidePreview", "description": "The preview's settings"},
-        "previewSize": {"type": "string", "enum": ["s", "m", "l"], "description": "Preview size", "default": "m"},
+        "previewSize": {
+          "type": "string",
+          "enum": ["auto", "s", "m", "l", "xl", "xxl"],
+          "description": "How wide it is. Else a share of the page that suits the look; never so wide that the words beside it or the grid have no room.",
+          "default": "auto"
+        },
+        "previewWidth": {
+          "type": "integer",
+          "description": "In points, in place of a size: what the person dragged it to.",
+          "minimum": 180,
+          "maximum": 1600
+        },
+        "previewSide": {"type": "string", "enum": ["auto", "right", "left"], "description": "Preview side", "default": "auto"},
+        "previewBar": {"type": "string", "enum": ["under", "over"], "description": "Preview's buttons", "default": "under"},
         "previewSound": {"type": "boolean", "description": "Preview with sound", "default": false},
         "settleMs": {
           "type": "integer",
@@ -1323,6 +1354,11 @@
           "default": 600,
           "minimum": 300,
           "maximum": 3000
+        },
+        "fullPage": {
+          "type": "boolean",
+          "description": "The guide takes the whole page, and the preview plays in the corner of the app's frame.",
+          "default": false
         },
         "end": {"type": "number", "description": "In seconds since 1970."},
         "now": {
@@ -1357,6 +1393,10 @@
       "properties": {
         "title": {"type": "string", "description": "Title"},
         "subtitle": {"type": "string", "description": "An episode's name, or the next line the source gives."},
+        "details": {
+          "type": "string",
+          "description": "A few words such as \"2019, Drama\": some looks say when it is on and this, in place of the subtitle."
+        },
         "start": {"type": "number", "description": "In seconds since 1970."},
         "end": {"type": "number", "description": "In seconds since 1970."},
         "kind": {
@@ -2499,17 +2539,51 @@
       "additionalProperties": false,
       "required": ["value", "label"]
     },
+    "GuideColors": {
+      "description": "The colours chosen for a guide, each as #rrggbb.",
+      "type": "object",
+      "properties": {
+        "background": {"type": "string", "description": "Behind everything"},
+        "programmes": {"type": "string", "description": "The cells"},
+        "onNow": {"type": "string", "description": "Cells of what is on now"},
+        "highlight": {"type": "string", "description": "What is highlighted"},
+        "accent": {"type": "string", "description": "Numbers, the line at now, progress"},
+        "text": {"type": "string", "description": "Words on the background"}
+      },
+      "additionalProperties": false
+    },
+    "GuideLook": {
+      "description": "The look a guide is drawn in: what was chosen, for the renderer to work the rest out from.",
+      "type": "object",
+      "properties": {
+        "name": {"type": "string", "description": "The look"},
+        "shape": {"type": "string", "description": "Its layout, when it isn't the look's own"},
+        "typeface": {"type": "string", "description": "Its type, when it isn't the layout's own"},
+        "density": {"type": "string", "description": "compact, normal or large"},
+        "colors": {"type": "object", "description": "The colours chosen"},
+        "nowLine": {"type": "boolean", "description": "The line at now"},
+        "progress": {"type": "boolean", "description": "Progress on what is on"},
+        "episodes": {"type": "boolean", "description": "Episode names"},
+        "logos": {"type": "boolean", "description": "Channel logos"},
+        "art": {"type": "boolean", "description": "The picture behind the top"},
+        "side": {"type": "string", "description": "The preview's side, when it isn't the look's own"}
+      },
+      "additionalProperties": false,
+      "required": ["name"]
+    },
     "GuidePreview": {
       "description": "How a time grid's preview behaves.",
       "type": "object",
       "properties": {
         "mode": {"type": "string", "description": "highlight or last"},
-        "size": {"type": "string", "description": "s, m or l"},
+        "width": {"type": "integer", "description": "How wide the picture was asked to be, in points; else the look's own share"},
         "settleMs": {"type": "integer", "description": "Wait before playing, in milliseconds"},
-        "sound": {"type": "boolean", "description": "Plays with sound"}
+        "sound": {"type": "boolean", "description": "Plays with sound"},
+        "bar": {"type": "string", "description": "Where the app's buttons for it are: under or over"},
+        "corner": {"type": "boolean", "description": "It plays in the corner of the app's frame, and the guide has the whole page"}
       },
       "additionalProperties": false,
-      "required": ["mode", "size", "settleMs"]
+      "required": ["mode", "settleMs", "bar"]
     },
     "ChannelPreview": {
       "description": "What a time grid's preview shows for one channel.",
@@ -2520,7 +2594,9 @@
         "picture": {"$ref": "#/$defs/Picture", "description": "Its picture"},
         "live": {"type": "string", "description": "The live stream's route"},
         "slate": {"type": "boolean", "description": "Nothing on now: the back-soon slate"},
-        "slateText": {"type": "string", "description": "The slate's words"}
+        "slateText": {"type": "string", "description": "The slate's words"},
+        "time": {"type": "string", "description": "When what is on now starts and ends"},
+        "next": {"type": "string", "description": "What is on next, and when"}
       },
       "additionalProperties": false,
       "required": ["title"]

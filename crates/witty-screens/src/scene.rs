@@ -236,6 +236,12 @@ pub enum Family {
     Body,
     /// Headings.
     Display,
+    /// Narrow letters, for more on a line: a guide's.
+    Narrow,
+    /// Letters all as wide: a guide's numbers, or all of it.
+    Mono,
+    /// Letters as a newspaper sets them.
+    Serif,
 }
 
 /// How a text is set.
@@ -649,6 +655,12 @@ pub struct Live<'d> {
     pub node: &'d str,
     /// Where it plays, on the page.
     pub rect: Rect,
+    /// Where the app puts its sound and size buttons: a strip under the picture, or over its foot,
+    /// shown only while it has focus or the pointer.
+    pub controls: Rect,
+    /// The page has no room of its own for it: it plays in the corner of the app's frame, and its
+    /// places are empty.
+    pub corner: bool,
     /// The route of the stream in the app.
     pub route: &'d str,
     /// Played without sound.

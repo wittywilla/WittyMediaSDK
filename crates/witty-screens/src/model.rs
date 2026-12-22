@@ -951,6 +951,9 @@ wire! {
         id: String,
         /// An episode's name, or the next line the source gives.
         subtitle: String,
+        /// What kind of thing it is, in a few words: "2019, Drama". Some looks say it in place of
+        /// the subtitle.
+        details: String,
         /// programme (the default) or gap: time with nothing known.
         kind: String,
         /// Marks after its title: new, live, recording, reminder, encrypted, favourite.

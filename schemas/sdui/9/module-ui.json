@@ -1365,13 +1365,49 @@
           "minimum": 1,
           "maximum": 500
         },
+        "look": {
+          "type": "string",
+          "enum": ["modern", "classic", "satellite", "teletext", "listings", "bigpicture", "outline", "compact", "custom"],
+          "description": "How the guide looks. Modern, Big picture, Outline, Compact and Custom take their colours from the app's theme; the others have their own.",
+          "default": "modern"
+        },
+        "shape": {
+          "type": "string",
+          "enum": ["auto", "box", "modern", "receiver", "teletext", "listings", "cinema", "outline", "compact"],
+          "description": "Proportions, corners and rules, when they aren't the look's own.",
+          "default": "auto"
+        },
+        "typeface": {"type": "string", "enum": ["auto", "plain", "narrow", "mono", "serif"], "description": "Type", "default": "auto"},
+        "density": {"type": "string", "enum": ["compact", "normal", "large"], "description": "Row size", "default": "normal"},
+        "colors": {
+          "$ref": "#/$defs/GuideColors",
+          "description": "Any of background, programmes, onNow, highlight, accent and text, each as #rrggbb, over the look's own. Everything else is worked out from them, and words are moved until they can be read."
+        },
+        "nowLine": {"type": "boolean", "description": "Line at now", "default": true},
+        "showProgress": {"type": "boolean", "description": "Progress on what is on", "default": true},
+        "episodeNames": {"type": "boolean", "description": "Episode names", "default": true},
+        "logos": {"type": "boolean", "description": "Channel logos", "default": true},
+        "art": {"type": "boolean", "description": "In the layouts that have one: Modern and Outline.", "default": true},
         "preview": {
           "type": "string",
           "enum": ["off", "highlight", "last"],
-          "description": "Above the grid, the highlighted channel: its picture and what is on, playing live and muted once the highlight settles. highlight stops when focus leaves the grid; last keeps the last channel playing. A source's own settings (its answer's options) win over this. Phones show none.",
+          "description": "Above the grid, the highlighted channel: its picture and what is on, playing live and muted once the highlight settles. highlight stops when focus leaves the grid; last keeps the last channel playing. The person's own choices (the source's options) win over this and every setting here. Phones show none unless the person asked for one.",
           "default": "highlight"
         },
-        "previewSize": {"type": "string", "enum": ["s", "m", "l"], "description": "Preview size", "default": "m"},
+        "previewSize": {
+          "type": "string",
+          "enum": ["auto", "s", "m", "l", "xl", "xxl"],
+          "description": "How wide it is. Else a share of the page that suits the look; never so wide that the words beside it or the grid have no room.",
+          "default": "auto"
+        },
+        "previewWidth": {
+          "type": "integer",
+          "description": "In points, in place of a size: what the person dragged it to.",
+          "minimum": 180,
+          "maximum": 1600
+        },
+        "previewSide": {"type": "string", "enum": ["auto", "right", "left"], "description": "Preview side", "default": "auto"},
+        "previewBar": {"type": "string", "enum": ["under", "over"], "description": "Preview's buttons", "default": "under"},
         "previewSound": {"type": "boolean", "description": "Preview with sound", "default": false},
         "settleMs": {
           "type": "integer",
@@ -1379,6 +1415,11 @@
           "default": 600,
           "minimum": 300,
           "maximum": 3000
+        },
+        "fullPage": {
+          "type": "boolean",
+          "description": "The guide takes the whole page, and the preview plays in the corner of the app's frame.",
+          "default": false
         }
       },
       "additionalProperties": false
@@ -4344,6 +4385,19 @@
       },
       "additionalProperties": false,
       "required": ["value", "label"]
+    },
+    "GuideColors": {
+      "description": "The colours chosen for a guide, each as #rrggbb.",
+      "type": "object",
+      "properties": {
+        "background": {"type": "string", "description": "Behind everything"},
+        "programmes": {"type": "string", "description": "The cells"},
+        "onNow": {"type": "string", "description": "Cells of what is on now"},
+        "highlight": {"type": "string", "description": "What is highlighted"},
+        "accent": {"type": "string", "description": "Numbers, the line at now, progress"},
+        "text": {"type": "string", "description": "Words on the background"}
+      },
+      "additionalProperties": false
     }
   },
   "$id": "https://schemas.wittymediaserver.com/sdui/9/module-ui.json"

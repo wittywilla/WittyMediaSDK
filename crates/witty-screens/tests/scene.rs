@@ -507,6 +507,53 @@ fn a_guide_previews_the_highlighted_channel() {
     assert_eq!(first.height, second.height, "the grid stays put");
 }
 
+/// Every look and layout draws the same things in the same places on every kind of device: each slot
+/// a stop inside the grid, every text inside its box, and the slot with the highlight filled.
+#[test]
+fn a_guide_is_whole_in_every_look() {
+    let looks = ["modern", "classic", "satellite", "teletext", "listings", "bigpicture", "outline", "compact", "custom"];
+    let (_, tv, _) = documents().into_iter().find(|(id, ..)| id == "timegrid-guide-tv").expect("the guide case");
+    let (_, phone, _) = documents().into_iter().find(|(id, ..)| id == "timegrid-full-phone").expect("the phone's");
+    let (_, desktop, _) = documents().into_iter().find(|(id, ..)| id == "timegrid-look-desktop").expect("the desktop's");
+    for (doc, window) in [(tv, Window::new(1920.0, 1080.0)), (desktop, Window::new(1280.0, 800.0)), (phone, Window::new(390.0, 844.0))] {
+        for name in looks {
+            for density in ["compact", "normal", "large"] {
+                for text_scale in [1.0, 2.0] {
+                    let mut doc = doc.clone();
+                    let grid = doc.root.children.iter_mut().find(|n| n.component == "TimeGrid").unwrap();
+                    grid.props.insert("look".into(), serde_json::json!({"name": name, "density": density}));
+                    let window = Window { text_scale, ..window.clone() };
+                    let s = Stage::new(&doc, &window, &Theme::sample(), &mut RoughMeasure).scene(&View::default(), &mut RoughMeasure);
+                    let slots = |n: &Node| n.children.iter().filter(|c| c.action.is_some()).count();
+                    let grid = doc.root.children.iter().find(|n| n.component == "TimeGrid").unwrap();
+                    let want: usize = grid.children.iter().map(slots).sum();
+                    let stops: Vec<_> = s.stops.iter().filter(|p| p.node.starts_with(&format!("{}:", grid.id))).collect();
+                    assert_eq!(stops.len(), want, "{name} {density}");
+                    for stop in stops {
+                        let on = |p: &&witty_screens::scene::Piece<'_>| p.node == stop.node && p.when == When::Focused;
+                        let kinds: Vec<_> = s.pieces.iter().filter(on).map(|p| &p.paint).collect();
+                        assert!(kinds.iter().any(|p| matches!(p, Paint::Box { fill, .. } if fill.parts()[3] == 255)), "{name}: not filled");
+                        for p in s.pieces.iter().filter(|p| p.node == stop.node && matches!(p.paint, Paint::Text { .. })) {
+                            let (a, b) = (p.rect, stop.rect);
+                            let inside = a.x >= b.x && a.x + a.w <= b.x + b.w + 0.5 && a.y >= b.y - 0.5 && a.y + a.h <= b.y + b.h + 0.5;
+                            assert!(inside, "{name} {density} {text_scale}: {a:?} is outside {b:?}");
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// A guide with the whole page plays its preview in the frame's corner.
+#[test]
+fn a_guide_with_the_whole_page_plays_in_the_corner() {
+    let (_, doc, window) = documents().into_iter().find(|(id, ..)| id == "timegrid-full-phone").expect("the case");
+    let s = Stage::new(&doc, &window, &Theme::sample(), &mut RoughMeasure).scene(&View::default(), &mut RoughMeasure);
+    assert_eq!(s.live.len(), 1);
+    assert!(s.live[0].corner && !s.live[0].muted && s.live[0].keep && s.live[0].rect.w == 0.0);
+}
+
 /// Gives every slide of every hero a logo with this address.
 fn logos(n: &mut Node, url: &str) {
     if n.component == "Hero" {

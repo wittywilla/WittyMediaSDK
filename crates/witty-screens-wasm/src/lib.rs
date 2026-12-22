@@ -17,7 +17,7 @@ use witty_screens::scene::{Family, Rect, TextMeasure, TextSize, TextStyle, Theme
 use witty_screens::{Document, FrameState, Menu, ServerName, Shell};
 
 /// Measures with a function of the page's: `(text, size, weight, family) => width`, family being
-/// "body" or "display".
+/// "body", "display", "narrow", "mono" or "serif".
 struct PageMeasure<'a>(&'a js_sys::Function);
 
 impl TextMeasure for PageMeasure<'_> {
@@ -28,6 +28,9 @@ impl TextMeasure for PageMeasure<'_> {
         let family = match style.family {
             Family::Display => "display",
             Family::Body => "body",
+            Family::Narrow => "narrow",
+            Family::Mono => "mono",
+            Family::Serif => "serif",
         };
         let args = js_sys::Array::of4(&text.into(), &style.size.into(), &style.weight.into(), &family.into());
         let wide = self.0.apply(&JsValue::NULL, &args).ok().and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
@@ -68,6 +71,16 @@ fn document(text: &str) -> Result<Option<Document>, JsError> {
 
 fn json<T: serde::Serialize>(v: &T) -> String {
     serde_json::to_string(v).unwrap_or_default()
+}
+
+/// How a guide's rendered `look` is drawn in a theme: `{shape, tones}`, the proportions and rules of its
+/// layout and every colour, so a page that draws its own guide draws what every other app does.
+#[wasm_bindgen(js_name = guideLook)]
+pub fn guide_look(look: &str, theme: &str) -> Result<String, JsError> {
+    use witty_screens::guide::{guide_shape, guide_tones};
+    let look = read("the look", look)?;
+    let theme = Theme::from_json(theme).map_err(|e| JsError::new(&format!("the theme: {e}")))?;
+    Ok(json(&serde_json::json!({"shape": guide_shape(&look), "tones": guide_tones(&look, &theme)})))
 }
 
 /// The frame of one menu, look and window.

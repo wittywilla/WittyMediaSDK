@@ -787,10 +787,24 @@ Needs a data source.
 | `start` | string | The time at the grid's left edge, in seconds since 1970, or "now". Usually "{params.at}", so that the page's address says where the person is. Else now, back to the last half hour. |
 | `shift` | action | What runs when the person moves past either edge, or asks for now or another day: the app adds params.at, the new left edge in seconds since 1970, or "now". Usually a navigate to the same page with ?at=. |
 | `rowsPerPage` | int | How many rows a page asks its source for: 25, 50, 75 or 100. Else all. |
-| `preview` | `off`, `highlight`, `last` | Above the grid, the highlighted channel: its picture and what is on, playing live and muted once the highlight settles. highlight stops when focus leaves the grid; last keeps the last channel playing. A source's own settings (its answer's options) win over this. Phones show none. Default: `"highlight"`. |
-| `previewSize` | `s`, `m`, `l` | Preview size Default: `"m"`. |
+| `look` | `modern`, `classic`, `satellite`, `teletext`, `listings`, `bigpicture`, `outline`, `compact`, `custom` | How the guide looks. Modern, Big picture, Outline, Compact and Custom take their colours from the app's theme; the others have their own. Default: `"modern"`. |
+| `shape` | `auto`, `box`, `modern`, `receiver`, `teletext`, `listings`, `cinema`, `outline`, `compact` | Proportions, corners and rules, when they aren't the look's own. Default: `"auto"`. |
+| `typeface` | `auto`, `plain`, `narrow`, `mono`, `serif` | Type Default: `"auto"`. |
+| `density` | `compact`, `normal`, `large` | Row size Default: `"normal"`. |
+| `colors` | object of GuideColors | Any of background, programmes, onNow, highlight, accent and text, each as #rrggbb, over the look's own. Everything else is worked out from them, and words are moved until they can be read. |
+| `nowLine` | bool | Line at now Default: `true`. |
+| `showProgress` | bool | Progress on what is on Default: `true`. |
+| `episodeNames` | bool | Episode names Default: `true`. |
+| `logos` | bool | Channel logos Default: `true`. |
+| `art` | bool | In the layouts that have one: Modern and Outline. Default: `true`. |
+| `preview` | `off`, `highlight`, `last` | Above the grid, the highlighted channel: its picture and what is on, playing live and muted once the highlight settles. highlight stops when focus leaves the grid; last keeps the last channel playing. The person's own choices (the source's options) win over this and every setting here. Phones show none unless the person asked for one. Default: `"highlight"`. |
+| `previewSize` | `auto`, `s`, `m`, `l`, `xl`, `xxl` | How wide it is. Else a share of the page that suits the look; never so wide that the words beside it or the grid have no room. Default: `"auto"`. |
+| `previewWidth` | int | In points, in place of a size: what the person dragged it to. |
+| `previewSide` | `auto`, `right`, `left` | Preview side Default: `"auto"`. |
+| `previewBar` | `under`, `over` | Preview's buttons Default: `"under"`. |
 | `previewSound` | bool | Preview with sound Default: `false`. |
 | `settleMs` | int | How long the highlight stays on a channel before its stream starts, in milliseconds. Default: `600`. |
+| `fullPage` | bool | The guide takes the whole page, and the preview plays in the corner of the app's frame. Default: `false`. |
 
 Added by the server:
 
@@ -802,12 +816,13 @@ Added by the server:
 | `ticks` | list of TimeTick | Each half hour in view: where it is and how it is written in the person's language and time zone. |
 | `count` | int | Rows |
 | `preview` | object of GuidePreview | The preview's settings |
+| `look` | object of GuideLook | The look it is drawn in |
 
 **Accessibility.** Role: grid, named by its heading. Each row is a row named "<number> <name>"; each slot a gridcell read "<title>, <start> to <end>, <flags>", and "On now" while it is.
 
-- **desktop:** A header of times over the grid; the rows below, each a column of its number, logo and name, then its slots as boxes as wide as they last. The now line crosses every row. The rows scroll down; moving past the right or left edge runs shift.
+- **desktop:** A header of times over the grid; the rows below, each a column of its number, logo and name, then its slots as boxes as wide as they last. The now line crosses every row. The slot with the highlight is filled in the highlight's colour. The rows scroll down; moving past the right or left edge runs shift.
 - **phone:** The same, with the channel column only its logo and number, and 90 minutes in view.
-- **tv:** The same at ten feet: rows 72 points tall, the focused slot raised in the focus colour. Left and right move slot by slot along a row and run shift at the edges; up and down keep to the same time.
+- **tv:** The same at ten feet. Left and right move slot by slot along a row and run shift at the edges; up and down keep to the same time.
 - **empty:** Its heading and emptyText.
 - **error:** Its heading and one line, "Couldn't load this", with a Retry button.
 - **loading:** Its header of times and grey rows, pulsing unless the device asks for reduced motion.
@@ -854,6 +869,7 @@ One thing on a TimeGrid's row, placed by its start and end. Made by the server.
 |---|---|---|
 | `title` | string | Title |
 | `subtitle` | string | An episode's name, or the next line the source gives. |
+| `details` | string | A few words such as "2019, Drama": some looks say when it is on and this, in place of the subtitle. |
 | `start` | time | In seconds since 1970. |
 | `end` | time | In seconds since 1970. |
 | `kind` | `programme`, `gap` | A gap is time with nothing known: drawn in the gap colour, and no stop unless it has an action. Default: `"programme"`. |

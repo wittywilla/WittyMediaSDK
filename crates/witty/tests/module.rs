@@ -179,7 +179,7 @@ async fn a_source_answers_the_request_the_host_asks() {
         let all: Vec<_> = (0..5).map(one).collect();
         let items: Vec<_> = all.iter().skip(from).take(limit).cloned().collect();
         let next = (from + limit < all.len()).then(|| (from + limit).to_string());
-        Ok(SourceAnswer { items, next, total: Some(all.len() as i64) })
+        Ok(SourceAnswer { items, next, total: Some(all.len() as i64), ..Default::default() })
     });
     let r = start(m, Duration::from_secs(900)).await;
     let ask = SourceRequest { params: [("kind".to_owned(), "admin".into())].into(), cursor: None, limit: Some(2) };

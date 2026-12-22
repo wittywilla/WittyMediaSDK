@@ -3449,10 +3449,186 @@
         "max": 500
       },
       {
+        "name": "look",
+        "type": "enum",
+        "label": "Look",
+        "help": "How the guide looks. Modern, Big picture, Outline, Compact and Custom take their colours from the app's theme; the others have their own.",
+        "default": "modern",
+        "options": [
+          {
+            "value": "modern",
+            "label": "Modern"
+          },
+          {
+            "value": "classic",
+            "label": "Classic"
+          },
+          {
+            "value": "satellite",
+            "label": "Satellite"
+          },
+          {
+            "value": "teletext",
+            "label": "Teletext"
+          },
+          {
+            "value": "listings",
+            "label": "Newspaper"
+          },
+          {
+            "value": "bigpicture",
+            "label": "Big picture"
+          },
+          {
+            "value": "outline",
+            "label": "Outline"
+          },
+          {
+            "value": "compact",
+            "label": "Compact"
+          },
+          {
+            "value": "custom",
+            "label": "Custom"
+          }
+        ]
+      },
+      {
+        "name": "shape",
+        "type": "enum",
+        "label": "Layout",
+        "help": "Proportions, corners and rules, when they aren't the look's own.",
+        "default": "auto",
+        "options": [
+          {
+            "value": "auto",
+            "label": "As the look has it"
+          },
+          {
+            "value": "box",
+            "label": "Cable box"
+          },
+          {
+            "value": "modern",
+            "label": "Modern"
+          },
+          {
+            "value": "receiver",
+            "label": "Receiver"
+          },
+          {
+            "value": "teletext",
+            "label": "Teletext"
+          },
+          {
+            "value": "listings",
+            "label": "Newspaper"
+          },
+          {
+            "value": "cinema",
+            "label": "Big picture"
+          },
+          {
+            "value": "outline",
+            "label": "Outline"
+          },
+          {
+            "value": "compact",
+            "label": "Compact"
+          }
+        ]
+      },
+      {
+        "name": "typeface",
+        "type": "enum",
+        "label": "Type",
+        "default": "auto",
+        "options": [
+          {
+            "value": "auto",
+            "label": "As the layout has it"
+          },
+          {
+            "value": "plain",
+            "label": "Plain"
+          },
+          {
+            "value": "narrow",
+            "label": "Narrow"
+          },
+          {
+            "value": "mono",
+            "label": "Typewriter"
+          },
+          {
+            "value": "serif",
+            "label": "Newspaper"
+          }
+        ]
+      },
+      {
+        "name": "density",
+        "type": "enum",
+        "label": "Row size",
+        "default": "normal",
+        "options": [
+          {
+            "value": "compact",
+            "label": "Compact"
+          },
+          {
+            "value": "normal",
+            "label": "Normal"
+          },
+          {
+            "value": "large",
+            "label": "Large"
+          }
+        ]
+      },
+      {
+        "name": "colors",
+        "type": "object",
+        "label": "Colours",
+        "help": "Any of background, programmes, onNow, highlight, accent and text, each as #rrggbb, over the look's own. Everything else is worked out from them, and words are moved until they can be read.",
+        "shape": "GuideColors"
+      },
+      {
+        "name": "nowLine",
+        "type": "bool",
+        "label": "Line at now",
+        "default": true
+      },
+      {
+        "name": "showProgress",
+        "type": "bool",
+        "label": "Progress on what is on",
+        "default": true
+      },
+      {
+        "name": "episodeNames",
+        "type": "bool",
+        "label": "Episode names",
+        "default": true
+      },
+      {
+        "name": "logos",
+        "type": "bool",
+        "label": "Channel logos",
+        "default": true
+      },
+      {
+        "name": "art",
+        "type": "bool",
+        "label": "Picture behind the top",
+        "help": "In the layouts that have one: Modern and Outline.",
+        "default": true
+      },
+      {
         "name": "preview",
         "type": "enum",
         "label": "Preview",
-        "help": "Above the grid, the highlighted channel: its picture and what is on, playing live and muted once the highlight settles. highlight stops when focus leaves the grid; last keeps the last channel playing. A source's own settings (its answer's options) win over this. Phones show none.",
+        "help": "Above the grid, the highlighted channel: its picture and what is on, playing live and muted once the highlight settles. highlight stops when focus leaves the grid; last keeps the last channel playing. The person's own choices (the source's options) win over this and every setting here. Phones show none unless the person asked for one.",
         "default": "highlight",
         "options": [
           {
@@ -3473,8 +3649,12 @@
         "name": "previewSize",
         "type": "enum",
         "label": "Preview size",
-        "default": "m",
+        "default": "auto",
         "options": [
+          {
+            "value": "auto",
+            "label": "As the look has it"
+          },
           {
             "value": "s",
             "label": "Small"
@@ -3486,6 +3666,59 @@
           {
             "value": "l",
             "label": "Large"
+          },
+          {
+            "value": "xl",
+            "label": "Extra large"
+          },
+          {
+            "value": "xxl",
+            "label": "Huge"
+          }
+        ],
+        "help": "How wide it is. Else a share of the page that suits the look; never so wide that the words beside it or the grid have no room."
+      },
+      {
+        "name": "previewWidth",
+        "type": "int",
+        "label": "Preview width",
+        "help": "In points, in place of a size: what the person dragged it to.",
+        "min": 180,
+        "max": 1600
+      },
+      {
+        "name": "previewSide",
+        "type": "enum",
+        "label": "Preview side",
+        "default": "auto",
+        "options": [
+          {
+            "value": "auto",
+            "label": "As the look has it"
+          },
+          {
+            "value": "right",
+            "label": "Right"
+          },
+          {
+            "value": "left",
+            "label": "Left"
+          }
+        ]
+      },
+      {
+        "name": "previewBar",
+        "type": "enum",
+        "label": "Preview's buttons",
+        "default": "under",
+        "options": [
+          {
+            "value": "under",
+            "label": "In a bar under the picture"
+          },
+          {
+            "value": "over",
+            "label": "Over the picture, while it has focus or the pointer"
           }
         ]
       },
@@ -3503,6 +3736,13 @@
         "default": 600,
         "min": 300,
         "max": 3000
+      },
+      {
+        "name": "fullPage",
+        "type": "bool",
+        "label": "Whole page",
+        "help": "The guide takes the whole page, and the preview plays in the corner of the app's frame.",
+        "default": false
       }
     ],
     "rendered": [
@@ -3541,12 +3781,18 @@
         "type": "object",
         "label": "The preview's settings",
         "shape": "GuidePreview"
+      },
+      {
+        "name": "look",
+        "type": "object",
+        "label": "The look it is drawn in",
+        "shape": "GuideLook"
       }
     ],
     "renders": {
-      "desktop": "A header of times over the grid; the rows below, each a column of its number, logo and name, then its slots as boxes as wide as they last. The now line crosses every row. The rows scroll down; moving past the right or left edge runs shift.",
+      "desktop": "A header of times over the grid; the rows below, each a column of its number, logo and name, then its slots as boxes as wide as they last. The now line crosses every row. The slot with the highlight is filled in the highlight's colour. The rows scroll down; moving past the right or left edge runs shift.",
       "phone": "The same, with the channel column only its logo and number, and 90 minutes in view.",
-      "tv": "The same at ten feet: rows 72 points tall, the focused slot raised in the focus colour. Left and right move slot by slot along a row and run shift at the edges; up and down keep to the same time."
+      "tv": "The same at ten feet. Left and right move slot by slot along a row and run shift at the edges; up and down keep to the same time."
     },
     "states": {
       "empty": "Its heading and emptyText.",
@@ -3705,6 +3951,12 @@
         "type": "string",
         "label": "Subtitle",
         "help": "An episode's name, or the next line the source gives."
+      },
+      {
+        "name": "details",
+        "type": "string",
+        "label": "Kind of thing",
+        "help": "A few words such as \"2019, Drama\": some looks say when it is on and this, in place of the subtitle."
       },
       {
         "name": "start",
