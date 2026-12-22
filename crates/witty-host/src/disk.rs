@@ -351,7 +351,8 @@ impl WittyHost {
         {
             let s = self.state();
             let has = |i: &&Item| i.files.first().and_then(|f| s.disk_file(i, &f.path)).is_some_and(|f| f == file);
-            let there = s.disk.keys().flat_map(|l| s.folder_items(l)).collect::<Vec<_>>();
+            // One that was opened on its own is looked at again, as it may have changed.
+            let there = s.disk.keys().filter(|l| !s.loose.contains(*l)).flat_map(|l| s.folder_items(l)).collect::<Vec<_>>();
             if let Some(i) = there.iter().find(has) {
                 return Ok(i.clone());
             }
