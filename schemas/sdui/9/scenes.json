@@ -132,7 +132,7 @@
   "search-results": {"height": 1698, "pieces": 80, "stops": 17, "digest": "55f9aa69cce66269"},
   "statistics-phone": {"height": 1185, "pieces": 44, "stops": 8, "digest": "ba1c51f971884444"},
   "statistics-tv-admin": {"height": 3529, "pieces": 44, "stops": 8, "digest": "b26a5d761e7aff90"},
-  "timegrid-full-phone": {"height": 292, "pieces": 116, "stops": 5, "digest": "c40d00b874c503f6"},
+  "timegrid-full-phone": {"height": 292, "pieces": 116, "stops": 5, "digest": "753d7cffa6e57f96"},
   "timegrid-guide-phone": {"height": 372, "pieces": 97, "stops": 6, "digest": "77a1d147309b2581"},
   "timegrid-guide-tv": {"height": 1177, "pieces": 93, "stops": 5, "digest": "ae8167863971e7c2"},
   "timegrid-look-desktop": {"height": 709, "pieces": 121, "stops": 5, "digest": "3db337a4fdecf9ae"},

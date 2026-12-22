@@ -445,7 +445,7 @@ fn guide_choice(p: &Props, own: &Props, key: &str) -> Option<Value> {
     let fits = |v: &Value| match spec.kind.as_str() {
         "enum" => v.as_str().filter(|s| spec.options.iter().any(|o| o.value == *s)).map(Value::from),
         "bool" => v.as_bool().map(Value::from),
-        "int" => v.as_i64().map(|n| n.clamp(spec.min.map_or(i64::MIN, |m| m as i64), spec.max.map_or(i64::MAX, |m| m as i64)).into()),
+        "int" => v.as_i64().map(|n| n.clamp(spec.min.unwrap_or(i64::MIN), spec.max.unwrap_or(i64::MAX)).into()),
         _ => Some(v.clone()),
     };
     own.get(key).and_then(fits).or_else(|| p.get(key).and_then(fits))
