@@ -306,7 +306,9 @@ impl Guards {
                 match key.as_str() {
                     "type" => gone(Part::Source),
                     "op" | "dismissOp" => gone(Part::Command),
-                    "view" => s.strip_prefix(&self.module).and_then(|s| s.strip_prefix('.')).is_some_and(|n| self.hidden(Part::View, n, limits)),
+                    "view" => {
+                        s.strip_prefix(&self.module).and_then(|s| s.strip_prefix('.')).is_some_and(|n| self.hidden(Part::View, n, limits))
+                    }
                     "page" => gone(Part::Page),
                     "to" => gone(Part::Page) || self.page_at(s).is_some_and(|p| self.hidden(Part::Page, &p, limits)),
                     _ => false,

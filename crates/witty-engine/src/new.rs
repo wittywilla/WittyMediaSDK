@@ -140,7 +140,9 @@ pub fn new(n: &New) -> Result<Vec<String>, Diagnostic> {
     }
     for (file, text) in WORKFLOWS.into_iter().chain([DEPENDABOT]) {
         let path = n.dir.join(file);
-        std::fs::create_dir_all(path.parent().unwrap_or(&n.dir)).and_then(|()| std::fs::write(&path, here(text))).map_err(|e| io(e, &path))?;
+        std::fs::create_dir_all(path.parent().unwrap_or(&n.dir))
+            .and_then(|()| std::fs::write(&path, here(text)))
+            .map_err(|e| io(e, &path))?;
         wrote.push(file.to_owned());
     }
     let readme = n.dir.join("README.md");
