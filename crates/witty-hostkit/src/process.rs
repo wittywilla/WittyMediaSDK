@@ -10,7 +10,10 @@ use std::{
     fmt,
     path::PathBuf,
     process::Stdio,
-    sync::{Arc, Mutex, MutexGuard},
+    sync::{
+        Arc, Mutex, MutexGuard,
+        atomic::{AtomicBool, Ordering},
+    },
     time::{Duration, Instant},
 };
 use tokio::{
@@ -250,6 +253,9 @@ struct Life {
     killed: Mutex<Option<String>>,
     /// How it ended, once it has.
     ended: watch::Receiver<Option<String>>,
+    /// It was told to end. Until its end is noticed it is still the running one, but no call is
+    /// sent to it.
+    ending: AtomicBool,
     #[cfg(windows)]
     job: Mutex<Option<win32job::Job>>,
 }
@@ -388,6 +394,9 @@ impl Process {
                 match s {
                     _ if now.closed => return Err(self.problem("WM5004", "The module is off", "")),
                     State::Disabled => return Err(self.problem("WM5003", "The module is turned off after crashing", &now.why)),
+                    // One that was ended, or ended by itself, isn't given out in the moment before
+                    // that is noticed: the call waits for the next one instead.
+                    State::Running if now.run.as_ref().is_some_and(|l| l.gone()) => Some(GONE),
                     State::Running => {
                         now.calls += 1;
                         let life = now.run.clone().expect("a running process has one");
@@ -511,6 +520,7 @@ impl Process {
             started: Instant::now(),
             killed: Mutex::default(),
             ended,
+            ending: AtomicBool::new(false),
             #[cfg(windows)]
             job: Mutex::new(job),
         }))
@@ -682,7 +692,18 @@ impl Process {
 
     /// What it uses now, with everything it started.
     pub fn usage(&self) -> Option<Usage> {
-        self.pid().map(usage::of)
+        let l = self.now().run.clone()?;
+        Some(usage::of_these(&l.members()))
+    }
+}
+
+/// How often a call that came while its program was ending looks again.
+const GONE: Duration = Duration::from_millis(20);
+
+impl Life {
+    /// It was told to end, or has ended, though the host may not have noticed yet.
+    fn gone(&self) -> bool {
+        self.ending.load(Ordering::Relaxed) || self.ended.borrow().is_some()
     }
 }
 
@@ -704,8 +725,8 @@ impl Meter {
     }
 
     async fn read(&mut self, l: &Life, log: &Told<String>) {
-        let pid = l.pid;
-        let Ok(u) = tokio::task::spawn_blocking(move || usage::of(pid)).await else { return };
+        let members = l.members();
+        let Ok(u) = tokio::task::spawn_blocking(move || usage::of_these(&members)).await else { return };
         if let Some(most) = self.memory.filter(|m| u.memory > *m) {
             // A short peak is let through, unless it is far over.
             if self.over || u.memory > most + most / 2 {
@@ -738,6 +759,7 @@ impl Life {
     }
 
     fn kill(&self) {
+        self.ending.store(true, Ordering::Relaxed);
         kill_group(self.pid);
         #[cfg(windows)]
         drop(self.job.lock().expect("never held over a panic").take()); // closing it ends all in it
@@ -820,6 +842,21 @@ fn lower(_: u32) {}
 /// Windows has nothing to send: the closed standard input is how a process hears.
 #[cfg(windows)]
 fn terminate(_: u32) {}
+
+impl Life {
+    /// The program's processes: on Windows those of its job, which the system keeps, so no other
+    /// program is ever counted; elsewhere the program and what it started, as the system lists them.
+    fn members(&self) -> Vec<u32> {
+        #[cfg(windows)]
+        if let Some(list) = self.job.lock().expect("never held over a panic").as_ref().and_then(|j| j.query_process_id_list().ok()) {
+            let list: Vec<u32> = list.into_iter().filter_map(|p| u32::try_from(p).ok()).collect();
+            if !list.is_empty() {
+                return list;
+            }
+        }
+        usage::tree(self.pid)
+    }
+}
 
 /// On Windows the job ends with its [`Life`], and everything in it.
 #[cfg(windows)]
