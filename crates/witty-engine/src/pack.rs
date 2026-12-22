@@ -299,7 +299,7 @@ mod tests {
     }
 
     use super::*;
-    use serde_json::json;
+    use serde_json::{Value, json};
     use witty_hostkit::{
         package::{Host, install},
         withdrawals::{Entry, Severity, Withdrawals},

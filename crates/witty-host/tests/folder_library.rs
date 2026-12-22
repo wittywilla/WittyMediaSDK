@@ -181,7 +181,7 @@ async fn a_file_of_a_folder_library_is_streamed_from_the_disk_in_parts() {
     let r = c.read_item_file(&big.id, 0, &ReadItemFileParams::default(), range).await.unwrap();
     assert_eq!(r.status(), 416);
     let disc = c.list_items(&ListItemsParams { library: Some(id), q: Some("game".into()), ..Default::default() }).await.unwrap().items;
-    let q = ReadItemFileParams { path: Some("disc/DISC.BIN".into()) };
+    let q = ReadItemFileParams { path: Some("disc/DISC.BIN".into()), ..Default::default() };
     let r = c.read_item_file(&disc[0].id, 0, &q, HeaderMap::new()).await.unwrap();
     assert_eq!(to_bytes(r.into_body(), 1 << 10).await.unwrap().as_ref(), b"data of the disc");
     h.stop().await;

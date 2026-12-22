@@ -221,6 +221,8 @@ pub const CODES: &[Code] = &[
         title: "A diagnose went quiet",
         explain: "The host made a task for a diagnose (extends.diagnose), and the module said nothing of it with patchTask for 60 seconds, or didn't end it within 10 seconds of task.cancelled. The host failed the task, and a later patch of it is refused with 409.",
         fix: "Report progress with patchTask (Cx::task_progress) at least every minute, and stop and patch {state: cancelled} within 10 seconds of task.cancelled. The witty runtime does the second by itself.",
+    },
+    Code {
         code: "WM4050",
         title: "A reaction needs a person",
         explain: "putItemReaction sets the reaction of the person the call acts for, and the reaction filter of listItems reads it, so a call that acts for nobody (a job or an event) can't use them. It is refused with 400 and changes nothing.",
@@ -237,6 +239,8 @@ pub const CODES: &[Code] = &[
         title: "Too many tasks",
         explain: "A module may have at most 16 tasks open (running) on the host's Tasks page at once (createTask). A call that would make a 17th is refused with 429 and changes nothing. A task that has ended with done or failed no longer counts.",
         fix: "End a task with patchTask (state done or failed) first, or show one task for several things.",
+    },
+    Code {
         code: "WM4025",
         title: "An administrator's picture stays",
         explain: "An administrator set this picture of the item by hand, and a picture set by hand wins over a module's. putItemPicture and deleteItemPicture for it are refused with 409, and nothing changes.",

@@ -408,7 +408,7 @@ async fn an_entry_may_have_a_rating_which_holds_the_item_to_each_person_s_age_li
     // Sam may see what is for twelve and under, and Robin what is for fifteen and under.
     let ask = |person: i64| {
         let (c, items) = (c.clone(), ids.iter().map(|i| i.id.clone()).collect());
-        async move { c.items_allowed(&AllowedRequest { person, items }).await.unwrap().allowed }
+        async move { c.items_allowed(&AllowedRequest { person: person.to_string(), items }).await.unwrap().allowed }
     };
     assert_eq!(ask(2).await, [false, true, false, true]);
     assert_eq!(ask(3).await, [true, true, false, true]);

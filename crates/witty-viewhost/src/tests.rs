@@ -497,10 +497,10 @@ async fn the_bridge_acts_only_for_the_people_the_host_has() {
     let o = witty_host::Options::new(&dir, c.manifest.unwrap(), c.routes, BTreeMap::new()).owner_only("Pat");
     let h = WittyHost::start(o).unwrap();
     let r = router(h.clone(), Options { host: HOST.into(), key: "v".into() });
-    let owner = h.people()[0].id;
-    let keys = |who: i64| json!({"person": who.to_string(), "op": "keys"});
+    let owner = h.people()[0].id.clone();
+    let keys = |who: String| json!({"person": who, "op": "keys"});
     assert_eq!(page_call(&r, "POST", "/api/view/storage", keys(owner)).await, (200, json!({"keys": []})));
-    let sam = witty_host::people()[1].id;
+    let sam = witty_host::people()[1].id.clone();
     assert_eq!(page_call(&r, "POST", "/api/view/storage", keys(sam)).await.0, 400, "a made-up person isn't one of this host's");
     h.stop().await;
 }
