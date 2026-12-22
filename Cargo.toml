@@ -47,7 +47,7 @@ regex = "1"
 schemars = { version = "1.2", features = ["preserve_order", "jiff02"] }
 thiserror = "2"
 sha2 = "0.10"
-sha1 = "0.10"
+sha1 = "0.11"
 md-5 = "0.10"
 crc32fast = "1"
 tokio = { version = "1", default-features = false }
