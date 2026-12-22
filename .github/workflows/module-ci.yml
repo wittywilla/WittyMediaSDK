@@ -53,7 +53,7 @@ jobs:
             rustup show active-toolchain || rustup toolchain install
             rustup component add clippy rustfmt
           else
-            RUST="${RUST:-1.96}"
+            RUST="${RUST:-1.100.1}"
             rustup toolchain install "$RUST" --profile minimal --component clippy,rustfmt
             echo "RUSTUP_TOOLCHAIN=$RUST" >> "$GITHUB_ENV"
           fi

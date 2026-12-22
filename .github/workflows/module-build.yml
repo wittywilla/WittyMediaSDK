@@ -90,8 +90,8 @@ jobs:
           if [ -f rust-toolchain.toml ] || [ -f rust-toolchain ]; then
             rustup show active-toolchain || rustup toolchain install
           else
-            rustup toolchain install 1.96 --profile minimal
-            echo "RUSTUP_TOOLCHAIN=1.96" >> "$GITHUB_ENV"
+            rustup toolchain install 1.100.1 --profile minimal
+            echo "RUSTUP_TOOLCHAIN=1.100.1" >> "$GITHUB_ENV"
           fi
           if [ "$RUNNER_ENVIRONMENT" = self-hosted ] && command -v sccache >/dev/null; then
             {
