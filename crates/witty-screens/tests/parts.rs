@@ -680,7 +680,7 @@ fn an_arrangement_for_everyone_reaches_those_who_may_not_arrange() {
     let info = doc.personal.unwrap();
     assert!(!info.editable && info.allow.is_empty(), "there is nothing for them to change: {info:?}");
     let nav: Navigation = serde_json::from_value(serde_json::json!({"items": [
-        {"id": "a", "kind": "route", "label": "A", "route": "/a"}, {"id": "b", "kind": "route", "label": "B", "route": "/b"}
+        {"id": "a", "type": "route", "label": "A", "route": "/a"}, {"id": "b", "type": "route", "label": "B", "route": "/b"}
     ]}))
     .unwrap();
     let hides: Personal = serde_json::from_value(serde_json::json!({"hidden": ["a"]})).unwrap();
