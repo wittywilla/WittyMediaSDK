@@ -4,7 +4,7 @@
 //! Cards: what each style shows of an item. The rules are in one place, so every app shows the
 //! same words.
 
-use crate::catalogue::card_style;
+use crate::catalogue::{card_style, icon};
 use crate::render::{Renderer, safe_id};
 use crate::wire::number;
 use crate::{Action, Control, Item, ItemAction, Node, Programme, Props, PropsExt, aspect_height, truncate};
@@ -119,9 +119,17 @@ fn programme(p: &Programme, limit: usize) -> Value {
 
 /// An item's buttons as a node carries them: at most four, each with a label and an action.
 pub(crate) fn clean_actions(list: &[ItemAction]) -> Vec<ItemAction> {
+    sound_actions(list, 4)
+}
+
+/// The first `most` of an item's buttons that say something and can be carried out.
+pub(crate) fn sound_actions(list: &[ItemAction], most: usize) -> Vec<ItemAction> {
     let mut out: Vec<ItemAction> =
-        list.iter().filter(|a| a.action.as_ref().is_some_and(sound) && !a.label.is_empty()).take(4).cloned().collect();
+        list.iter().filter(|a| a.action.as_ref().is_some_and(sound) && !a.label.is_empty()).take(most).cloned().collect();
     for a in &mut out {
+        if icon(&a.icon).is_none() {
+            a.icon.clear();
+        }
         if !matches!(a.glyph.as_str(), "a" | "b" | "x" | "y") {
             a.glyph.clear();
         }
