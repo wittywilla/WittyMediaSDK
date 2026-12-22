@@ -221,6 +221,37 @@ pub fn verify(file: &Path, key: Option<&str>) -> Result<(Manifest, String)> {
     Ok((p.manifest()?, by))
 }
 
+/// Whether a server with module API `has` (as `7.2`) can run what needs `needs`.
+pub fn has_api(has: &str, needs: &str) -> bool {
+    let number = |s: &str| -> Option<(u64, u64)> {
+        let (a, b) = s.split_once('.').unwrap_or((s, "0"));
+        Some((a.parse().ok()?, b.parse().ok()?))
+    };
+    number(has).zip(number(needs)).is_some_and(|(h, n)| h.0 == n.0 && h.1 >= n.1)
+}
+
+/// Everything a module needs that a server doesn't offer, each with the range it asks for: the
+/// server's version, the module API, and the shared features it uses and can't do without.
+/// `features` are those on offer, by name, with their versions.
+pub fn needs(m: &Manifest, server: &str, api: &str, features: &BTreeMap<String, String>) -> Vec<Diagnostic> {
+    let mut found = vec![];
+    let mut wrong = |at: &str, why: String| found.extend(problem("WM6010", Path::new(FILE), why).into_iter().map(|d| d.at(FILE, at)));
+    if !has_api(api, &m.api) {
+        wrong("/api", format!("it needs module API {}, and this server has {api}", m.api));
+    }
+    if witty_manifest::fits(&m.server, server) != Some(true) {
+        wrong("/server", format!("it runs on servers {}, and this one is {server}", m.server));
+    }
+    for (i, u) in m.uses.iter().enumerate().filter(|(_, u)| !u.optional) {
+        let has = features.get(&u.name);
+        if has.is_none_or(|v| witty_manifest::fits(&u.range, v) != Some(true)) {
+            let offered = has.map_or_else(|| "no module offers".into(), |v| format!("is offered at {v}"));
+            wrong(&format!("/uses/{i}"), format!("it needs {} {}, which {offered}", u.name, u.range));
+        }
+    }
+    found
+}
+
 /// The host a package is installed on.
 #[derive(Debug, Clone, Copy)]
 pub struct Host<'a> {
@@ -267,12 +298,7 @@ pub fn install(file: &Path, key: Option<&str>, host: &Host<'_>, modules: &Path, 
     if let Some(e) = withdrawal.as_ref().filter(|e| e.severity == Severity::Security) {
         return Err(problem("WM6012", file, format!("{} {} was withdrawn for security on {}: {}", m.id, m.version, e.at, e.reason)));
     }
-    let number = |s: &str| -> Option<(u64, u64)> {
-        let (a, b) = s.split_once('.').unwrap_or((s, "0"));
-        Some((a.parse().ok()?, b.parse().ok()?))
-    };
-    let (has, needs) = (number(host.api), number(&m.api));
-    if !has.zip(needs).is_some_and(|(h, n)| h.0 == n.0 && h.1 >= n.1) {
+    if !has_api(host.api, &m.api) {
         return Err(wrong(format!("it needs module API {}, and this server has {}", m.api, host.api)));
     }
     if witty_manifest::fits(&m.server, host.version) != Some(true) {
@@ -335,4 +361,23 @@ fn names_every_system_can_use() {
     for n in ["", "/a", "a//b", "../a", "a/..", ".", "a\\b", "C:a", "nul", "web/CON.txt", "com1", "a.", "a ", "a\nb", "a?"] {
         assert!(!usable(n), "{n:?}");
     }
+}
+
+#[cfg(test)]
+#[test]
+fn a_server_says_everything_it_doesnt_offer() {
+    let m = witty_manifest::parse(
+        r#"{"id":"hello","name":"H","version":"1.0.0","publisher":"someone","license":"MIT","status":"stable","api":"7.2",
+        "server":">=0.10.0-alpha","uses":[{"name":"disc.analysis","range":"^1.2.0"},{"name":"example.extra","range":"^1.0.0","optional":true}]}"#,
+    )
+    .unwrap();
+    let offers = |v: &str| BTreeMap::from([("disc.analysis".to_owned(), v.to_owned())]);
+    assert!(needs(&m, "0.10.1-alpha", "7.2", &offers("1.3.0")).is_empty());
+    let found = needs(&m, "0.9.5", "7.1", &offers("1.0.0"));
+    assert_eq!(
+        found.iter().map(|d| (d.code.as_str(), d.pointer.as_str())).collect::<Vec<_>>(),
+        [("WM6010", "/api"), ("WM6010", "/server"), ("WM6010", "/uses/0")]
+    );
+    assert!(found[2].message.contains("^1.2.0") && found[2].message.contains("1.0.0"), "{}", found[2].message);
+    assert!(needs(&m, "0.10.1-alpha", "7.2", &BTreeMap::new())[0].message.contains("no module offers"));
 }

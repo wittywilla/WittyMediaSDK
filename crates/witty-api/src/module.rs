@@ -256,6 +256,18 @@ pub struct RequestContext {
     /// device
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub device: Option<Device>,
+    /// What kind of profile asks. Left out without a person.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<RequestContextKind>,
+    /// The person gave their password with this request, and it was right: a route that says x-witty-confirm.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub confirmed: Option<bool>,
+    /// The request came from outside the server's own network.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub away: Option<bool>,
+    /// A name for the sign-in the request came with, the same until the person signs out. It isn't the session's token and opens nothing.
+    #[serde(rename = "signIn", default, skip_serializing_if = "Option::is_none")]
+    pub sign_in: Option<String>,
 }
 
 /// The calling app's device. Absent when no app session is behind the call (jobs, events, the host's own calls).
@@ -409,6 +421,21 @@ pub enum JobRunWhy {
     /// `hand`
     #[serde(rename = "hand")]
     Hand,
+}
+
+/// One of these.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum RequestContextKind {
+    /// `adult`
+    #[default]
+    #[serde(rename = "adult")]
+    Adult,
+    /// `kids`
+    #[serde(rename = "kids")]
+    Kids,
+    /// `guest`
+    #[serde(rename = "guest")]
+    Guest,
 }
 
 /// One of these.

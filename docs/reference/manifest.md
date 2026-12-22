@@ -54,6 +54,9 @@ In `settingsPages`:
 | --- | --- | --- | --- |
 | `id` | [localId](#localid) | yes |  |
 | `title` | [label](#label) | yes |  |
+| `admin` | boolean | no | Only administrators see the page. |
+| `launch` | [localId](#localid) | no | A page of the module's screens file that choosing this entry opens, in place of drawing settings. |
+| `hidden` | boolean | no | Takes the server's own section with this page's id out of the settings menu; its address opens launch instead. |
 | `after` | string | no | The id of one of the server's own settings pages or sections this page comes after. |
 | `keywords` | list of string | no | Words the server's settings search finds the page by: at most 16, each a short word. |
 | `notes` | list of object | no | Notes drawn at the top of the page, at most 4. |
@@ -324,7 +327,10 @@ In `setup`:
 | `id` | [localId](#localid) | yes |  |
 | `label` | [label](#label) | yes |  |
 | `run` | [run](#run) | yes |  |
-| `after` | [localId](#localid) | no | The id of another setup step this one comes after. A step with no after goes where it is listed. An unknown id, or the step's own, is refused by witty check. |
+| `after` | [localId](#localid) | no | The id of another setup step, or of one of the server's own (modules, libraries, details, people, remote, ready), this one comes after. A step with neither after nor before goes where it is listed. An unknown id, the step's own, or after and before together are refused by witty check. |
+| `before` | [localId](#localid) | no | Like after, but the step comes before it. A step has one of the two. |
+| `libraryKinds` | list of string | no | Shown only when a library of one of these kinds exists or is being added. Without it, always. |
+| `saves` | list of string | no | The settings of this module the step may change, by the name of their property in the settings schema. |
 | `version` | integer | no | A whole number from 1. When the module raises it, every administrator is shown the step again, even one who finished it. |
 | `later` | string | no | What an administrator is told when they skip the step for now, at most 80 characters (for example where to find it again). |
 

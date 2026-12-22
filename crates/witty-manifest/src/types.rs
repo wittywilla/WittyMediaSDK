@@ -128,6 +128,8 @@ object! {
         media_kinds: Vec<String>,
         library_kinds: Vec<String>,
         confirm: String,
+        before: String,
+        saves: Vec<String>,
     }
     /// Work the host schedules.
     Job { id: String, label: String, process: String, every: String, after: String, at: String, at_start: bool, timeout: String, by_hand: bool, }
@@ -163,7 +165,7 @@ object! {
     /// A log topic, with the label a log filter shows.
     LogTopic { id: String, label: String, description: String, }
     /// A page of the module's settings, drawn by the server.
-    SettingsPage { id: String, title: String, after: String, keywords: Vec<String>, notes: Vec<Note>, }
+    SettingsPage { id: String, title: String, after: String, keywords: Vec<String>, notes: Vec<Note>, admin: bool, launch: String, hidden: bool, }
     /// A note on a settings page.
     Note { label: String, text: String, }
     /// Files for the apps' visualizer.

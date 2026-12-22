@@ -626,6 +626,12 @@ them (a page command's Answer, a source's page, a reader's info and search) at 8
 Module API call is. A request body of bytes is held to the route's `x-witty-max-body` (1 MB when it says none), or has
 no cap with `"x-witty-body": "stream"`; the module reads either piece by piece with `witty::web::BodyStream`.
 
+A route may also say what it is held to. `x-witty-timeout` (such as `45s`) is the longest it may take, and
+`x-witty-max-answer` (such as `4MB`) the most it may answer; the host ends one that goes past. A ticket route
+with `"x-witty-csp": "sandboxed-page"` is served as a sandboxed page. A user or admin route with
+`"x-witty-confirm": true` is for an action the person confirms with their password: the host checks it and the
+module sees only `cx.confirmed()`.
+
 ### The module's id, and where its routes are
 
 A process is started with `WITTY_MODULE`, the module's id, beside `WITTY_PROCESS`. In Rust, `cx.module_id()` (or

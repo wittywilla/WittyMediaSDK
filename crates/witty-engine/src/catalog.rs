@@ -16,7 +16,7 @@ use std::{
 use witty_diag::{Code, Diagnostic};
 use witty_hostkit::{
     CODES,
-    catalog::{ANY, Catalog, LARGEST, Module, Package, parse_catalog},
+    catalog::{ANY, Adds, Catalog, LARGEST, Module, Package, parse_catalog},
     package::{self, signed_by},
 };
 
@@ -103,6 +103,41 @@ fn digest(file: &Path) -> Result<(String, u64)> {
     Ok((pack::hex(&hash.finalize()), size))
 }
 
+/// What a package's screens and manifest add to a server, as a catalogue lists them. Only the
+/// JSON files are read out of the package.
+fn adds_of(path: &Path, m: &witty_manifest::Manifest) -> Result<(Option<Value>, Option<Adds>)> {
+    let bad = |e: zip::result::ZipError| cannot(format!("{}: {e}", path.display()));
+    let dir = tempfile::tempdir().map_err(io(path))?;
+    let mut z = zip::ZipArchive::new(std::io::BufReader::new(std::fs::File::open(path).map_err(io(path))?)).map_err(bad)?;
+    for i in 0..z.len() {
+        let mut f = z.by_index(i).map_err(bad)?;
+        // The package was verified, so no name leads out of the folder.
+        let Some(name) = f.enclosed_name().filter(|n| n.extension().is_some_and(|e| e == "json")) else { continue };
+        let to = dir.path().join(name);
+        std::fs::create_dir_all(to.parent().unwrap_or(dir.path())).map_err(io(path))?;
+        std::io::copy(&mut f, &mut std::fs::File::create(&to).map_err(io(path))?).map_err(io(path))?;
+    }
+    let documents = m.ui.documents.iter().flat_map(|p| witty_manifest::files(dir.path(), p));
+    let uis = documents.filter_map(|d| match witty_screens_kit::open(dir.path(), &d).0?.content {
+        witty_screens_kit::Content::Module(ui) => Some(*ui),
+        _ => None,
+    });
+    let uis: Vec<_> = uis.collect();
+    let screens = (!uis.is_empty())
+        .then(|| serde_json::to_value(witty_screens::summary_of(uis)).expect("it is JSON"))
+        .filter(|v| v.as_object().is_some_and(|o| !o.is_empty()));
+    let routes = std::fs::read_to_string(dir.path().join(&m.routes)).ok().and_then(|t| witty_doc::Doc::load(&t).ok());
+    let adds = Adds {
+        routes: routes.map_or(0, |d| u32::try_from(d.ops.len()).unwrap_or(u32::MAX)),
+        views: m.views.keys().cloned().collect(),
+        settings: m.settings_pages.iter().map(|p| p.title.clone()).collect(),
+        data: m.data.is_some(),
+        features: m.provides.iter().map(|p| p.name.clone()).collect(),
+        scans: m.extends.scan.iter().flat_map(|s| s.library_kinds.clone()).take(16).collect(),
+    };
+    Ok((screens, Some(adds).filter(|a| *a != Adds::default())))
+}
+
 fn newest_first(a: &Version, b: &Version) -> std::cmp::Ordering {
     b.cmp(a)
 }
@@ -172,8 +207,14 @@ pub fn add(file: &Path, packages: &[PathBuf], base: Option<&str>, changelog: Opt
                 module.publisher
             )));
         }
-        (module.name, module.summary, module.repo, module.categories) =
-            (m.name.clone(), m.summary.clone(), m.repo.clone(), m.categories.clone());
+        // What a module says about itself comes from its newest version, so adding an older one
+        // doesn't put old words back.
+        if !module.versions.iter().any(|v| Version::parse(&v.version).is_ok_and(|v| v > version)) {
+            (module.name, module.summary, module.repo) = (m.name.clone(), m.summary.clone(), m.repo.clone());
+            if !m.categories.is_empty() {
+                module.categories = m.categories.clone();
+            }
+        }
         if let Some(w) = withdrawn {
             module.withdrawn = Some(w.to_owned());
         }
@@ -204,6 +245,8 @@ pub fn add(file: &Path, packages: &[PathBuf], base: Option<&str>, changelog: Opt
                     ports: vec![],
                     published,
                     changelog: None,
+                    screens: None,
+                    adds: None,
                     packages: vec![],
                     extra: Default::default(),
                 };
@@ -215,6 +258,7 @@ pub fn add(file: &Path, packages: &[PathBuf], base: Option<&str>, changelog: Opt
         (v.api, v.server, v.status, v.capabilities) = (m.api.clone(), m.server.clone(), m.status.clone(), capabilities);
         v.view_images = view_images;
         v.ports = ports;
+        (v.screens, v.adds) = adds_of(path, &m)?;
         v.status_note = Some(m.status_note.clone()).filter(|n| !n.is_empty());
         if note.is_some() {
             v.changelog = note;
@@ -513,6 +557,50 @@ mod tests {
         assert_eq!(doc["modules"][0]["versions"][1]["changelog"], "- Older.");
         assert_eq!(doc["modules"][0]["versions"].as_array().unwrap().len(), 2);
         assert_eq!(check(&file, None).problems.iter().map(|d| d.code.as_str()).collect::<Vec<_>>(), ["WM6006"], "it isn't signed yet");
+    }
+
+    #[test]
+    fn an_entry_sums_up_what_a_version_adds_and_an_older_one_keeps_the_words() {
+        let d = tempfile::tempdir().unwrap();
+        let (k, _) = key(d.path(), "a.key");
+        let file = d.path().join("catalog.json");
+        let more = r#","ui":{"documents":["screens.json"]},"routes":"api.json","data":{"format":1,"migrations":"main"},"declares":{"libraryKinds":[{"id":"games","label":"Games"}]},"settingsPages":[{"id":"general","title":"General"}],"views":{"play":{"root":"web","fallback":false}}"#;
+        let newer = package_with(d.path(), "shelf", "1.1.0", None, &k, more);
+        let screens = r#"{"sdui":9,"module":"shelf","pages":[{"id":"shelf","kind":"library","title":"Shelf","match":{"libraryKind":"games"},"sections":[]}],"navigation":[{"id":"shelf","type":"page","page":"shelf"}]}"#;
+        let routes = r#"{"openapi":"3.1.0","info":{"title":"T","version":"1"},"paths":{"/a":{"get":{"operationId":"a","x-witty-auth":"user","responses":{"204":{"description":"ok"}}}}}}"#;
+        add_files(&newer, &[("screens.json", screens), ("api.json", routes)], &k);
+        add(&file, &[newer], None, None, None).unwrap();
+        let older = package(d.path(), "shelf", "1.0.0", None, &k);
+        add(&file, &[older], None, None, None).unwrap();
+        let doc = read(&file);
+        let v = &doc["modules"][0]["versions"][0];
+        assert_eq!(v["screens"]["pages"][0]["title"], "Shelf");
+        assert_eq!(v["screens"]["navigation"], serde_json::json!(["Shelf"]));
+        assert_eq!(v["screens"]["libraryKinds"], serde_json::json!(["games"]));
+        assert_eq!(v["adds"], serde_json::json!({"routes": 1, "views": ["play"], "settings": ["General"], "data": true}));
+        assert!(doc["modules"][0]["versions"][1].get("screens").is_none(), "nothing to say");
+        assert_eq!(doc["modules"][0]["versions"][1]["version"], "1.0.0");
+        witty_hostkit::catalog::parse_catalog(&std::fs::read(&file).unwrap()).unwrap();
+    }
+
+    /// Puts more files in a package that `package_with` made, and signs it again.
+    fn add_files(package: &Path, more: &[(&str, &str)], key: &Path) {
+        let mut z = zip::ZipArchive::new(std::fs::File::open(package).unwrap()).unwrap();
+        let mut files = pack::Files::new();
+        for i in 0..z.len() {
+            let mut f = z.by_index(i).unwrap();
+            let name = f.name().unwrap().into_owned();
+            if !name.starts_with("META-INF/") {
+                let mut b = vec![];
+                std::io::Read::read_to_end(&mut f, &mut b).unwrap();
+                files.insert(name, b);
+            }
+        }
+        files.extend(more.iter().map(|(n, b)| ((*n).to_owned(), b.as_bytes().to_vec())));
+        let digests: String = files.iter().map(|(n, b)| format!("{}  {n}\n", pack::hex(&sha2::Sha256::digest(b)))).collect();
+        files.insert(pack::DIGESTS.into(), digests.into_bytes());
+        pack::write(package, &files).unwrap();
+        pack::sign(package, key).unwrap();
     }
 
     #[test]

@@ -440,6 +440,11 @@ mod tests {
             json!({"data":{"format":2,"migrations":"main"}}),
             json!({"uses":[{"name":"disc.analysis","range":"^1.0.0"}]}),
             json!({"build":{"main":{"kind":"rust","main":"hello"}}}),
+            // The ways a module is delivered: a program that stays or starts when asked, a helper, a
+            // view an app loads and screens files.
+            json!({"processes":{"main":{"run":"always","limits":{"memory":"8MB","cpu":0.1}},
+                "once":{"run":"on-demand","limits":{"memory":"8MB","cpu":0.1}},"nat":{"helper":true,"limits":{"memory":"8MB","cpu":0.1}}}}),
+            json!({"views":{"home":{"root":"web","fallback":false}},"ui":{"documents":["screens.json"]}}),
         ] {
             assert_eq!(check_manifest(&manifest(more.clone())), [], "{more}");
         }

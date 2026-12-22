@@ -216,6 +216,18 @@
           "title": {
             "$ref": "#/$defs/label"
           },
+          "admin": {
+            "description": "Only administrators see the page.",
+            "type": "boolean"
+          },
+          "launch": {
+            "description": "A page of the module's screens file that choosing this entry opens, in place of drawing settings.",
+            "$ref": "#/$defs/localId"
+          },
+          "hidden": {
+            "description": "Takes the server's own section with this page's id out of the settings menu; its address opens launch instead.",
+            "type": "boolean"
+          },
           "after": {
             "description": "The id of one of the server's own settings pages or sections this page comes after.",
             "type": "string",
@@ -1241,8 +1253,34 @@
                 "$ref": "#/$defs/run"
               },
               "after": {
-                "description": "The id of another setup step this one comes after. A step with no after goes where it is listed. An unknown id, or the step's own, is refused by witty check.",
+                "description": "The id of another setup step, or of one of the server's own (modules, libraries, details, people, remote, ready), this one comes after. A step with neither after nor before goes where it is listed. An unknown id, the step's own, or after and before together are refused by witty check.",
                 "$ref": "#/$defs/localId"
+              },
+              "before": {
+                "description": "Like after, but the step comes before it. A step has one of the two.",
+                "$ref": "#/$defs/localId"
+              },
+              "libraryKinds": {
+                "description": "Shown only when a library of one of these kinds exists or is being added. Without it, always.",
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 8,
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9-]{0,31}$"
+                }
+              },
+              "saves": {
+                "description": "The settings of this module the step may change, by the name of their property in the settings schema.",
+                "type": "array",
+                "maxItems": 32,
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                }
               },
               "version": {
                 "description": "A whole number from 1. When the module raises it, every administrator is shown the step again, even one who finished it.",

@@ -55,6 +55,28 @@ impl Cx {
         self.request.device.as_ref()
     }
 
+    /// What kind of profile asks: an adult's, a child's or a guest's. `None` without a person.
+    pub fn kind(&self) -> Option<module::RequestContextKind> {
+        self.request.kind
+    }
+
+    /// Whether the person gave their password with this request, on a route that says
+    /// `x-witty-confirm`. The module never sees the password.
+    pub fn confirmed(&self) -> bool {
+        self.request.confirmed == Some(true)
+    }
+
+    /// Whether the request came from outside the server's own network.
+    pub fn away(&self) -> bool {
+        self.request.away == Some(true)
+    }
+
+    /// A name for the sign-in behind the request, the same until the person signs out, to keep
+    /// things per sign-in. It isn't a token and opens nothing.
+    pub fn sign_in(&self) -> Option<&str> {
+        self.request.sign_in.as_deref()
+    }
+
     /// The id of the request, which the host's log has too.
     pub fn request_id(&self) -> &str {
         &self.request.request

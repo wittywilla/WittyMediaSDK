@@ -71,6 +71,11 @@ codes! {
     WM1075 "A test setup that can't be" "x-witty-test-setup names the operation witty test calls before this one, for a route that has nothing to give until then. witty test first expects one of the 4xx answers the route lists, then calls the setup with its example, then expects the good answer." "Name another operation that changes something (not a GET) by its operationId, and list the 4xx this route answers before."
     WM1076 "Kinds for an event that has none" "A subscription's kinds let through only events about items (or a library) of those kinds. This event says no kind, so with kinds none of them would ever come." "Take kinds out, or subscribe to library.items.changed, library.item.added, library.item.changed, library.item.removed or library.removed."
     WM1077 "Labels that don't fit a setting" "x-witty-enum-labels is what people read for each value of a setting's enum, in place of the value itself. Each value needs one, and nothing else may have one." "Write {\"enum\": [\"single\", \"double\"], \"x-witty-enum-labels\": {\"single\": \"One page\", \"double\": \"Two pages\"}}."
+    WM1078 "A route limit that can't be kept" "A route may say x-witty-timeout (such as 45s or 10m), x-witty-max-answer (such as 4MB), x-witty-csp: sandboxed-page (a ticket route only) and x-witty-confirm: true (a route for a person or an administrator only, which the server asks the person's password for)." "Write a time such as 45s, a size such as 4MB, or take the line out."
+    WM1079 "A setup step that saves nothing there" "extends.setup[].saves names properties of the module's settings schema, the only things the step may change." "Name a property of the settings, or take it out of saves."
+    WM1080 "A hidden section with nothing in its place" "A settings page with hidden: true takes the server's own section with that id out of the menu, so it has to say in launch which page of the module opens instead." "Add launch, or take hidden out."
+    WM1081 "A description that is too long" "The Markdown file description names is what a store shows about a module, and what a release changes and what stays with it go there too. It may have at most 8000 characters." "Shorten it, and link to the rest."
+    WM1082 "An unfinished version" "status says experimental or incomplete. A server says so and installs it only when an administrator agrees. This is a note, and never fails a check." "Set status to stable or beta when the version is finished."
     WM2002 "Capability not asked for" "The manifest uses something that needs a capability the module doesn't ask for. The host would refuse it." "Add the capability to permissions, with the reason an administrator will read."
     WM2004 "Process asks for more than the module" "A process lists a capability that isn't in the module's permissions, so no administrator was asked for it." "Add it to the module's permissions, or take it off the process."
     WM2005 "Capability asked for twice" "The same capability is in permissions more than once, so it isn't clear which reason and limits count." "Keep one entry for each capability."
@@ -116,8 +121,21 @@ pub struct Checked {
     pub found: Vec<Diagnostic>,
 }
 
+/// The most `witty.json` may be, in bytes.
+pub const LARGEST: usize = 256 << 10;
+
+/// The most characters of the Markdown file that `description` names.
+pub const LONGEST_DESCRIPTION: usize = 8000;
+
+/// The server's own setup steps, which a module's step may come after or before.
+pub const SETUP_ANCHORS: [&str; 6] = ["modules", "libraries", "details", "people", "remote", "ready"];
+
 /// Reads a manifest and checks it against its schema.
 pub fn parse(text: &str) -> Result<Manifest, Vec<Diagnostic>> {
+    if text.len() > LARGEST {
+        let why = format!("it is {} bytes, and may be {LARGEST}", text.len());
+        return Err(vec![Diagnostic::new(&WM1002, why).at(FILE, "")]);
+    }
     let bad = |e: serde_json::Error| {
         let mut d = Diagnostic::new(&WM1002, e.to_string()).at(FILE, "");
         (d.line, d.col) = (e.line() as u32, e.column() as u32);
@@ -686,6 +704,12 @@ impl Checker<'_> {
                         "the entry {e:?} of {name} has to be a relative path of folders and a file, with no .., no empty part and no drive"
                     );
                     self.bad(&WM1040, &entry, why);
+                } else if e.split('/').any(|part| part.len() > 64 || !part.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c)))
+                {
+                    let why = format!(
+                        "the entry {e:?} of {name} has a name with more than letters, digits, dots, dashes and underscores, or over 64 of them"
+                    );
+                    self.bad(&WM1040, &entry, why);
                 } else if e.contains('/') && !p.helper {
                     self.bad(&WM1040, &entry, format!("the entry {e:?} of {name} has a folder in it, and only a helper's program may"));
                 }
@@ -830,6 +854,26 @@ impl Checker<'_> {
             if op.max_body.is_some_and(|n| n == 0 || n > 4 << 30) || op.ext.get("x-witty-max-body").is_some_and(|v| v.as_u64().is_none()) {
                 let at = pointer!["paths", op.path, op.method.to_lowercase(), "x-witty-max-body"];
                 self.bad_in(&WM1021, file, &at, format!("{}: from 1 to 4294967296 bytes", op.id));
+            }
+            let auth = op.ext.get("x-witty-auth").and_then(Value::as_str).unwrap_or_default();
+            let text = |v: &Value| v.as_str().map(str::to_owned);
+            for (key, ok) in [
+                (
+                    "x-witty-timeout",
+                    op.ext.get("x-witty-timeout").map(|v| text(v).and_then(|s| crate::duration(&s)).is_some_and(|d| !d.is_zero())),
+                ),
+                (
+                    "x-witty-max-answer",
+                    op.ext.get("x-witty-max-answer").map(|v| text(v).and_then(|s| crate::size(&s)).is_some_and(|n| n > 0)),
+                ),
+                ("x-witty-csp", op.ext.get("x-witty-csp").map(|v| v == "sandboxed-page" && auth == "ticket")),
+                ("x-witty-confirm", op.ext.get("x-witty-confirm").map(|v| *v == true && ["user", "admin"].contains(&auth))),
+            ] {
+                if ok == Some(false) {
+                    let at = pointer!["paths", op.path, op.method.to_lowercase(), key];
+                    let why = format!("{}: {key} is {}, which it can't be here", op.id, op.ext[key]);
+                    self.bad_in(&WM1078, file, &at, why);
+                }
             }
             if !op.ext.get("x-witty-auth").and_then(Value::as_str).is_some_and(|a| ["user", "admin", "ticket", "host"].contains(&a)) {
                 self.bad_in(
@@ -985,8 +1029,21 @@ impl Checker<'_> {
             }
         }
         for (i, x) in e.setup.iter().enumerate() {
-            if !x.after.is_empty() && (x.after == x.id || !e.setup.iter().any(|o| o.id == x.after)) {
-                self.bad(&WM1022, &pointer!["extends", "setup", i, "after"], format!("there is no other setup step {:?}", x.after));
+            for (key, other) in [("after", &x.after), ("before", &x.before)] {
+                let known = SETUP_ANCHORS.contains(&other.as_str()) || e.setup.iter().any(|o| o.id == *other);
+                if !other.is_empty() && (*other == x.id || !known) {
+                    self.bad(&WM1022, &pointer!["extends", "setup", i, key], format!("there is no other setup step {other:?}"));
+                }
+            }
+            if !x.after.is_empty() && !x.before.is_empty() {
+                self.bad(&WM1022, &pointer!["extends", "setup", i, "before"], "a step comes after another or before one, not both");
+            }
+        }
+        self.saves();
+        for (i, g) in self.m.settings_pages.iter().enumerate() {
+            if g.hidden && g.launch.is_empty() {
+                let why = format!("{:?} hides a section and opens nothing in its place", g.id);
+                self.bad(&WM1080, &pointer!["settingsPages", i, "hidden"], why);
             }
         }
         if let Some(v) = &e.visualizer {
@@ -1184,6 +1241,23 @@ impl Checker<'_> {
         }
     }
 
+    /// What a setup step saves is a property of the settings.
+    fn saves(&mut self) {
+        let m = self.m;
+        if m.extends.setup.iter().all(|s| s.saves.is_empty()) {
+            return;
+        }
+        let schema = std::fs::read_to_string(self.dir.join(&m.settings)).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok());
+        for (i, x) in m.extends.setup.iter().enumerate() {
+            for (j, key) in x.saves.iter().enumerate() {
+                if schema.as_ref().and_then(|s| s["properties"].get(key)).is_none() {
+                    let why = format!("{key:?} isn't a setting of the module");
+                    self.bad(&WM1079, &pointer!["extends", "setup", i, "saves", j], why);
+                }
+            }
+        }
+    }
+
     fn json(&mut self, name: &str) -> Option<Value> {
         let text = std::fs::read_to_string(self.dir.join(name)).unwrap_or_default();
         serde_json::from_str(&text)
@@ -1325,6 +1399,16 @@ impl Checker<'_> {
             if !name.is_empty() {
                 self.path(name, at, false);
             }
+        }
+        let long = std::fs::read_to_string(self.dir.join(&self.m.description)).unwrap_or_default().chars().count();
+        if !self.m.description.is_empty() && long > LONGEST_DESCRIPTION {
+            let why = format!("{} has {long} characters, and may have {LONGEST_DESCRIPTION}", self.m.description);
+            self.bad(&WM1081, "/description", why);
+        }
+        if ["experimental", "incomplete"].contains(&self.m.status.as_str()) {
+            let why = format!("this version says it is {}: {}", self.m.status, self.m.status_note.trim_end_matches('.'));
+            let note = Diagnostic::new(&WM1082, why).at(FILE, "/status").locate(self.text).info();
+            self.found.push(note);
         }
         if !self.m.settings.is_empty() {
             self.schema(&self.m.settings, "/settings");
@@ -1907,6 +1991,89 @@ mod tests {
             (json!([step("a", json!({"later":""}))]), vec!["WM1003 /extends/setup/0/later"]),
         ] {
             assert_eq!(codes(module(setup(entries.clone())).path()), want, "{entries}");
+        }
+    }
+
+    #[test]
+    fn setup_steps_name_anchors_what_they_save_and_when_they_show() {
+        let step = |more: Value| {
+            let mut s = json!({"id":"a","label":"A step","run":{"page":"home"}});
+            s.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+            s
+        };
+        for (entries, want) in [
+            (json!([step(json!({"before":"libraries","libraryKinds":["games"]}))]), vec![]),
+            (json!([step(json!({"after":"ready"}))]), vec![]),
+            (json!([step(json!({"before":"nothing"}))]), vec!["WM1022 /extends/setup/0/before"]),
+            (json!([step(json!({"after":"people","before":"ready"}))]), vec!["WM1022 /extends/setup/0/before"]),
+            (json!([step(json!({"libraryKinds":[]}))]), vec!["WM1003 /extends/setup/0/libraryKinds"]),
+            (json!([step(json!({"saves":["nope"]}))]), vec!["WM1079 /extends/setup/0/saves/0"]),
+        ] {
+            assert_eq!(codes(module(setup(entries.clone())).path()), want, "{entries}");
+        }
+        let d = module(json!({"settings":"settings.json","extends":{"setup":[step(json!({"saves":["a"]}))]}}));
+        std::fs::write(d.path().join("settings.json"), r#"{"type":"object","properties":{"a":{"type":"string"}}}"#).unwrap();
+        assert!(codes(d.path()).is_empty(), "{:?}", codes(d.path()));
+    }
+
+    #[test]
+    fn a_settings_page_can_be_for_administrators_or_open_a_page_in_place_of_a_section() {
+        let pages = |more: Value| {
+            let mut p = json!({"id":"plugins","title":"T"});
+            p.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+            json!({"settingsPages":[p]})
+        };
+        assert!(
+            codes(module(pages(json!({"admin":true,"launch":"store","hidden":true,"keywords":["cores"],"after":"about"}))).path())
+                .is_empty()
+        );
+        assert_eq!(codes(module(pages(json!({"hidden":true}))).path()), ["WM1080 /settingsPages/0/hidden"]);
+    }
+
+    #[test]
+    fn a_manifest_and_its_description_have_a_size_limit_and_an_unfinished_one_is_noted() {
+        let d = module(json!({"description":"about.md"}));
+        std::fs::write(d.path().join("about.md"), "x".repeat(LONGEST_DESCRIPTION)).unwrap();
+        assert!(codes(d.path()).is_empty(), "{:?}", codes(d.path()));
+        std::fs::write(d.path().join("about.md"), "x".repeat(LONGEST_DESCRIPTION + 1)).unwrap();
+        assert_eq!(codes(d.path()), ["WM1081 /description"]);
+        let big = format!("{{\"id\":\"{}\"}}", "a".repeat(LARGEST));
+        assert_eq!(parse(&big).unwrap_err()[0].code, "WM1002");
+        let d = module(json!({"status":"incomplete","statusNote":"No sound yet."}));
+        let found = check(d.path(), None).found;
+        assert_eq!(found.iter().map(|f| (f.code.as_str(), f.severity)).collect::<Vec<_>>(), [("WM1082", witty_diag::Severity::Info)]);
+    }
+
+    #[test]
+    fn a_program_name_is_a_plain_name() {
+        for (entry, want) in [
+            ("server_2.x-y", vec![]),
+            ("my server", vec!["WM1040 /processes/main/entry"]),
+            ("a".repeat(65).as_str(), vec!["WM1040 /processes/main/entry"]),
+        ] {
+            let d = module(json!({"processes":{"main":{"entry":entry,"limits":{"memory":"32MB","cpu":0.5}}}}));
+            assert_eq!(codes(d.path()), want, "{entry}");
+        }
+    }
+
+    #[test]
+    fn a_route_limit_that_cant_be_kept_is_refused() {
+        let routes = |more: &str| {
+            format!(
+                r#"{{"openapi":"3.1.0","info":{{"title":"T","version":"1"}},"paths":{{"/a":{{"get":{{"operationId":"a",{more}"responses":{{"200":{{"description":"ok"}}}}}}}}}}}}"#
+            )
+        };
+        for (more, want) in [
+            (r#""x-witty-auth":"user","x-witty-timeout":"45s","x-witty-max-answer":"4MB","x-witty-confirm":true,"#, vec![]),
+            (r#""x-witty-auth":"ticket","x-witty-csp":"sandboxed-page","#, vec![]),
+            (r#""x-witty-auth":"user","x-witty-timeout":"soon","#, vec!["WM1078 /paths/~1a/get/x-witty-timeout"]),
+            (r#""x-witty-auth":"user","x-witty-max-answer":"0B","#, vec!["WM1078 /paths/~1a/get/x-witty-max-answer"]),
+            (r#""x-witty-auth":"user","x-witty-csp":"sandboxed-page","#, vec!["WM1078 /paths/~1a/get/x-witty-csp"]),
+            (r#""x-witty-auth":"ticket","x-witty-confirm":true,"#, vec!["WM1078 /paths/~1a/get/x-witty-confirm"]),
+        ] {
+            let d = module(json!({"routes":"api.json","processes":{"main":{"limits":{"memory":"32MB","cpu":0.5}}}}));
+            std::fs::write(d.path().join("api.json"), routes(more)).unwrap();
+            assert_eq!(codes(d.path()), want, "{more}");
         }
     }
 

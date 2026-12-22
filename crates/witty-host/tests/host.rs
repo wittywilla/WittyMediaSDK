@@ -38,6 +38,7 @@ async fn child() {
         Ok(Json(match what.as_str() {
             "grants" => json!(h.grants().await?),
             "device" => json!(cx.device()),
+            "who" => json!([cx.kind(), cx.away(), cx.sign_in(), cx.confirmed()]),
             "native-dir" => json!(std::env::var(witty::env::NATIVE).ok()),
             "bundled-env" => json!([std::env::var(witty::env::BUNDLED).ok(), std::env::var(witty::env::USER_LIBRARY).ok()]),
             // upload-<id>, or upload-<id>-<from>-<to>: what the module reads of an upload.
@@ -137,6 +138,15 @@ async fn child() {
             .body(Body::from(all[from..=to].to_vec()))
             .unwrap()
     }
+    /// Says whether the password came with the request, and whether a header of it did.
+    async fn sure(cx: Cx, h: axum::http::HeaderMap) -> Json<Value> {
+        Json(json!([cx.confirmed(), h.contains_key("x-wms-confirm-password")]))
+    }
+    /// Takes `?ms=` to answer, and answers `?bytes=` of them.
+    async fn slow(witty::web::Query(q): witty::web::Query<BTreeMap<String, u64>>) -> Vec<u8> {
+        tokio::time::sleep(Duration::from_millis(q.get("ms").copied().unwrap_or(0))).await;
+        vec![b'x'; usize::try_from(q.get("bytes").copied().unwrap_or(0)).unwrap()]
+    }
     /// Counts the bytes of a request body and the pieces they came in, as they arrive.
     async fn upload(body: Body) -> Result<Json<Value>, Problem> {
         use futures_util::StreamExt;
@@ -163,6 +173,8 @@ async fn child() {
                 .route("/big", post(big))
                 .route("/export", get(export))
                 .route("/clip", get(clip))
+                .route("/sure", post(sure))
+                .route("/slow", get(slow))
                 .route("/ask/{what}", get(ask))
                 .route("/admin", post(|| async {}))
                 .route("/file", get(|| async { "bytes" })),
@@ -302,7 +314,7 @@ fn start_with(more: Value, files: &[(&str, String)], change: impl FnOnce(&mut Op
         |id: &str, auth: &str, more: &str| format!(r#"{{"operationId":"{id}","x-witty-auth":"{auth}",{more}"responses":{{"204":{{}}}}}}"#);
     let param = r#""parameters":[{"name":"what","in":"path","required":true,"schema":{"type":"string"}}],"#;
     let routes = format!(
-        r#"{{"openapi":"3.1.0","info":{{"title":"T","version":"1"}},"paths":{{"/ask/{{what}}":{{"get":{}}},"/admin":{{"post":{}}},"/file":{{"get":{}}},"/echo":{{"get":{}}},"/room/{{id}}":{{"get":{}}},"/flood":{{"get":{}}},"/peer/{{id}}":{{"get":{}}},"/clip":{{"get":{}}},"/upload":{{"post":{}}},"/big":{{"post":{}}},"/export":{{"get":{}}}}}}}"#,
+        r#"{{"openapi":"3.1.0","info":{{"title":"T","version":"1"}},"paths":{{"/ask/{{what}}":{{"get":{}}},"/admin":{{"post":{}}},"/file":{{"get":{}}},"/echo":{{"get":{}}},"/room/{{id}}":{{"get":{}}},"/flood":{{"get":{}}},"/peer/{{id}}":{{"get":{}}},"/clip":{{"get":{}}},"/sure":{{"post":{}}},"/slow":{{"get":{}}},"/upload":{{"post":{}}},"/big":{{"post":{}}},"/export":{{"get":{}}}}}}}"#,
         op("ask", "user", param),
         op("admin", "admin", ""),
         op("file", "ticket", ""),
@@ -315,6 +327,8 @@ fn start_with(more: Value, files: &[(&str, String)], change: impl FnOnce(&mut Op
             r#""x-witty-socket":true,"x-witty-process":"bdj","parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"string"}}],"#
         ),
         op("clip", "user", ""),
+        op("sure", "user", r#""x-witty-confirm":true,"#),
+        op("slow", "user", r#""x-witty-timeout":"1s","x-witty-max-answer":"1KB","#),
         op(
             "upload",
             "user",
@@ -2076,4 +2090,58 @@ async fn first_call_of_a_started_process() {
     stop.store(true, Ordering::Relaxed);
     let worst = worst.load(Ordering::Relaxed);
     assert!(worst < 3000, "the runtime stood still for {worst} ms");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_route_hears_who_is_asking_and_whether_they_gave_their_password() {
+    let (_dir, h) = start(json!({}), |_| {});
+    let everyone = people();
+    assert_eq!(ask(&h, 1, "who").await, (200, json!(["kids", false, "signin-2", false])));
+    h.set_away(true);
+    assert_eq!(ask(&h, 0, "who").await, (200, json!(["adult", true, "signin-1", false])));
+    let post = |password: Option<&str>| {
+        let mut r = Request::post("/sure").header("x-wms-confirm-code", "123456");
+        if let Some(p) = password {
+            r = r.header("x-wms-confirm-password", p);
+        }
+        r.body(Body::empty()).unwrap()
+    };
+    for (given, confirmed) in [(None, false), (Some(witty_host::PASSWORD), true)] {
+        let a = h.request(everyone.first(), post(given)).await.unwrap();
+        let said: Value = serde_json::from_slice(&to_bytes(a.into_body(), 1 << 10).await.unwrap()).unwrap();
+        assert_eq!(said, json!([confirmed, false]), "the module never sees the password");
+    }
+    let wrong = h.request(everyone.first(), post(Some("guess"))).await.unwrap_err();
+    assert_eq!((wrong.status, wrong.code.as_str()), (403, "WM2011"));
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_route_is_held_to_its_time_and_answer_limits() {
+    let (_dir, h) = start(json!({}), |_| {});
+    let everyone = people();
+    let get = async |query: &str| {
+        let r = Request::get(format!("/slow?{query}")).body(Body::empty()).unwrap();
+        match h.request(everyone.first(), r).await {
+            Ok(a) => {
+                let status = a.status().as_u16();
+                (status, to_bytes(a.into_body(), 1 << 20).await.map(|b| b.len()).ok(), String::new())
+            }
+            Err(p) => (p.status, None, p.code),
+        }
+    };
+    assert_eq!(get("bytes=100").await, (200, Some(100), String::new()));
+    assert_eq!(get("bytes=2000").await, (502, None, "WM5014".into()));
+    assert_eq!(get("ms=5000").await, (504, None, "WM5013".into()));
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_granted_module_reads_the_secret_it_was_given() {
+    let (_dir, h) = start(json!({}), |_| {});
+    h.set_secret("key", "s3cret").unwrap();
+    let (status, v) = ask(&h, 0, "secret").await;
+    assert_eq!(status, 200, "{v}");
+    assert!(v.to_string().contains("s3cret"), "{v}");
+    h.stop().await;
 }
