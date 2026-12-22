@@ -2409,7 +2409,11 @@ fn read_only(n: &mut Node) {
         control.insert("disabled".into(), true.into());
     }
     match n.component.as_str() {
-        "Form" => n.action = None,
+        "Form" => {
+            n.action = None;
+            n.props.remove("submitLabel");
+            n.props.remove("cancelLabel");
+        }
         "Notice" => {
             n.props.remove("dismiss");
             if changes(n) {

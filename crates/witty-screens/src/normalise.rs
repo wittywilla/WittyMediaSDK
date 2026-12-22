@@ -606,8 +606,10 @@ impl Normaliser<'_> {
                 e.named("form", if title.is_empty() { self.page } else { title });
                 e.says("title", title);
                 e.cards = held;
-                e.buttons = vec![format!("*{}", p.text_or("submitLabel", self.word("save")))];
-                e.buttons.extend(Some(p.text("cancelLabel")).filter(|s| !s.is_empty()).map(str::to_owned));
+                if n.action.is_some() {
+                    e.buttons = vec![format!("*{}", p.text_or("submitLabel", self.word("save")))];
+                    e.buttons.extend(Some(p.text("cancelLabel")).filter(|s| !s.is_empty()).map(str::to_owned));
+                }
             }
             _ => {}
         }

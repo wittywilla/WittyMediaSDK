@@ -2149,6 +2149,10 @@ impl<'d> Pen<'_, 'd> {
         for c in n.children.iter().filter(|c| crate::shown(c, &n.children)) {
             y += self.node(c, Some(n), Rect { y, h: 0.0, ..r });
         }
+        // A form with nothing to run is one that's only shown, such as on a television.
+        if n.action.is_none() {
+            return y - r.y;
+        }
         let mut list = vec![Press {
             part: "submit",
             label: p.text_or("submitLabel", self.word("save")).into(),

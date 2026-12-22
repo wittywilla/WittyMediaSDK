@@ -90,7 +90,7 @@ fn issues_on(page: &Page, example: bool, check: impl Fn(&Page) -> Vec<witty_scre
     // What it filters or steers.
     if page.sections[0].props.get("target").is_some_and(|t| t == "all") {
         let grid = component("Grid").and_then(|c| c.example.clone()).expect("the Grid has an example");
-        page.sections.push(serde_json::from_value(grid).unwrap());
+        page.sections.insert(0, serde_json::from_value(grid).unwrap());
     }
     let mut best = first;
     for kind in &catalogue().page_kinds {
@@ -176,10 +176,10 @@ fn every_component_and_source_a_page_names_exists() {
             if !source.is_empty() && !source.contains('.') && catalogue::source(source).is_none() {
                 wrong.insert(format!("{name}: source {source:?} isn't in the catalogue"));
             }
-            if let Some(r) = &s.repeat {
-                if !catalogue().lists.repeats.iter().any(|o| o.value == r.over) {
-                    wrong.insert(format!("{name}: it repeats over {:?}", r.over));
-                }
+            if let Some(r) = &s.repeat
+                && !catalogue().lists.repeats.iter().any(|o| o.value == r.over)
+            {
+                wrong.insert(format!("{name}: it repeats over {:?}", r.over));
             }
         }
     }
