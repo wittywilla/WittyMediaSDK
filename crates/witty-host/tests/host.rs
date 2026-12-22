@@ -192,6 +192,9 @@ async fn child() {
             Ok(())
         })
         .socket("room", |cx, s| async move {
+            if s.query("x") == Some("where") {
+                return s.send(json!([cx.away(), cx.reached()]).to_string()).await;
+            }
             let who = cx.person().map_or("nobody".to_owned(), |p| p.name.clone());
             s.send(format!("{who} id={:?} x={:?}", s.path("id"), s.query("x"))).await?;
             Ok(())
@@ -1057,6 +1060,20 @@ async fn a_socket_carries_text_and_bytes_both_ways_for_the_person() {
     let mut c = connect(&url).await.unwrap();
     assert_eq!(next(&mut c).await, Some(Ws::text("Robin id=Some(\"a b\") x=Some(\"1&2\")")));
     assert_eq!(code(next(&mut c).await).0, 1000, "the handler ended, so the socket closes");
+
+    // And from where, as a request does.
+    h.set_away(true);
+    h.set_reached(Some(("media.example.org", 8443))).unwrap();
+    let ask = || address(&h, &at, 1, &wanted("room", &[("id", "1")], &[("x", "where")]));
+    let mut c = connect(&ask()).await.unwrap();
+    assert_eq!(next(&mut c).await, Some(Ws::text(r#"[true,{"host":"media.example.org","port":8443}]"#)));
+    h.set_away(false);
+    h.set_reached(None).unwrap();
+    let mut c = connect(&ask()).await.unwrap();
+    assert_eq!(next(&mut c).await, Some(Ws::text("[false,null]")));
+    for (name, port) in [("", 80), ("a/b", 80), ("a:1", 80), ("a b", 80), ("x@y", 80), ("a", 0)] {
+        assert!(h.set_reached(Some((name, port))).is_err(), "{name:?} {port}");
+    }
     h.stop().await;
 }
 
@@ -2120,11 +2137,11 @@ async fn a_route_hears_who_is_asking_and_whether_they_gave_their_password() {
         }
         r.body(Body::empty()).unwrap()
     };
-    for (given, confirmed) in [(None, false), (Some(witty_host::PASSWORD), true)] {
-        let a = h.request(everyone.first(), post(given)).await.unwrap();
-        let said: Value = serde_json::from_slice(&to_bytes(a.into_body(), 1 << 10).await.unwrap()).unwrap();
-        assert_eq!(said, json!([confirmed, false]), "the module never sees the password");
-    }
+    let a = h.request(everyone.first(), post(Some(witty_host::PASSWORD))).await.unwrap();
+    let said: Value = serde_json::from_slice(&to_bytes(a.into_body(), 1 << 10).await.unwrap()).unwrap();
+    assert_eq!(said, json!([true, false]), "the module never sees the password");
+    let without = h.request(everyone.first(), post(None)).await.unwrap_err();
+    assert_eq!((without.status, without.code.as_str()), (403, "WM4062"), "the module isn't asked without it");
     let wrong = h.request(everyone.first(), post(Some("guess"))).await.unwrap_err();
     assert_eq!((wrong.status, wrong.code.as_str()), (403, "WM2011"));
     h.stop().await;

@@ -21,6 +21,25 @@ macro_rules! wire {
     };
 }
 
+/// How a schema describes a moment, written as RFC 3339: schemars has no jiff 1 of its own.
+#[cfg(feature = "schema")]
+pub(crate) struct DateTime;
+
+#[cfg(feature = "schema")]
+impl schemars::JsonSchema for DateTime {
+    fn inline_schema() -> bool {
+        true
+    }
+
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "DateTime".into()
+    }
+
+    fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        schemars::json_schema!({"type": "string", "format": "date-time"})
+    }
+}
+
 pub(crate) fn is_default<T: Default + PartialEq>(v: &T) -> bool {
     *v == T::default()
 }

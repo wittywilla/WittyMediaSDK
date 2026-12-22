@@ -279,6 +279,10 @@
                 }
               }
             }
+          },
+          "parental": {
+            "description": "A switch of declares.parental. While it is off for a person, the page isn't there.",
+            "$ref": "#/$defs/localId"
           }
         }
       }
@@ -903,6 +907,10 @@
             "minLength": 1,
             "maxLength": 64
           }
+        },
+        "parental": {
+          "description": "A switch of declares.parental. While it is off for a person, the view is in no list, asking for it answers as for one that doesn't exist, and no address of it is signed or served.",
+          "$ref": "#/$defs/localId"
         }
       }
     },
@@ -973,6 +981,10 @@
                   "add",
                   "admin"
                 ]
+              },
+              "parental": {
+                "description": "A switch of declares.parental. While it is off for a person, the entry isn't there. An entry that opens or calls something guarded is guarded with it.",
+                "$ref": "#/$defs/localId"
               }
             },
             "unevaluatedProperties": false
@@ -1017,6 +1029,10 @@
                 "description": "A question asked before it runs.",
                 "type": "string",
                 "maxLength": 200
+              },
+              "parental": {
+                "description": "A switch of declares.parental. While it is off for a person, the entry isn't there. An entry that opens or calls something guarded is guarded with it.",
+                "$ref": "#/$defs/localId"
               }
             },
             "unevaluatedProperties": false
@@ -1048,6 +1064,10 @@
                   "type": "string",
                   "pattern": "^[a-z][a-z0-9-]{0,31}$"
                 }
+              },
+              "parental": {
+                "description": "A switch of declares.parental. While it is off for a person, the entry isn't there. An entry that opens or calls something guarded is guarded with it.",
+                "$ref": "#/$defs/localId"
               }
             },
             "unevaluatedProperties": false
@@ -1178,6 +1198,25 @@
                   }
                 }
               }
+            },
+            "itemKinds": {
+              "description": "The server's own kinds that the module may give an item with updateItem, such as show for what looked like a film.",
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "enum": [
+                  "movie",
+                  "show",
+                  "season",
+                  "episode",
+                  "video",
+                  "extra",
+                  "artist",
+                  "album",
+                  "track"
+                ]
+              }
             }
           }
         },
@@ -1290,6 +1329,10 @@
               "open": {
                 "description": "The host asks the module what to play (playOpen): the stream, its title and picture, whether it is live, and what comes next. For items of mediaKinds, and for the module's own keys such as a radio station. It needs no view, and isn't given together with stream.",
                 "type": "boolean"
+              },
+              "parental": {
+                "description": "A switch of declares.parental. While it is off for a person, nothing plays or opens through this entry.",
+                "$ref": "#/$defs/localId"
               }
             },
             "description": "A way to play items of these kinds: view, a page of the module's own; stream, a route the app's own player plays; or open, for which the module says what the app's own player plays. At least one of them (WM1090)."
@@ -1321,6 +1364,10 @@
               "book": {
                 "description": "The module takes books apart for the reader bridge: the host asks it for the item's info, pages, chapters and search, and the view only draws them. Needs the routes readerInfo (GET /reader/{item}/info), readerPage (GET /reader/{item}/pages/{n}), readerChapter (GET /reader/{item}/chapter, query path) and readerSearch (GET /reader/{item}/search, query q), each with x-witty-auth host.",
                 "type": "boolean"
+              },
+              "parental": {
+                "description": "A switch of declares.parental. While it is off for a person, nothing plays or opens through this entry.",
+                "$ref": "#/$defs/localId"
               }
             }
           }
@@ -1413,6 +1460,10 @@
             "guard": {
               "$ref": "#/$defs/path",
               "description": "The flash guard: a JSON file with the photosensitivity limits every app must apply to this module's effects (how often and how much the picture may flash). An app that can't apply it doesn't show the effects."
+            },
+            "parental": {
+              "description": "A switch of declares.parental. While it is off for a person, these files are in no visualizer of theirs.",
+              "$ref": "#/$defs/localId"
             }
           }
         },
@@ -1473,7 +1524,7 @@
           }
         },
         "parental": {
-          "description": "Switches a profile's limits get, each hiding this module's parts when off.",
+          "description": "Switches a profile's limits get, each hiding what says parental (or x-witty-parental on a route) with its id. The host refuses before the module is asked. A call with no person (a job, an event) isn't guarded. An older host that doesn't know parental can't guard anything, so keep the module's own check for what matters.",
           "type": "array",
           "maxItems": 4,
           "items": {
@@ -1818,7 +1869,7 @@
           "description": "Its files, for each platform it is built for, each under bundled/<os>-<arch>/. An entry that ends in / lists the whole folder tree under it, which has to hold a file. witty pack puts only a platform's own into its package.",
           "type": "object",
           "propertyNames": {
-            "pattern": "^(linux|macos|windows)-(x64|arm64)$"
+            "pattern": "^((linux|macos|windows)-(x64|arm64)|linux-(armv7|x86)|freebsd-x64)$"
           },
           "additionalProperties": {
             "type": "array",

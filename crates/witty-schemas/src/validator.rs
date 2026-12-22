@@ -8,7 +8,7 @@
 //! quietly ignored, so a schema can't look stricter than it is.
 //!
 //! Known: `$schema`, `$id`, `$defs`, `$ref` (to the same document, or to a document given to
-//! [`Validator::new`] by its `$id`), `type`, `properties`, `required`, `additionalProperties`,
+//! [`Validator::new`] by its `$id`), `type`, `properties`, `required`, `dependentRequired`, `additionalProperties`,
 //! `patternProperties`, `propertyNames`, `minProperties`, `maxProperties`, `unevaluatedProperties`,
 //! `items`, `prefixItems`, `minItems`, `maxItems`, `uniqueItems`, `contains`, `enum`, `const`,
 //! `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `multipleOf`, `minLength`,
@@ -53,6 +53,11 @@ const STRING: u8 = 16;
 const NUMBER: u8 = 32;
 const INTEGER: u8 = 64;
 
+/// A list of names.
+fn names(v: &Value) -> Option<Vec<String>> {
+    v.as_array()?.iter().map(|n| n.as_str().map(str::to_owned)).collect()
+}
+
 /// A compiled JSON Schema.
 #[derive(Debug)]
 pub struct Validator {
@@ -76,6 +81,8 @@ struct Rules {
     types: u8,
     props: HashMap<String, usize>,
     required: Vec<String>,
+    /// Names, each with those that must be there when it is.
+    with: Vec<(String, Vec<String>)>,
     additional: Option<usize>,
     patterns: Vec<(Regex, usize)>,
     names: Option<usize>,
@@ -246,6 +253,12 @@ impl Validator {
         for k in &r.required {
             if !o.contains_key(k) {
                 out.push(bad(at, "required", format!("the property {} is missing", Value::from(k.as_str()))));
+            }
+        }
+        for (k, with) in r.with.iter().filter(|(k, _)| o.contains_key(k)) {
+            for n in with.iter().filter(|n| !o.contains_key(*n)) {
+                let (n, k) = (Value::from(n.as_str()), Value::from(k.as_str()));
+                out.push(bad(at, "dependentRequired", format!("the property {n} is missing, which {k} needs")));
             }
         }
         if let Some(n) = r.min_props
@@ -632,9 +645,12 @@ impl Compiler<'_> {
                     }
                 }
                 "required" => {
-                    let a = v.as_array().ok_or_else(|| format!("{}: required is a list of names", place(at)))?;
-                    for n in a {
-                        r.required.push(n.as_str().ok_or_else(|| format!("{}: required is a list of names", place(at)))?.to_owned());
+                    r.required = names(v).ok_or_else(|| format!("{}: required is a list of names", place(at)))?;
+                }
+                "dependentRequired" => {
+                    let wrong = || format!("{}: dependentRequired gives each name a list of names", place(at));
+                    for (k, v) in v.as_object().ok_or_else(wrong)? {
+                        r.with.push((k.clone(), names(v).ok_or_else(wrong)?));
                     }
                 }
                 "additionalProperties" => r.additional = Some(self.compile(doc, v, &at_k, Some((doc, at_k.clone())))?),

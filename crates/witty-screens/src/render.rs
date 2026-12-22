@@ -15,7 +15,7 @@ use crate::{
     PersonalInfo, PersonalSection, Props, PropsExt, RegionPlacements, ScreenTime, Section, ThemeScope, VERSION, Viewport, aspect_height,
     evaluate, focus, limits, module_of, profile_for, truncate, valid_route, valid_url,
 };
-use jiff::Zoned;
+use jiff::ZonedDateTime;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
@@ -134,6 +134,9 @@ pub struct RenderContext<'a> {
     pub profile_kind: String,
     /// Whether the profile administers the server.
     pub admin: bool,
+    /// Whether the person signs in with a second factor, so a command that asks for the password
+    /// asks for the code too.
+    pub second_factor: bool,
     /// Stands for {user}.
     pub user_name: String,
     /// Stands for {server}.
@@ -151,7 +154,7 @@ pub struct RenderContext<'a> {
     /// What the server knows is so.
     pub flags: BTreeMap<String, bool>,
     /// The server's clock, in its own time zone.
-    pub now: Zoned,
+    pub now: ZonedDateTime,
     /// What the page was opened with: library, libraryKind, libraryName, item, show, query.
     pub vars: BTreeMap<String, String>,
     /// The page's filters, sort and tab.
@@ -172,6 +175,8 @@ pub struct RenderContext<'a> {
     pub ui: Option<&'a ModuleSet>,
     /// The look.
     pub experience: Option<&'a Experience>,
+    /// The look of live TV the chosen theme suggests, its `tvTheme`. Empty: it suggests none.
+    pub tv_theme: String,
     /// The administrator's and the profile's changes to where the frame's regions are.
     pub placements: RegionPlacements,
     /// Where the SDUI routes are.
@@ -193,6 +198,7 @@ impl Default for RenderContext<'_> {
             native_views: Vec::new(),
             profile_kind: "adult".into(),
             admin: false,
+            second_factor: false,
             user_name: String::new(),
             server_name: String::new(),
             features: Vec::new(),
@@ -201,7 +207,7 @@ impl Default for RenderContext<'_> {
             cannot: Vec::new(),
             library_kinds: Vec::new(),
             flags: BTreeMap::new(),
-            now: Zoned::now(),
+            now: ZonedDateTime::now(),
             vars: BTreeMap::new(),
             params: BTreeMap::new(),
             scopes: BTreeMap::new(),
@@ -212,6 +218,7 @@ impl Default for RenderContext<'_> {
             resolver: None,
             ui: None,
             experience: None,
+            tv_theme: String::new(),
             placements: RegionPlacements::new(),
             base_path: "/api/v2".into(),
             source: String::new(),
@@ -488,10 +495,12 @@ fn guide_choice(p: &Props, own: &Props, key: &str) -> Option<Value> {
 
 /// The look a TimeGrid is drawn in. The page's colours go with the page's look: a person who
 /// chooses another starts from that one's own.
-fn guide_look(p: &Props, own: &Props) -> Props {
+fn guide_look(p: &Props, own: &Props, ctx: &RenderContext<'_>) -> Props {
     let mut look = Props::new();
-    look.insert("name".into(), guide_choice(p, own, "look").unwrap_or_else(|| "modern".into()));
-    let other = own.contains_key("look") && own.get("look") != p.get("look");
+    let given = |chosen: &[&str]| crate::tv_look(chosen, &ctx.tv_theme, ctx.experience.map_or("", |e| e.tv_theme.as_str()));
+    let name = given(&[own.text("look"), p.text("look")]);
+    look.insert("name".into(), name.into());
+    let other = name != given(&[p.text("look")]);
     let none = Props::new();
     for (key, name) in [
         ("shape", "shape"),
@@ -1201,6 +1210,14 @@ impl<'a> Renderer<'a> {
         if matches!(p.text("reauth"), "password" | "passwordAndCode") {
             a.reauth = p.text("reauth").into();
         }
+        // A command that needs the password says so itself: a page can't leave the question out.
+        let needs = self.ctx.ui.and_then(|ui| ui.command(&a.op)).is_some_and(|c| c.reauth);
+        if a.reauth.is_empty() && needs {
+            a.reauth = "password".into();
+        }
+        if a.reauth == "password" && self.ctx.second_factor {
+            a.reauth = "passwordAndCode".into();
+        }
         a.params = p.object("params").into_iter().flatten().map(|(k, v)| (k.clone(), self.resolve_value(v))).collect();
         if let Some(u) = p.object("upload") {
             a.kind = "upload".into();
@@ -1811,7 +1828,7 @@ impl<'a> Renderer<'a> {
         let end = start + span;
         self.eager += 1;
         copy(&mut n.props, p, &["shift"]);
-        n.props.insert("look".into(), guide_look(p, &res.options).into());
+        n.props.insert("look".into(), guide_look(p, &res.options, self.ctx).into());
         let keys = self.keys(p, at.each.as_ref());
         if !keys.is_empty() {
             n.props.insert("keys".into(), keys.into());
@@ -1973,7 +1990,7 @@ impl<'a> Renderer<'a> {
     /// elsewhere, in the time zone of the page.
     fn time_of_day(&self, at: i64) -> String {
         let Ok(t) = jiff::Timestamp::from_second(at) else { return String::new() };
-        let z = t.to_zoned(self.ctx.now.time_zone().clone());
+        let z = t.to_zoned_datetime(self.ctx.now.time_zone().clone());
         let (h, m) = (z.hour(), z.minute());
         let locale = self.ctx.locale.as_str();
         let twelve = locale.is_empty() || TWELVE_HOURS.iter().any(|l| locale.eq_ignore_ascii_case(l));
@@ -2471,7 +2488,7 @@ fn see_all(spec: &SourceSpec, source: &Props, policy: &str, more: bool) -> Optio
     Some(out + rest)
 }
 
-fn greeting(loc: &str, t: &Zoned) -> &'static str {
+fn greeting(loc: &str, t: &ZonedDateTime) -> &'static str {
     words::word(
         loc,
         match t.hour() {

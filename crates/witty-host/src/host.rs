@@ -108,6 +108,13 @@ pub struct State {
     /// The transcode sessions that are running.
     #[serde(skip)]
     pub streams: BTreeMap<String, transcode::Stream>,
+    /// The content ratings files were written with, by library and path.
+    pub file_ratings: Vec<(String, String, RatingValue)>,
+    /// The files written in a call for a person, by library and path.
+    pub for_person: std::collections::BTreeSet<(String, String)>,
+    /// The libraries a person who is no administrator may add files to: their id and the library's.
+    #[serde(skip)]
+    pub adders: std::collections::BTreeSet<(String, String)>,
     /// The log topics an administrator turned on.
     pub log_topics: Vec<String>,
     /// The host refuses what not every host can do with a picture
@@ -146,6 +153,8 @@ pub struct State {
     /// The pictures (item and kind) an administrator set by hand, which a module's own never replaces.
     #[serde(skip)]
     pub admin_pictures: std::collections::BTreeSet<(String, String)>,
+    /// The items whose kind an administrator chose, which no module changes.
+    pub admin_kinds: std::collections::BTreeSet<String>,
     /// The items the module's scan hook described.
     #[serde(skip)]
     pub described: std::collections::BTreeSet<String>,
@@ -185,6 +194,8 @@ pub struct State {
     /// ([`WittyHost::set_away`](crate::WittyHost::set_away)).
     #[serde(skip)]
     pub away: bool,
+    /// Where devices reach the host ([`WittyHost::set_reached`](crate::WittyHost::set_reached)).
+    pub reached: Option<witty_api::module::Reached>,
     /// Whether the owner agreed to download logos, from [`Options::logo_consent`](crate::Options::logo_consent).
     #[serde(skip)]
     pub logo_consent: bool,
@@ -485,6 +496,30 @@ pub struct Play {
     pub key: Option<String>,
     /// Whether the host keeps where the person stopped (`Playing.keep`).
     pub keep: bool,
+    /// The kind it counts as: video or music.
+    pub kind: String,
+    /// What the module said plays: the stream, what comes next, and the rest.
+    pub playing: module::Playing,
+    /// The streams it goes through (`Playing.queue`), and those the person may not play left out.
+    pub queue: Vec<module::Playing>,
+    /// Which of the queue plays, from 0.
+    pub place: usize,
+}
+
+impl Play {
+    /// Takes what plays now. What is left out stays, an empty subtitle goes, and an empty picture is the
+    /// first one again.
+    pub(crate) fn says(&mut self, title: Option<String>, subtitle: Option<String>, picture: Option<String>) {
+        if let Some(t) = title {
+            self.title = t.trim().to_owned();
+        }
+        if let Some(t) = subtitle {
+            self.subtitle = Some(t).filter(|t| !t.is_empty());
+        }
+        if let Some(r) = picture {
+            self.picture = if r.is_empty() { self.first_picture.clone() } else { Some(r) };
+        }
+    }
 }
 
 /// The year after a change: 0 takes it away, and nothing leaves it.
@@ -526,6 +561,7 @@ impl State {
             i.module = Some(o.manifest.id.clone());
         }
         s.admin_pictures = o.admin_pictures.iter().cloned().collect();
+        s.admin_kinds = o.admin_kinds.iter().cloned().collect();
         for (item, by, route) in &o.routes_by {
             s.play_routes.insert(item.clone(), SetRoute { route: route.clone(), by: by.clone() });
         }
@@ -590,6 +626,8 @@ impl State {
     }
 
     /// What is known about an item: the made-up detail, with the disc a test gave it.
+    ///
+    /// A rating is the module's for an item it holds, or the one a file was written with.
     pub fn detail(&self, item: &Item) -> ItemDetail {
         let mut d = made::detail(item);
         if let Some(disc) = self.discs.get(&item.id) {
@@ -597,6 +635,9 @@ impl State {
         }
         // The rating the module gave an item it holds is its certificate, and sets its youngest age.
         let rated = self.held.iter().flat_map(|h| &h.items).find(|i| i.item.id == item.id).and_then(|i| i.rating.as_ref());
+        let written =
+            |(library, path, _): &&(String, String, RatingValue)| *library == item.library && item.files.iter().any(|f| f.path == *path);
+        let rated = rated.or_else(|| self.file_ratings.iter().find(written).map(|(_, _, r)| r));
         if let Some(r) = rated {
             d.certificate = Some(r.value.clone());
             d.min_age = made::rating_age(&r.system, &r.value);
@@ -670,14 +711,19 @@ impl State {
         }
     }
 
-    /// The settings whose address a view loads pictures from (`views.<name>.imageSettings`), checked
-    /// as they are changed.
-    pub fn check_picture_hosts(m: &witty_manifest::Manifest, changed: &BTreeMap<String, Value>) -> Result<(), Problem> {
-        for (k, v) in changed.iter().filter(|(k, _)| is_picture_host(m, k)) {
+    /// The settings whose address a view loads pictures from (`views.<name>.imageSettings`), and every
+    /// address template, checked as they are changed.
+    pub fn check_picture_hosts(&self, m: &witty_manifest::Manifest, changed: &BTreeMap<String, Value>) -> Result<(), Problem> {
+        for (k, v) in changed.iter().filter(|(k, _)| is_picture_host(m, k) || self.is_template(k)) {
             let Some(address) = v.as_str().filter(|a| !a.trim().is_empty()) else { continue };
-            witty_manifest::picture_origin(address).map_err(|why| bad_picture_host(k, address, why))?;
+            witty_manifest::picture_origins(address, self.is_template(k)).map_err(|why| bad_picture_host(k, address, why))?;
         }
         Ok(())
+    }
+
+    /// Whether a setting holds an address template (format `address-template`).
+    pub(crate) fn is_template(&self, key: &str) -> bool {
+        self.schema.as_ref().is_some_and(|s| s["properties"][key]["format"] == "address-template")
     }
 
     /// Adds an item to the made-up ones: a file a module wrote into a library an administrator picked.
@@ -1197,6 +1243,41 @@ impl State {
         self.items.iter_mut().chain(held).find(|i| i.id == id)
     }
 
+    /// Whether a module may say that an item is of another kind: one of its own items, a kind its manifest
+    /// lists, and none an administrator chose.
+    fn may_set_kind(&self, m: &witty_manifest::Manifest, module: &str, id: &str, kind: &str) -> Result<(), Problem> {
+        self.item(id).ok_or_else(|| missing("item", id))?;
+        let owns = self.identified.contains(id) || self.held.iter().any(|h| h.items.iter().any(|i| i.item.id == id));
+        if !owns || module != m.id {
+            return Err(Problem::new(
+                403,
+                "WM4009",
+                "The module doesn't hold it",
+                format!("the item {id:?} isn't one this module holds or identified"),
+            )
+            .fix("Change only items of a library the module holds, or ones its scan hook identified."));
+        }
+        if !m.extends.scan.as_ref().is_some_and(|s| s.item_kinds.iter().any(|k| k == kind)) || witty_manifest::media_group(kind).is_none() {
+            return Err(Problem::new(
+                400,
+                "WM4064",
+                "The module didn't declare that kind",
+                format!("extends.scan.itemKinds has no {kind}"),
+            )
+            .fix("List the kinds the module gives items in extends.scan.itemKinds."));
+        }
+        if self.admin_kinds.contains(id) {
+            return Err(Problem::new(
+                409,
+                "WM4065",
+                "An administrator chose the kind",
+                format!("the kind of {id:?} was set by hand, and stays"),
+            )
+            .fix("Leave it as it is."));
+        }
+        Ok(())
+    }
+
     /// Sets or clears the route an item plays with, for a module, as a server does:
     ///
     /// - on an item of a library it holds, or one its scan hook identified, always;
@@ -1401,6 +1482,11 @@ fn bad_picture_host(key: &str, address: &str, why: impl std::fmt::Display) -> Pr
         .fix("Give the https address of a host on the internet, by its name.")
 }
 
+/// The word of an item's kind.
+fn kind_word(kind: ItemPatchKind) -> String {
+    serde_json::to_value(kind).ok().and_then(|v| v.as_str().map(str::to_owned)).unwrap_or_default()
+}
+
 pub(crate) fn missing(what: &str, id: &str) -> Problem {
     Problem::new(404, "WM4001", "It isn't there", format!("there is no {what} {id:?}"))
 }
@@ -1506,6 +1592,7 @@ impl HostApi for Api {
 
     async fn hello(&self, c: Claims) -> Result<HostInfo, Problem> {
         Ok(HostInfo {
+            can: self.0.get().map(|h| h.can()).unwrap_or_default(),
             host: if self.0.get().is_some_and(|h| h.0.o.app) { "witty app" } else { "witty dev" }.into(),
             version: env!("CARGO_PKG_VERSION").into(),
             api: witty_schemas::API.into(),
@@ -1561,7 +1648,8 @@ impl HostApi for Api {
         let h = self.0.get().ok_or_else(gone)?;
         let paths = c.capabilities.iter().any(|x| x == "library.write");
         let s = h.state();
-        let libraries = s.all_libraries().iter().map(|l| s.library_view(l, paths)).collect();
+        let view = |l: &Library| Library { may_add: c.person.as_ref().map(|p| s.may_add(p, &l.id)), ..s.library_view(l, paths) };
+        let libraries = s.all_libraries().iter().map(view).collect();
         Ok(Libraries { libraries })
     }
 
@@ -1717,16 +1805,22 @@ impl HostApi for Api {
         Ok(s.shown(i, q.detail == Some(true), c.person.as_ref().map(|p| p.id.as_str()), &watched_by, reacting(&c)))
     }
 
-    async fn update_item(&self, _: Claims, id: String, b: ItemPatch) -> Result<Item, Problem> {
+    async fn update_item(&self, c: Claims, id: String, b: ItemPatch) -> Result<Item, Problem> {
         let h = self.0.get().ok_or_else(gone)?;
         let item = {
             let mut s = h.state();
+            if let Some(kind) = b.kind {
+                s.may_set_kind(h.manifest(), &c.module, &id, kind_word(kind).as_str())?;
+            }
             let i = s.item_for_change(&id).ok_or_else(|| missing("item", &id))?;
             if let Some(t) = b.title {
                 i.title = t;
             }
             i.year = year(b.year, i.year);
             i.fields.extend(b.fields);
+            if let Some(kind) = b.kind {
+                i.kind = kind_word(kind);
+            }
             i.clone()
         };
         h.send(events::LIBRARY_ITEM_CHANGED, json!({"item": item.id, "library": item.library, "kind": item.kind}));
@@ -1773,17 +1867,18 @@ impl HostApi for Api {
 
     async fn put_library_file(
         &self,
-        _: Claims,
+        c: Claims,
         headers: HeaderMap,
         id: String,
         path: String,
+        q: PutLibraryFileParams,
         data: axum::body::Body,
     ) -> Result<(u16, LibraryFileWritten), Problem> {
-        crate::files::put(&self.0.get().ok_or_else(gone)?, &headers, &id, &path, data).await
+        crate::files::put(&self.0.get().ok_or_else(gone)?, &c, &headers, &id, &path, q, data).await
     }
 
-    async fn delete_library_file(&self, _: Claims, id: String, path: String) -> Result<(), Problem> {
-        crate::files::delete(&self.0.get().ok_or_else(gone)?, &id, &path)
+    async fn delete_library_file(&self, c: Claims, id: String, path: String) -> Result<(), Problem> {
+        crate::files::delete(&self.0.get().ok_or_else(gone)?, &c, &id, &path)
     }
 
     async fn put_item_picture(
@@ -1943,14 +2038,34 @@ impl HostApi for Api {
 
     async fn transcode(&self, c: Claims, b: TranscodeRequest) -> Result<TranscodeStream, Problem> {
         let h = self.0.get().ok_or_else(gone)?;
-        let mut s = h.state();
-        s.end_idle(Instant::now());
         let routes = h.routes().map(witty_hostkit::routes::Routes::all);
-        // A stream for a person has nothing in it they may not see.
-        for id in b.item.iter().chain(b.playout.iter().filter_map(|e| e.item.as_ref())) {
-            s.item_for(c.person.as_ref(), id)?;
-        }
-        let made = transcode::check(&s, h.manifest(), routes, h.data(), &c, &b)?;
+        // A stream for a person has nothing in it they may not see, nor of a kind that is off for them.
+        let allowed = |s: &State| {
+            for id in b.item.iter().chain(b.playout.iter().filter_map(|e| e.item.as_ref())) {
+                let i = s.item_for(c.person.as_ref(), id)?;
+                if let (Some(p), Some(kind)) = (&c.person, witty_manifest::media_group(&i.kind)) {
+                    s.may_play(p, kind)?;
+                }
+            }
+            Ok::<_, Problem>(())
+        };
+        let made = {
+            let mut s = h.state();
+            s.end_idle(Instant::now());
+            allowed(&s)?;
+            transcode::check(&s, h.manifest(), routes, h.data(), &c, &b)?
+        };
+        // The module is asked for its bytes with nothing locked.
+        let source = match (&b.media, &b.route) {
+            (Some(_), Some(r)) => {
+                let (_, source) = h.read_route(r, 0, 1).await?;
+                transcode::within(&b, source.length)?;
+                Some(source)
+            }
+            _ => None,
+        };
+        let mut s = h.state();
+        allowed(&s)?;
         let id = format!("stream-{}", &witty_hostkit::secret()[..8]);
         // The provider of a feature's route is looked for after the request is known to be fine.
         let feature = b.feature.as_ref().map(|f| read_feature(&h, &f.name, &f.route)).transpose()?;
@@ -2010,6 +2125,8 @@ impl HostApi for Api {
                     squeezes,
                     hdr: b.hdr,
                     seconds,
+                    warm: b.warm == Some(true),
+                    source,
                 };
                 s.streams.insert(id.clone(), stream);
                 s.started_by.insert(id.clone(), c.module.clone());
@@ -2027,7 +2144,12 @@ impl HostApi for Api {
             h.send(witty_api::host::events::TRANSCODE_ENDED, serde_json::json!({"session": session, "reason": "stopped"}));
             return Ok(());
         }
-        s.streams.remove(&session).map(drop).ok_or_else(|| missing("session", &session))
+        let stream = s.streams.remove(&session).ok_or_else(|| missing("session", &session))?;
+        drop(s);
+        if stream.live || stream.source.is_some() {
+            h.send(witty_api::host::events::TRANSCODE_ENDED, serde_json::json!({"session": session, "reason": "stopped"}));
+        }
+        Ok(())
     }
 
     async fn create_ticket(&self, c: Claims, b: TicketRequest) -> Result<RouteTicket, Problem> {
@@ -2070,14 +2192,7 @@ impl HostApi for Api {
 
     async fn change_session(&self, _: Claims, id: String, b: PlayChange) -> Result<(), Problem> {
         let h = self.0.get().ok_or_else(gone)?;
-        if b.title.as_ref().is_some_and(|t| t.trim().is_empty() || t.chars().count() > 200)
-            || b.subtitle.as_ref().is_some_and(|t| t.chars().count() > 200)
-        {
-            return Err(Problem::mismatch("title is 1 to 200 characters, and subtitle at most 200"));
-        }
-        if let Some(route) = b.picture.as_deref().filter(|r| !r.is_empty()) {
-            h.play_route(route, 512).map_err(|why| Problem::mismatch(format!("picture {why}")))?;
-        }
+        h.sayable(b.title.as_deref(), b.subtitle.as_deref(), b.picture.as_deref()).map_err(Problem::mismatch)?;
         let mut s = h.state();
         if !s.plays.contains_key(&id) {
             return Err(missing("session", &id));
@@ -2086,15 +2201,7 @@ impl HostApi for Api {
             s.play_moved(&id, position)?;
         }
         let p = s.plays.get_mut(&id).ok_or_else(|| missing("session", &id))?;
-        if let Some(t) = b.title {
-            p.title = t.trim().to_owned();
-        }
-        if let Some(t) = b.subtitle {
-            p.subtitle = Some(t).filter(|t| !t.is_empty());
-        }
-        if let Some(r) = b.picture {
-            p.picture = if r.is_empty() { p.first_picture.clone() } else { Some(r) };
-        }
+        p.says(b.title, b.subtitle, b.picture);
         if let Some(st) = b.state {
             p.paused = st == PlayChangeState::Paused;
         }
@@ -2159,7 +2266,8 @@ impl HostApi for Api {
         }
         for (k, v) in hosts {
             let Some(address) = v.as_str().filter(|a| !a.trim().is_empty()) else { continue };
-            witty_hostkit::egress::picture_host(address).await.map_err(|why| bad_picture_host(k, address, why))?;
+            let template = h.state().is_template(k);
+            witty_hostkit::egress::picture_hosts(address, template).await.map_err(|why| bad_picture_host(k, address, why))?;
         }
         h.set_settings(b.values)
     }
@@ -2387,6 +2495,21 @@ impl HostApi for Api {
         let one = |p: &Person| User { id: p.id.clone(), name: p.name.clone(), admin: p.admin, avatar: None };
         let users = h.state().people.iter().map(one).collect();
         Ok(Users { users })
+    }
+
+    async fn get_user_limits(&self, c: Claims, id: String) -> Result<PersonLimits, Problem> {
+        let h = self.0.get().ok_or_else(gone)?;
+        let s = h.state();
+        let p = s.people.iter().find(|p| p.id == id).ok_or_else(|| missing("person", &id))?;
+        // Another module's switches count in `limited`, and are never named.
+        let own = format!("{}.", c.module);
+        Ok(PersonLimits {
+            limits: p.limits.iter().filter(|l| l.starts_with(&own)).cloned().collect(),
+            limited: made::limited(p) || !p.limits.is_empty(),
+            max_age: p.max_age,
+            kinds_off: p.kinds_off.clone(),
+            channels_off: p.channels_off.clone(),
+        })
     }
 
     async fn get_feature(&self, _: Claims, name: String) -> Result<Feature, Problem> {

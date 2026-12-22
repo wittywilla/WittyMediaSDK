@@ -89,6 +89,14 @@ pub enum Queued {
     Stream(Box<Stream>),
 }
 
+impl Queued {
+    /// The queue a list is, as a play action has it in `queue`: IDs of titles and streams. `None` when
+    /// something in it can't be played.
+    pub fn list(v: &Value) -> Option<Vec<Self>> {
+        queue(v)
+    }
+}
+
 fn short(s: &str) -> bool {
     s.chars().count() <= TEXT && !s.chars().any(char::is_control)
 }

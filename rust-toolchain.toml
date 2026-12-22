@@ -1,0 +1,6 @@
+[toolchain]
+channel = "1.100.1"
+components = ["clippy", "rustfmt"]
+# The browser's frame (witty-screens-wasm) and the phone check of witty-screens. A module's musl
+# target differs by machine, so action.yml and the new-module action add it themselves.
+targets = ["wasm32-unknown-unknown", "aarch64-linux-android"]

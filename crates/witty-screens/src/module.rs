@@ -87,6 +87,9 @@ wire! {
         after: String,
         /// The section it goes before. Neither: at the end.
         before: String,
+        /// In a module's file: the switch of its `declares.parental` that guards this. A host leaves
+        /// it out while the switch is off for the person.
+        parental: String,
     }
 }
 
@@ -148,6 +151,9 @@ wire! {
         slot: String,
         /// How much of it a television offers.
         tv: String,
+        /// In a module's file: the switch of its `declares.parental` that guards this. A host leaves
+        /// it out while the switch is off for the person.
+        parental: String,
     }
 }
 

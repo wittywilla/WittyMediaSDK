@@ -49,7 +49,7 @@ pub fn day(s: &str) -> std::result::Result<(u16, u8, u8), String> {
 
 /// Today, in UTC.
 pub fn today() -> (u16, u8, u8) {
-    split(jiff::Timestamp::now().to_zoned(jiff::tz::TimeZone::UTC).date())
+    split(jiff::Timestamp::now().to_zoned_datetime(jiff::tz::TimeZone::UTC).date())
 }
 
 fn split(d: jiff::civil::Date) -> (u16, u8, u8) {

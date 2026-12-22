@@ -8,8 +8,8 @@ use std::collections::BTreeSet;
 
 use crate::ModuleUi;
 
-/// The most pages, menu entries and presets a summary lists, and how long their texts may be.
-pub const SUMMARY_PAGES: usize = 32;
+/// The most pages a summary lists: all a module may add.
+pub const SUMMARY_PAGES: usize = crate::limits::MODULE_PAGES;
 /// The most menu entries a summary lists.
 pub const SUMMARY_NAVIGATION: usize = 16;
 /// The most presets a summary lists.
@@ -158,6 +158,12 @@ mod tests {
         let many: ModuleUi = serde_json::from_value(many).unwrap();
         let both = summary_of([ui.clone(), many]);
         assert_eq!((both.pages.len(), both.inserts), (3, SUMMARY_INSERTS));
+        // As many pages as a module may add are all listed, and still take little of a catalogue.
+        let page = serde_json::json!({"id": "a".repeat(64), "kind": "custom", "title": "x".repeat(200)});
+        let full = serde_json::json!({"sdui": crate::VERSION, "module": "made.up", "pages": vec![page; crate::limits::MODULE_PAGES]});
+        let full = summary(&serde_json::from_value(full).unwrap());
+        assert_eq!(full.pages.len(), crate::limits::MODULE_PAGES);
+        assert!(serde_json::to_vec(&full).unwrap().len() < 32 << 10);
         let wire = serde_json::to_string(&summary(&ModuleUi::default())).unwrap();
         assert_eq!(wire, "{}", "an empty summary costs the catalogue nothing");
     }

@@ -46,6 +46,7 @@
             "navigate",
             "play",
             "cast",
+            "share",
             "notify",
             "key",
             "theme",
@@ -629,11 +630,33 @@
               }
             }
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "share"
+              }
+            },
+            "required": [
+              "method"
+            ]
+          },
+          "then": {
+            "required": [
+              "params"
+            ],
+            "properties": {
+              "params": {
+                "$ref": "#/$defs/shareParams"
+              }
+            }
+          }
         }
       ]
     },
     "success": {
-      "description": "The answer to a request, either way round. A view's answer to a host request (back, control) is true or false. The answer to call is JSON, or an ArrayBuffer (callResult).",
+      "description": "The answer to a request, either way round. A view's answer to a host request is true or false, and for control also refused. The answer to call is JSON, or an ArrayBuffer (callResult).",
       "type": "object",
       "required": [
         "jsonrpc",
@@ -703,7 +726,8 @@
             "theme.changed",
             "visibility",
             "settings",
-            "message"
+            "message",
+            "params"
           ]
         },
         "params": {
@@ -755,11 +779,33 @@
               }
             }
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "params"
+              }
+            },
+            "required": [
+              "method"
+            ]
+          },
+          "then": {
+            "required": [
+              "params"
+            ],
+            "properties": {
+              "params": {
+                "$ref": "#/$defs/openedParams"
+              }
+            }
+          }
         }
       ]
     },
     "hostRequest": {
-      "description": "Host to view, a request the view answers with {id, result: true | false}: back (the person went back: true says the view handled it, and the host does not go back itself) and control (a play, pause, seek and the rest, while the view is the active player: true says it handled it). A view with no listener, or one that doesn't answer within a second, is taken as false.",
+      "description": "Host to view, a request the view answers with {id, result}. back: the person went back; true says the view handled it, and the host does not go back itself. control: a play, pause, seek and the rest, while the view is the active player, and stop before the app closes any view. Its answer is true (done), false (not the view's: the app may act itself) or refused (the view's, and it can't be done now: the app keeps the view open and says so). The host waits a second for the answer, and 15 seconds for control with stop, showing that it is busy. A view with no listener answers false. No answer in time is false, and after stop it is refused, so that a view that still saves isn't closed. The person can always close it by hand, after a warning.",
       "type": "object",
       "required": [
         "jsonrpc",
@@ -1026,12 +1072,20 @@
         },
         "locale": {
           "type": "string"
+        },
+        "can": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "description": "What this host can do that not every host can: cast (send something to another device), share (hand something to the app's own share dialog) and people (it has more than one person, so there is someone else to choose). Leave out the control for a word that isn't here: a host that doesn't say it can't. A word you don't know means nothing to you."
         }
       },
       "additionalProperties": false
     },
     "callParams": {
-      "description": "Calls one operation of the module's own routes document, as this person.",
+      "description": "Calls one operation of the module's own routes document, as this person. When its route says x-witty-confirm, the app asks the person for their password itself, and sends it with the request. The view never has the password. A person who doesn't give it, and an app that doesn't ask, are 403 WM4062.",
       "type": "object",
       "required": [
         "operation"
@@ -1060,7 +1114,13 @@
             ]
           }
         },
-        "body": true
+        "body": true,
+        "confirm": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "What the app says above the password field, in the view's words, for an operation whose route says x-witty-confirm. The app asks for the password with or without it."
+        }
       },
       "additionalProperties": false
     },
@@ -1187,7 +1247,7 @@
       "additionalProperties": false
     },
     "viewParams": {
-      "description": "What a view or page is opened with: an object of text, number and true or false values, at most 4 KB written out. A view has it as hello's params.",
+      "description": "What a view or page is opened with: an object of text, number and true or false values, at most 4 KB written out. A view has it as hello's params, or, when it is open already, by the notification params.",
       "type": "object",
       "additionalProperties": {
         "type": [
@@ -1357,13 +1417,19 @@
       }
     },
     "castParams": {
-      "description": "Opens the host's device picker, to cast something to a device: an item, or a view of this module (with params), or what is playing when neither is given. Not both an item and a view.",
+      "description": "Opens the host's device picker, to cast something to a device: an item, a key of the module's own (played as witty.play does), or a view of this module (with params), or what is playing when none is given. At most one of item, key and view.",
       "type": "object",
       "properties": {
         "item": {
           "type": "string",
           "minLength": 1,
           "maxLength": 200
+        },
+        "key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "The module's own name of what to play."
         },
         "view": {
           "type": "string",
@@ -1374,12 +1440,32 @@
         }
       },
       "additionalProperties": false,
-      "not": {
-        "required": [
-          "item",
-          "view"
-        ]
-      }
+      "allOf": [
+        {
+          "not": {
+            "required": [
+              "item",
+              "view"
+            ]
+          }
+        },
+        {
+          "not": {
+            "required": [
+              "item",
+              "key"
+            ]
+          }
+        },
+        {
+          "not": {
+            "required": [
+              "key",
+              "view"
+            ]
+          }
+        }
+      ]
     },
     "castResult": {
       "description": "The device the person picked, or that they picked none (or the host has no device to offer).",
@@ -2051,7 +2137,7 @@
       "additionalProperties": false
     },
     "readerInfoResult": {
-      "description": "What reader.info answers. A comic has pages; an EPUB has its spine (the paths reader.chapter takes), its table of contents and the words of each chapter; a PDF's pages are pdf.js's to count (pages is there for convenience).",
+      "description": "What reader.info answers. A comic has pages; an EPUB has its spine (the paths reader.chapter takes), its table of contents and the words of each chapter; a PDF has pages, and may have a table of contents whose href is a page's number from 0.",
       "type": "object",
       "properties": {
         "pages": {
@@ -2088,6 +2174,28 @@
           "items": {
             "type": "integer",
             "minimum": 0
+          }
+        },
+        "title": {
+          "description": "What the book calls itself. Left out when it says nothing: the item's title is there.",
+          "type": "string",
+          "maxLength": 1000
+        },
+        "author": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "sizes": {
+          "description": "The width and height of each page, in points of the page, for a PDF: handwriting on a page is measured in them. Left out where nothing is written on pages.",
+          "type": "array",
+          "items": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
           }
         },
         "language": {
@@ -2291,6 +2399,78 @@
           "type": "string"
         }
       }
+    },
+    "shareParams": {
+      "description": "Opens the app's own share dialog for an item, or for several, such as an album's. The host shares only what the person may see and share: one they may not see refuses the whole call.",
+      "type": "object",
+      "properties": {
+        "item": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "items": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 500,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "What the dialog calls them together, such as the name of the album."
+        }
+      },
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "required": [
+            "item"
+          ]
+        },
+        {
+          "required": [
+            "items"
+          ]
+        }
+      ]
+    },
+    "shareResult": {
+      "description": "done when the person shared them, cancelled when they closed the dialog. Neither says with whom.",
+      "type": "object",
+      "required": [
+        "result"
+      ],
+      "properties": {
+        "result": {
+          "enum": [
+            "done",
+            "cancelled"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "openedParams": {
+      "description": "The app opened the view that is open already, with these params: a navigate, a link or an action. The view stays as it is, and shows what they say. Going back sends the earlier ones the same way.",
+      "type": "object",
+      "required": [
+        "params"
+      ],
+      "properties": {
+        "params": {
+          "type": "object",
+          "x-witty-max-bytes": 16384,
+          "description": "What hello's params would be."
+        }
+      },
+      "additionalProperties": false
     }
   }
 }

@@ -452,9 +452,21 @@ fn style(l: &Layout, theme: &Theme, window: &Window, role: &str, bold: bool) -> 
     TextStyle {
         size,
         line: (size * if heading { 1.2 } else { 1.35 }).round(),
-        weight: theme.weights.get(weight).copied().unwrap_or(if bold { 600 } else { 400 }),
+        weight: theme
+            .weights
+            .get(weight)
+            .copied()
+            .unwrap_or(if bold { 600 } else { 400 })
+            .saturating_add(if window.bold_text { 200 } else { 0 })
+            .min(900),
         family: if heading { Family::Display } else { Family::Body },
+        italic: false,
     }
+}
+
+/// The style of a menu entry while it is the current one, which is what every entry is measured in.
+fn heavy(style: &TextStyle, ty: &Type) -> TextStyle {
+    TextStyle { weight: ty.name.weight.max(style.weight), ..*style }
 }
 
 /// One colour laid over another by a share of it, 0 to 1.
@@ -599,16 +611,10 @@ impl<'d> Frame<'d> {
         let wide = |m: &mut dyn TextMeasure, text: &str, s: &TextStyle| m.measure(text, s, f32::INFINITY, 1).width.ceil();
         let shout: Vec<String> =
             menu.items.iter().map(|e| if finish == Finish::Tele { e.label.to_uppercase() } else { String::new() }).collect();
-        let label_style = if finish == Finish::Cross { ty.title } else { ty.label };
-        let label_bold = TextStyle { weight: ty.name.weight, ..label_style };
-        let widths: Vec<f32> = menu
-            .items
-            .iter()
-            .zip(&shout)
-            .map(|(e, up)| {
-                wide(measure, if up.is_empty() { &e.label } else { up }, if finish == Finish::Tele { &label_bold } else { &label_style })
-            })
-            .collect();
+        // An entry is drawn heavier while it is the current one, so each has the room of that.
+        let label_style = heavy(if finish == Finish::Cross { &ty.title } else { &ty.label }, &ty);
+        let widths: Vec<f32> =
+            menu.items.iter().zip(&shout).map(|(e, up)| wide(measure, if up.is_empty() { &e.label } else { up }, &label_style)).collect();
         let group_w: Vec<f32> = menu
             .items
             .iter()
@@ -2079,13 +2085,8 @@ impl<'d> Frame<'d> {
             );
             x += line + r.h * 0.2;
         }
-        let style = match self.finish {
-            Finish::Cross => self.ty.title,
-            Finish::Tele => TextStyle { weight: self.ty.name.weight, ..self.ty.label },
-            _ if current => TextStyle { weight: self.ty.name.weight, ..self.ty.label },
-            _ => self.ty.label,
-        };
-        let style = if self.finish == Finish::Cross && current { TextStyle { weight: self.ty.name.weight, ..style } } else { style };
+        let style = if self.finish == Finish::Cross { self.ty.title } else { self.ty.label };
+        let style = if current || self.finish == Finish::Tele { heavy(&style, &self.ty) } else { style };
         let tr = Rect::new(x, r.y, (r.x + r.w - side - x).max(0.0), r.h - if self.finish == Finish::Tele { 4.0 } else { 0.0 });
         let align = if shown_icon || self.kind == Kind::Column { Align::Start } else { Align::Centre };
         b.text(node, Cow::Borrowed(label), style, ink, tr, align);

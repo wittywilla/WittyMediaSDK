@@ -64,7 +64,7 @@ A module depends on the `witty` crate, which `witty new` sets up.
 
 ## What it needs
 
-Rust 1.96 or newer. Node.js for the view and Studio page tests.
+Rust 1.100 or newer. Node.js for the view and Studio page tests.
 
 ## Building and testing
 

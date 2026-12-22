@@ -62,6 +62,7 @@ In `settingsPages`:
 | `after` | string | no | The id of one of the server's own settings pages or sections this page comes after. |
 | `keywords` | list of string | no | Words the server's settings search finds the page by: at most 16, each a short word. |
 | `notes` | list of object | no | Notes drawn at the top of the page, at most 4. |
+| `parental` | [localId](#localid) | no | A switch of declares.parental. While it is off for a person, the page isn't there. |
 
 In `notes`:
 
@@ -202,6 +203,7 @@ In `limits`:
 | `display` | `"page"`, `"dialog"` | no | How the app shows the view: page (the default) takes the screen; dialog opens over what the person was doing, which is what a view that gives something needs. |
 | `gives` | `"folders"` | no | What a dialog gives to whoever opened it, as the result of close in the view bridge. folders: {"folders": [whole paths]}, a choice of the server's folders; the server's Browse folders button opens the module that gives it. Only a view with display dialog may give. |
 | `imageSettings` | list of string | no | Server settings (strings of format uri, not secret, in settings.json) whose address the view may also load pictures from, at most 4: a map whose tile server the owner chooses. Only the origin of the address is allowed, only https, and never one in the home network or on the server itself: a host refuses to save another (WM4057). Only an administrator can change such a setting; the module itself can't. |
+| `parental` | [localId](#localid) | no | A switch of declares.parental. While it is off for a person, the view is in no list, asking for it answers as for one that doesn't exist, and no address of it is signed or served. |
 
 ## run
 
@@ -245,6 +247,7 @@ In `menus`:
 | Field | Type | Required | |
 | --- | --- | --- | --- |
 | `menu` | `"account"`, `"add"`, `"admin"` | yes |  |
+| `parental` | [localId](#localid) | no | A switch of declares.parental. While it is off for a person, the entry isn't there. An entry that opens or calls something guarded is guarded with it. |
 
 In `actions`:
 
@@ -254,6 +257,7 @@ In `actions`:
 | `mediaKinds` | list of string | no |  |
 | `libraryKinds` | list of string | no |  |
 | `confirm` | string | no | A question asked before it runs. |
+| `parental` | [localId](#localid) | no | A switch of declares.parental. While it is off for a person, the entry isn't there. An entry that opens or calls something guarded is guarded with it. |
 
 In `playerControls`:
 
@@ -261,6 +265,7 @@ In `playerControls`:
 | --- | --- | --- | --- |
 | `place` | `"bar"`, `"menu"` | yes |  |
 | `mediaKinds` | list of string | no |  |
+| `parental` | [localId](#localid) | no | A switch of declares.parental. While it is off for a person, the entry isn't there. An entry that opens or calls something guarded is guarded with it. |
 
 In `jobs`:
 
@@ -288,6 +293,7 @@ In `scan`:
 | `extensions` | list of string | no | File name endings, lower case, that the module recognises beyond the host's own. The host sends only files with these endings, or of the library kinds listed, to scanIdentify. |
 | `hashes` | list of `"crc32"`, `"md5"`, `"sha1"` | no | Hashes of each file the host sends to scanIdentify, in Identify.hashes, in lower case hex: crc32, md5 and sha1, one to three of them, once each. The host reads the file once and caches them by path, size and modified time. Needs identify. |
 | `facets` | list of object | no | Ways to group and filter the library. Each id is a key the module fills in Described.fields, for example a games library by console. |
+| `itemKinds` | list of `"movie"`, `"show"`, `"season"`, `"episode"`, `"video"`, `"extra"`, `"artist"`, `"album"`, `"track"` | no | The server's own kinds that the module may give an item with updateItem, such as show for what looked like a film. |
 
 In `facets`:
 
@@ -329,6 +335,7 @@ In `players`:
 | `view` | [localId](#localid) | no |  |
 | `stream` | [operationId](#operationid) | no | The operationId of a GET route of the module that streams the item the person chose: it takes `item` (as a query parameter or in its path) and a Range, as a file does. The app's own player plays it, so playback goes on when the view closes; the view, if there is one, is the player's screen while it is open, and witty.play(item) hands the item over to it. The route's x-witty-auth is user or ticket. |
 | `open` | boolean | no | The host asks the module what to play (playOpen): the stream, its title and picture, whether it is live, and what comes next. For items of mediaKinds, and for the module's own keys such as a radio station. It needs no view, and isn't given together with stream. |
+| `parental` | [localId](#localid) | no | A switch of declares.parental. While it is off for a person, nothing plays or opens through this entry. |
 
 In `readers`:
 
@@ -337,6 +344,7 @@ In `readers`:
 | `formats` | list of string | yes |  |
 | `view` | [localId](#localid) | yes |  |
 | `book` | boolean | no | The module takes books apart for the reader bridge: the host asks it for the item's info, pages, chapters and search, and the view only draws them. Needs the routes readerInfo (GET /reader/{item}/info), readerPage (GET /reader/{item}/pages/{n}), readerChapter (GET /reader/{item}/chapter, query path) and readerSearch (GET /reader/{item}/search, query q), each with x-witty-auth host. |
+| `parental` | [localId](#localid) | no | A switch of declares.parental. While it is off for a person, nothing plays or opens through this entry. |
 
 In `setup`:
 
@@ -361,6 +369,7 @@ In `visualizer`:
 | `transitions` | [path](#path) | no |  |
 | `palettes` | [path](#path) | no |  |
 | `guard` | [path](#path) | no | The flash guard: a JSON file with the photosensitivity limits every app must apply to this module's effects (how often and how much the picture may flash). An app that can't apply it doesn't show the effects. |
+| `parental` | [localId](#localid) | no | A switch of declares.parental. While it is off for a person, these files are in no visualizer of theirs. |
 
 ## declares
 
@@ -370,7 +379,7 @@ Facts the host reads without running anything: they replace the server's static 
 | --- | --- | --- | --- |
 | `libraryKinds` | list of object | no |  |
 | `mediaKinds` | list of object | no |  |
-| `parental` | list of object | no | Switches a profile's limits get, each hiding this module's parts when off. |
+| `parental` | list of object | no | Switches a profile's limits get, each hiding what says parental (or x-witty-parental on a route) with its id. The host refuses before the module is asked. A call with no person (a job, an event) isn't guarded. An older host that doesn't know parental can't guard anything, so keep the module's own check for what matters. |
 | `logTopics` | list of object | no | The log topics the module writes, each with the label an administrator's log filter shows. Each is off until an administrator turns it on, and the module is told which are on (logTopics when a process starts, then setLogTopics). A log line, one JSON object on standard error with level and message, names its topic in topic; one that isn't listed here is a field like any other. |
 | `notifyKinds` | list of object | no |  |
 | `flags` | list of [localId](#localid) | no | Capability flags apps read (GET /api/capabilities), named &lt;module>.&lt;flag>. |

@@ -47,10 +47,10 @@ fn refuse_network(path: &str) -> Problem {
 
 /// The drives, and the usual folders.
 pub fn places() -> Places {
-    let disks = sysinfo::Disks::new_with_refreshed_list();
+    let disks = sysinfo::Disks::new_with_refreshed_list().ok();
     let mut drives: Vec<Drive> = disks
-        .list()
         .iter()
+        .flat_map(|d| d.iter())
         .filter(|d| !d.is_removable() || d.total_space() > 0)
         .map(|d| Drive {
             path: d.mount_point().to_string_lossy().into_owned(),

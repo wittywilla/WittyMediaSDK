@@ -81,7 +81,7 @@ dialog.layer .holds { position: relative; }
 .box .ends { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 10px; margin-top: 8px; }
 .box .list { display: grid; gap: 6px; }
 .box .list button { text-align: start; border-color: transparent; }
-.box .list button[aria-checked="true"] { border-color: var(--accent); font-weight: 600; }
+.box .list button[aria-checked="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 .box .letters { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 6px; }
 .box .letters button { padding: 8px 0; }
 .box.plays { width: min(960px, calc(100vw - 32px)); }
@@ -98,6 +98,12 @@ video.live::-webkit-media-controls-timeline { display: none; }
 .note b { display: block; }
 .note button { border: 0; background: none; color: inherit; font: inherit; cursor: pointer; min-width: 28px; min-height: 28px; }
 #scan { position: fixed; bottom: 12px; inset-inline-end: 12px; z-index: 40; padding: 6px 12px; border-radius: 99px; border: 1px solid var(--border); background: var(--bg2); color: var(--fg2); font-size: 14px; pointer-events: none; }
+#queue { position: fixed; bottom: 12px; inset-inline-start: 12px; z-index: 40; display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; max-width: min(480px, calc(100vw - 24px)); padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--card); background: var(--bg2); color: var(--fg); }
+#queue[hidden] { display: none; }
+#queue p { flex: 1 1 160px; margin: 0; overflow-wrap: anywhere; }
+#queue b, #queue span { display: block; }
+#queue span { color: var(--fg2); font-size: 14px; }
+#queue button { min-height: 44px; }
 .gone { position: fixed; inset: 0; display: grid; place-content: center; text-align: center; background: var(--bg); padding: 24px; }
 
 @media (forced-colors: active) {

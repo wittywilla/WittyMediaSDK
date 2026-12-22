@@ -407,6 +407,8 @@ impl WittyHost {
             let Some(mut item) = self.items_of(&library, &all, &sent, &answers).into_iter().next() else { continue };
             item.added = Some(Timestamp::now());
             if scan.describe && scanned {
+                // The module asks for the item it describes, and may give it a picture.
+                self.state().put_loose_item(item.clone());
                 self.describe(&mut item).await;
             }
             let mut s = self.state();
@@ -415,6 +417,9 @@ impl WittyHost {
             }
             if scan.describe && scanned {
                 s.described.insert(item.id.clone());
+            }
+            if let Some(there) = s.folder_items(&library).into_iter().find(|i| i.id == item.id) {
+                item.pictures = there.pictures;
             }
             s.put_loose_item(item.clone());
             return Ok(item);

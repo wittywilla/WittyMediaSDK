@@ -11,12 +11,13 @@ use witty::{
     Cx, Failure, Module, Problem,
     host::{
         ContainerEngine, ContainerEngineEngine, GetItemParams, HistoryPut, HostClient, ItemPatch, LibraryEntry, LibraryNew,
-        ListFacetsParams, ListItemsParams, PlayChange, RatingValue, SettingsPut, TranscodeRequest,
+        ListFacetsParams, ListItemsParams, PlayChange, PutLibraryFileParams, RatingValue, SettingsPut, TranscodeRequest,
     },
-    module::{BackupPrepared, JobRunWhy, PlayOpen, PlayRef, Playing, PlayingKind},
+    module::{BackupPrepared, CommandRequest, JobRunWhy, Person, PersonChannelsOff, PlayOpen, PlayRef, Playing, PlayingKind},
     web::{Router, get},
 };
-use witty_host::{Options, WittyHost, people};
+use witty_host::{Options, PASSWORD, WittyHost, people};
+use witty_screens::{Action, Answer};
 
 /// Adds a line to a file of the data folder, for a test to see what the module was told.
 fn told(what: &str) {
@@ -32,6 +33,46 @@ fn refuses(what: &str) -> Result<(), Problem> {
         true => Err(Failure::Lacks(format!("no {what} today")).into()),
         false => Ok(()),
     }
+}
+
+/// What a command hears of the password: whether it was right, and the names of its params.
+fn heard(cx: &Cx, r: &CommandRequest) -> Answer {
+    Answer::message(format!("{} {:?}", cx.confirmed(), r.params.keys().collect::<Vec<_>>()), "info")
+}
+
+/// A disc image inside something else, read in ranges. `how` is what is wrong with the answer.
+async fn image(axum::extract::Path(how): axum::extract::Path<String>, headers: axum::http::HeaderMap) -> axum::response::Response {
+    let body: Vec<u8> = (0..=255).collect();
+    let range = headers.get("range").and_then(|r| r.to_str().ok()).and_then(|r| r.strip_prefix("bytes=")).and_then(|r| r.split_once('-'));
+    let Some((from, to)) = range.and_then(|(a, b)| Some((a.parse::<usize>().ok()?, b.parse::<usize>().ok()?))) else {
+        return axum::response::IntoResponse::into_response(body);
+    };
+    let changed = witty::data().unwrap().join("files/changed").exists();
+    let etag = match how.as_str() {
+        "weak" => "W/\"1\"",
+        _ if changed => "\"2\"",
+        _ => "\"1\"",
+    };
+    let mut a = axum::response::Response::builder().status(match how.as_str() {
+        "whole" => 200,
+        "moved" => 302,
+        _ => 206,
+    });
+    if how == "moved" {
+        a = a.header("location", "/image/good");
+    }
+    if how != "untagged" {
+        a = a.header("etag", etag);
+    }
+    let said = if how == "other" { from + 1 } else { from };
+    a.header("content-range", format!("bytes {said}-{to}/256")).body(body[from..=to].to_vec().into()).unwrap()
+}
+
+fn album(base: &Playing) -> Vec<Playing> {
+    let one = |title: &str| Playing { title: title.into(), ..base.clone() };
+    let adult = witty::module::RatingValue { system: "us-tv".into(), value: "TV-MA".into() };
+    let next = Some(PlayRef { key: Some("station/7".into()), ..Default::default() });
+    vec![one("One"), Playing { rating: Some(adult), ..one("Adult") }, Playing { next, ..one("Three") }]
 }
 
 fn playing(ask: &PlayOpen) -> Result<Playing, Problem> {
@@ -53,6 +94,21 @@ fn playing(ask: &PlayOpen) -> Result<Playing, Problem> {
         Some("both") => Playing { next: Some(PlayRef { item: Some("1".into()), key: Some("a".into()), ..Default::default() }), ..base },
         Some("adult") => Playing { rating: Some(witty::module::RatingValue { system: "us-tv".into(), value: "TV-MA".into() }), ..base },
         Some("odd") => Playing { rating: Some(witty::module::RatingValue { system: "nowhere".into(), value: "?".into() }), ..base },
+        Some("now") => Playing {
+            live: Some(true),
+            now_playing: Some("/stations/7/now".into()),
+            ttl: Some(600),
+            renew: Some("/stations/7/fresh".into()),
+            ..base
+        },
+        Some("album") => Playing { title: "One".into(), queue: album(&base), start: Some(0), ..base },
+        Some("queue-start") => Playing { title: "One".into(), queue: album(&base), start: Some(3), ..base },
+        Some("queue-elsewhere") => {
+            let away = Playing { stream: "https://example.com/live".into(), ..base.clone() };
+            Playing { queue: vec![base.clone(), away], ..base }
+        }
+        Some("of-item") => Playing { keep: Some(true), item: Some("4".into()), ..base },
+        Some("of-hidden") => Playing { item: Some("2".into()), ..base },
         Some("film") => Playing { kind: PlayingKind::Video, ..base },
         Some(_) => return Err(Failure::Busy(Duration::from_secs(90)).into()),
         None => Playing { title: format!("Item {}", ask.item.as_deref().unwrap_or_default()), ..base },
@@ -69,7 +125,10 @@ async fn child() {
         .routes(
             Router::new()
                 .route("/stations/{id}/live", get(|| async { "sound" }))
+                .route("/stations/{id}/fresh", get(|| async { r#"{"kind":"music","stream":"/stations/8/live","title":"Station 7"}"# }))
+                .route("/stations/{id}/now", get(|| async { r#"{"title":"A song","subtitle":""}"# }))
                 .route("/pictures/{id}", get(|| async { "picture" }))
+                .route("/image/{how}", get(image))
                 .route("/me", get(|| async { "me" })),
         )
         .play(|_, ask| async move {
@@ -77,6 +136,13 @@ async fn child() {
             witty::log("warn", "scan", "a warning of a topic");
             witty::log("info", "", "a line of none");
             playing(&ask)
+        })
+        .command("wipe", |cx: Cx, r| async move { Ok(heard(&cx, &r)) })
+        .command("tidy", |cx: Cx, r| async move { Ok(heard(&cx, &r)) })
+        .event("user.limits.changed", |cx: Cx, e| async move {
+            let l = cx.limits_of(e.data["user"].as_str().unwrap_or_default()).await;
+            told(&format!("limits {:?} {}", l.max_age(), l.channel_off(PersonChannelsOff::Tuner)));
+            Ok(())
         })
         .job("later", |_: Cx, _| async { Err(Failure::Busy(Duration::from_secs(600)).into()) })
         .backup(|_| async {
@@ -103,8 +169,14 @@ fn permission(c: &str) -> Value {
 
 const ROUTES: &str = r#"{"openapi":"3.1.0","info":{"title":"Test","version":"1"},"paths":{
 "/stations/{id}/live":{"get":{"operationId":"stationLive","x-witty-auth":"ticket","parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"7"}],"responses":{"200":{"description":"Sound."}}}},
+"/stations/{id}/fresh":{"get":{"operationId":"stationFresh","x-witty-auth":"ticket","parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"7"}],"responses":{"200":{"description":"A new address."}}}},
+"/stations/{id}/now":{"get":{"operationId":"stationNow","x-witty-auth":"ticket","parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"7"}],"responses":{"200":{"description":"What plays."}}}},
 "/pictures/{id}":{"get":{"operationId":"picture","x-witty-auth":"ticket","parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"7"}],"responses":{"200":{"description":"A picture."}}}},
+"/image/{how}":{"get":{"operationId":"image","x-witty-auth":"host","parameters":[{"name":"how","in":"path","required":true,"schema":{"type":"string"},"example":"good"}],"responses":{"200":{"description":"The image."}}}},
 "/me":{"get":{"operationId":"me","x-witty-auth":"user","responses":{"200":{"description":"Me."}}}}}}"#;
+
+const SCREENS: &str = r#"{"sdui":9,"module":"test","commands":[
+{"op":"test:wipe","label":"Delete everything","reauth":true},{"op":"test:tidy","label":"Tidy"}]}"#;
 
 fn start(more: Value, change: impl FnOnce(Options) -> Options) -> (tempfile::TempDir, WittyHost) {
     let dir = tempfile::tempdir().unwrap();
@@ -114,7 +186,7 @@ fn start(more: Value, change: impl FnOnce(Options) -> Options) -> (tempfile::Tem
             .to_vec();
     permissions.push(json!({"capability":"containers","why":"The test needs it.","images":["example/emulator:1.2"],"engines":["podman"]}));
     let mut m = json!({"id":"test","name":"Test","version":"1.0.0-alpha","publisher":"someone","license":"MIT","status":"stable",
-        "api":"7","server":">=0.10.0-alpha","settings":"settings.json","http":"routes.json",
+        "api":"7","server":">=0.10.0-alpha","settings":"settings.json","http":"routes.json","ui":{"documents":["screens.json"]},
         "processes":{"main":{"limits":{"memory":"100MB","cpu":1}}},
         "data":{"backup":"library"},
         "views":{"map":{"root":"web","images":["https://tiles.example.org"],"imageSettings":["tiles"]}},
@@ -129,6 +201,7 @@ fn start(more: Value, change: impl FnOnce(Options) -> Options) -> (tempfile::Tem
         ("witty.json", m.to_string()),
         ("settings.json", settings.to_string()),
         ("routes.json", ROUTES.into()),
+        ("screens.json", SCREENS.into()),
         ("web/index.html", "<!doctype html><title>Map</title>".into()),
     ] {
         std::fs::write(dir.path().join(name), text).unwrap();
@@ -714,4 +787,321 @@ async fn a_second_sound_and_picture_are_held_to_the_items_files_too() {
         assert_eq!(refused(c.transcode(&ask(part.clone())).await), (501, "WM4061".into()), "{part}");
     }
     c.transcode(&ask(json!({"hdr": "keep"}))).await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_play_goes_through_its_queue_and_keeps_the_history_of_its_item() {
+    let (_d, h) = start(json!({}), |o| o);
+    let [alex, sam, _] = people();
+    // Sam doesn't hear of the one that is over Sam's limit, and the queue goes on past it.
+    for (who, titles) in [(&alex, vec!["One", "Adult", "Three"]), (&sam, vec!["One", "Three"])] {
+        let a = h.open_play(who, &key("album"), None).await.unwrap();
+        let mut heard = vec![h.play(&a.session).unwrap().title];
+        assert!(h.play_on(&a.session, false).await.unwrap().is_none(), "nothing came before");
+        for _ in 1..titles.len() {
+            let b = h.play_on(&a.session, true).await.unwrap().unwrap();
+            assert_eq!(b.session, a.session, "one session for the queue");
+            heard.push(h.play(&b.session).unwrap().title);
+        }
+        assert_eq!(heard, titles);
+        // Past its end it is what the last one says comes next.
+        let next = h.play_on(&a.session, true).await.unwrap().unwrap();
+        assert_eq!(h.play(&next.session).unwrap().key.as_deref(), Some("station/7"));
+        assert!(h.play(&a.session).is_none(), "the one before has ended");
+    }
+    for bad in ["queue-elsewhere", "queue-start"] {
+        assert_eq!(refused(h.open_play(&alex, &key(bad), None).await), (502, "WM4058".into()), "{bad}");
+    }
+
+    // A key whose history is an item's begins where that was left, and moves it.
+    let one = h.open_play(&alex, &key("of-item"), None).await.unwrap();
+    h.play_at(&one.session, 42.0).unwrap();
+    assert_eq!(h.open_play(&alex, &key("of-item"), None).await.unwrap().at, 42.0);
+    // Item 2 is over Sam's age limit, so a key that says it is that item's is too.
+    assert!(h.open_play(&alex, &key("of-hidden"), None).await.is_ok());
+    assert_eq!(refused(h.open_play(&sam, &key("of-hidden"), None).await).0, 404);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_play_says_what_plays_now_and_gets_new_addresses_while_it_is_allowed() {
+    let (_d, h) = start(json!({}), |o| o);
+    let [alex, ..] = people();
+    let a = h.open_play(&alex, &key("now"), None).await.unwrap();
+    let now = h.now_playing(&a.session).await.unwrap();
+    assert_eq!((now.title.as_deref(), now.subtitle.as_deref()), (Some("A song"), Some("")));
+    assert_eq!(h.play(&a.session).unwrap().title, "A song");
+    let b = h.renew_play(&a.session).await.unwrap();
+    assert!(b.stream.starts_with("/stations/8/live?ticket="), "the module said where: {}", b.stream);
+    h.stop_play(&a.session);
+    assert_eq!(refused(h.renew_play(&a.session).await).0, 404, "an ended session has no more addresses");
+    let a = h.open_play(&alex, &key("station/7"), None).await.unwrap();
+    let b = h.renew_play(&a.session).await.unwrap();
+    assert!(b.stream.starts_with("/stations/7/live?ticket=") && b.stream != a.stream, "a new ticket: {}", b.stream);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_rated_file_is_never_seen_by_a_profile_it_is_not_for() {
+    for slow in [false, true] {
+        let (dir, h) = start(json!({}), |o| o);
+        let c = h.client(None);
+        let sam = people()[1].clone();
+        let lib = c.create_library(&LibraryNew { name: "Shows".into(), kind: "music".into(), folder: Some(true) }).await.unwrap().id;
+        h.set_slow_scan(slow);
+        let file = dir.path().join("sound");
+        std::fs::write(&file, b"sound").unwrap();
+        let rated = |v: &str| RatingValue { system: "us-tv".into(), value: v.into() };
+        for (path, value) in [("adult.mp3", "TV-MA"), ("odd.mp3", "unheard of"), ("fine.mp3", "TV-G")] {
+            witty::files::write_from_rated(&c, &lib, path, &file, &rated(value)).await.unwrap();
+        }
+        h.finish_scans();
+        let all = || ListItemsParams { library: Some(lib.clone()), ..Default::default() };
+        assert_eq!(ids(&c, all()).await.len(), 3);
+        assert_eq!(h.client(Some(&sam)).list_items(&all()).await.unwrap().items.len(), 1, "slow: {slow}");
+        // An entry that takes the file in without a rating keeps the file's.
+        let taken = LibraryEntry { file: Some("adult.mp3".into()), ..entry("test://episode/1", "music", None) };
+        let id = c.put_library_items(&lib, &vec![taken]).await.unwrap().remove(0).id;
+        assert_eq!(refused(h.client(Some(&sam)).get_item(&id, &GetItemParams::default()).await).0, 404);
+        assert_eq!(refused(h.open_play(&sam, &item(&id), None).await).0, 404);
+        // Half a rating is no rating, and nothing is written.
+        let half = PutLibraryFileParams { rating: Some("TV-MA".into()), rating_system: None };
+        assert_eq!(refused(c.put_library_file(&lib, "half.mp3", &half, 1, axum::body::Body::from("x")).await).0, 400);
+        assert!(!h.library_folder(&lib).unwrap().join("half.mp3").exists());
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_person_s_file_goes_only_where_that_person_may_add_and_never_over_another() {
+    let (_d, h) = start(json!({}), |o| o);
+    let [alex, sam, robin] = people();
+    let folder = tempfile::tempdir().unwrap();
+    h.give_library_folder("103", folder.path()).unwrap();
+    let write = |who: Option<&Person>, path: &'static str| {
+        let c = h.client(who);
+        async move { witty::files::write(&c, "103", path, b"photo".to_vec()).await }
+    };
+    assert_eq!(refused(write(None, "a.jpg").await), (403, "WM4048".into()), "the module itself may not");
+    assert_eq!(refused(write(Some(&sam), "a.jpg").await), (403, "WM4048".into()));
+    h.let_add(&sam, "103", true);
+    write(Some(&sam), "a.jpg").await.unwrap();
+    assert_eq!(refused(write(Some(&sam), "a.jpg").await), (409, "WM4043".into()), "never over one that is there");
+    assert_eq!(refused(write(Some(&robin), "b.jpg").await), (403, "WM4048".into()));
+    write(Some(&alex), "b.jpg").await.unwrap();
+    let may = |who: Option<Person>| {
+        let c = h.client(who.as_ref());
+        async move { c.list_libraries().await.unwrap().libraries.into_iter().find(|l| l.id == "103").unwrap().may_add }
+    };
+    assert_eq!((may(Some(sam.clone())).await, may(Some(robin)).await, may(None).await), (Some(true), Some(false), None));
+    // Not for the module alone to take away, nor for a person who may add there no more.
+    assert_eq!(refused(h.client(None).delete_library_file("103", "a.jpg").await).0, 403);
+    h.let_add(&sam, "103", false);
+    assert_eq!(refused(h.client(Some(&sam)).delete_library_file("103", "a.jpg").await).0, 403);
+    assert_eq!(refused(write(Some(&sam), "c.jpg").await), (403, "WM4048".into()));
+    assert!(folder.path().join("a.jpg").exists());
+    h.client(Some(&alex)).delete_library_file("103", "a.jpg").await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn only_what_a_person_may_see_is_shared() {
+    let (_d, h) = start(json!({}), |o| o);
+    let [alex, sam, _] = people();
+    let all = |i: &[&str]| i.iter().map(ToString::to_string).collect::<Vec<_>>();
+    assert_eq!(h.shareable(&alex, &all(&["1", "2"])).unwrap().len(), 2);
+    assert_eq!(refused(h.shareable(&sam, &all(&["1", "2"]))).0, 404, "one that is hidden refuses them all");
+    assert_eq!(refused(h.shareable(&alex, &[])).0, 400);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_command_that_needs_the_password_runs_only_with_it() {
+    let (d, h) = start(json!({}), |o| o);
+    let [alex, ..] = people();
+    let ask = |name: &'static str, confirm: Option<Value>| {
+        let mut params = BTreeMap::from([("a".to_owned(), json!(1))]);
+        params.extend(confirm.map(|c| ("confirm".to_owned(), c)));
+        let (h, alex) = (h.clone(), alex.clone());
+        async move { h.command(Some(&alex), name, &CommandRequest { params, ..Default::default() }).await.map(|a| a.message) }
+    };
+    let needs = (403, "WM4062".to_owned());
+    assert_eq!(refused(ask("wipe", None).await), needs, "not without it");
+    for wrong in [json!({"password": "guess"}), json!({}), json!(true), json!(null), json!({"password": null}), json!(PASSWORD)] {
+        assert_eq!(refused(ask("wipe", Some(wrong.clone())).await), (403, "WM2011".into()), "{wrong}");
+    }
+    assert_eq!(ask("wipe", Some(json!({"password": PASSWORD}))).await.unwrap(), "true [\"a\"]", "it never gets the password");
+    // One that doesn't ask for it isn't confirmed, and never gets one that was sent all the same.
+    assert_eq!(ask("tidy", Some(json!({"password": PASSWORD}))).await.unwrap(), "false [\"a\"]");
+    // Nobody can be asked: no person, and no way to say that they confirmed it.
+    let nobody = CommandRequest { params: [("confirm".to_owned(), json!({"password": PASSWORD}))].into(), ..Default::default() };
+    assert_eq!(refused(h.command(None, "wipe", &nobody).await), (403, "WM2011".into()));
+    // When the file that says so can't be read, every command needs it.
+    std::fs::write(d.path().join("screens.json"), "{").unwrap();
+    assert_eq!(refused(ask("tidy", None).await), needs);
+
+    // An app on its own has no passwords, so it never runs there: not with a test's password either.
+    let (_d, h) = start(json!({}), |o| Options { app: true, ..o });
+    let r = CommandRequest { params: [("confirm".to_owned(), json!({"password": PASSWORD}))].into(), ..Default::default() };
+    let me = h.people().remove(0);
+    assert_eq!(refused(h.command(Some(&me), "wipe", &r).await).0, 403);
+    assert_eq!(refused(h.command(Some(&me), "wipe", &CommandRequest::default()).await), needs);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn hello_says_what_not_every_host_can() {
+    let (_d, h) = start(json!({}), |o| o.can(["share"]));
+    assert_eq!(h.client(None).hello().await.unwrap().can, ["share", "people"]);
+    let [alex, ..] = people();
+    let (_d, h) = start(json!({}), |o| Options { people: vec![alex], ..o });
+    assert!(h.client(None).hello().await.unwrap().can.is_empty(), "one person has nobody else to choose");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_page_s_play_action_of_a_key_becomes_one_of_streams() {
+    let (_d, h) = start(json!({}), |o| o);
+    let [alex, sam, _] = people();
+    let a = h.play_action(&alex, &Action::play_key("test", "now")).await.unwrap();
+    let s = a.as_stream().expect("an app can play it");
+    assert!(s.url.starts_with("/api/v2/modules/test/stations/7/live?ticket="), "{}", s.url);
+    assert_eq!(
+        (s.renew, s.now_playing),
+        (format!("/api/v2/playbacks/{}/renew", s.session), format!("/api/v2/playbacks/{}/now", s.session))
+    );
+    assert_eq!((s.ttl, s.live, s.cast), (600, true, false));
+    for (who, titles) in [(&alex, vec!["One", "Adult", "Three"]), (&sam, vec!["One", "Three"])] {
+        let a = h.play_action(who, &Action::play_key("test", "album")).await.unwrap();
+        let (list, start) = a.queued().expect("an app can play all of it");
+        let heard: Vec<_> = list.iter().map(|q| if let witty_screens::Queued::Stream(s) = q { s.title.as_str() } else { "" }).collect();
+        assert_eq!((heard, start), (titles, 0), "what the person may not play isn't in it");
+    }
+    assert_eq!(refused(h.play_action(&alex, &Action::play_key("other", "now")).await).0, 404);
+    assert_eq!(refused(h.play_action(&alex, &Action::play_key("test", "")).await).0, 400);
+    assert_eq!(refused(h.play_action(&sam, &Action::play_key("test", "adult")).await).0, 404);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_person_s_limits_are_the_module_s_own_and_right_after_they_change() {
+    let (_d, h) = start(json!({"events":{"subscribe":["user.limits.changed"]}}), |o| o);
+    h.process("").unwrap().acquire().await.unwrap();
+    let c = h.client(None);
+    h.change_limits("1", |p| p.limits = vec!["test.adult".into(), "other.secret".into(), "tester.secret".into()]).unwrap();
+    let l = c.get_user_limits("1").await.unwrap();
+    assert_eq!((l.limits.as_slice(), l.limited), (&["test.adult".to_owned()][..], true), "another module's is never named");
+    let alex = h.asked(Some(&people()[0]), "main", Duration::from_secs(1)).context.person.unwrap();
+    assert_eq!((alex.limits, alex.limited), (l.limits, true), "nor in who asks");
+    // Of another module's switch alone it says that there is a limit, and not which.
+    h.change_limits("1", |p| p.limits = vec!["other.secret".into()]).unwrap();
+    let l = c.get_user_limits("1").await.unwrap();
+    assert!(l.limits.is_empty() && l.limited);
+
+    h.change_limits("2", |p| (p.max_age, p.channels_off) = (Some(9), vec![PersonChannelsOff::Tuner])).unwrap();
+    let l = c.get_user_limits("2").await.unwrap();
+    assert_eq!((l.max_age, l.channels_off.as_slice(), l.limited), (Some(9), &[PersonChannelsOff::Tuner][..], true));
+    let said = h.data().join("db/told");
+    for _ in 0..500 {
+        if std::fs::read_to_string(&said).is_ok_and(|t| t.contains("limits Some(9) true")) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let told = std::fs::read_to_string(&said).unwrap();
+    assert!(told.contains("limits Some(9) true"), "the module sees the new ones when it hears of it: {told}");
+    // A kind of channel alone is a limit too.
+    h.change_limits("2", |p| (p.max_age, p.limits) = (None, vec![])).unwrap();
+    assert!(c.get_user_limits("2").await.unwrap().limited);
+
+    assert_eq!(refused(c.get_user_limits("nope").await), (404, "WM4001".into()));
+    let without = h.client_with(None, &["library.read".to_owned()]);
+    assert_eq!(refused(without.get_user_limits("2").await).0, 403, "users.read is needed");
+    let sam = people()[1].clone();
+    assert_eq!(refused(h.client(Some(&sam)).get_user_limits("1").await).0, 403, "a person who isn't an administrator can't ask");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn media_comes_from_a_route_that_answers_in_ranges_and_stays_the_same() {
+    let (_d, h) = start(json!({}), |o| o);
+    let [alex, sam, _] = people();
+    let ask = |more: Value| {
+        let mut all = json!({"item": "1", "profile": "auto", "media": {"container": "mpeg", "extents": [[0, 10, 20], [0, -1, 5], [0, 200, 56]]},
+            "route": {"operationId": "image", "path": {"how": "good"}}});
+        all.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        serde_json::from_value::<TranscodeRequest>(all).unwrap()
+    };
+    let c = h.client(None);
+    let session = c.transcode(&ask(json!({"length": 5.0}))).await.unwrap().session.unwrap();
+    assert_eq!(h.read_media(&session, 10, 3).await.unwrap(), [10, 11, 12]);
+    for how in ["whole", "moved", "weak", "untagged", "other", "nope/../good"] {
+        let r = c.transcode(&ask(json!({"route": {"operationId": "image", "path": {"how": how}}}))).await;
+        let good = how.contains('/');
+        // A value with a slash is one part of the path, so it is only a name the route doesn't know.
+        assert_eq!(r.is_ok(), good, "{how}");
+        if let Err(p) = r {
+            assert_eq!((p.status, p.code.as_str()), (502, "WM4063"), "{how}");
+        }
+    }
+    let past = json!({"extents": [[0, 200, 57]]});
+    let named = json!({"files": ["a.iso"], "extents": [[0, 0, 1]]});
+    let second = json!({"extents": [[1, 0, 1]]});
+    for (why, bad) in [
+        ("past the end", json!({"media": past})),
+        ("a file as well", json!({"media": named})),
+        ("another file", json!({"media": second})),
+        ("file as well", json!({"file": 0})),
+        ("no item", json!({"item": null})),
+        ("no media", json!({"media": null})),
+        ("up", json!({"route": {"operationId": "image", "path": {"how": ".."}}})),
+        ("an input as well", json!({"input": "a.mpg"})),
+    ] {
+        assert_eq!(refused(c.transcode(&ask(bad)).await).0, 400, "{why}");
+    }
+    let elsewhere = json!({"route": {"operationId": "https://example.com/a"}});
+    assert_eq!(refused(c.transcode(&ask(elsewhere)).await).0, 404, "only a route of the module's own");
+    // The item says who may see it: 2 is over Sam's age.
+    assert_eq!(refused(h.client(Some(&sam)).transcode(&ask(json!({"item": "2"}))).await).0, 404);
+    h.client(Some(&alex)).transcode(&ask(json!({"item": "2"}))).await.unwrap();
+
+    // It changes while it plays: the session ends, and says why.
+    std::fs::create_dir_all(h.data().join("files")).unwrap();
+    std::fs::write(h.data().join("files/changed"), "").unwrap();
+    assert_eq!(refused(h.read_media(&session, 10, 3).await), (502, "WM4063".into()));
+    assert!(!h.sessions().contains(&session));
+    let ended = h.record().since(0).into_iter().filter(|e| e.data["type"] == "transcode.ended").map(|e| e.data["data"].clone());
+    assert_eq!(ended.collect::<Vec<_>>(), [json!({"session": session, "reason": "source"})]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_warm_session_is_one_like_any_other() {
+    let (_d, h) = start(json!({}), |o| o);
+    let c = h.client(None);
+    let ask = |more: Value| {
+        let mut all = json!({"item": "1", "profile": "auto", "warm": true});
+        all.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        serde_json::from_value::<TranscodeRequest>(all).unwrap()
+    };
+    let session = c.transcode(&ask(json!({}))).await.unwrap().session.unwrap();
+    assert_eq!((h.session_warm(&session), h.sessions().len()), (Some(true), 1), "it counts");
+    assert_eq!(refused(c.transcode(&ask(json!({"still": true}))).await).0, 400);
+    assert_eq!(h.end_idle_sessions(std::time::Instant::now() + Duration::from_secs(120)), 1, "nobody asked for it");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_module_changes_the_kind_of_its_own_items_alone() {
+    let scan = json!({"extends": {"scan": {"process": "main", "libraryKinds": ["movies"], "itemKinds": ["show", "album"]}}});
+    let (_d, h) = start(scan, |o| o.identified(&["1", "3"]).admin_kind("3"));
+    let c = h.client(None);
+    let to = |kind: &str| serde_json::from_value::<ItemPatch>(json!({"kind": kind, "title": "New"})).unwrap();
+    assert_eq!(refused(c.update_item("2", &to("show")).await), (403, "WM4009".into()), "not one it identified");
+    let other = h.client_as_module("another", &["library.write".into()]);
+    assert_eq!(refused(other.update_item("1", &to("show")).await), (403, "WM4009".into()));
+    assert_eq!(refused(c.update_item("1", &to("episode")).await), (400, "WM4064".into()), "not one it declared");
+    assert_eq!(refused(c.update_item("3", &to("show")).await), (409, "WM4065".into()), "an administrator's stays");
+    assert!(serde_json::from_value::<ItemPatch>(json!({"kind": "hologram"})).is_err(), "never guessed");
+    let one = c.get_item("1", &GetItemParams::default()).await.unwrap();
+    assert_eq!((one.kind.as_str(), one.title.as_str()), ("movie", "Sample film one"), "what is refused changes nothing");
+
+    // Music is off for them: what it is now is what counts.
+    h.change_limits("1", |p| p.kinds_off = vec![witty::module::PersonKindsOff::Music]).unwrap();
+    let alex = people()[0].clone();
+    let ask: TranscodeRequest = serde_json::from_value(json!({"item": "1", "profile": "auto"})).unwrap();
+    h.client(Some(&alex)).transcode(&ask).await.unwrap();
+    assert_eq!(c.update_item("1", &to("album")).await.unwrap().kind, "album");
+    assert_eq!(refused(h.client(Some(&alex)).transcode(&ask).await), (403, "WM4013".into()));
+    let told = h.record().since(0).into_iter().filter(|e| e.data["type"] == "library.item.changed").count();
+    assert_eq!(told, 1, "once, and it goes into one library.items.changed");
 }

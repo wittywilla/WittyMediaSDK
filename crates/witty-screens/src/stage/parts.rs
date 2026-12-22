@@ -164,7 +164,12 @@ impl<'d> Pen<'_, 'd> {
         if !self.drawing() {
             return all;
         }
-        let least: Vec<f32> = heads.iter().map(|c| self.wide(&Self::head_words(c), "caption") + 2.0 * pad).collect();
+        // One that can be sorted by has room for its arrow, so that sorting moves no column.
+        let mut head = |c: &&Props| {
+            let arrow = if c.contains_key("action") { " \u{2193}" } else { "" };
+            self.wide(&format!("{}{arrow}", c.text("label")), "caption") + 2.0 * pad
+        };
+        let least: Vec<f32> = heads.iter().map(&mut head).collect();
         let mut want = least.clone();
         let mut ends = 0.0f32;
         for c in n.children.iter().take(MEASURED) {

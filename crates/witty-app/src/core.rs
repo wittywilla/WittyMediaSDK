@@ -10,6 +10,7 @@ use crate::{
     event::{Event, Events, Note},
     own, paths,
     play::Running,
+    queue::Line,
     visit::Visits,
 };
 use axum::{
@@ -123,6 +124,8 @@ pub(crate) struct Core {
     pub visits: Visits,
     /// What the module plays in the app's own player, by session.
     pub running: Mutex<HashMap<String, Running>>,
+    /// The queue that goes on when a view of the module's closes, or waits to be gone on with.
+    pub line: Mutex<Option<Line>>,
     /// What the live sections of the pages that were opened follow, and when it last happened.
     topics: Mutex<HashMap<String, f64>>,
     /// Where the person stopped in each book.
@@ -248,6 +251,7 @@ impl App {
             notes: Mutex::new(notes),
             cursors: Mutex::default(),
             running: Mutex::default(),
+            line: Mutex::default(),
             topics: Mutex::default(),
             news: broadcast::channel(256).0,
             waiting: Mutex::default(),
@@ -347,13 +351,31 @@ impl App {
         });
     }
 
-    /// What an address in a page gives: a picture (`/api/app/picture/…`) or what the module serves itself
-    /// (`/api/v2/modules/…`), read as the person. `headers` may ask for a range. Addresses of the web
+    /// What an address in a page gives: a picture (`/api/app/picture/…`), a page or a picture of a
+    /// [`Book`](crate::Book), or what the module serves itself (`/api/v2/modules/…`), read as the person. `headers` may ask for a range. Addresses of the web
     /// aren't the app's: get those yourself.
     pub async fn get(&self, address: &str, headers: &HeaderMap) -> Result<Response<Body>, Problem> {
         self.0.get(address, headers).await
     }
+
+    /// Reads all of what [`get`](Self::get) gives: a picture an app draws itself.
+    pub async fn read(&self, address: &str) -> Result<Vec<u8>, Problem> {
+        let answer = self.0.get(address, &HeaderMap::new()).await?;
+        if !answer.status().is_success() {
+            return Err(Problem::new(
+                answer.status().as_u16(),
+                "WM4001",
+                "It can't be read",
+                format!("the answer was {}", answer.status()),
+            ));
+        }
+        let bytes = axum::body::to_bytes(answer.into_body(), MOST_READ).await;
+        bytes.map(Into::into).map_err(|e| Problem::unreachable(e.to_string()))
+    }
 }
+
+/// The most bytes [`App::read`] takes: a scanned page can be large.
+const MOST_READ: usize = 64 << 20;
 
 /// The module's screens, with the app's own pages beside them.
 fn screens(setup: &Setup, notes: &mut Vec<String>) -> ModuleSet {
@@ -679,6 +701,11 @@ impl Core {
             let made = self.host.image_url("", &self.me, &item, kind, width)?;
             let ticket = crate::visit::split(&made).1.remove("ticket").ok_or_else(gone)?;
             let (kind, bytes) = self.host.picture(&item, &ticket)?;
+            let r = Response::builder().header(header::CONTENT_TYPE, kind).body(Body::from(bytes));
+            return r.map_err(|e| Problem::mismatch(e.to_string()));
+        }
+        if path.starts_with("/api/reader/") || address.starts_with("data:image/") {
+            let (kind, bytes) = crate::book::picture(self, address).await?;
             let r = Response::builder().header(header::CONTENT_TYPE, kind).body(Body::from(bytes));
             return r.map_err(|e| Problem::mismatch(e.to_string()));
         }

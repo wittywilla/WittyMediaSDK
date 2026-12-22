@@ -16,7 +16,7 @@ use std::sync::Arc;
 
 pub use parley;
 use parley::fontique::Blob;
-use parley::{FontContext, FontFamily, FontWeight, Layout, LayoutContext, LineHeight, StyleProperty};
+use parley::{FontContext, FontFamily, FontStyle, FontWeight, Layout, LayoutContext, LineHeight, StyleProperty};
 use witty_screens::scene::{Family, TextMeasure, TextSize, TextStyle};
 
 /// The family every app draws with.
@@ -43,6 +43,7 @@ struct Key {
     line: u32,
     weight: u16,
     family: Family,
+    italic: bool,
     width: u32,
     lines: u32,
 }
@@ -94,6 +95,7 @@ impl Text {
             line: style.line.to_bits(),
             weight: style.weight,
             family: style.family,
+            italic: style.italic,
             width: width.to_bits(),
             lines,
         };
@@ -124,6 +126,9 @@ impl Text {
         builder.push_default(FontFamily::named(style.family.font()));
         builder.push_default(if style.line > 0.0 { LineHeight::Absolute(style.line) } else { LineHeight::FontSizeRelative(1.3) });
         builder.push_default(StyleProperty::FontWeight(FontWeight::new(style.weight.into())));
+        if style.italic {
+            builder.push_default(StyleProperty::FontStyle(FontStyle::Italic));
+        }
         let mut layout = builder.build(text);
         layout.break_all_lines(width.is_finite().then_some(width));
         layout
@@ -168,7 +173,7 @@ mod tests {
     use super::*;
 
     fn style(size: f32) -> TextStyle {
-        TextStyle { size, line: size * 1.3, weight: 400, family: Family::Body }
+        TextStyle { size, line: size * 1.3, weight: 400, family: Family::Body, italic: false }
     }
 
     #[test]
