@@ -383,6 +383,8 @@ impl Core {
             user_name: self.me.name.clone(),
             server_name: self.name.clone(),
             modules: vec![self.setup.manifest.id.clone(), own::MODULE.into()],
+            // The app is its one person's own, and no switch is off for an administrator.
+            switches_on: self.setup.manifest.declares.parental.iter().map(|n| format!("{}.{}", self.setup.manifest.id, n.id)).collect(),
             library_kinds: shelf.libraries.iter().map(|l| l.kind.clone()).collect::<std::collections::BTreeSet<_>>().into_iter().collect(),
             flags: flags.into_iter().map(|(k, v)| (k.to_owned(), v)).collect(),
             now: jiff::Timestamp::now().to_zoned_datetime(zone),
