@@ -50,11 +50,6 @@ impl ScanBytes {
         }
     }
 
-    /// Whether it has no bytes.
-    pub fn is_empty(&self) -> bool {
-        self.len() == 0
-    }
-
     /// At most `most` bytes from `from` on.
     pub fn read(&self, from: usize, most: usize) -> std::io::Result<Vec<u8>> {
         match self {
@@ -132,6 +127,16 @@ fn item_id(library: &str, key: &str) -> String {
     format!("{library}-{}", short_hash(key))
 }
 
+/// The answer for a part that a file of `len` bytes doesn't have.
+fn not_there(len: u64) -> Response {
+    let why = format!("the file has {len} bytes, and the part asked for isn't among them");
+    let mut r = Problem::new(416, "WM3002", "The request doesn't match the contract", why).into_response();
+    if let Ok(v) = header::HeaderValue::from_str(&format!("bytes */{len}")) {
+        r.headers_mut().insert(header::CONTENT_RANGE, v);
+    }
+    r
+}
+
 /// The part of `len` bytes a request's `Range` asks for: `Ok(None)` for all of it (no range, or one
 /// that isn't of bytes), `Ok(Some((first, last)))` for one part, and the 416 answer for a part that
 /// isn't there.
@@ -141,7 +146,7 @@ pub fn span(h: &HeaderMap, len: u64) -> Result<Option<(u64, u64)>, Response> {
     };
     let (from, to) = r.split_once('-').unwrap_or((r, ""));
     if len == 0 {
-        return Err((StatusCode::RANGE_NOT_SATISFIABLE, [(header::CONTENT_RANGE, "bytes */0")]).into_response());
+        return Err(not_there(0));
     }
     let (from, to) = match (from.parse::<u64>(), to.parse::<u64>()) {
         (Ok(f), Ok(t)) => (f, t.min(len - 1)),
@@ -150,7 +155,7 @@ pub fn span(h: &HeaderMap, len: u64) -> Result<Option<(u64, u64)>, Response> {
         _ => (1, 0),
     };
     if from > to || from >= len {
-        return Err((StatusCode::RANGE_NOT_SATISFIABLE, [(header::CONTENT_RANGE, format!("bytes */{len}"))]).into_response());
+        return Err(not_there(len));
     }
     Ok(Some((from, to)))
 }

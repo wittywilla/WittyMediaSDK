@@ -238,7 +238,9 @@ async fn child() {
         })
         .event("library.removed", |cx: Cx, e| async move {
             cx.host().put_store("removed", &Default::default(), &StorePut { value: e.data }).await.map(drop)
-        });
+        })
+        .event("library.item.added", |_, _| async { Ok(()) })
+        .event("library.items.changed", |_, _| async { Ok(()) });
     let _ = m.run().await;
 }
 
@@ -337,7 +339,12 @@ fn start_with(more: Value, files: &[(&str, String)], change: impl FnOnce(&mut Op
         "extends":{"jobs":[{"id":"tidy","label":"Tidy","process":"main","byHand":true}],
             "checks":[{"id":"up","label":"Is it up","process":"main"}]},
         "events":{"subscribe":["user.deleted"],"emit":[{"type":"done","schema":"done.json"}]}});
-    m.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+    // "+permissions" are added to the test's own; anything else replaces what is there.
+    let mut more = more.as_object().unwrap().clone();
+    if let Some(Value::Array(extra)) = more.remove("+permissions") {
+        m["permissions"].as_array_mut().unwrap().extend(extra);
+    }
+    m.as_object_mut().unwrap().extend(more);
     // A helper process answers the socket nat, and may be given the library an administrator supplies.
     let helper = m["processes"].get("helper").is_some();
     let mut routes: Value = serde_json::from_str(&routes).unwrap();
@@ -349,12 +356,6 @@ fn start_with(more: Value, files: &[(&str, String)], change: impl FnOnce(&mut Op
         routes["paths"]["/nat"] = json!({"get": {"operationId": "nat", "x-witty-auth": "user", "x-witty-socket": true, "x-witty-process": "helper", "responses": {"204": {}}}});
     }
     let routes = routes.to_string();
-    // "+permissions" are added to the test's own; anything else replaces what is there.
-    let mut more = more.as_object().unwrap().clone();
-    if let Some(Value::Array(extra)) = more.remove("+permissions") {
-        m["permissions"].as_array_mut().unwrap().extend(extra);
-    }
-    m.as_object_mut().unwrap().extend(more);
     if native {
         m["native"] = json!("native.json");
         m["permissions"].as_array_mut().unwrap().push(ask("native.run"));

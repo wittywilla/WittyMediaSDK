@@ -342,8 +342,6 @@ async fn screens(State(d): Shared, Path(at): Path<BTreeMap<String, String>>, mut
     editor.oneshot(r).await.into_response()
 }
 
-/// key in the address is what lets it in, and it can reach nothing but its own files.
-
 #[cfg(test)]
 mod tests {
     use super::*;

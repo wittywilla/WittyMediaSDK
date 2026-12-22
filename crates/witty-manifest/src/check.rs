@@ -2207,7 +2207,7 @@ mod tests {
     fn a_program_of_its_own_may_say_how_it_is_built() {
         let with = |programs: Value| {
             module(json!({"permissions": [{"capability": "programs", "why": "Runs games.", "programs": programs}],
-                "build": {"runner": {"kind": "cargo", "main": "runner"}}}))
+                "build": {"runner": {"kind": "rust", "main": "runner"}}}))
         };
         assert_eq!(codes(with(json!(["runner", "main"])).path()), Vec::<String>::new());
         assert_eq!(codes(with(json!(["main"])).path()), ["WM1005 /build/runner"]);

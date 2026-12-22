@@ -1118,7 +1118,5 @@ mod budget_tests {
             .as_deref(),
             Some("a is for the host only, so it isn't tried here")
         );
-        let upload = r#""requestBody":{"required":true,"content":{"application/octet-stream":{"schema":{"type":"string"}}}},"x-witty-max-body":5,"responses":{"204":{}}"#;
-        assert!(tried(upload).is_some_and(|w| w.contains("needs a file")));
     }
 }

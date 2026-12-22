@@ -39,3 +39,6 @@ A module asks for these in `permissions`, each with the reason an administrator 
 | `reactions.write` | medium | Record that a person liked or disliked an item, or take that back. | 7.0 |
 | `tasks` | low | Show a task on the server's Tasks page with its progress and result, and be told when an administrator cancels it. | 7.0 |
 | `native.userLibrary` | high | Load one library file an administrator supplies, chosen in the module's settings, in its helper processes. Opt-in: an administrator turns it on by itself, and the module asks for it as optional. Consent says: "A library you supply, at your own risk." | 7.0 |
+| `files.writeBeside` | medium | Write, read and delete small files beside an item, such as a sheet or a description, only under the names the module lists in beside. It changes only files it wrote itself. | 7.0 |
+| `media.read.direct` | high | For a helper process only: ask for the path of an item's file or folder, and open it directly, read-only, with a native library such as a disc reader. Opt-in: an administrator has to grant it. | 7.0 |
+| `diagnose` | medium | Look at a folder or file an administrator picks for a diagnose, read-only and for that task only, and report what it finds on the Tasks page. | 7.0 |

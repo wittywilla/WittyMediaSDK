@@ -130,7 +130,8 @@ A value of the type: string.
 | `optional` | boolean | no | The module works without it; the admin may refuse it and still install. |
 | `hosts` | list of string | no | For network: every host name reached. *.example.com allows its subdomains. |
 | `any` | `true` | no | For network: any host. Shown in red at consent. |
-| `programs` | list of string | no | For programs: the programs it starts, from the host's tools ("tool:ffmpeg") or in the package (a path). |
+| `programs` | list of string | no | For programs: the programs it starts. One of the host's tools ("tool:ffmpeg"); one of the module's own processes by its name, to start that program again as a child; or another program of the package by its name, which witty builds as it does a process (a cargo binary of that name, or build), or which is there under bundled/&lt;os>-&lt;arch>/. listTools gives where each is. |
+| `programLimits` | names to object | no | For programs: what one run of a program may use, by its name in programs. A program with limits here is measured and held to them by itself, with what it starts, and isn't counted in the limits of the process that started it: over its memory, only that run is ended (WM5012), and the process that started it sees it end. A program without them counts as its process. |
 | `devices` | list of string | no | For devices: device classes. |
 | `features` | list of [featureName](#featurename) | no | For features.provide and features.use: the feature names. |
 | `ports` | list of object | no | For network.listen.lan, and for network with any: the ports the module may bind on the home network, as ranges, each with the reason an administrator reads. At most 4 ranges and 1024 ports in all. A server's administrator may move a range, so the module reads the ports it was given from the grants (GET /v1/grants). The sandbox lets the module bind exactly these, and no other port. |

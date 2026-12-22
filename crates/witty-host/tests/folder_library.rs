@@ -178,8 +178,8 @@ async fn a_file_of_a_folder_library_is_streamed_from_the_disk_in_parts() {
     // A part past the end is 416; a file of the disc by its path.
     let mut range = HeaderMap::new();
     range.insert(header::RANGE, format!("bytes={}-", all.len()).parse().unwrap());
-    let r = c.read_item_file(&big.id, 0, &ReadItemFileParams::default(), range).await.unwrap();
-    assert_eq!(r.status(), 416);
+    let r = c.read_item_file(&big.id, 0, &ReadItemFileParams::default(), range).await.unwrap_err();
+    assert_eq!((r.status, r.code.as_str()), (416, "WM3002"), "{r}");
     let disc = c.list_items(&ListItemsParams { library: Some(id), q: Some("game".into()), ..Default::default() }).await.unwrap().items;
     let q = ReadItemFileParams { path: Some("disc/DISC.BIN".into()), ..Default::default() };
     let r = c.read_item_file(&disc[0].id, 0, &q, HeaderMap::new()).await.unwrap();

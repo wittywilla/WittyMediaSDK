@@ -35,13 +35,13 @@
         "audit",
         "native.run",
         "scans.read",
+        "reactions.read",
+        "reactions.write",
         "tasks",
         "native.userLibrary",
         "files.writeBeside",
         "media.read.direct",
-        "diagnose",
-        "reactions.read",
-        "reactions.write"
+        "diagnose"
       ]
     }
   },
