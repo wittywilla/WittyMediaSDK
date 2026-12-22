@@ -521,7 +521,8 @@ mod tests {
     async fn a_new_module_has_nothing_wrong() {
         let (_t, d) = door();
         let s = d.studio.state();
-        assert_eq!(s["problems"], json!([]));
+        let wrong: Vec<_> = s["problems"].as_array().unwrap().iter().filter(|p| p["severity"] != "info").collect();
+        assert!(wrong.is_empty(), "a note may be there, such as that it is unfinished: {wrong:?}");
         assert_eq!((&s["manifest"]["id"], &s["manifest"]["name"]), (&json!("hello"), &json!("A \"q\"")));
     }
 }

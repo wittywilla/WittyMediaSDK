@@ -88,13 +88,14 @@ const TABS = {
 }
 
 function problems(list) {
-  if (!list.length) return el('p', { className: 'good' }, 'Nothing is wrong.')
-  return list.map((p) =>
+  const fine = list.some((p) => p.severity !== 'info') ? [] : [el('p', { className: 'good' }, 'Nothing is wrong.')]
+  // A note, such as that the module is unfinished, is nothing wrong.
+  return fine.concat(list.map((p) =>
     el('div', { className: 'card' },
-      el('strong', { className: p.severity === 'error' ? 'bad' : 'warn' }, `${p.code} `),
+      el('strong', { className: { error: 'bad', info: 'quiet' }[p.severity] ?? 'warn' }, `${p.code} `),
       p.message,
       el('div', { className: 'quiet' }, [p.file, p.line && `line ${p.line}`, p.pointer].filter(Boolean).join(' · ')),
-      p.fix && el('div', {}, p.fix)))
+      p.fix && el('div', {}, p.fix))))
 }
 
 const mb = (b) => (b === undefined || b === null ? '' : `${(b / 1048576).toFixed(1)} MB`)
