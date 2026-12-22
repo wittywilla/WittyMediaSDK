@@ -1182,8 +1182,10 @@ impl crate::scene::Theme {
     /// What a page is drawn with out of a worked-out theme.
     pub fn of(t: &ThemeData) -> Self {
         use crate::scene::Colour;
+        let colours = t.colours.iter().filter_map(|(k, v)| Some((k.clone(), Colour::parse(v)?))).collect();
         Self {
-            colours: t.colours.iter().filter_map(|(k, v)| Some((k.clone(), Colour::parse(v)?))).collect(),
+            roles: crate::scene::roles_of(&colours),
+            colours,
             shape: t.shape.each().iter().map(|(k, v)| ((*k).to_owned(), *v as f32)).collect(),
             weights: t.type_tokens.weights.clone(),
         }

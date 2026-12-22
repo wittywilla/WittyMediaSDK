@@ -93,7 +93,7 @@ pub struct Theme {
     /// body, medium, strong and heading to a font weight.
     pub weights: BTreeMap<String, u16>,
     /// What each component's colour roles come to in this theme, worked out when it is made.
-    roles: HashMap<&'static str, HashMap<&'static str, Colour>>,
+    pub(crate) roles: HashMap<&'static str, HashMap<&'static str, Colour>>,
 }
 
 impl Theme {
@@ -151,7 +151,7 @@ impl Theme {
 
 /// Each component's colour roles in a theme's colours: what the catalogue's tokens name, and what
 /// the theme has for each.
-fn roles_of(colours: &BTreeMap<String, Colour>) -> HashMap<&'static str, HashMap<&'static str, Colour>> {
+pub(crate) fn roles_of(colours: &BTreeMap<String, Colour>) -> HashMap<&'static str, HashMap<&'static str, Colour>> {
     catalogue::catalogue()
         .components
         .iter()
