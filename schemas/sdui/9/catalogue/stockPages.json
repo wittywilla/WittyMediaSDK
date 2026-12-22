@@ -478,7 +478,7 @@
     "id": "manage-channels",
     "kind": "custom",
     "title": "Module channels",
-    "icon": "refresh",
+    "icon": "plug",
     "description": "Administrators: which builds modules get: one channel for all of them, and each module's own. Opened at /manage/channels.",
     "sections": [
       {
@@ -548,7 +548,7 @@
     "id": "manage-channel",
     "kind": "custom",
     "title": "Module channel",
-    "icon": "refresh",
+    "icon": "plug",
     "description": "Administrators: which builds one module gets, or that it follows the choice for all modules. Opened at /manage/channel/{item}.",
     "sections": [
       {
