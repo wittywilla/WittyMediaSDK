@@ -307,6 +307,19 @@ fn start(more: Value, change: impl FnOnce(&mut Options)) -> (tempfile::TempDir, 
     start_with(more, &[], change)
 }
 
+/// A module whose screens file a server would refuse for its size isn't started, and is told which it is.
+#[tokio::test]
+async fn a_module_with_too_large_a_screens_file_is_not_started() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("screens.json"), " ".repeat(witty_screens::limits::MODULE_BYTES + 1)).unwrap();
+    let manifest = serde_json::from_value(json!({"id": "test", "name": "Test", "version": "1.0.0-alpha", "publisher": "someone",
+        "license": "MIT", "status": "stable", "api": "7", "server": ">=0.10.0-alpha", "ui": {"documents": ["screens.json"]}}));
+    let started = WittyHost::start(Options::new(dir.path(), manifest.unwrap(), None, BTreeMap::new()));
+    let refused = started.err().expect("it is refused");
+    assert_eq!(refused.code, "WM5015");
+    assert!(refused.detail.contains("screens.json"));
+}
+
 /// Starts it with more files in its folder. A `native.json` makes the module ask for native.run.
 fn start_with(more: Value, files: &[(&str, String)], change: impl FnOnce(&mut Options)) -> (tempfile::TempDir, WittyHost) {
     let dir = tempfile::tempdir().unwrap();

@@ -277,6 +277,8 @@ pub(crate) struct Renderer<'a> {
     pub(crate) ctx: &'a RenderContext<'a>,
     page: &'a Page,
     pub(crate) l: Rc<Layout>,
+    /// The repeated sections whose list couldn't be told, and why when that is for people to read.
+    broken: HashMap<String, Option<String>>,
     /// The data sections that arrived filled so far, and those whose source was asked.
     eager: usize,
     asked: usize,
@@ -665,6 +667,7 @@ impl<'a> Renderer<'a> {
             l: Rc::default(),
             eager: 0,
             asked: 0,
+            broken: HashMap::new(),
             clock: false,
             waiting: 0,
             sort: None,
@@ -743,6 +746,14 @@ impl<'a> Renderer<'a> {
             }
             let found = if rep.over == "items" { self.each_item(rep, limit) } else { resolver.each(&rep.over, &rep.kinds, limit) };
             let found = or_missing(found)?;
+            // What it is repeated over can't be told: the page says so in its place, not nothing.
+            if let Err(words) = found {
+                if !matches!(s.component.as_str(), "Tab" | "Widget" | "ListItem") {
+                    self.broken.insert(s.id.clone(), words);
+                    out.push(Instance { sec: s, id: s.id.clone(), each: Some(Each::default()) });
+                }
+                continue;
+            }
             // Repeated over nothing at all, a section that has something to say then says it once.
             if found.as_ref().is_ok_and(Vec::is_empty) && s.props.text("empty") == "message" {
                 out.push(Instance { sec: s, id: s.id.clone(), each: Some(Each::default()) });
@@ -1007,6 +1018,10 @@ impl<'a> Renderer<'a> {
         }
         let mut n = Node { component: s.component.clone(), id: self.unique_id(&at.id), ..Node::default() };
         self.scope(&mut n, &s.scope);
+        if let Some(words) = self.broken.get(&s.id).filter(|_| nothing(at.each.as_ref())).cloned() {
+            self.broke(&mut n, at, words);
+            return Ok(Some(n));
+        }
         let outer = std::mem::take(&mut self.waiting);
         let drawn = self.draw(&mut n, at, depth)?;
         n.live = self.live(s, &n.id);
@@ -2444,6 +2459,23 @@ impl<'a> Renderer<'a> {
             }
         }
         None
+    }
+
+    /// Makes a node say that its section couldn't be loaded, whatever it would have been, with a button
+    /// that asks for the page again: there is no one list to ask for the rest of.
+    fn broke(&self, n: &mut Node, at: &Instance<'_>, words: Option<String>) {
+        n.component = "Shelf".into();
+        self.failed(n, 0, words);
+        n.props.remove("more");
+        let again = json!({"label": self.word("tryAgain"), "action": Action::command("refresh", "")});
+        n.props.insert("emptyAction".into(), again);
+        let title = at.sec.props.text("title");
+        if !title.contains("{each}") {
+            let title = self.fill(title, at.each.as_ref(), Some(&at.sec.source));
+            if !title.is_empty() {
+                n.props.insert("title".into(), truncate(&title, self.l.text_limits.title).into());
+            }
+        }
     }
 
     /// Marks a section whose source failed: where to try again from `offset`, and why when that is for people to read.

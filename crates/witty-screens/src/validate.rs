@@ -1424,7 +1424,7 @@ impl Validator<'_> {
         self.theme(ui);
         let counts = [
             ("pages", ui.pages.len(), limits::MODULE_PAGES),
-            ("sources", ui.sources.len(), 64),
+            ("sources", ui.sources.len(), limits::MODULE_SOURCES),
             ("components", ui.components.len(), 64),
             ("commands", ui.commands.len(), limits::MODULE_COMMANDS),
             ("navigation", ui.navigation.len(), 16),

@@ -822,7 +822,8 @@ impl<'d> Pen<'_, 'd> {
             _ if failed => {
                 let url = p.object("more").map_or("", |m| m.text("url"));
                 let retry = Action::command("section.retry", "").with("node", self.node.id.clone()).with("url", url);
-                Some(press(self.word("tryAgain").into(), (!url.is_empty()).then_some(Cow::Owned(retry))))
+                let action = if url.is_empty() { p.object("emptyAction").and_then(action_of) } else { Some(Cow::Owned(retry)) };
+                Some(press(self.word("tryAgain").into(), action))
             }
             Some(a) => Some(press(text_of(a, "label"), action_of(a))),
             None => None,

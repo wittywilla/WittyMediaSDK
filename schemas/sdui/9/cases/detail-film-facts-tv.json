@@ -250,7 +250,7 @@
                   "id": "stop",
                   "label": "Stop",
                   "action": {
-                    "kind": "command",
+                    "type": "command",
                     "op": "task.cancel",
                     "item": "t"
                   }

@@ -44,6 +44,8 @@ pub mod limits {
     pub const MODULE_PAGES: usize = 96;
     /// The commands one module adds.
     pub const MODULE_COMMANDS: usize = 256;
+    /// The data sources one module adds.
+    pub const MODULE_SOURCES: usize = 128;
 }
 
 /// How much an [`Issue`] matters.

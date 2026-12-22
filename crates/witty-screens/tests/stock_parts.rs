@@ -135,3 +135,40 @@ fn a_cover_with_focus_is_brought_to_the_middle() {
         }
     }
 }
+
+/// A server that answers nothing: every question fails.
+struct Mute;
+
+impl Resolver for Mute {
+    fn items(&self, _: &SourceRequest) -> Result<SourceResult, SourceError> {
+        Err(SourceError::Failed("not yet".into()))
+    }
+    fn each(&self, _: &str, _: &[String], _: usize) -> Result<Vec<Each>, SourceError> {
+        Err(SourceError::Failed("not yet".into()))
+    }
+    fn subject(&self) -> Result<Item, SourceError> {
+        Err(SourceError::Failed("not yet".into()))
+    }
+    fn seasons(&self, _: &str) -> Result<Vec<Item>, SourceError> {
+        Err(SourceError::Failed("not yet".into()))
+    }
+    fn facets(&self, _: &str, _: &[String]) -> Result<Vec<Facet>, SourceError> {
+        Err(SourceError::Failed("not yet".into()))
+    }
+}
+
+/// A library whose source isn't answered says that it couldn't be loaded, never that it is empty,
+/// and offers to try again; so does a row for each category when the categories can't be told.
+#[test]
+fn what_is_not_answered_is_never_shown_as_empty() {
+    for (id, section) in [("library-games-tv", "all"), ("library-films-shelves-tv", "category"), ("library-films-shelves-tv", "studios")] {
+        let c = case(id);
+        let modules = c.input.modules();
+        let ctx = witty_screens::RenderContext { resolver: Some(&Mute), ..c.input.context(&modules) };
+        let doc = render(&c.input.page, &ctx).unwrap();
+        let n = node(&doc.root, section).unwrap_or_else(|| panic!("{id} has no {section}"));
+        assert_eq!(n.state, "error", "{id}: {section}");
+        assert!(n.props.contains_key("more") || n.props.contains_key("emptyAction"), "{id}: {section} can be tried again");
+        assert!(!serde_json::to_string(&doc).unwrap().contains("No games here."));
+    }
+}

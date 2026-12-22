@@ -45,12 +45,18 @@ impl Renderer<'_> {
     }
 
     /// The first item of a section's source; `None` when it has none or it failed.
-    fn one(&mut self, at: &Instance<'_>) -> Result<Option<Item>, RenderError> {
+    fn one(&mut self, n: &mut Node, at: &Instance<'_>) -> Result<Option<Item>, RenderError> {
         if at.sec.source_type().is_empty() {
             return Ok(None);
         }
         self.eager += 1;
-        Ok(or_missing(self.ask(&at.sec.source, at.each.as_ref(), 0, 1))?.ok().and_then(|(res, _)| res.items.into_iter().next()))
+        match or_missing(self.ask(&at.sec.source, at.each.as_ref(), 0, 1))? {
+            Ok((res, _)) => Ok(res.items.into_iter().next()),
+            Err(words) => {
+                self.broke(n, at, words);
+                Ok(None)
+            }
+        }
     }
 
     fn heading(&self, n: &mut Node, at: &Instance<'_>) {
@@ -217,7 +223,7 @@ impl Renderer<'_> {
         let mut value = p.num("value").map(|v| v / max);
         if !at.sec.source_type().is_empty() {
             // Nothing is in progress: there is nothing to show.
-            let Some(it) = self.one(at)? else { return Ok(false) };
+            let Some(it) = self.one(n, at)? else { return Ok(n.state == "error") };
             if label.is_empty() {
                 label = it.title;
             }
@@ -257,7 +263,7 @@ impl Renderer<'_> {
         let mut button = self.link(p).map(|a| (p.text("buttonLabel").to_owned(), a));
         if !at.sec.source_type().is_empty() {
             // Nothing to know: there is nothing to show.
-            let Some(it) = self.one(at)? else { return Ok(false) };
+            let Some(it) = self.one(n, at)? else { return Ok(n.state == "error") };
             title = if title.is_empty() { it.title } else { title };
             text = if text.is_empty() { it.overview } else { text };
             tone(n, &it.tone);
@@ -291,7 +297,7 @@ impl Renderer<'_> {
         let (mut text, mut label) = (self.fill(p.text("text"), each, None), self.fill(p.text("label"), each, None));
         let mut link = self.fill(p.text("link"), each, None);
         if !at.sec.source_type().is_empty() {
-            let Some(it) = self.one(at)? else { return Ok(false) };
+            let Some(it) = self.one(n, at)? else { return Ok(n.state == "error") };
             text = it.title;
             label = if label.is_empty() { it.subtitle } else { label };
             link = if it.link.is_empty() { link } else { it.link };
@@ -323,7 +329,7 @@ impl Renderer<'_> {
         let mut label = self.fill(p.text("label"), each, None);
         let mut until = self.fill(p.text("until"), each, None).trim().parse::<i64>().unwrap_or(0);
         if !at.sec.source_type().is_empty() {
-            let Some(it) = self.one(at)? else { return Ok(false) };
+            let Some(it) = self.one(n, at)? else { return Ok(n.state == "error") };
             until = it.at;
             label = if label.is_empty() { it.title } else { label };
         }

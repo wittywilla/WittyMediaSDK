@@ -10,7 +10,9 @@ use std::{path::Path, sync::LazyLock};
 use witty_diag::{Code, Diagnostic, position};
 use witty_schemas::Validator;
 use witty_schemas::{compile, mismatches};
-use witty_screens::{Document, ModuleSet, ModuleUi, Page, Severity, VERSION, catalogue::stock_page, validate_module, validate_page};
+use witty_screens::{
+    Document, ModuleSet, ModuleUi, Page, Severity, VERSION, catalogue::stock_page, limits, validate_module, validate_page,
+};
 
 /// What an SDUI file holds.
 #[derive(Debug, Clone, PartialEq)]
@@ -86,6 +88,11 @@ pub fn read(path: &str, text: &str, declared: Declared) -> (Option<File>, Vec<Di
         Value::Object(m) if m.contains_key("sections") => (&PAGE, "page"),
         _ => return one(Diagnostic::new(&codes::KIND, "This isn't a module's SDUI file, a page or a rendered document.").at(path, "")),
     };
+    if kind == "module" && text.len() > limits::MODULE_BYTES {
+        let why =
+            format!("This file is {} KB. A module's screens file is at most {} KB.", text.len().div_ceil(1024), limits::MODULE_BYTES >> 10);
+        return one(Diagnostic::new(&codes::SIZE, why).at(path, ""));
+    }
     let key = if kind == "document" { "version" } else { "sdui" };
     let sdui = v.get(key).and_then(Value::as_u64);
     if kind != "page" && sdui.is_some_and(|n| n != u64::from(VERSION)) {
