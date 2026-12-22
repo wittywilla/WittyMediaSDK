@@ -5,7 +5,7 @@
 //! scene that draws it does too; a failed section's retry button asks again.
 
 use witty_screens::canned::Case;
-use witty_screens::scene::{Paint, RoughMeasure, Scene, Theme, View, Window};
+use witty_screens::scene::{Paint, RoughMeasure, Scene, Theme, Towards, View, Window};
 use witty_screens::words::word;
 use witty_screens::{Document, Stage, render};
 
@@ -122,6 +122,15 @@ fn a_long_overview_opens_and_closes() {
         assert!(texts(&drawn).iter().any(|t| t == word), "no {word}");
         let said = drawn.access.iter().find(|a| a.part == "overview").unwrap();
         assert_eq!(said.expanded, Some(word == "Weniger anzeigen"));
+        // A screen reader has all of it, folded or not.
+        let read = drawn.access.iter().find(|a| a.part == "overviewText").unwrap();
+        assert!(read.label.chars().count() > 1000, "{}", read.label);
+        // A remote gets to the button, and on down from it to what is under the header.
+        let at = drawn.stops.iter().position(|s| s.part == "overview").unwrap();
+        let view = View::default();
+        assert_eq!(drawn.next(drawn.next(at, Towards::Up, &view).unwrap(), Towards::Down, &view), Some(at));
+        let below = drawn.next(at, Towards::Down, &view).expect("a way down");
+        assert_ne!(drawn.stops[below].node, drawn.stops[at].node);
         (action.to, stage.height)
     };
     let (id, closed) = height(&doc, "Mehr lesen");

@@ -1614,6 +1614,8 @@ impl<'d> Pen<'_, 'd> {
         }
         let long = self.measure.measure(text, &self.style("body"), r.w, OVERVIEW_LINES + 1).lines > OVERVIEW_LINES;
         let h = self.text(text, "body", "text", r, if open { u32::MAX } else { OVERVIEW_LINES }, Align::Start);
+        // All of it is read out, also while only its first lines are seen.
+        self.say("overviewText", "text", text, Rect { h, ..r }, None, None);
         if !long {
             return gap + h;
         }
