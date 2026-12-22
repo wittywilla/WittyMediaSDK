@@ -16,6 +16,12 @@ serde_json.workspace = true
 witty-webview.workspace = true
 wry = "0.58"
 
+# An iPhone's or iPad's own batteries, for a page that is a game (see `battery`).
+[target.'cfg(target_os = "ios")'.dependencies]
+objc2-foundation = "0.3"
+objc2-game-controller = { version = "0.3", features = ["GCController", "GCDevice", "GCDeviceBattery"] }
+objc2-ui-kit = { version = "0.3", features = ["UIDevice"] }
+
 [target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies]
 gtk = "0.19"
 

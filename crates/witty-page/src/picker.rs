@@ -178,11 +178,15 @@ pub(crate) fn draw(
 
     let all = Rect::new(0.0, 0.0, width, height);
     let shade = Paint::Box { fill: Fill::Solid(Rgba([0, 0, 0, 150])), radius: 0.0, border: None };
-    scene.push(&format!("{PICKER}/{OUTSIDE}"), all, None, shade).action = control(OUTSIDE.into());
+    let outside = scene.push(&format!("{PICKER}/{OUTSIDE}"), all, None, shade);
+    outside.action = control(OUTSIDE.into());
+    outside.access = Some(Access::new(Role::Button, "Close"));
     let box_ = Rect::new(x, y, wide, high);
     let ground = Paint::Box { fill: Fill::Solid(theme.card), radius: size * 0.8, border: Some((1.0, border)) };
     // Pressing the card itself does nothing, so that only what is outside it closes it.
-    scene.push(&format!("{PICKER}/card"), box_, None, ground).action = control(String::new());
+    let backing = scene.push(&format!("{PICKER}/card"), box_, None, ground);
+    backing.action = control(String::new());
+    backing.access = Some(Access::hidden());
     let several = card.items.iter().any(|item| matches!(item, Item::Choice { on: Some(_), .. }));
     let holder = NodeId::of(&format!("{PICKER}/list"));
     if !card.title.is_empty() {

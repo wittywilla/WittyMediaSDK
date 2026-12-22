@@ -17,6 +17,7 @@ mod connect;
 mod disc;
 mod looks;
 mod search;
+mod sharing;
 pub mod views;
 pub use connect::{Challenge, DEVICE_CODE, DEVICE_PIN, MADE_CODE, REDEEM_CODE};
 use tiny_http::{Header, Method, Request, Response, Server, StatusCode};
@@ -101,6 +102,11 @@ struct State {
     downloads_off: AtomicBool,
     /// Once set, the profile may not play games.
     games_off: AtomicBool,
+    /// Once set, the server lets nobody make share links.
+    sharing_off: AtomicBool,
+    /// The share links there are, and how many were ever made.
+    shares: Mutex<Vec<Value>>,
+    shares_made: AtomicU64,
     /// Milliseconds the film waits between its pieces, so that a download can be stopped half way.
     throttle_ms: AtomicU64,
     /// What `Range` said at each request of the film.
@@ -573,6 +579,11 @@ impl Mock {
         self.state.games_off.store(off, Ordering::Relaxed);
     }
 
+    /// Turns share links off on the server, or on again.
+    pub fn sharing_off(&self, off: bool) {
+        self.state.sharing_off.store(off, Ordering::Relaxed);
+    }
+
     /// Turns downloads off for every profile, or on again.
     pub fn downloads_off(&self, off: bool) {
         self.state.downloads_off.store(off, Ordering::Relaxed);
@@ -732,7 +743,8 @@ fn account_json(name: &str) -> Value {
         _ => "adult",
     };
     json!({"id": format!("made-up-{name}"), "name": name, "role": role,
-        "hasPassword": !matches!(name, KIDS | GUEST), "twoFactor": name == TWO_FACTOR, "createdAt": "2026-01-01T00:00:00Z"})
+        "hasPassword": !matches!(name, KIDS | GUEST), "twoFactor": name == TWO_FACTOR, "showUsername": true,
+        "createdAt": "2026-01-01T00:00:00Z"})
 }
 
 fn signed_in_as(name: &str) -> Value {
@@ -1015,6 +1027,7 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
         _ if remote::handles(path) => remote::answer(request, path, state),
         _ if looks::handles(path) => looks::answer(request, path, query, state),
         _ if account::handles(path) => account::answer(request, path, state, me == NAME),
+        _ if sharing::handles(path) => sharing::answer(request, path, state, me),
         _ if views::handles(path) => views::answer(request, path, state),
         _ if search::handles(path) => search::answer(request, path, query, state, me),
         _ if connect::handles(path) => connect::answer(request, path, state),
@@ -1043,6 +1056,7 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
             }
             say(request, 201, &signed_in_as(&name));
         }
+        "/api/v2/module-routes" if get => module_routes(request),
         "/api/v2/menu" => {
             let asked: Value = body(&mut request, state);
             state.bodies.lock().unwrap().push(("menu".to_owned(), asked.clone()));
@@ -1553,4 +1567,21 @@ fn pattern(path: &str, width: u32, height: u32) -> Vec<u8> {
     writer.write_image_data(&pixels).expect("writing to memory");
     writer.finish().expect("writing to memory");
     out
+}
+
+/// Made-up routes of made-up pages, with a tag so that a second asking is answered 304.
+fn module_routes(request: Request) {
+    const TAG: &str = "\"routes-1\"";
+    if request.headers().iter().any(|header| header.field.equiv("If-None-Match") && header.value.as_str() == TAG) {
+        return reply(request, 304, "", Vec::new());
+    }
+    let body = json!({"modules": [{"id": "wittytv", "routes": [
+        {"pattern": "/sample/live", "page": "wittytv", "params": {"item": "?find"}},
+        {"pattern": "/sample/live/tune/{key}", "page": "sample-tune", "params": {"key": "{key}", "from": "?from", "to": "?to"}},
+    ]}]});
+    let header = |name: &str, value: &str| Header::from_bytes(name.as_bytes(), value.as_bytes()).unwrap();
+    let response = Response::from_string(body.to_string())
+        .with_header(header("Content-Type", "application/json"))
+        .with_header(header("ETag", TAG));
+    let _ = request.respond(response);
 }

@@ -381,6 +381,24 @@ impl Mock {
         id
     }
 
+    /// Someone else comes into the room.
+    pub fn party_joins(&self, room: &str, who: &str) {
+        let mut rooms = self.state.party.rooms.lock().unwrap();
+        if let Some(room) = rooms.iter_mut().find(|one| one.id == room) {
+            let user = format!("account-{who}");
+            room.members.push(Member { id: who.into(), user, name: who.into(), state: "ready", heard: Vec::new() });
+            room.tell();
+        }
+    }
+
+    /// Someone else leaves the room, by their seat (`host` for who [`Mock::party_room`] put there).
+    pub fn party_leaves(&self, room: &str, seat: &str) {
+        let mut rooms = self.state.party.rooms.lock().unwrap();
+        if let Some(room) = rooms.iter_mut().find(|one| one.id == room) {
+            room.remove(seat, None);
+        }
+    }
+
     /// Someone else in the room asks this of it, as a member of it would.
     pub fn party_command(&self, room: &str, command: &Value) {
         let mut rooms = self.state.party.rooms.lock().unwrap();

@@ -80,6 +80,8 @@ fn grid_in_mut(node: &mut Node) -> Option<&mut Node> {
 /// A route with another left edge: what else its query says stays, and so does what the page now asks for that the shift
 /// doesn't say (such as the words the channels are found by).
 pub fn shifted(shift: &str, page: &str, at: &str) -> String {
+    // A guide that doesn't say moves on its own address.
+    let shift = if shift.is_empty() { page } else { shift };
     let (path, own) = shift.split_once('?').unwrap_or((shift, ""));
     let (page_path, asked) = page.split_once('?').unwrap_or((page, ""));
     let name = |pair: &str| pair.split('=').next().unwrap_or_default().to_owned();
@@ -128,7 +130,7 @@ impl Page {
     pub fn grid(&self) -> Option<Grid> {
         let node = self.grid_node()?;
         let p = &node.props;
-        let shift = p.object("shift").map(|shift| shift.text_or("to", "/tv")).unwrap_or("/tv");
+        let shift = p.object("shift").map(|shift| shift.text_or("to", "")).unwrap_or("");
         Some(Grid {
             start: p.int("start", 0),
             end: p.int("end", 0),
@@ -136,6 +138,16 @@ impl Page {
             shift: shift.to_owned(),
             node: node.id.clone(),
         })
+    }
+
+    /// The first address under this one that a control of the page goes to.
+    pub fn link_under(&self, under: &str) -> Option<String> {
+        fn find<'a>(node: &'a Node, under: &str) -> Option<&'a str> {
+            let own = node.action.as_ref().map(|action| action.to.as_str());
+            let to = [own, Some(node.props.text("to"))].into_iter().flatten().find(|to| to.starts_with(under));
+            to.or_else(|| node.children.iter().find_map(|child| find(child, under)))
+        }
+        find(&self.document().root, under).map(str::to_owned)
     }
 
     /// The programme a node of the scene is.
@@ -290,9 +302,9 @@ mod tests {
 
     #[test]
     fn a_step_in_time_keeps_what_the_page_was_asked_for() {
-        assert_eq!(shifted("/tv", "/tv", "1800"), "/tv?at=1800");
-        assert_eq!(shifted("/tv", "/tv?find=news&at=now", "3600"), "/tv?find=news&at=3600");
-        assert_eq!(shifted("/tv?set=1", "/tv?set=2&at=5", "now"), "/tv?set=1&at=now");
-        assert_eq!(shifted("/tv", "/elsewhere?find=news", "now"), "/tv?at=now");
+        assert_eq!(shifted("/grid", "/grid", "1800"), "/grid?at=1800");
+        assert_eq!(shifted("/grid", "/grid?find=news&at=now", "3600"), "/grid?find=news&at=3600");
+        assert_eq!(shifted("/grid?set=1", "/grid?set=2&at=5", "now"), "/grid?set=1&at=now");
+        assert_eq!(shifted("/grid", "/elsewhere?find=news", "now"), "/grid?at=now");
     }
 }

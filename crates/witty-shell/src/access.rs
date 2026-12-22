@@ -12,7 +12,8 @@ const ANNOUNCER: Id = Id(u64::MAX);
 pub fn unnamed(scene: &Scene) -> Vec<NodeId> {
     let named = |node: &witty_scene::Node| node.access.as_ref().is_some_and(|access| !access.label.trim().is_empty());
     let used = |node: &witty_scene::Node| node.focus.is_some() || node.action.is_some();
-    scene.nodes.iter().filter(|node| used(node) && !named(node)).map(|node| node.id).collect()
+    let hidden = |node: &witty_scene::Node| node.access.as_ref().is_some_and(|access| access.hidden);
+    scene.nodes.iter().filter(|node| used(node) && !named(node) && !hidden(node)).map(|node| node.id).collect()
 }
 
 /// What the announcer should hold to say `words` after it held `before`. A screen reader only speaks what changed, so
@@ -89,6 +90,9 @@ pub fn tree(scene: &Scene, scale: f32, focused: Option<NodeId>) -> TreeUpdate {
             }
             None => continue,
         };
+        if access.hidden {
+            continue;
+        }
         let mut spoken = Node::new(says(access.role));
         if access.selected {
             spoken.set_selected(true);
@@ -114,8 +118,8 @@ pub fn tree(scene: &Scene, scale: f32, focused: Option<NodeId>) -> TreeUpdate {
                 spoken.set_numeric_value_step(step);
             }
         }
-        // Errors are said when they appear, but wait their turn.
-        if access.role == Role::Alert {
+        // Errors and states are said when they appear or change, but wait their turn.
+        if matches!(access.role, Role::Alert | Role::Status) {
             spoken.set_live(Live::Polite);
         }
         // A heading that doesn't say how deep it is, is the page's own.

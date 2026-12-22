@@ -29,6 +29,8 @@ const SLOP: f64 = 10.0;
 const NOTCH: f32 = 60.0;
 /// How far a finger has to go sideways, over what scrolls nowhere, to be a swipe, in points.
 const SWIPE: f32 = 48.0;
+/// How near the left edge a swipe has to start to mean Back, in points.
+const EDGE: f64 = 28.0;
 /// The height of a TV, in points.
 const TV: (f64, f64) = (1920.0, 1080.0);
 /// What a TV may cut off at the sides, and at the top and bottom. Apple TV says so itself; the rest don't.
@@ -112,9 +114,11 @@ pub fn run(
         key_pads: crate::key_pads::KeyPads::default(),
         #[cfg(target_os = "android")]
         pads_told: None,
+        #[cfg(any(target_os = "android", target_os = "macos"))]
+        senses_motion: false,
         #[cfg(any(target_os = "ios", target_os = "tvos"))]
         pads_seen: Vec::new(),
-        #[cfg(any(target_os = "ios", target_os = "tvos"))]
+        #[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
         apple_pads: crate::apple_pads::ApplePads::default(),
         fingers: Vec::new(),
         power_read: None,
@@ -204,9 +208,11 @@ struct Shell {
     /// How many controllers there were when the system was last asked about them, and when that was.
     #[cfg(target_os = "android")]
     pads_told: Option<(usize, Instant)>,
+    #[cfg(any(target_os = "android", target_os = "macos"))]
+    senses_motion: bool,
     #[cfg(any(target_os = "ios", target_os = "tvos"))]
     pads_seen: Vec<crate::Held>,
-    #[cfg(any(target_os = "ios", target_os = "tvos"))]
+    #[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
     apple_pads: crate::apple_pads::ApplePads,
     /// The fingers a game took when they went down: the rest of what they do is its own.
     fingers: Vec<u64>,
@@ -375,6 +381,8 @@ impl Shell {
         if let (Some((dark, _colours)), Some(window)) = (ask.dark, &self.window) {
             use winit::window::Theme;
             window.set_theme(Some(if dark { Theme::Dark } else { Theme::Light }));
+            #[cfg(target_os = "macos")]
+            tint_title_bar(window.as_ref(), _colours[0]);
             #[cfg(windows)]
             {
                 use winit::platform::windows::{Color, WindowExtWindows};
@@ -437,15 +445,35 @@ impl Shell {
         for rumble in ask.rumble {
             self.pads.rumble(rumble);
         }
+        #[cfg(target_os = "macos")]
+        if let Some(sense) = ask.sense {
+            self.apple_pads.sense(sense);
+            self.senses_motion = sense.motion;
+        }
         #[cfg(target_os = "android")]
         for rumble in ask.rumble {
             use winit::platform::android::ActiveEventLoopExtAndroid;
             self.key_pads.each(|device, held| {
                 if let Some(device) = device.filter(|_| held.id == rumble.pad) {
-                    let strength = rumble.strong.max(rumble.weak);
-                    crate::android_pads::shake(event_loop.android_app(), device.into_raw(), strength, rumble.ms);
+                    let (app, id) = (event_loop.android_app(), device.into_raw());
+                    crate::android_pads::shake(app, id, rumble.strong, rumble.weak, rumble.ms);
                 }
             });
+        }
+        #[cfg(target_os = "android")]
+        if let Some(sense) = ask.sense {
+            use winit::platform::android::ActiveEventLoopExtAndroid;
+            if let Some(share) = sense.light {
+                self.key_pads.each(|device, _| {
+                    if let Some(device) = device {
+                        crate::android_pads::light(event_loop.android_app(), device.into_raw(), share);
+                    }
+                });
+            }
+            if self.senses_motion && !sense.motion {
+                crate::android_pads::rest(event_loop.android_app());
+            }
+            self.senses_motion = sense.motion;
         }
         #[cfg(any(target_os = "ios", target_os = "tvos"))]
         {
@@ -640,6 +668,12 @@ impl Shell {
     /// Turns the system's text input on while a text field has focus.
     fn type_here(&self) {
         let typing = self.wants_keyboard && self.field().is_some();
+        #[cfg(any(target_os = "ios", target_os = "tvos"))]
+        if typing
+            && let (Some(window), Some(field)) = (&self.window, self.field())
+        {
+            crate::capitals::set(window.as_ref(), self.app.plain_typing(field));
+        }
         if let Some(window) = &self.window {
             #[expect(deprecated, reason = "the replacement needs a cursor, which fields don't have yet")]
             window.set_ime_allowed(typing);
@@ -931,7 +965,15 @@ impl Shell {
         let plays = self.app.plays();
         self.pads.whole(plays);
         if plays {
-            let held = self.pads.held();
+            #[cfg_attr(not(target_os = "macos"), expect(unused_mut, reason = "only a Mac adds to them"))]
+            let mut held = self.pads.held();
+            // The same controllers in the same order, as the two readers both find them.
+            #[cfg(target_os = "macos")]
+            if self.senses_motion {
+                for (pad, other) in held.iter_mut().zip(self.apple_pads.read()) {
+                    pad.motion = other.motion;
+                }
+            }
             if self.play(Input::Pads(held), event_loop) {
                 self.pads.take();
                 return;
@@ -1144,6 +1186,12 @@ impl Shell {
                     && let Some(on) = press.on
                     && self.tell(Event::Swiped(on), event_loop)
                 {
+                    return;
+                }
+                // In from the left edge is one step back, as a phone's own swipe is.
+                let from_edge = press.start.x / self.scale() < EDGE;
+                if along > 0.0 && from_edge && self.app.goes_back() {
+                    self.tell(Event::Back, event_loop);
                     return;
                 }
                 self.tell(if along < 0.0 { Event::Right } else { Event::Left }, event_loop);
@@ -1713,15 +1761,42 @@ impl ApplicationHandler for Shell {
         {
             crate::android_pads::listen(self.app.plays());
             let moved = crate::android_pads::moved();
-            if !moved.is_empty() {
+            let motion = self.senses_motion && self.app.plays();
+            if !moved.is_empty() || motion {
                 for (device, axes) in moved {
                     self.key_pads.moved(Some(winit::event::DeviceId::from_raw(device)), axes);
                 }
                 self.tell_pads(event_loop);
+                if motion {
+                    use winit::platform::android::ActiveEventLoopExtAndroid;
+                    self.key_pads.each(|device, held| {
+                        if let Some(device) = device {
+                            held.motion = crate::android_pads::motion(event_loop.android_app(), device.into_raw());
+                        }
+                    });
+                }
                 let held = self.key_pads.all();
                 self.play(Input::Pads(held), event_loop);
             }
         }
+        // While movement is read, the sensors are asked as often as the module takes it.
+        #[cfg(target_os = "android")]
+        let held = if self.senses_motion && self.app.plays() {
+            let next = Instant::now() + Duration::from_millis(16);
+            Some(held.map_or(next, |held| held.min(next)))
+        } else {
+            held
+        };
+        // While movement is read, a Mac's controllers are asked as often as the module takes it.
+        #[cfg(target_os = "macos")]
+        let held = if self.senses_motion && self.app.plays() {
+            self.controllers(event_loop);
+            let next = Instant::now() + Duration::from_millis(16);
+            Some(held.map_or(next, |held| held.min(next)))
+        } else {
+            self.apple_pads.rest();
+            held
+        };
         // A game that starts or stops says how controllers are to be read.
         #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
         self.pads.whole(self.app.plays());
@@ -1779,4 +1854,19 @@ mod tests {
         moving.scrolling = true;
         assert_eq!((moving.holds_until(), moving.held(start + HOLD)), (None, None));
     }
+}
+
+/// The Mac's title bar takes the page's background: it is made see-through over a window of that colour, and its words
+/// follow the light or dark that the window already has. Linux has no way to colour a title bar it draws itself.
+#[cfg(target_os = "macos")]
+fn tint_title_bar(window: &dyn winit::window::Window, ground: witty_scene::Rgba) {
+    use raw_window_handle::RawWindowHandle;
+    let Ok(handle) = window.window_handle() else { return };
+    let RawWindowHandle::AppKit(handle) = handle.as_raw() else { return };
+    // SAFETY: winit gives the window's own view, which lives as long as the window, and this is the main thread.
+    let view: &objc2_app_kit::NSView = unsafe { handle.ns_view.cast().as_ref() };
+    let Some(window) = view.window() else { return };
+    let [r, g, b, _] = ground.0.map(|part| f64::from(part) / 255.0);
+    window.setTitlebarAppearsTransparent(true);
+    window.setBackgroundColor(Some(&objc2_app_kit::NSColor::colorWithSRGBRed_green_blue_alpha(r, g, b, 1.0)));
 }

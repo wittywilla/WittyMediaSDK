@@ -6,7 +6,7 @@ use std::sync::{Mutex, PoisonError};
 
 use accesskit_android::jni::{
     self, Env, JValue, errors::Result as Jni, jni_sig, jni_str,
-    objects::{JObject, JString},
+    objects::{JClass, JFloatArray, JObject, JString},
 };
 use winit::platform::android::activity::AndroidApp;
 use winit_android::sticks::{Axes, HEARD};
@@ -91,24 +91,65 @@ pub(crate) fn describe(app: &AndroidApp, id: i64, held: &mut Held) {
     }
 }
 
-/// Shakes a controller: Android has one strength for both motors.
-pub(crate) fn shake(app: &AndroidApp, id: i64, strength: f32, ms: u32) {
-    let shaken = with_java(app, |env, _| {
-        let Some(device) = device(env, id)? else { return Ok(()) };
-        let Some(vibrator) = vibrator(env, &device)? else { return Ok(()) };
-        let strength = (strength.clamp(0.0, 1.0) * 255.0) as i32;
-        if strength == 0 || ms == 0 {
-            env.call_method(&vibrator, jni_str!(jni = jni, "cancel"), jni_sig!(jni = jni, "()V"), &[])?;
-            return Ok(());
-        }
-        let class = env.find_class(jni_str!(jni = jni, "android/os/VibrationEffect"))?;
-        let sig = jni_sig!(jni = jni, "(JI)Landroid/os/VibrationEffect;");
-        let how = [JValue::Long(i64::from(ms)), JValue::Int(strength)];
-        let effect = env.call_static_method(class, jni_str!(jni = jni, "createOneShot"), sig, &how)?.l()?;
-        let sig = jni_sig!(jni = jni, "(Landroid/os/VibrationEffect;)V");
-        env.call_method(&vibrator, jni_str!(jni = jni, "vibrate"), sig, &[(&effect).into()]).map(drop)
+const CLASS: &str = "com.wittywilla.wittymediaclient.next.Controllers";
+
+/// The app's own class for what takes more than a call or two.
+fn controllers<T>(app: &AndroidApp, then: impl FnOnce(&mut Env, &JClass) -> Jni<T>) -> Jni<T> {
+    with_java(app, |env, activity| {
+        // This thread has only the system's loader; the activity has the app's.
+        let sig = jni_sig!(jni = jni, "()Ljava/lang/ClassLoader;");
+        let loader = env.call_method(activity, jni_str!(jni = jni, "getClassLoader"), sig, &[])?.l()?;
+        let name = env.new_string(CLASS)?;
+        let sig = jni_sig!(jni = jni, "(Ljava/lang/String;)Ljava/lang/Class;");
+        let found = env.call_method(&loader, jni_str!(jni = jni, "loadClass"), sig, &[(&name).into()])?.l()?;
+        let class = env.cast_local::<JClass>(found)?;
+        then(env, &class)
+    })
+}
+
+/// Shakes a controller's two motors.
+pub(crate) fn shake(app: &AndroidApp, id: i64, strong: f32, weak: f32, ms: u32) {
+    let shaken = controllers(app, |env, class| {
+        let how = [JValue::Int(id as i32), JValue::Float(strong), JValue::Float(weak), JValue::Int(ms.min(60_000) as i32)];
+        env.call_static_method(class, jni_str!(jni = jni, "rumble"), jni_sig!(jni = jni, "(IFFI)V"), &how).map(drop)
     });
     if let Err(error) = shaken {
         log::info!("A controller doesn't shake: {error}");
+    }
+}
+
+/// Sets a controller's light.
+pub(crate) fn light(app: &AndroidApp, id: i64, share: f32) {
+    let lit = controllers(app, |env, class| {
+        let how = [JValue::Int(id as i32), JValue::Float(share)];
+        env.call_static_method(class, jni_str!(jni = jni, "light"), jni_sig!(jni = jni, "(IF)V"), &how).map(drop)
+    });
+    if let Err(error) = lit {
+        log::info!("A controller's light can't be set: {error}");
+    }
+}
+
+/// How a controller is moved: acceleration in g and turning in degrees a second.
+pub(crate) fn motion(app: &AndroidApp, id: i64) -> Option<([f32; 3], [f32; 3])> {
+    controllers(app, |env, class| {
+        let sig = jni_sig!(jni = jni, "(I)[F");
+        let told = env.call_static_method(class, jni_str!(jni = jni, "motion"), sig, &[JValue::Int(id as i32)])?.l()?;
+        if told.is_null() {
+            return Ok(None);
+        }
+        let mut now = [0.0; 6];
+        env.cast_local::<JFloatArray>(told)?.get_region(env, 0, &mut now)?;
+        Ok(Some(([now[0], now[1], now[2]], [now[3], now[4], now[5]])))
+    })
+    .unwrap_or_default()
+}
+
+/// Stops the sensors of every controller.
+pub(crate) fn rest(app: &AndroidApp) {
+    let rested = controllers(app, |env, class| {
+        env.call_static_method(class, jni_str!(jni = jni, "rest"), jni_sig!(jni = jni, "()V"), &[]).map(drop)
+    });
+    if let Err(error) = rested {
+        log::info!("Controllers' sensors weren't stopped: {error}");
     }
 }

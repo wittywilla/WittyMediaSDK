@@ -45,11 +45,14 @@ struct Film {
     texture: Texture,
     width: u32,
     height: u32,
+    /// The size of the frames it is made from.
+    frame: (u32, u32),
     serial: u64,
     /// What the frames are turned into colour from, when they aren't plain RGBA.
     source: Option<Source>,
     /// The two eyes it mixes, if any: a change converts the frame again, even when it is paused.
     anaglyph: Option<crate::Eyes>,
+    effects: Option<crate::Effects>,
 }
 
 /// A picture the GPU has.
@@ -166,10 +169,16 @@ impl Gpu {
             }
             return;
         };
+        let effects = video.placement.effects;
+        // With effects the picture is made at the size it has on the screen, not at the frame's.
+        let (width, height) = effects.map_or((video.width, video.height), |e| {
+            (e.out[0].clamp(1, limit.min(4096)), e.out[1].clamp(1, limit.min(4096)))
+        });
         let convert = Layout::needs_conversion(&video);
         let layout = Layout::of(&video);
         let same = |film: &Film| {
-            (film.width, film.height) == (video.width, video.height)
+            (film.width, film.height) == (width, height)
+                && film.frame == (video.width, video.height)
                 && film.source.as_ref().map(Source::layout) == convert.then_some(layout)
                 && film.anaglyph == video.placement.anaglyph
         };
@@ -179,7 +188,7 @@ impl Gpu {
             }
             self.next += 1;
             let id = TextureId(self.next);
-            let texture = create(device, video.width, video.height, convert);
+            let texture = create(device, width, height, convert);
             self.bindings.insert(id, texture.create_view(&TextureViewDescriptor::default()));
             let source = convert.then(|| {
                 let converter = self.converter.get_or_insert_with(|| Converter::new(device));
@@ -188,12 +197,18 @@ impl Gpu {
             self.video = Some(Film {
                 id,
                 texture,
-                width: video.width,
-                height: video.height,
+                width,
+                height,
+                frame: (video.width, video.height),
                 serial: 0,
                 source,
                 anaglyph: video.placement.anaglyph,
+                effects,
             });
+        }
+        // Effects that were changed are drawn again, also while the game stands still.
+        if let Some(film) = self.video.as_mut().filter(|film| film.effects != effects) {
+            (film.effects, film.serial) = (effects, 0);
         }
         // The same serial but another colour description (HDR on or off) is a different picture, so the app changes it
         // with the serial. A frame is only written when the serial moves.

@@ -3,6 +3,8 @@
 
 #![cfg(not(any(target_os = "tvos", target_os = "android")))]
 
+#[cfg(target_os = "ios")]
+mod battery;
 mod native;
 #[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
 mod pads;

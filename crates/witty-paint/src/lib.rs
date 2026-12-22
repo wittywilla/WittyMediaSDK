@@ -19,7 +19,7 @@ use witty_scene::{Fill, NodeId, Paint, Rect, Rgba, Scene, When};
 
 pub use gpu::{Gpu, Handles};
 pub use vello_cpu::Pixmap;
-pub use video::{Eyes, Fit, Hdr, Overlay, Pixels, Placement, Planes, Primaries, Transfer, Video};
+pub use video::{Effects, Eyes, Fit, Hdr, Overlay, Pixels, Placement, Planes, Primaries, Transfer, Video};
 pub use wgpu::TextureView;
 pub use witty_text::{Face, Text, Typefaces, flow};
 
@@ -162,6 +162,38 @@ fn color(Rgba([r, g, b, a]): Rgba) -> AlphaColor<vello_cpu::color::Srgb> {
 
 fn kurbo(rect: Rect) -> vello_cpu::kurbo::Rect {
     vello_cpu::kurbo::Rect::new(rect.x.into(), rect.y.into(), rect.right().into(), rect.bottom().into())
+}
+
+/// The gradient a piece of text is filled with, when its colour is that of one of the scene's washes. It runs across
+/// the whole run of text the piece belongs to, at the wash's angle.
+fn wash(scene: &Scene, node: &witty_scene::Node, ink: Rgba) -> Option<Gradient> {
+    let wash = scene.washes.iter().find(|wash| wash.marker == ink.0[..3] && wash.stops.len() > 1)?;
+    let at = node.rect;
+    let (_, area) = scene.washed(wash.marker).into_iter().find(|(scroller, area)| {
+        *scroller == node.scroller && at.x >= area.x && at.y >= area.y && at.x <= area.x + area.w && at.y <= area.y + area.h
+    })?;
+    // The painter's coordinates are the window's: as far as the node has been scrolled, so has its area.
+    let (shown, _) = scene.on_screen(node);
+    let (x, y) = (area.x + shown.x - at.x, area.y + shown.y - at.y);
+    let (sin, cos) = wash.angle.to_radians().sin_cos();
+    let long = ((area.w * sin).abs() + (area.h * cos).abs()) / 2.0;
+    let (mx, my) = (x + area.w / 2.0, y + area.h / 2.0);
+    let line = (
+        (f64::from(mx - sin * long), f64::from(my + cos * long)),
+        (f64::from(mx + sin * long), f64::from(my - cos * long)),
+    );
+    let last = (wash.stops.len() - 1) as f32;
+    let stops: Vec<_> = wash
+        .stops
+        .iter()
+        .enumerate()
+        .map(|(at, stop)| {
+            // Its opacity is the text's: what is dimmed stays dimmed.
+            let [r, g, b, _] = stop.0;
+            (at as f32 / last, color(Rgba([r, g, b, ink.0[3]]))).into()
+        })
+        .collect::<Vec<vello_cpu::peniko::ColorStop>>();
+    Some(Gradient::new_linear(line.0, line.1).with_stops(stops.as_slice()))
 }
 
 fn rounded(rect: Rect, radius: f32) -> BezPath {
@@ -385,7 +417,10 @@ fn paint(
             }
             Paint::Text { text: words, style } => {
                 let layout = text.layout(words, style, rect.w);
-                canvas.solid(color(style.color));
+                match wash(scene, node, style.color) {
+                    Some(gradient) => canvas.gradient(gradient),
+                    None => canvas.solid(color(style.color)),
+                }
                 for line in layout.lines() {
                     for item in line.items() {
                         if let parley::PositionedLayoutItem::GlyphRun(run) = item {

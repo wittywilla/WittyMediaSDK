@@ -186,8 +186,11 @@ canvas!(
         this.context.draw_texture_rects(picture.id, ImageQuality::Medium, [whole]);
         this.context.pop_clip_path();
     },
-    |this, _, path, place| {
+    |this, video, path, place| {
         let Some((id, width, height)) = this.video else { return };
+        // `place` puts the frame's pixels; the texture has more where effects are drawn at the screen's size.
+        let by = (f64::from(video.width) / f64::from(width.max(1)), f64::from(video.height) / f64::from(height.max(1)));
+        let place = place * Affine::scale_non_uniform(by.0, by.1);
         let whole = SampleRect { source_region: RectU16::new(0, 0, width, height), transform: place };
         this.context.push_clip_path(path);
         this.context.draw_texture_rects(id, ImageQuality::Low, [whole]);

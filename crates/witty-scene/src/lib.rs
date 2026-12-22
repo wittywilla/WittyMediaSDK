@@ -6,9 +6,11 @@
 //!
 //! Server-driven pages are laid out by WittyScreens; `witty-page` turns what it makes into a [`Scene`].
 
+mod ease;
 mod focus;
 pub mod spatial;
 
+pub use ease::{Ease, Forced};
 pub use focus::{Direction, step, step_with};
 
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -110,6 +112,9 @@ pub struct Theme {
     pub danger: Rgba,
     pub focus: Rgba,
 }
+
+/// The least a pointer's target is across, in points.
+pub const TARGET: f32 = 44.0;
 
 /// Identifies a node across redraws. The same key always gives the same ID.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -393,6 +398,9 @@ pub struct Access {
     pub disabled: bool,
     /// A slider or progress bar, and how far it is.
     pub range: Option<Range>,
+    /// Kept from a screen reader: a picture for looks, or a part only a pointer presses, of something that is read
+    /// as a whole.
+    pub hidden: bool,
 }
 
 impl Access {
@@ -409,7 +417,13 @@ impl Access {
             checked: None,
             disabled: false,
             range: None,
+            hidden: false,
         }
+    }
+
+    /// What a screen reader is not told of.
+    pub fn hidden() -> Self {
+        Self { hidden: true, ..Self::new(Role::Group, "") }
     }
 
     pub fn value(mut self, value: impl Into<String>) -> Self {
@@ -567,6 +581,48 @@ pub struct Scene {
     pub default_focus: Option<NodeId>,
     /// Where focus goes now, whatever has it: something opened over the screen, or a page was opened from the menu.
     pub claim: Option<NodeId>,
+    /// Text that is filled with colours running at an angle, across all of it that is beside each other.
+    pub washes: Vec<Wash>,
+}
+
+/// Colours running at an angle across text of the `marker` colour: a gradient over letters that are drawn one by one.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Wash {
+    /// Red, green and blue of the text that gets it.
+    pub marker: [u8; 3],
+    /// In degrees: 90 runs from left to right, 180 from the top down.
+    pub angle: f32,
+    pub stops: Vec<Rgba>,
+}
+
+impl Scene {
+    /// The areas the wash of this colour runs over: pieces of its text that touch or follow on a line are one.
+    pub fn washed(&self, marker: [u8; 3]) -> Vec<(Option<usize>, Rect)> {
+        let mut out: Vec<(Option<usize>, Rect)> = Vec::new();
+        for node in &self.nodes {
+            let Paint::Text { style, .. } = &node.paint else { continue };
+            if style.color.0[..3] != marker {
+                continue;
+            }
+            let r = node.rect;
+            let near = out.iter_mut().find(|(scroller, a)| {
+                *scroller == node.scroller
+                    && r.y < a.y + a.h
+                    && a.y < r.y + r.h
+                    && r.x <= a.x + a.w + r.h
+                    && a.x <= r.x + r.w + r.h
+            });
+            match near {
+                Some((_, a)) => {
+                    let (x, y) = (a.x.min(r.x), a.y.min(r.y));
+                    let (right, bottom) = ((a.x + a.w).max(r.x + r.w), (a.y + a.h).max(r.y + r.h));
+                    *a = Rect::new(x, y, right - x, bottom - y);
+                }
+                None => out.push((node.scroller, r)),
+            }
+        }
+        out
+    }
 }
 
 impl Scene {
@@ -580,6 +636,7 @@ impl Scene {
             ring: Some(theme.focus),
             far: false,
             lift: 1.0,
+            washes: Vec::new(),
             nodes: Vec::new(),
             scrollers: Vec::new(),
             default_focus: None,
@@ -674,10 +731,16 @@ impl Scene {
 
     /// The topmost node at a point that does something.
     pub fn hit(&self, x: f32, y: f32) -> Option<&Node> {
-        self.nodes.iter().rev().find(|node| {
+        let under = self.nodes.iter().rev().find(|node| {
             let (rect, clip) = self.on_screen(node);
             node.action.is_some() && rect.intersect(&clip).contains(x, y)
-        })
+        });
+        // A small control takes a finger that lands just beside it: from it, or from a backdrop behind everything.
+        let backdrop = under.is_none_or(|node| node.rect.w >= self.size.0 && node.rect.h >= self.size.1);
+        match self.near(x, y, TARGET).filter(|_| backdrop) {
+            Some(id) => self.node(id),
+            None => under,
+        }
     }
 
     /// Scrolls everything at a point by a distance in points. Returns whether anything moved.

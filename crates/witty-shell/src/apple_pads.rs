@@ -2,26 +2,36 @@
 //! while a game is played: the menus go by the presses the system makes of them. What shakes in them is the system's Core
 //! Haptics.
 
+#[cfg(not(target_os = "macos"))]
 use std::collections::HashMap;
+#[cfg(not(target_os = "macos"))]
 use std::time::{Duration, Instant};
 
 use objc2::AnyThread;
 use objc2::rc::Retained;
+#[cfg(not(target_os = "macos"))]
 use objc2::runtime::ProtocolObject;
+#[cfg(not(target_os = "macos"))]
 use objc2_core_haptics::{
     CHHapticEngine, CHHapticEvent, CHHapticEventParameter, CHHapticEventParameterIDHapticIntensity,
     CHHapticEventParameterIDHapticSharpness, CHHapticEventTypeHapticContinuous, CHHapticPattern, CHHapticPatternPlayer,
 };
+#[cfg(not(target_os = "macos"))]
 use objc2_foundation::{NSArray, NSError};
+#[cfg(not(target_os = "macos"))]
+use objc2_game_controller::GCHapticsLocalityDefault;
 use objc2_game_controller::{
     GCColor, GCController, GCControllerButtonInput, GCControllerDirectionPad, GCDevice, GCDeviceBatteryState,
-    GCHapticsLocalityDefault,
 };
 
-use crate::{Held, Rumble, Sense};
+#[cfg(not(target_os = "macos"))]
+use crate::Rumble;
+use crate::{Held, Sense};
 
+#[cfg(not(target_os = "macos"))]
 type Player = Retained<ProtocolObject<dyn CHHapticPatternPlayer>>;
 
+#[cfg(not(target_os = "macos"))]
 /// What shakes in one controller.
 struct Shaking {
     engine: Retained<CHHapticEngine>,
@@ -33,6 +43,7 @@ struct Shaking {
 
 #[derive(Default)]
 pub(crate) struct ApplePads {
+    #[cfg(not(target_os = "macos"))]
     shaking: HashMap<usize, Shaking>,
     sense: Sense,
 }
@@ -42,6 +53,7 @@ fn id_of(controller: &GCController) -> usize {
     std::ptr::from_ref(controller) as usize
 }
 
+#[cfg(not(target_os = "macos"))]
 fn steady(strong: f32, weak: f32, seconds: f64) -> Result<Retained<CHHapticPattern>, Retained<NSError>> {
     // The heavy motor is dull and the light one sharp.
     let events: Vec<_> = [(strong, 0.1), (weak, 0.8)]
@@ -77,6 +89,7 @@ fn steady(strong: f32, weak: f32, seconds: f64) -> Result<Retained<CHHapticPatte
     }
 }
 
+#[cfg(not(target_os = "macos"))]
 impl Shaking {
     fn start(controller: &GCController) -> Option<Self> {
         // SAFETY: the controller's own engine, used on the main thread only.
@@ -158,6 +171,7 @@ fn moved(controller: &GCController, wanted: bool) -> Option<([f32; 3], [f32; 3])
 }
 
 impl ApplePads {
+    #[cfg(not(target_os = "macos"))]
     /// Asks a controller to shake, when it can.
     pub(crate) fn rumble(&mut self, rumble: Rumble) {
         // SAFETY: as above.
@@ -194,11 +208,12 @@ impl ApplePads {
 
     /// No game is played: nothing shakes, and the sensors rest.
     pub(crate) fn rest(&mut self) {
-        if self.shaking.is_empty() && !self.sense.motion {
-            return;
-        }
+        #[cfg(not(target_os = "macos"))]
         for (_, mut shaking) in self.shaking.drain() {
             shaking.still();
+        }
+        if !self.sense.motion {
+            return;
         }
         self.sense.motion = false;
         // SAFETY: as above.

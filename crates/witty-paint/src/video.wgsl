@@ -9,6 +9,13 @@ struct Uniforms {
     // x: 0 RGBA, 1 NV12, 2 P010. y: 0 SDR, 1 PQ, 2 HLG. z: peak nits of HLG (0 = 1000).
     // w: 0 as it is; red and cyan from a pair stored 1 side by side, 2 over-under.
     params: vec4<f32>,
+    // A game's screen effects, as WittyPlay's effects file has them. size: the picture's width and height on the
+    // screen, and the part cut off each side. a: on, how it is sampled, curve, glow. b: scanlines, pixel grid, mask,
+    // dark corners. c: contrast, brightness, saturation, gamma.
+    size: vec4<f32>,
+    a: vec4<f32>,
+    b: vec4<f32>,
+    c: vec4<f32>,
 }
 @group(0) @binding(0) var<uniform> u: Uniforms;
 // RGBA: the picture. NV12: Y in R8. P010: Y as pairs of bytes, low then high, in R8 twice as wide.
@@ -121,8 +128,95 @@ fn colour(p: vec2<i32>) -> vec3<f32> {
     return rgb;
 }
 
+fn frame_size() -> vec2<f32> {
+    var size = vec2<f32>(textureDimensions(tex_a));
+    if (u.params.x > 1.5) {
+        size.x = size.x / 2.0;
+    }
+    return size;
+}
+
+fn texel(p: vec2<f32>) -> vec3<f32> {
+    return colour(vec2<i32>(clamp(p, vec2<f32>(0.0), frame_size() - vec2<f32>(1.0))));
+}
+
+// The frame at `g`, 0 to 1 across it.
+fn sample_at(g: vec2<f32>) -> vec3<f32> {
+    let size = frame_size();
+    var t = g * size;
+    if (u.a.y < 0.5) {
+        return texel(floor(t));
+    }
+    if (u.a.y < 1.5) {
+        let s = max(u.size.xy / size, vec2<f32>(1.0));
+        let n = floor(t) + 0.5;
+        t = n + clamp((t - n) * s, vec2<f32>(-0.5), vec2<f32>(0.5));
+    }
+    let q = t - 0.5;
+    let base = floor(q);
+    let f = q - base;
+    let top = mix(texel(base), texel(base + vec2<f32>(1.0, 0.0)), f.x);
+    let bottom = mix(texel(base + vec2<f32>(0.0, 1.0)), texel(base + vec2<f32>(1.0, 1.0)), f.x);
+    return mix(top, bottom, f.y);
+}
+
+fn brightness_of(c: vec3<f32>) -> f32 {
+    return dot(c, vec3<f32>(0.299, 0.587, 0.114));
+}
+
+fn screen_effects(position: vec2<f32>) -> vec3<f32> {
+    let size = frame_size();
+    var at = position / u.size.xy;
+    if (u.a.z > 0.0) {
+        let k = 2.0 * at - 1.0;
+        at = k * (1.0 + k.yx * k.yx * u.a.z * 0.18) / 2.0 + 0.5;
+        if (any(at < vec2<f32>(0.0)) || any(at > vec2<f32>(1.0))) {
+            return vec3<f32>(0.0);
+        }
+    }
+    let g = u.size.zw + at * (1.0 - 2.0 * u.size.zw);
+    var c = sample_at(g);
+    if (u.a.w > 0.0) {
+        let x = vec2<f32>(1.5 / size.x, 0.0);
+        let y = vec2<f32>(0.0, 1.5 / size.y);
+        c += u.a.w * 0.6 * (sample_at(g - x) + sample_at(g + x) + sample_at(g - y) + sample_at(g + y)) / 4.0;
+    }
+    let l = brightness_of(c);
+    if (u.b.x > 0.0) {
+        let y = fract(g.y * size.y) - 0.5;
+        let w = mix(0.28, 0.46, clamp(l, 0.0, 1.0));
+        let beam = exp(-y * y / (2.0 * w * w));
+        let s = u.b.x * smoothstep(1.0, 2.0, u.size.y / size.y);
+        c *= mix(1.0, beam * (1.0 + 0.35 * s), s);
+    }
+    if (u.b.y > 0.0) {
+        let f = fract(g * size);
+        let e = min(f, 1.0 - f);
+        let w = clamp(1.2 * size.y / u.size.y, 0.02, 0.5);
+        c *= mix(1.0 - u.b.y * 0.7, 1.0, smoothstep(0.0, w, e.x) * smoothstep(0.0, w, e.y));
+    }
+    if (u.b.z > 0.0) {
+        let third = u32(position.x) % 3u;
+        var t = vec3<f32>(0.7);
+        t[third] = 1.0;
+        c *= mix(vec3<f32>(1.0), t * 1.15, u.b.z);
+    }
+    if (u.b.w > 0.0) {
+        let k = at * (1.0 - at);
+        c *= mix(1.0, clamp(pow(max(k.x * k.y * 16.0, 0.0), 0.35), 0.0, 1.0), u.b.w);
+    }
+    c = (c - 0.5) * u.c.x + 0.5;
+    c *= u.c.y;
+    c = mix(vec3<f32>(brightness_of(c)), c, u.c.z);
+    c = pow(max(c, vec3<f32>(0.0)), vec3<f32>(1.0 / u.c.w));
+    return clamp(c, vec3<f32>(0.0), vec3<f32>(1.0));
+}
+
 @fragment
 fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
+    if (u.a.x > 0.5) {
+        return vec4<f32>(screen_effects(in.position.xy), 1.0);
+    }
     let p = vec2<i32>(in.position.xy);
     var rgb = colour(p);
     if (u.params.w > 0.5) {

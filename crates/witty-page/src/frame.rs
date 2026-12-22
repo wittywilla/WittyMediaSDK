@@ -413,6 +413,11 @@ impl Chrome {
         open
     }
 
+    /// Closes a folding menu that was opened. `false` when there is none.
+    pub fn close_rail(&mut self) -> bool {
+        std::mem::take(&mut self.state.open)
+    }
+
     /// Opens a menu that folds, or closes it. `false` when it doesn't fold.
     pub fn toggle_rail(&mut self) -> bool {
         let shell = self.parts.menu.shell.as_ref();

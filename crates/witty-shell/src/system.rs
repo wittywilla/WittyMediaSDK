@@ -27,6 +27,17 @@ pub const fn can_share() -> bool {
     cfg!(any(target_os = "android", target_os = "ios"))
 }
 
+/// Starts a screen of another app that is installed, with words for it. Only Android lets one app do that.
+pub fn open_app(package: &str, activity: &str, extras: &[(&str, &str)]) -> Result<(), String> {
+    #[cfg(target_os = "android")]
+    return platform::open_app(package, activity, extras);
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (package, activity, extras);
+        Err("This system has no way to start another app like that.".into())
+    }
+}
+
 /// Whether a folder can be shown in the file manager. A phone's app folder is the app's own, which nothing else opens.
 pub const fn can_show_folder() -> bool {
     !cfg!(any(target_os = "android", target_os = "ios", target_os = "tvos"))
@@ -85,7 +96,7 @@ mod platform {
         *APP.lock().unwrap_or_else(PoisonError::into_inner) = Some(app);
     }
 
-    fn with_activity(work: impl FnOnce(&mut Env, &JObject) -> Jni<()>) -> Result<(), String> {
+    pub fn with_activity(work: impl FnOnce(&mut Env, &JObject) -> Jni<()>) -> Result<(), String> {
         let app = APP.lock().unwrap_or_else(PoisonError::into_inner).clone().ok_or("The app has no window yet.")?;
         crate::activity::with_java(&app, work).map_err(|error| error.to_string())
     }
@@ -100,6 +111,23 @@ mod platform {
             let class = env.find_class(jni_str!(jni = jni, "android/content/Intent"))?;
             let sig = jni_sig!(jni = jni, "(Ljava/lang/String;Landroid/net/Uri;)V");
             let intent = env.new_object(class, sig, &[(&action).into(), (&uri).into()])?;
+            let sig = jni_sig!(jni = jni, "(Landroid/content/Intent;)V");
+            env.call_method(activity, jni_str!(jni = jni, "startActivity"), sig, &[(&intent).into()]).map(drop)
+        })
+    }
+
+    pub fn open_app(package: &str, activity_class: &str, extras: &[(&str, &str)]) -> Result<(), String> {
+        with_activity(|env, activity| {
+            let class = env.find_class(jni_str!(jni = jni, "android/content/Intent"))?;
+            let intent = env.new_object(class, jni_sig!(jni = jni, "()V"), &[])?;
+            let (package, name) = (env.new_string(package)?, env.new_string(activity_class)?);
+            let sig = jni_sig!(jni = jni, "(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;");
+            env.call_method(&intent, jni_str!(jni = jni, "setClassName"), sig, &[(&package).into(), (&name).into()])?;
+            for (key, value) in extras {
+                let (key, value) = (env.new_string(key)?, env.new_string(value)?);
+                let sig = jni_sig!(jni = jni, "(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;");
+                env.call_method(&intent, jni_str!(jni = jni, "putExtra"), sig, &[(&key).into(), (&value).into()])?;
+            }
             let sig = jni_sig!(jni = jni, "(Landroid/content/Intent;)V");
             env.call_method(activity, jni_str!(jni = jni, "startActivity"), sig, &[(&intent).into()]).map(drop)
         })
@@ -177,7 +205,7 @@ mod platform {
 }
 
 #[cfg(target_os = "android")]
-pub(crate) use platform::started;
+pub(crate) use platform::{started, with_activity};
 
 #[cfg(target_os = "ios")]
 mod platform {

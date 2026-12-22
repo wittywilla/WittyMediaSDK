@@ -11,7 +11,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
-#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+#[cfg(any(target_os = "linux", target_os = "freebsd", target_os = "ios"))]
 use std::time::Duration;
 use std::time::Instant;
 
@@ -151,6 +151,8 @@ pub struct WebHost {
     pads_tried: bool,
     #[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
     pads_due: Option<Instant>,
+    #[cfg(target_os = "ios")]
+    batteries_due: Option<Instant>,
 }
 
 impl WebHost {
@@ -169,6 +171,8 @@ impl WebHost {
             pads_tried: false,
             #[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
             pads_due: None,
+            #[cfg(target_os = "ios")]
+            batteries_due: None,
         }
     }
 
@@ -325,6 +329,8 @@ impl WebHost {
         let mut all = std::mem::take(&mut self.early);
         #[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
         self.tell_pads(now);
+        #[cfg(target_os = "ios")]
+        self.tell_batteries(now);
         for (key, shown) in &mut self.shown {
             // The person closed the view's own window: that is going back.
             if shown.closed.as_ref().is_some_and(|closed| closed.try_recv().is_ok()) {
@@ -340,6 +346,27 @@ impl WebHost {
             }
         }
         all
+    }
+
+    /// Tells the pages that are games how full the batteries are, once a minute.
+    #[cfg(target_os = "ios")]
+    fn tell_batteries(&mut self, now: Instant) {
+        if !self.shown.values().any(|shown| matches!(shown.kind, Kind::Page(_))) {
+            self.batteries_due = None;
+            return;
+        }
+        if self.batteries_due.is_some_and(|due| due > now) {
+            return;
+        }
+        // Soon again at first: the page may not have been there to hear.
+        let wait = if self.batteries_due.is_none() { 3 } else { 60 };
+        self.batteries_due = Some(now + Duration::from_secs(wait));
+        let Some(script) = crate::battery::told() else { return };
+        for shown in self.shown.values().filter(|shown| matches!(shown.kind, Kind::Page(_))) {
+            if let Err(error) = shown.web.evaluate_script(&script) {
+                log::warn!("A page couldn't be given the batteries: {error}");
+            }
+        }
     }
 
     /// Gives the pages that are games what the controllers did, when it is time to look.
@@ -388,6 +415,8 @@ impl WebHost {
         if self.gtk && !self.shown.is_empty() {
             return Some(waiting.map_or(now + GTK_EVERY, |due| due.min(now + GTK_EVERY)));
         }
+        #[cfg(target_os = "ios")]
+        let waiting = waiting.into_iter().chain(self.batteries_due).min();
         let _ = now;
         waiting
     }
@@ -552,7 +581,9 @@ impl WebHost {
 fn script(keys: String) -> String {
     #[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
     return format!("{keys};{}", pads::POLYFILL);
-    #[cfg(not(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd")))]
+    #[cfg(target_os = "ios")]
+    return format!("{keys};{}", crate::battery::POLYFILL);
+    #[cfg(not(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd", target_os = "ios")))]
     keys
 }
 

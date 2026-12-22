@@ -6,6 +6,7 @@
 //! switches by plain functions, which the tests cover.
 
 use winit::event_loop::ActiveEventLoop;
+use witty_scene::Forced;
 
 /// The most text is made larger, whatever the system allows: pages stay usable at twice the size and not much past it.
 pub const MOST_TEXT: f32 = 2.0;
@@ -23,6 +24,20 @@ pub struct Comfort {
     pub bold_text: bool,
     /// The system is set to light colours, not dark ones. For a theme that follows it.
     pub light: bool,
+    /// Panels are solid and the finer effects are left out; a device saving its battery asks for the same.
+    pub reduce_transparency: bool,
+    /// Captions are wanted whenever something has them.
+    pub captions: bool,
+    /// Sound that describes the picture is wanted when something has it.
+    pub described: bool,
+    /// How much larger the system's caption style makes captions. 1 is usual.
+    pub caption_scale: f32,
+    /// The colour the system's caption style gives the words.
+    pub caption_color: Option<[u8; 3]>,
+    /// What it sets behind or around them: 0 nothing, 1 an outline, 2 a shadow, 3 a box.
+    pub caption_edge: Option<u8>,
+    /// Colours the system insists on, such as a Windows contrast theme.
+    pub forced: Option<Forced>,
 }
 
 impl Default for Comfort {
@@ -33,15 +48,28 @@ impl Default for Comfort {
 
 impl Comfort {
     /// Nothing asked for.
-    pub const USUAL: Self =
-        Self { text_scale: 1.0, reduce_motion: false, high_contrast: false, bold_text: false, light: false };
+    pub const USUAL: Self = Self {
+        text_scale: 1.0,
+        reduce_motion: false,
+        high_contrast: false,
+        bold_text: false,
+        light: false,
+        reduce_transparency: false,
+        captions: false,
+        described: false,
+        caption_scale: 1.0,
+        caption_color: None,
+        caption_edge: None,
+        forced: None,
+    };
 
     /// What the system says now.
     pub fn read(event_loop: &dyn ActiveEventLoop) -> Self {
         let comfort = system::read(event_loop);
         // The window library knows it on macOS and Windows; the other systems are asked in their own part.
         let light = comfort.light || event_loop.system_theme() == Some(winit::window::Theme::Light);
-        Self { text_scale: text_scale(comfort.text_scale), light, ..comfort }
+        let caption_scale = text_scale(comfort.caption_scale);
+        Self { text_scale: text_scale(comfort.text_scale), caption_scale, light, ..comfort }
     }
 }
 
@@ -86,6 +114,7 @@ fn gnome(get: impl Fn(&str, &str) -> Option<String>) -> Comfort {
         bold_text: false,
         light: get("org.gnome.desktop.interface", "color-scheme")
             .is_some_and(|text| text.trim().trim_matches('\'') == "prefer-light"),
+        ..Comfort::USUAL
     }
 }
 
@@ -118,6 +147,7 @@ fn kde(globals: &str, fonts: &str) -> Comfort {
         high_contrast: false,
         bold_text: false,
         light: ini(globals, "General", "ColorScheme").is_some_and(|name| name.ends_with("Light")),
+        ..Comfort::USUAL
     }
 }
 
@@ -134,6 +164,7 @@ mod system {
         Comfort {
             reduce_motion: workspace.accessibilityDisplayShouldReduceMotion(),
             high_contrast: workspace.accessibilityDisplayShouldIncreaseContrast(),
+            reduce_transparency: workspace.accessibilityDisplayShouldReduceTransparency(),
             ..Comfort::default()
         }
     }
@@ -142,9 +173,11 @@ mod system {
 #[cfg(any(target_os = "ios", target_os = "tvos"))]
 mod system {
     use objc2::MainThreadMarker;
+    use objc2_foundation::NSProcessInfo;
     use objc2_ui_kit::{
         UIAccessibilityDarkerSystemColorsEnabled, UIAccessibilityIsBoldTextEnabled,
-        UIAccessibilityIsReduceMotionEnabled, UIApplication, UITraitCollection, UIUserInterfaceStyle,
+        UIAccessibilityIsClosedCaptioningEnabled, UIAccessibilityIsReduceMotionEnabled,
+        UIAccessibilityIsReduceTransparencyEnabled, UIApplication, UITraitCollection, UIUserInterfaceStyle,
     };
     use winit::event_loop::ActiveEventLoop;
 
@@ -163,6 +196,11 @@ mod system {
             // SAFETY: only read, and only on the main thread.
             light: MainThreadMarker::new().is_some()
                 && unsafe { UITraitCollection::currentTraitCollection().userInterfaceStyle() } == UIUserInterfaceStyle::Light,
+            // Low Power Mode asks for the lighter screen too.
+            reduce_transparency: UIAccessibilityIsReduceTransparencyEnabled()
+                || NSProcessInfo::processInfo().isLowPowerModeEnabled(),
+            captions: UIAccessibilityIsClosedCaptioningEnabled(),
+            ..Comfort::default()
         }
     }
 }
@@ -204,7 +242,23 @@ mod system {
             let system = env.find_class(jni_str!(jni = jni, "android/provider/Settings$System"))?;
             let secure = env.find_class(jni_str!(jni = jni, "android/provider/Settings$Secure"))?;
             let global = env.find_class(jni_str!(jni = jni, "android/provider/Settings$Global"))?;
+            // The caption style counts only while captions are on; a colour with no alpha is one that wasn't set.
+            let captioned = int(env, &resolver, &secure, "accessibility_captioning_enabled")? != 0;
+            let mut argb = |name: &str| -> Jni<[u8; 4]> {
+                Ok(if captioned { int(env, &resolver, &secure, name)?.to_be_bytes() } else { [0; 4] })
+            };
+            let [ink_alpha, r, g, b] = argb("accessibility_captioning_foreground_color")?;
+            let [behind, ..] = argb("accessibility_captioning_background_color")?;
+            // Android's 1 is an outline and 2 a drop shadow.
+            let edge = if captioned { int(env, &resolver, &secure, "accessibility_captioning_edge_type")? } else { 0 };
             Ok(Comfort {
+                caption_color: (ink_alpha > 0).then_some([r, g, b]),
+                caption_edge: match edge {
+                    _ if behind > 0 => Some(3),
+                    1 => Some(1),
+                    2 => Some(2),
+                    _ => None,
+                },
                 text_scale: float(env, &resolver, &system, "font_scale", 1.0)?,
                 // Developer options and Remove animations both set this to nothing.
                 reduce_motion: float(env, &resolver, &global, "animator_duration_scale", 1.0)? == 0.0,
@@ -212,6 +266,11 @@ mod system {
                 // Android 12 and up: how much heavier, in weight, letters are made.
                 bold_text: int(env, &resolver, &secure, "font_weight_adjustment")? > 0,
                 light,
+                captions: int(env, &resolver, &secure, "accessibility_captioning_enabled")? != 0,
+                caption_scale: float(env, &resolver, &secure, "accessibility_captioning_font_scale", 1.0)?,
+                // Android 13 and up.
+                described: int(env, &resolver, &secure, "enabled_accessibility_audio_description_by_default")? != 0,
+                ..Comfort::default()
             })
         });
         read.unwrap_or_else(|error| {
@@ -224,6 +283,7 @@ mod system {
 #[cfg(windows)]
 mod system {
     use winit::event_loop::ActiveEventLoop;
+    use witty_scene::{Forced, Rgba};
 
     use super::Comfort;
 
@@ -243,6 +303,7 @@ mod system {
     #[link(name = "user32")]
     unsafe extern "system" {
         fn SystemParametersInfoW(action: u32, param: u32, pv: *mut core::ffi::c_void, win_ini: u32) -> i32;
+        fn GetSysColor(index: i32) -> u32;
     }
 
     #[link(name = "advapi32")]
@@ -262,10 +323,31 @@ mod system {
         text.encode_utf16().chain(Some(0)).collect()
     }
 
+    /// The colours of the contrast theme that is on.
+    fn colours() -> Forced {
+        // COLOR_WINDOW, COLOR_WINDOWTEXT, COLOR_HIGHLIGHT and COLOR_HIGHLIGHTTEXT, each as 0x00BBGGRR.
+        let colour = |index| {
+            // SAFETY: only reads a number.
+            let [r, g, b, _] = unsafe { GetSysColor(index) }.to_le_bytes();
+            Rgba([r, g, b, 255])
+        };
+        Forced { background: colour(5), text: colour(8), highlight: colour(13), highlight_text: colour(14) }
+    }
+
+    /// A choice of Settings > Accessibility > Captions.
+    fn captioning(value: &str) -> Option<u32> {
+        registry("Software\\Microsoft\\Windows\\CurrentVersion\\ClosedCaptioning", value)
+    }
+
     /// Settings > Accessibility > Text size, as a percent.
     fn text_percent() -> Option<f32> {
-        let (sub_key, value) = (wide("Software\\Microsoft\\Accessibility"), wide("TextScaleFactor"));
-        let (mut percent, mut size) = (0_u32, size_of::<u32>() as u32);
+        registry("Software\\Microsoft\\Accessibility", "TextScaleFactor").map(|percent| percent as f32 / 100.0)
+    }
+
+    /// A number the person's own part of the registry holds.
+    fn registry(sub_key: &str, value: &str) -> Option<u32> {
+        let (sub_key, value) = (wide(sub_key), wide(value));
+        let (mut number, mut size) = (0_u32, size_of::<u32>() as u32);
         // SAFETY: the names end in zero, and the answer has room for the size it's told.
         let status = unsafe {
             RegGetValueW(
@@ -274,11 +356,11 @@ mod system {
                 value.as_ptr(),
                 RRF_RT_REG_DWORD,
                 core::ptr::null_mut(),
-                (&raw mut percent).cast(),
+                (&raw mut number).cast(),
                 &mut size,
             )
         };
-        (status == 0).then_some(percent as f32 / 100.0)
+        (status == 0).then_some(number)
     }
 
     pub fn read(_: &dyn ActiveEventLoop) -> Comfort {
@@ -295,6 +377,33 @@ mod system {
             high_contrast: high != 0 && contrast.flags & HCF_HIGHCONTRASTON != 0,
             bold_text: false,
             light: false,
+            reduce_transparency: registry(
+                "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+                "EnableTransparency",
+            ) == Some(0),
+            forced: (high != 0 && contrast.flags & HCF_HIGHCONTRASTON != 0).then(colours),
+            caption_color: captioning("CaptionColor").and_then(|at| {
+                // White, black, red, green, blue, yellow, magenta, cyan; 0 is "as the app has it".
+                const COLOURS: [[u8; 3]; 8] = [
+                    [255, 255, 255],
+                    [0, 0, 0],
+                    [255, 0, 0],
+                    [0, 255, 0],
+                    [0, 0, 255],
+                    [255, 255, 0],
+                    [255, 0, 255],
+                    [0, 255, 255],
+                ];
+                COLOURS.get((at as usize).checked_sub(1)?).copied()
+            }),
+            // None, raised, depressed, uniform, drop shadow.
+            caption_edge: captioning("CaptionEdgeEffect").and_then(|at| match at {
+                1 => Some(0),
+                4 => Some(1),
+                2 | 3 | 5 => Some(2),
+                _ => None,
+            }),
+            ..Comfort::default()
         }
     }
 }

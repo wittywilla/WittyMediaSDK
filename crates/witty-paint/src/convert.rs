@@ -34,7 +34,9 @@ impl Layout {
 
     /// Whether the frame can go into the film's texture as it is.
     pub fn needs_conversion(video: &Video) -> bool {
-        Self::of(video) != Self::Rgba || video.hdr.is_some() || video.placement.anaglyph.is_some()
+        Self::of(video) != Self::Rgba || video.hdr.is_some()
+            || video.placement.anaglyph.is_some()
+            || video.placement.effects.is_some()
     }
 
     /// The textures' formats and their sizes in texels for a frame of this size: Y (or the picture), then chroma.
@@ -128,7 +130,7 @@ impl Converter {
         });
         let uniforms = device.create_buffer(&BufferDescriptor {
             label: None,
-            size: 80,
+            size: 144,
             usage: BufferUsages::UNIFORM | BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
@@ -203,7 +205,7 @@ impl Converter {
             Layout::P010 => 2.0,
         };
         let matrix = video.matrix();
-        let mut block = [0.0_f32; 20];
+        let mut block = [0.0_f32; 36];
         for (column, out) in block[..16].chunks_mut(4).enumerate() {
             for (row, out) in out.iter_mut().enumerate() {
                 *out = matrix[row][column];
@@ -214,7 +216,15 @@ impl Converter {
             Some(Eyes::SideBySide) => 1.0,
             Some(Eyes::OverUnder) => 2.0,
         };
-        block[16..].copy_from_slice(&[layout, hdr, peak, eyes]);
+        block[16..20].copy_from_slice(&[layout, hdr, peak, eyes]);
+        if let Some(e) = video.placement.effects {
+            block[20..].copy_from_slice(&[
+                e.out[0] as f32, e.out[1] as f32, e.crop[0], e.crop[1],
+                1.0, f32::from(e.sample), e.curve, e.glow,
+                e.scanlines, e.grid, e.mask, e.vignette,
+                e.contrast, e.brightness, e.saturation, e.gamma,
+            ]);
+        }
         queue.write_buffer(&self.uniforms, 0, &block.iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<u8>>());
         let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
             label: Some("video"),

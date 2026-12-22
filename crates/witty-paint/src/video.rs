@@ -75,11 +75,34 @@ pub struct Placement {
     /// mixed where each picture is turned into colour (the GPU's shader, or [`Video::to_rgba`]). The result is in the
     /// left eye's half of the frame, which `source` then shows.
     pub anaglyph: Option<Eyes>,
+    /// A screen's effects on the picture, drawn by the shader. Without a GPU the picture is shown without them.
+    pub effects: Option<Effects>,
+}
+
+/// What a game's picture is given on its way to the screen: the frame is then drawn at the screen's size, `out`.
+/// A value that changes nothing is 0 for the effects and 1 for the colour.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Effects {
+    pub out: [u32; 2],
+    /// The part cut off each side, across and down.
+    pub crop: [f32; 2],
+    /// 0 takes the nearest pixel, 1 blends across the seams only, 2 blends.
+    pub sample: u8,
+    pub curve: f32,
+    pub glow: f32,
+    pub scanlines: f32,
+    pub grid: f32,
+    pub mask: f32,
+    pub vignette: f32,
+    pub contrast: f32,
+    pub brightness: f32,
+    pub saturation: f32,
+    pub gamma: f32,
 }
 
 impl Default for Placement {
     fn default() -> Self {
-        Self { source: [0.0, 0.0, 1.0, 1.0], shape: None, fit: Fit::Contain, zoom: 1.0, anaglyph: None }
+        Self { source: [0.0, 0.0, 1.0, 1.0], shape: None, fit: Fit::Contain, zoom: 1.0, anaglyph: None, effects: None }
     }
 }
 
