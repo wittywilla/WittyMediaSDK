@@ -2083,7 +2083,8 @@ async fn first_call_of_a_started_process() {
         let mut all = vec![];
         for _ in 0..3 {
             all.push(tokio::spawn(async move {
-                let (_d, h) = start(json!({}), |_| {});
+                // Making the module's folder is the test's own work, so its files don't hold up what is measured.
+                let (_d, h) = tokio::task::spawn_blocking(|| start(json!({}), |_| {})).await.unwrap();
                 let first = tokio::time::timeout(Duration::from_secs(5), async {
                     let mut s = h.client(None).socket("peer", &[("id", "a")], &[]).await.map_err(|p| p.to_string())?;
                     s.send("settings").await.map_err(|p| p.to_string())?;
