@@ -244,6 +244,18 @@ pub enum Family {
     Serif,
 }
 
+impl Family {
+    /// The font it is drawn with, as the apps load it: Inter, but for a guide's looks.
+    pub fn font(self) -> &'static str {
+        match self {
+            Family::Body | Family::Display => "Inter",
+            Family::Narrow => "Witty Narrow",
+            Family::Mono => "Witty Mono",
+            Family::Serif => "Witty Serif",
+        }
+    }
+}
+
 /// How a text is set.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]

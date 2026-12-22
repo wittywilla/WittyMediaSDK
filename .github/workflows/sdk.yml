@@ -95,6 +95,10 @@ jobs:
           cargo clippy --locked -p witty-screens --no-default-features --all-targets -- -D warnings
           cargo clippy --locked -p witty-screens --no-default-features --features schema -- -D warnings
           cargo check --locked -p witty-screens --target aarch64-linux-android
+      - name: The kit and the engine build without the apps' letters
+        run: |
+          cargo clippy --locked -p witty-screens-kit --no-default-features --all-targets -- -D warnings
+          cargo clippy --locked -p witty-engine --no-default-features --all-targets -- -D warnings
       - name: The browser's frame builds, and says what it weighs
         run: |
           version="$(sed -n '/^name = "wasm-bindgen"$/{n;s/^version = "\(.*\)"$/\1/p;}' Cargo.lock)"

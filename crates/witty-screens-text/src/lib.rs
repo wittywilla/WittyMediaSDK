@@ -22,16 +22,6 @@ use witty_screens::scene::{Family, TextMeasure, TextSize, TextStyle};
 /// The family every app draws with.
 pub const FAMILY: &str = "Inter";
 
-/// The font family of each kind of type: Inter, but for a guide's looks.
-pub fn family(f: Family) -> &'static str {
-    match f {
-        Family::Body | Family::Display => FAMILY,
-        Family::Narrow => "Witty Narrow",
-        Family::Mono => "Witty Mono",
-        Family::Serif => "Witty Serif",
-    }
-}
-
 /// The fonts, as files an app loads: name, then bytes. Inter with a weight axis from 100 to 900, its
 /// optical size held at 14, so text is measured at the weight it is drawn with, whatever that is. A
 /// browser loads the same font as witty-screens-assets' `fonts/Inter.woff2`. The rest are a guide's.
@@ -131,7 +121,7 @@ impl Text {
     fn shape(&mut self, text: &str, style: &TextStyle, width: f32) -> Layout<()> {
         let mut builder = self.layouts.ranged_builder(&mut self.fonts, text, 1.0, false);
         builder.push_default(StyleProperty::FontSize(style.size));
-        builder.push_default(FontFamily::named(family(style.family)));
+        builder.push_default(FontFamily::named(style.family.font()));
         builder.push_default(if style.line > 0.0 { LineHeight::Absolute(style.line) } else { LineHeight::FontSizeRelative(1.3) });
         builder.push_default(StyleProperty::FontWeight(FontWeight::new(style.weight.into())));
         let mut layout = builder.build(text);
