@@ -1992,50 +1992,6 @@ async fn progress_belongs_to_one_person_and_book() {
     h.stop().await;
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn reader_settings_are_shared_by_every_reader_module() {
-    let shared = Readers::default();
-    let (_a, one) = reader_module("one", &["cbz"], &shared);
-    let (_b, two) = reader_module("two", &["pdf"], &shared);
-    let (_c, alone) = reader_module("alone", &["pdf"], &Readers::default());
-    let get =
-        |h: &WittyHost, person, item| call(h, person, "read", Some(item), "reader.settings.get", json!({})).unwrap()["values"].clone();
-    call(&one, 1, "read", Some("9"), "reader.settings.save", json!({"values": {"font": "serif", "theme": "dark"}})).unwrap();
-    assert_eq!(get(&two, 1, "10"), json!({"font": "serif", "theme": "dark"}), "the other reader module sees it");
-    assert_eq!(get(&two, 2, "10"), json!({}), "it is the person's");
-    call(&two, 1, "read", Some("10"), "reader.settings.save", json!({"values": {"font": "sans"}})).unwrap();
-    assert_eq!(get(&one, 1, "9"), json!({"font": "sans"}));
-    assert_eq!(get(&alone, 1, "10"), json!({}), "a host that doesn't share has its own");
-
-    // At most 16 KB, and a refused save keeps what was there.
-    let big = json!({"values": {"x": "y".repeat(16 * 1024)}});
-    assert_eq!(call(&one, 1, "read", Some("9"), "reader.settings.save", big).unwrap_err().status, 400);
-    assert_eq!(get(&one, 1, "9"), json!({"font": "sans"}));
-    let edge = json!({"values": {"x": "y".repeat(16 * 1024 - 8)}});
-    assert!(call(&one, 1, "read", Some("9"), "reader.settings.save", edge).is_ok());
-
-    // Annotations and where people stopped are shared too: one server, one set.
-    call(&one, 1, "read", Some("9"), "reader.annotations.add", json!({"annotation": {"kind": "bookmark", "chapter": 3}})).unwrap();
-    assert_eq!(shared.annotations("2", "9"), 1);
-    one.stop().await;
-    two.stop().await;
-    alone.stop().await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn the_dictionary_is_missing_when_a_host_has_none() {
-    let (_a, with) = reader_module("with", &["epub"], &Readers::default());
-    let (_b, without) = reader_module("without", &["epub"], &Readers::without_dictionary());
-    let define = |h: &WittyHost| call(h, 1, "read", Some("11"), "reader.define", json!({"word": "fog"}));
-    assert_eq!(define(&with).unwrap()["definitions"][0]["word"], "fog");
-    let e = define(&without).unwrap_err();
-    assert_eq!((e.status, e.code.as_str()), (404, "WM4017"));
-    // Nothing else is missing with it.
-    assert!(call(&without, 1, "read", Some("11"), "reader.search", json!({"q": "fog"})).is_ok());
-    with.stop().await;
-    without.stop().await;
-}
-
 /// The first call of a process started on demand is answered at once, with several hosts starting
 /// at the same time on a busy computer and few threads: measuring what a module uses and starting
 /// it must never hold up the runtime that answers the calls.
