@@ -1,0 +1,630 @@
+{
+  "sdui": 9,
+  "id": "library-games-as-cases",
+  "title": "A profile sees a grid of games as cases",
+  "checks": ["The profile's view cases draws a Grid of game cards as the case card style; other grids ignore it"],
+  "input": {
+    "page": {
+      "id": "library-movies",
+      "kind": "library",
+      "title": "{library}",
+      "sections": [
+        {"id": "filters", "component": "FilterBar", "props": {"target": "all"}},
+        {
+          "id": "all",
+          "component": "Grid",
+          "props": {
+            "empty": "message",
+            "emptyAction": {"item": "$library", "label": "Scan for changes", "op": "library.scan", "when": {"admin": true}},
+            "emptyHint": "If filters are on, clear them. Otherwise this library's folders have nothing in them yet: add files, or add a folder in Settings, Libraries, then scan.",
+            "emptyText": "Nothing to show here."
+          },
+          "source": {"filterable": true, "library": "$library", "type": "browse"}
+        },
+        {"id": "dock", "component": "Dock", "props": {"controls": ["sort", "filter", "view", "jump"], "target": "all"}}
+      ],
+      "icon": "movie",
+      "description": "A library of films or shows: filters and sorting over a grid.",
+      "match": {"libraryKind": "movies"}
+    },
+    "request": {
+      "formFactor": "desktop",
+      "now": "2026-11-11T19:30:00Z",
+      "profileKind": "adult",
+      "userName": "Sam",
+      "serverName": "Den",
+      "canPersonalise": true,
+      "platform": "desktop",
+      "locale": "en-GB",
+      "libraryKinds": ["movies", "games"],
+      "personal": {"view": {"all": "cases"}},
+      "features": ["live-tv", "recommendations", "music"],
+      "vars": {"library": "4", "libraryKind": "games", "libraryName": "Games"}
+    },
+    "data": {
+      "sources": [
+        {
+          "match": {"type": "browse"},
+          "items": [
+            {
+              "id": "401",
+              "kind": "game",
+              "title": "Skyward Run",
+              "subtitle": "Console A",
+              "year": 1990,
+              "images": {"poster": "/api/items/401/poster"},
+              "route": "/item/401",
+              "badges": ["Co-op"],
+              "can": ["play"],
+              "console": "Console A"
+            },
+            {
+              "id": "402",
+              "kind": "game",
+              "title": "Tin Garden",
+              "subtitle": "Console B",
+              "year": 1991,
+              "images": {"poster": "/api/items/402/poster"},
+              "route": "/item/402",
+              "can": ["play"],
+              "console": "Console B"
+            },
+            {
+              "id": "403",
+              "kind": "game",
+              "title": "Lantern Hollow",
+              "subtitle": "Console C",
+              "year": 1992,
+              "images": {"poster": "/api/items/403/poster"},
+              "route": "/item/403",
+              "can": ["play"],
+              "console": "Console C"
+            },
+            {
+              "id": "404",
+              "kind": "game",
+              "title": "Mossback",
+              "subtitle": "Console A",
+              "year": 1993,
+              "images": {"poster": "/api/items/404/poster"},
+              "route": "/item/404",
+              "can": ["play"],
+              "console": "Console A"
+            },
+            {
+              "id": "405",
+              "kind": "game",
+              "title": "Pebble Harbour",
+              "subtitle": "Console B",
+              "year": 1994,
+              "images": {"poster": "/api/items/405/poster"},
+              "route": "/item/405",
+              "badges": ["Co-op"],
+              "can": ["play"],
+              "console": "Console B"
+            },
+            {
+              "id": "406",
+              "kind": "game",
+              "title": "Night Orchard",
+              "subtitle": "Console C",
+              "year": 1995,
+              "images": {"poster": "/api/items/406/poster"},
+              "route": "/item/406",
+              "can": ["play"],
+              "console": "Console C"
+            },
+            {
+              "id": "407",
+              "kind": "game",
+              "title": "Copper Tide",
+              "subtitle": "Console A",
+              "year": 1996,
+              "images": {"poster": "/api/items/407/poster"},
+              "route": "/item/407",
+              "can": ["play"],
+              "console": "Console A"
+            },
+            {
+              "id": "408",
+              "kind": "game",
+              "title": "Quiet Engine",
+              "subtitle": "Console B",
+              "year": 1997,
+              "images": {"poster": "/api/items/408/poster"},
+              "route": "/item/408",
+              "can": ["play"],
+              "console": "Console B"
+            }
+          ],
+          "total": 8
+        }
+      ],
+      "facets": [
+        {"id": "genre", "label": "Genre", "options": [{"value": "Adventure", "label": "Adventure"}, {"value": "Family", "label": "Family"}]},
+        {"id": "decade", "label": "Decade", "options": [{"value": "1990", "label": "1990s"}, {"value": "2000", "label": "2000s"}]},
+        {"id": "watched", "label": "Watched", "options": [{"value": "no", "label": "Unwatched"}, {"value": "yes", "label": "Watched"}]}
+      ]
+    }
+  },
+  "expected": {
+    "document": {
+      "version": 9,
+      "page": {"id": "library-movies", "kind": "library", "title": "Games", "icon": "movie", "route": "/library/4", "params": {"library": "4"}},
+      "root": {
+        "type": "Page",
+        "id": "page",
+        "props": {"title": "Games"},
+        "children": [
+          {
+            "type": "FilterBar",
+            "id": "filters",
+            "props": {
+              "target": "all",
+              "fields": [
+                {"id": "genre", "label": "Genre", "options": [{"value": "Adventure", "label": "Adventure"}, {"value": "Family", "label": "Family"}]},
+                {"id": "decade", "label": "Decade", "options": [{"value": "1990", "label": "1990s"}, {"value": "2000", "label": "2000s"}]},
+                {"id": "watched", "label": "Watched", "options": [{"value": "no", "label": "Unwatched"}, {"value": "yes", "label": "Watched"}]}
+              ],
+              "sort": {
+                "value": "title",
+                "options": [
+                  {"value": "title", "label": "Title"},
+                  {"value": "added", "label": "Date added", "descFirst": true},
+                  {"value": "released", "label": "Release date", "descFirst": true},
+                  {"value": "rating", "label": "Rating", "descFirst": true}
+                ]
+              },
+              "count": 8,
+              "countText": "8 titles"
+            },
+            "focus": {"order": 1}
+          },
+          {
+            "type": "Grid",
+            "id": "all",
+            "props": {
+              "cardStyle": "case",
+              "cardSize": "m",
+              "card": {"width": 180, "shape": "poster", "height": 257, "aspect": "7/10"},
+              "columns": 7,
+              "total": 8
+            },
+            "children": [
+              {
+                "type": "Card",
+                "id": "all:401",
+                "props": {
+                  "style": "case",
+                  "shape": "poster",
+                  "title": "Skyward Run",
+                  "itemId": "401",
+                  "kind": "game",
+                  "subtitle": "Console A",
+                  "badges": ["Co-op"],
+                  "image": {"url": "/api/items/401/poster?w=480", "width": 480, "height": 686, "aspect": "7/10", "kind": "poster"},
+                  "console": "Console A"
+                },
+                "action": {"type": "navigate", "to": "/item/401"},
+                "focus": {"order": 2, "group": "all", "default": true}
+              },
+              {
+                "type": "Card",
+                "id": "all:402",
+                "props": {
+                  "style": "case",
+                  "shape": "poster",
+                  "title": "Tin Garden",
+                  "itemId": "402",
+                  "kind": "game",
+                  "subtitle": "Console B",
+                  "image": {"url": "/api/items/402/poster?w=480", "width": 480, "height": 686, "aspect": "7/10", "kind": "poster"},
+                  "console": "Console B"
+                },
+                "action": {"type": "navigate", "to": "/item/402"},
+                "focus": {"order": 3, "group": "all"}
+              },
+              {
+                "type": "Card",
+                "id": "all:403",
+                "props": {
+                  "style": "case",
+                  "shape": "poster",
+                  "title": "Lantern Hollow",
+                  "itemId": "403",
+                  "kind": "game",
+                  "subtitle": "Console C",
+                  "image": {"url": "/api/items/403/poster?w=480", "width": 480, "height": 686, "aspect": "7/10", "kind": "poster"},
+                  "console": "Console C"
+                },
+                "action": {"type": "navigate", "to": "/item/403"},
+                "focus": {"order": 4, "group": "all"}
+              },
+              {
+                "type": "Card",
+                "id": "all:404",
+                "props": {
+                  "style": "case",
+                  "shape": "poster",
+                  "title": "Mossback",
+                  "itemId": "404",
+                  "kind": "game",
+                  "subtitle": "Console A",
+                  "image": {"url": "/api/items/404/poster?w=480", "width": 480, "height": 686, "aspect": "7/10", "kind": "poster"},
+                  "console": "Console A"
+                },
+                "action": {"type": "navigate", "to": "/item/404"},
+                "focus": {"order": 5, "group": "all"}
+              },
+              {
+                "type": "Card",
+                "id": "all:405",
+                "props": {
+                  "style": "case",
+                  "shape": "poster",
+                  "title": "Pebble Harbour",
+                  "itemId": "405",
+                  "kind": "game",
+                  "subtitle": "Console B",
+                  "badges": ["Co-op"],
+                  "image": {"url": "/api/items/405/poster?w=480", "width": 480, "height": 686, "aspect": "7/10", "kind": "poster"},
+                  "console": "Console B"
+                },
+                "action": {"type": "navigate", "to": "/item/405"},
+                "focus": {"order": 6, "group": "all"}
+              },
+              {
+                "type": "Card",
+                "id": "all:406",
+                "props": {
+                  "style": "case",
+                  "shape": "poster",
+                  "title": "Night Orchard",
+                  "itemId": "406",
+                  "kind": "game",
+                  "subtitle": "Console C",
+                  "image": {"url": "/api/items/406/poster?w=480", "width": 480, "height": 686, "aspect": "7/10", "kind": "poster"},
+                  "console": "Console C"
+                },
+                "action": {"type": "navigate", "to": "/item/406"},
+                "focus": {"order": 7, "group": "all"}
+              },
+              {
+                "type": "Card",
+                "id": "all:407",
+                "props": {
+                  "style": "case",
+                  "shape": "poster",
+                  "title": "Copper Tide",
+                  "itemId": "407",
+                  "kind": "game",
+                  "subtitle": "Console A",
+                  "image": {"url": "/api/items/407/poster?w=480", "width": 480, "height": 686, "aspect": "7/10", "kind": "poster"},
+                  "console": "Console A"
+                },
+                "action": {"type": "navigate", "to": "/item/407"},
+                "focus": {"order": 8, "group": "all"}
+              },
+              {
+                "type": "Card",
+                "id": "all:408",
+                "props": {
+                  "style": "case",
+                  "shape": "poster",
+                  "title": "Quiet Engine",
+                  "itemId": "408",
+                  "kind": "game",
+                  "subtitle": "Console B",
+                  "image": {"url": "/api/items/408/poster?w=480", "width": 480, "height": 686, "aspect": "7/10", "kind": "poster"},
+                  "console": "Console B"
+                },
+                "action": {"type": "navigate", "to": "/item/408"},
+                "focus": {"order": 9, "group": "all"}
+              }
+            ]
+          },
+          {
+            "type": "Dock",
+            "id": "dock",
+            "props": {"title": "Options", "placement": "bottom", "target": "all"},
+            "children": [
+              {
+                "type": "Button",
+                "id": "dock:sort",
+                "props": {"label": "Sort: Title", "icon": "sort", "variant": "secondary"},
+                "action": {"type": "command", "op": "control.open", "params": {"control": "sort", "target": "all"}},
+                "focus": {"order": 10, "group": "dock"}
+              },
+              {
+                "type": "Button",
+                "id": "dock:filter",
+                "props": {"label": "Filter", "icon": "filter", "variant": "secondary"},
+                "action": {"type": "command", "op": "control.open", "params": {"control": "filter", "target": "all"}},
+                "focus": {"order": 11, "group": "dock"}
+              },
+              {
+                "type": "Button",
+                "id": "dock:view",
+                "props": {"label": "View", "icon": "grid", "variant": "secondary"},
+                "action": {"type": "command", "op": "control.open", "params": {"control": "view", "target": "all"}},
+                "focus": {"order": 12, "group": "dock"}
+              },
+              {
+                "type": "Button",
+                "id": "dock:jump",
+                "props": {"label": "Jump to a letter", "icon": "list", "variant": "secondary"},
+                "action": {"type": "command", "op": "control.open", "params": {"control": "jump", "target": "all"}},
+                "focus": {"order": 13, "group": "dock"}
+              },
+              {
+                "type": "KeyLegend",
+                "id": "dock:keys",
+                "props": {
+                  "entries": [{"action": "select", "label": "Select"}, {"action": "back", "label": "Back"}, {"action": "options", "label": "Options"}]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "layout": {
+        "formFactor": "desktop",
+        "scale": 2,
+        "breakpoint": "large",
+        "safeArea": {"top": 0, "right": 0, "bottom": 0, "left": 0},
+        "focusEngine": false,
+        "density": "comfortable",
+        "spacing": {"l": 24, "m": 16, "none": 0, "s": 8, "xl": 48, "xs": 4},
+        "text": {"badge": 11, "body": 14, "caption": 12, "display": 28, "heading": 20, "pageTitle": 28, "title": 16},
+        "cards": {
+          "album": {"shape": "square", "width": {"l": 250, "m": 200, "s": 160}, "aspect": "1/1"},
+          "block": {"shape": "landscape", "width": {"l": 400, "m": 320, "s": 256}, "aspect": "16/9"},
+          "book": {"shape": "poster", "width": {"l": 224, "m": 180, "s": 144}, "aspect": "2/3"},
+          "cart": {"shape": "landscape", "width": {"l": 250, "m": 200, "s": 160}, "aspect": "11/10"},
+          "case": {"shape": "poster", "width": {"l": 224, "m": 180, "s": 144}, "aspect": "7/10"},
+          "channel": {"shape": "landscape", "width": {"l": 400, "m": 320, "s": 256}, "aspect": "16/9"},
+          "chip": {"shape": "chip", "width": {"l": 0, "m": 0, "s": 0}},
+          "circle": {"shape": "circle", "width": {"l": 174, "m": 140, "s": 112}, "aspect": "1/1"},
+          "episode": {"shape": "landscape", "width": {"l": 400, "m": 320, "s": 256}, "aspect": "16/9"},
+          "game": {"shape": "poster", "width": {"l": 224, "m": 180, "s": 144}, "aspect": "3/4"},
+          "landscape": {"shape": "landscape", "width": {"l": 400, "m": 320, "s": 256}, "aspect": "16/9"},
+          "logo": {"shape": "landscape", "width": {"l": 400, "m": 320, "s": 256}, "aspect": "16/9"},
+          "person": {"shape": "circle", "width": {"l": 174, "m": 140, "s": 112}, "aspect": "1/1"},
+          "photo": {"shape": "square", "width": {"l": 250, "m": 200, "s": 160}, "aspect": "1/1"},
+          "plate": {"shape": "poster", "width": {"l": 224, "m": 180, "s": 144}, "aspect": "2/3"},
+          "poster": {"shape": "poster", "width": {"l": 224, "m": 180, "s": 144}, "aspect": "2/3"},
+          "progress": {"shape": "landscape", "width": {"l": 400, "m": 320, "s": 256}, "aspect": "16/9"},
+          "spine": {"shape": "poster", "width": {"l": 56, "m": 44, "s": 36}, "aspect": "9/50"},
+          "square": {"shape": "square", "width": {"l": 250, "m": 200, "s": 160}, "aspect": "1/1"},
+          "tile": {"shape": "landscape", "width": {"l": 400, "m": 320, "s": 256}, "aspect": "16/9"}
+        },
+        "hero": {"width": 1600, "height": 620},
+        "peek": 0,
+        "dock": {"placement": "bottom", "height": 64, "hintSize": 12},
+        "imageWidths": [120, 160, 240, 320, 480, 640, 960, 1280, 1920, 2560, 3840],
+        "budget": {
+          "maxSections": 40,
+          "eagerSections": 8,
+          "shelfItems": 20,
+          "gridItems": 60,
+          "listItems": 50,
+          "pageSize": 48,
+          "heroItems": 6,
+          "repeats": 16
+        },
+        "textLimits": {"title": 120, "subtitle": 120, "synopsis": 220, "overview": 900},
+        "externalLinks": true
+      },
+      "personal": {
+        "editable": true,
+        "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab", "view"],
+        "sections": [{"id": "filters", "title": "Filter and sort"}, {"id": "all", "title": "Grid"}, {"id": "dock", "title": "Dock"}],
+        "url": "/api/v2/screens/library-movies/personal"
+      },
+      "meta": {
+        "generatedAt": "2026-11-11T19:30:00Z",
+        "etag": "W/\"sha256-a6bf0035d6406ee7dbbdf25c5893d1a0\"",
+        "source": "builtin",
+        "ttlSeconds": 300
+      }
+    },
+    "layout": {
+      "page": {"title": "Games", "formFactor": "desktop", "breakpoint": "large", "density": "comfortable", "contentWidth": 1392, "sectionGap": 24},
+      "visible": [
+        {"id": "page", "type": "Page", "depth": 0, "role": "main", "label": "Games"},
+        {
+          "id": "filters",
+          "type": "FilterBar",
+          "depth": 1,
+          "role": "toolbar",
+          "label": "Filter and sort",
+          "text": {"count": "8 titles"},
+          "buttons": ["Sort: Title", "Genre: Any", "Decade: Any", "Watched: Any"]
+        },
+        {
+          "id": "all",
+          "type": "Grid",
+          "depth": 1,
+          "role": "grid",
+          "label": "Games",
+          "textSize": 16,
+          "cards": 8,
+          "cardStyle": "case",
+          "cardWidth": 180,
+          "cardHeight": 257,
+          "columns": 7
+        },
+        {
+          "id": "all:401",
+          "type": "Card",
+          "depth": 2,
+          "role": "button",
+          "label": "Skyward Run, Console A, Co-op",
+          "text": {"badges": "Co-op", "subtitle": "Console A", "title": "Skyward Run"},
+          "lines": {"subtitle": 1, "title": 1},
+          "image": "poster 480",
+          "shows": ["title", "subtitle", "badges"],
+          "action": "navigate /item/401"
+        },
+        {
+          "id": "all:402",
+          "type": "Card",
+          "depth": 2,
+          "role": "button",
+          "label": "Tin Garden, Console B",
+          "text": {"subtitle": "Console B", "title": "Tin Garden"},
+          "lines": {"subtitle": 1, "title": 1},
+          "image": "poster 480",
+          "shows": ["title", "subtitle"],
+          "action": "navigate /item/402"
+        },
+        {
+          "id": "all:403",
+          "type": "Card",
+          "depth": 2,
+          "role": "button",
+          "label": "Lantern Hollow, Console C",
+          "text": {"subtitle": "Console C", "title": "Lantern Hollow"},
+          "lines": {"subtitle": 1, "title": 1},
+          "image": "poster 480",
+          "shows": ["title", "subtitle"],
+          "action": "navigate /item/403"
+        },
+        {
+          "id": "all:404",
+          "type": "Card",
+          "depth": 2,
+          "role": "button",
+          "label": "Mossback, Console A",
+          "text": {"subtitle": "Console A", "title": "Mossback"},
+          "lines": {"subtitle": 1, "title": 1},
+          "image": "poster 480",
+          "shows": ["title", "subtitle"],
+          "action": "navigate /item/404"
+        },
+        {
+          "id": "all:405",
+          "type": "Card",
+          "depth": 2,
+          "role": "button",
+          "label": "Pebble Harbour, Console B, Co-op",
+          "text": {"badges": "Co-op", "subtitle": "Console B", "title": "Pebble Harbour"},
+          "lines": {"subtitle": 1, "title": 1},
+          "image": "poster 480",
+          "shows": ["title", "subtitle", "badges"],
+          "action": "navigate /item/405"
+        },
+        {
+          "id": "all:406",
+          "type": "Card",
+          "depth": 2,
+          "role": "button",
+          "label": "Night Orchard, Console C",
+          "text": {"subtitle": "Console C", "title": "Night Orchard"},
+          "lines": {"subtitle": 1, "title": 1},
+          "image": "poster 480",
+          "shows": ["title", "subtitle"],
+          "action": "navigate /item/406"
+        },
+        {
+          "id": "all:407",
+          "type": "Card",
+          "depth": 2,
+          "role": "button",
+          "label": "Copper Tide, Console A",
+          "text": {"subtitle": "Console A", "title": "Copper Tide"},
+          "lines": {"subtitle": 1, "title": 1},
+          "image": "poster 480",
+          "shows": ["title", "subtitle"],
+          "action": "navigate /item/407"
+        },
+        {
+          "id": "all:408",
+          "type": "Card",
+          "depth": 2,
+          "role": "button",
+          "label": "Quiet Engine, Console B",
+          "text": {"subtitle": "Console B", "title": "Quiet Engine"},
+          "lines": {"subtitle": 1, "title": 1},
+          "image": "poster 480",
+          "shows": ["title", "subtitle"],
+          "action": "navigate /item/408"
+        },
+        {
+          "id": "dock",
+          "type": "Dock",
+          "depth": 1,
+          "role": "toolbar",
+          "label": "Options",
+          "text": {"placement": "bottom"},
+          "cards": 5,
+          "cardHeight": 64,
+          "buttons": ["Sort: Title", "Filter", "View", "Jump to a letter"]
+        },
+        {
+          "id": "dock:sort",
+          "type": "Button",
+          "depth": 2,
+          "role": "button",
+          "label": "Sort: Title",
+          "text": {"title": "Sort: Title"},
+          "lines": {"title": 1},
+          "action": "command control.open"
+        },
+        {
+          "id": "dock:filter",
+          "type": "Button",
+          "depth": 2,
+          "role": "button",
+          "label": "Filter",
+          "text": {"title": "Filter"},
+          "lines": {"title": 1},
+          "action": "command control.open"
+        },
+        {
+          "id": "dock:view",
+          "type": "Button",
+          "depth": 2,
+          "role": "button",
+          "label": "View",
+          "text": {"title": "View"},
+          "lines": {"title": 1},
+          "action": "command control.open"
+        },
+        {
+          "id": "dock:jump",
+          "type": "Button",
+          "depth": 2,
+          "role": "button",
+          "label": "Jump to a letter",
+          "text": {"title": "Jump to a letter"},
+          "lines": {"title": 1},
+          "action": "command control.open"
+        },
+        {"id": "dock:keys", "type": "KeyLegend", "depth": 2, "role": "none", "label": "", "text": {"keys": "Select · Back · Options"}, "textSize": 12}
+      ],
+      "focus": {
+        "order": [
+          "filters",
+          "all:401",
+          "all:402",
+          "all:403",
+          "all:404",
+          "all:405",
+          "all:406",
+          "all:407",
+          "all:408",
+          "dock:sort",
+          "dock:filter",
+          "dock:view",
+          "dock:jump"
+        ],
+        "default": "all:401",
+        "groups": {
+          "all": ["all:401", "all:402", "all:403", "all:404", "all:405", "all:406", "all:407", "all:408"],
+          "dock": ["dock:sort", "dock:filter", "dock:view", "dock:jump"]
+        }
+      }
+    }
+  }
+}

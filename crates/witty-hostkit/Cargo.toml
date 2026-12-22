@@ -1,0 +1,50 @@
+[package]
+name = "witty-hostkit"
+description = "The host side of WittyMediaServer modules: tokens, and the supervisor that runs their processes"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+tokio-tungstenite.workspace = true
+futures-util.workspace = true
+ed25519-dalek.workspace = true
+semver.workspace = true
+subtle.workspace = true
+zip.workspace = true
+flate2.workspace = true
+axum = { workspace = true, features = ["http1","tokio"] }
+base64.workspace = true
+getrandom.workspace = true
+hmac.workspace = true
+http-body.workspace = true
+http-body-util.workspace = true
+jiff.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sysinfo.workspace = true
+sha2.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread","macros","time","net","sync","process","signal","io-util"] }
+witty-api.workspace = true
+witty-diag.workspace = true
+witty-doc.workspace = true
+witty-manifest.workspace = true
+witty-schemas.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", features = ["process", "param"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+libproc.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+win32job = "2"
+
+[dev-dependencies]
+witty.workspace = true
+tempfile.workspace = true

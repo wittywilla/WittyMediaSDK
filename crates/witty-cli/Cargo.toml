@@ -1,0 +1,39 @@
+[package]
+name = "witty-cli"
+description = "The witty command: make, run, test and publish WittyMediaServer modules"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+default = ["text"]
+# Measures text with the apps' own letters in the screens editor and `witty screens draw`. A module's
+# CI that only checks and packs can leave it out: `--no-default-features`.
+text = ["witty-screens-kit/text"]
+
+[dependencies]
+clap.workspace = true
+serde_json.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread","macros","signal","sync"] }
+witty-diag.workspace = true
+witty-engine.workspace = true
+witty-host.workspace = true
+witty-hostkit.workspace = true
+witty-schemas.workspace = true
+witty-screens-kit.workspace = true
+witty-studio.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+tempfile.workspace = true
+zip.workspace = true
+flate2.workspace = true
+
+[[bin]]
+name = "witty"
+path = "src/main.rs"

@@ -1,0 +1,18 @@
+[package]
+name = "{{id}}"
+version = "0.1.0-alpha"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt"] }
+witty = {{sdk}}
+
+# Fast programs: one unit and link-time optimisation, at the default speed level.
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true

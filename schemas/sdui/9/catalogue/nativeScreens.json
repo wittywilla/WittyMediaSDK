@@ -1,0 +1,115 @@
+[
+  {
+    "screen": "settings",
+    "label": "Settings",
+    "description": "The app's own Settings. Always in the navigation; never an SDUI page.",
+    "route": "/settings",
+    "icon": "settings",
+    "menu": true
+  },
+  {
+    "screen": "profiles",
+    "label": "Who's watching",
+    "description": "The profile's own page and the profile switcher.",
+    "route": "/you",
+    "icon": "user",
+    "menu": true
+  },
+  {
+    "screen": "signOut",
+    "label": "Sign out",
+    "description": "Signs this device out. The app draws it: it asks first, then posts session.end with no session, and goes where the Answer says (the sign-in page).",
+    "route": "/sign-out",
+    "icon": "signout",
+    "menu": true
+  },
+  {
+    "screen": "downloads",
+    "label": "Downloads",
+    "description": "What is kept on this device.",
+    "route": "/downloads",
+    "icon": "download",
+    "menu": true
+  },
+  {
+    "screen": "remote",
+    "label": "Remote",
+    "description": "Remote control of another device.",
+    "route": "/remote",
+    "icon": "devices",
+    "menu": true
+  },
+  {
+    "screen": "nowPlaying",
+    "label": "Now playing",
+    "description": "The music player.",
+    "route": "/now-playing",
+    "icon": "music",
+    "menu": true
+  },
+  {
+    "screen": "pair",
+    "label": "Pair a device",
+    "description": "Sign another device in.",
+    "route": "/pair",
+    "icon": "devices",
+    "menu": true
+  },
+  {
+    "screen": "collections",
+    "label": "Collections",
+    "description": "The app's own collections manager, where it has one; else the collections page.",
+    "route": "/collections",
+    "icon": "collection",
+    "menu": true
+  },
+  {
+    "screen": "player",
+    "label": "Player",
+    "description": "The video player.",
+    "route": "/watch/{item}",
+    "icon": "play"
+  },
+  {
+    "screen": "reader",
+    "label": "Reader",
+    "description": "The book and comic reader.",
+    "route": "/read/{item}",
+    "icon": "book"
+  },
+  {
+    "screen": "game",
+    "label": "Game",
+    "description": "A game's page and player.",
+    "route": "/game/{item}",
+    "icon": "game"
+  },
+  {
+    "screen": "download",
+    "label": "Download",
+    "description": "Keep a copy of a title on this device (action params: item).",
+    "route": "",
+    "icon": "download"
+  },
+  {
+    "screen": "share",
+    "label": "Share",
+    "description": "The share sheet for a title (action params: item).",
+    "route": "",
+    "icon": "share"
+  },
+  {
+    "screen": "playOn",
+    "label": "Play on…",
+    "description": "The device picker for a title (action params: item).",
+    "route": "",
+    "icon": "devices"
+  },
+  {
+    "screen": "watchParty",
+    "label": "Watch party",
+    "description": "Start a watch party for a title (action params: item).",
+    "route": "",
+    "icon": "users"
+  }
+]

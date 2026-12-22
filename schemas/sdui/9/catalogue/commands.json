@@ -1,0 +1,343 @@
+[
+  {
+    "op": "queue.next",
+    "label": "Play next",
+    "description": "Puts the title (item) in this session's play queue right after the one playing."
+  },
+  {
+    "op": "queue.add",
+    "label": "Add to queue",
+    "description": "Adds the title (item) to the end of this session's play queue."
+  },
+  {
+    "op": "watchLater.add",
+    "label": "Watch later",
+    "description": "Adds the title to the profile's Watch later list."
+  },
+  {
+    "op": "watchLater.remove",
+    "label": "Remove from Watch later",
+    "description": "Takes the title off the profile's Watch later list."
+  },
+  {
+    "op": "watched.set",
+    "label": "Mark watched",
+    "description": "Marks the title watched; for a show, every episode."
+  },
+  {
+    "op": "watched.clear",
+    "label": "Mark unwatched",
+    "description": "Forgets the profile's progress in the title; for a show, in every episode."
+  },
+  {
+    "op": "selectTab",
+    "label": "Choose a tab",
+    "description": "Asks for the page again with tab=<params.tab>, or shows the tab's content when the client already has it."
+  },
+  {
+    "op": "control.open",
+    "label": "Open a control",
+    "description": "Client-handled, from a Dock: params.control is sort, filter, view or jump and params.target the Grid. sort and filter open the page's FilterBar choices for the target; view switches it between its grid and a list and remembers it for the profile on the device; jump opens a letter picker (A to Z and #) and brings the grid to the first title starting with the letter by asking its more.url until one has arrived, at most 20 pages."
+  },
+  {
+    "op": "collection.createSmart",
+    "label": "Make a smart playlist",
+    "description": "Makes a smart playlist of the profile's own: params.name and params.rule, an object (the rule: libraryTypes, genres, search, yearFrom, yearTo, ratingMin, addedWithinDays, watched, sort, limit...). A Form fills the rule from the controls named rule.<key>.",
+    "params": [
+      {
+        "name": "name",
+        "type": "string",
+        "label": "Name",
+        "required": true
+      },
+      {
+        "name": "rule",
+        "type": "object",
+        "label": "Rule",
+        "required": true
+      }
+    ]
+  },
+  {
+    "op": "creator.subscribe",
+    "label": "Subscribe",
+    "description": "Subscribes the profile to a creator (item), or takes the subscription off (params.on false).",
+    "params": [
+      {
+        "name": "on",
+        "type": "bool",
+        "label": "Subscribed",
+        "required": true
+      }
+    ]
+  },
+  {
+    "op": "comment.add",
+    "label": "Write a comment",
+    "description": "Adds a comment to a title (item); params.text is up to 2000 characters. Not for Kids or Guest profiles.",
+    "params": [
+      {
+        "name": "text",
+        "type": "string",
+        "label": "Comment",
+        "required": true
+      }
+    ]
+  },
+  {
+    "op": "comment.delete",
+    "label": "Delete a comment",
+    "description": "Deletes a comment (item: its ID): its writer's, or any as an administrator."
+  },
+  {
+    "op": "library.scan",
+    "label": "Scan for changes",
+    "description": "Administrators: looks through the library's folders (the library is the item) for new, changed or removed files only; everything else stays as it was. A scan never times out: it runs until it finishes or is stopped, and one a restart interrupted carries on when the server starts."
+  },
+  {
+    "op": "library.rescan",
+    "label": "Full rescan",
+    "description": "Administrators: reads every file of the library (the item) and its details again from scratch, changed or not. On a big library it can take a long time; the library stays usable meanwhile, and one a restart interrupted carries on when the server starts. Ask before it (confirm)."
+  },
+  {
+    "op": "library.forgetMetadata",
+    "label": "Remove downloaded details",
+    "description": "Administrators: removes what was downloaded for the library (item), to match and download it again from a clean start: the files the server saved beside the media, and the details in the server. IDs, watch history, lists and locked fields stay. It's scanned again afterwards."
+  },
+  {
+    "op": "libraries.forgetMetadata",
+    "label": "Remove downloaded details from every library",
+    "description": "Administrators: the same as library.forgetMetadata for every library at once, and the downloaded logos. Every library is scanned again afterwards."
+  },
+  {
+    "op": "library.create",
+    "label": "Add the library",
+    "description": "Administrators: adds a library named params.name of kind params.type over the folder params.path, and scans it.",
+    "params": [
+      {
+        "name": "name",
+        "type": "string",
+        "label": "Name",
+        "required": true
+      },
+      {
+        "name": "type",
+        "type": "string",
+        "label": "Kind",
+        "required": true
+      },
+      {
+        "name": "path",
+        "type": "string",
+        "label": "Folder",
+        "required": true
+      }
+    ]
+  },
+  {
+    "op": "meta.match",
+    "label": "Match it",
+    "description": "Administrators: matches the title params.target (item or show) params.title to params.ref at the source params.source.",
+    "params": [
+      {
+        "name": "target",
+        "type": "string",
+        "label": "Kind",
+        "required": true
+      },
+      {
+        "name": "title",
+        "type": "string",
+        "label": "Title",
+        "required": true
+      },
+      {
+        "name": "source",
+        "type": "string",
+        "label": "Source",
+        "required": true
+      },
+      {
+        "name": "ref",
+        "type": "string",
+        "label": "ID at the source",
+        "required": true
+      }
+    ]
+  },
+  {
+    "op": "meta.unmatch",
+    "label": "Take the match off",
+    "description": "Administrators: leaves the title params.target params.title unmatched; scans don't look it up again.",
+    "params": [
+      {
+        "name": "target",
+        "type": "string",
+        "label": "Kind",
+        "required": true
+      },
+      {
+        "name": "title",
+        "type": "string",
+        "label": "Title",
+        "required": true
+      }
+    ]
+  },
+  {
+    "op": "collection.add",
+    "label": "Add to a list",
+    "description": "Puts the title (item) in the profile's list params.collection.",
+    "params": [
+      {
+        "name": "collection",
+        "type": "string",
+        "label": "List",
+        "required": true
+      }
+    ]
+  },
+  {
+    "op": "collection.remove",
+    "label": "Take off a list",
+    "description": "Takes the title (item) off the profile's list params.collection.",
+    "params": [
+      {
+        "name": "collection",
+        "type": "string",
+        "label": "List",
+        "required": true
+      }
+    ]
+  },
+  {
+    "op": "collection.create",
+    "label": "Make a list",
+    "description": "Makes a list of the profile's own, named params.name.",
+    "params": [
+      {
+        "name": "name",
+        "type": "string",
+        "label": "Name",
+        "required": true
+      }
+    ]
+  },
+  {
+    "op": "session.end",
+    "label": "Sign out",
+    "description": "Signs out the device params.session, or this one when it is left out; signing this one out answers a `go` to the start.",
+    "params": [
+      {
+        "name": "session",
+        "type": "string",
+        "label": "Device",
+        "required": false
+      }
+    ]
+  },
+  {
+    "op": "sessions.endOthers",
+    "label": "Sign out the others",
+    "description": "Signs out every device of the profile but this one."
+  },
+  {
+    "op": "search.forgetRecent",
+    "label": "Clear recent searches",
+    "description": "Forgets the profile's recent searches."
+  },
+  {
+    "op": "history.clear",
+    "label": "Clear my history",
+    "description": "Forgets what the profile watched and listened to. It cannot be undone."
+  },
+  {
+    "op": "rewind.open",
+    "label": "Rewind",
+    "description": "Client-handled, in the game player: opens the player's rewind panel. No request."
+  },
+  {
+    "op": "controller.remap",
+    "label": "Remap controls",
+    "description": "Client-handled, in the game player: opens the player's own controller-mapping panel. No request."
+  },
+  {
+    "op": "refresh",
+    "label": "Refresh",
+    "description": "Asks for the page again."
+  },
+  {
+    "op": "section.retry",
+    "label": "Try a section again",
+    "description": "Client-handled, from the Try again button of a section that could not be loaded: asks params.url (the section's more.url) again, as it does for the rest of the section's items, and draws what it answers in place of the message (params.node is the section)."
+  },
+  {
+    "op": "setup.skip",
+    "label": "Dismiss",
+    "description": "Administrators: puts off a module's setup step (params.module, params.step), so \"Finish setting up\" leaves Home; the step stays in the module's Settings.",
+    "params": [
+      {
+        "name": "module",
+        "type": "string",
+        "label": "Module",
+        "required": true
+      },
+      {
+        "name": "step",
+        "type": "string",
+        "label": "Step",
+        "required": true
+      }
+    ]
+  },
+  {
+    "op": "setup.done",
+    "label": "Done",
+    "description": "Administrators: marks a module's setup step finished (params.module, params.step), as a wizard's Finish does, so \"Finish setting up\" leaves Home; skip only puts it off.",
+    "params": [
+      {
+        "name": "module",
+        "type": "string",
+        "label": "Module",
+        "required": true
+      },
+      {
+        "name": "step",
+        "type": "string",
+        "label": "Step",
+        "required": true
+      }
+    ]
+  },
+  {
+    "op": "settings.save",
+    "label": "Save",
+    "description": "Saves values of a module's settings page (params.module, params.page): params.values, {name: value}, at params.scope, profile (the person's own, for settings the module declares person-scoped) or server (administrators). A control's save on change sends its own {name: value} as params.values.",
+    "params": [
+      {
+        "name": "module",
+        "type": "string",
+        "label": "Module",
+        "required": true
+      },
+      {
+        "name": "page",
+        "type": "string",
+        "label": "Page",
+        "required": true
+      },
+      {
+        "name": "scope",
+        "type": "string",
+        "label": "Scope",
+        "required": true
+      },
+      {
+        "name": "values",
+        "type": "object",
+        "label": "Values",
+        "required": true
+      }
+    ]
+  }
+]

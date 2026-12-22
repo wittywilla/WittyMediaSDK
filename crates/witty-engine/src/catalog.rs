@@ -1,0 +1,737 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! A store's catalogue: adding packages to it, signing it with the store's key, and checking it.
+//! Nothing is downloaded, so what is checked is its shape, its order and its signature; what a
+//! package is made of was checked when it was added.
+
+use crate::{WM6008, WM6020, pack};
+use semver::Version;
+use serde_json::Value;
+use sha2::{Digest, Sha256};
+use std::{
+    io::Read,
+    path::{Path, PathBuf},
+};
+use witty_diag::{Code, Diagnostic};
+use witty_hostkit::{
+    CODES,
+    catalog::{ANY, Adds, Catalog, LARGEST, Module, Package, parse_catalog},
+    package::{self, signed_by},
+};
+
+type Result<T> = std::result::Result<T, Vec<Diagnostic>>;
+
+/// The most of a version's changelog.
+const CHANGELOG: usize = 20_000;
+
+/// What adding a package did.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Added {
+    /// The module.
+    pub id: String,
+    /// Its version.
+    pub version: String,
+    /// The package's platform.
+    pub platform: String,
+    /// Where it is to be downloaded from.
+    pub url: String,
+    /// The package was listed before, and its entry was replaced.
+    pub replaced: bool,
+    /// The module is new to the catalogue, and its publisher is the key that signed this package.
+    pub new_module: bool,
+}
+
+fn code(c: &str) -> &'static Code {
+    CODES.iter().find(|k| k.code == c).expect("it is in the table")
+}
+
+fn io(p: &Path) -> impl Fn(std::io::Error) -> Vec<Diagnostic> + '_ {
+    move |e| vec![Diagnostic::new(&WM6008, format!("{}: {e}", p.display()))]
+}
+
+fn cannot(why: impl Into<String>) -> Vec<Diagnostic> {
+    vec![Diagnostic::new(&WM6020, why)]
+}
+
+fn unsound(why: impl Into<String>) -> Diagnostic {
+    Diagnostic::new(code("WM6014"), why)
+}
+
+/// The text of a version in a changelog, without its heading: what is under `## 0.3.0`,
+/// `## v0.3.0` or `## [0.3.0] - 2026-11-01`, up to the next heading of that level.
+pub fn changelog_for(md: &str, version: &str) -> String {
+    let (mut out, mut inside) = (vec![], false);
+    let md = md.replace("\r\n", "\n");
+    for line in md.lines() {
+        if let Some(rest) = line.strip_prefix("## ") {
+            if inside {
+                break;
+            }
+            let first = rest.split_whitespace().next().unwrap_or_default();
+            inside = first.trim_matches(['[', ']']).trim_start_matches('v') == version;
+        } else if inside {
+            out.push(line);
+        }
+    }
+    out.join("\n").trim().to_owned()
+}
+
+/// Where a package is downloaded from, when it is in `base`: a web address, or a folder, which is
+/// made one with `file://`.
+fn at(base: &str, file: &str) -> String {
+    let base = if base.contains("://") {
+        base.to_owned()
+    } else {
+        let path = std::path::absolute(base).unwrap_or_else(|_| base.into()).to_string_lossy().replace('\\', "/");
+        format!("file://{}{path}", if path.starts_with('/') { "" } else { "/" })
+    };
+    format!("{}/{file}", base.trim_end_matches('/'))
+}
+
+fn digest(file: &Path) -> Result<(String, u64)> {
+    let mut f = std::fs::File::open(file).map_err(io(file))?;
+    let (mut hash, mut piece, mut size) = (Sha256::new(), vec![0; 64 << 10], 0);
+    loop {
+        let n = f.read(&mut piece).map_err(io(file))?;
+        if n == 0 {
+            break;
+        }
+        hash.update(&piece[..n]);
+        size += n as u64;
+    }
+    Ok((pack::hex(&hash.finalize()), size))
+}
+
+/// What a package's screens and manifest add to a server, as a catalogue lists them. Only the
+/// JSON files are read out of the package.
+fn adds_of(path: &Path, m: &witty_manifest::Manifest) -> Result<(Option<Value>, Option<Adds>)> {
+    let bad = |e: zip::result::ZipError| cannot(format!("{}: {e}", path.display()));
+    let dir = tempfile::tempdir().map_err(io(path))?;
+    let mut z = zip::ZipArchive::new(std::io::BufReader::new(std::fs::File::open(path).map_err(io(path))?)).map_err(bad)?;
+    for i in 0..z.len() {
+        let mut f = z.by_index(i).map_err(bad)?;
+        // The package was verified, so no name leads out of the folder.
+        let Some(name) = f.enclosed_name().filter(|n| n.extension().is_some_and(|e| e == "json")) else { continue };
+        let to = dir.path().join(name);
+        std::fs::create_dir_all(to.parent().unwrap_or(dir.path())).map_err(io(path))?;
+        std::io::copy(&mut f, &mut std::fs::File::create(&to).map_err(io(path))?).map_err(io(path))?;
+    }
+    let documents = m.ui.documents.iter().flat_map(|p| witty_manifest::files(dir.path(), p));
+    let uis = documents.filter_map(|d| match witty_screens_kit::open(dir.path(), &d).0?.content {
+        witty_screens_kit::Content::Module(ui) => Some(*ui),
+        _ => None,
+    });
+    let uis: Vec<_> = uis.collect();
+    let screens = (!uis.is_empty())
+        .then(|| serde_json::to_value(witty_screens::summary_of(uis)).expect("it is JSON"))
+        .filter(|v| v.as_object().is_some_and(|o| !o.is_empty()));
+    let routes = std::fs::read_to_string(dir.path().join(&m.routes)).ok().and_then(|t| witty_doc::Doc::load(&t).ok());
+    let adds = Adds {
+        routes: routes.map_or(0, |d| u32::try_from(d.ops.len()).unwrap_or(u32::MAX)),
+        views: m.views.keys().cloned().collect(),
+        settings: m.settings_pages.iter().map(|p| p.title.clone()).collect(),
+        data: m.data.is_some(),
+        features: m.provides.iter().map(|p| p.name.clone()).collect(),
+        scans: m.extends.scan.iter().flat_map(|s| s.library_kinds.clone()).take(16).collect(),
+    };
+    Ok((screens, Some(adds).filter(|a| *a != Adds::default())))
+}
+
+fn newest_first(a: &Version, b: &Version) -> std::cmp::Ordering {
+    b.cmp(a)
+}
+
+/// Adds packages to a catalogue, which is made when the file isn't there. Each is verified first:
+/// it is whole and signed. Its key becomes the module's publisher the first time, and a package
+/// signed with another key is refused after that. A package for a platform that is listed already
+/// replaces it. Nothing is written unless every package could be added. The catalogue is signed
+/// again with `sign`.
+pub fn add(file: &Path, packages: &[PathBuf], base: Option<&str>, changelog: Option<&Path>, withdrawn: Option<&str>) -> Result<Vec<Added>> {
+    let mut catalog = match std::fs::read(file) {
+        Ok(b) => parse_catalog(&b)?,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Catalog::new(),
+        Err(e) => return Err(io(file)(e)),
+    };
+    let notes = changelog.map(|c| std::fs::read_to_string(c).map_err(io(c))).transpose()?;
+    let mut done = vec![];
+    for path in packages {
+        let (m, by) = package::verify(path, None)?;
+        let platforms = package::Package::open(path)?.platforms();
+        let platform = match (m.processes.is_empty(), platforms.len()) {
+            (true, 0) => ANY.to_owned(),
+            (false, 1) => platforms.into_iter().next().expect("it has one"),
+            (true, _) => return Err(cannot(format!("{}: {} has no processes, and the package has programs", path.display(), m.id))),
+            (false, n) => return Err(cannot(format!("{}: a package has the programs of one platform, and this has {n}", path.display()))),
+        };
+        if m.summary.is_empty() || m.repo.is_empty() {
+            return Err(cannot(format!("{}: witty.json needs a summary and a repo, which a catalogue entry shows", path.display())));
+        }
+        let version = Version::parse(&m.version).map_err(|e| cannot(format!("{}: {e}", path.display())))?;
+        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let url = match base {
+            Some(b) => at(b, &name),
+            None => at(&format!("https://github.com/{}/releases/download/v{}", m.repo, m.version), &name),
+        };
+        let (sha256, size) = digest(path)?;
+        let note = notes.as_deref().map(|n| changelog_for(n, &m.version)).filter(|n| !n.is_empty());
+        if note.as_ref().is_some_and(|n| n.chars().count() > CHANGELOG) {
+            return Err(cannot(format!("the changelog of {} {} is longer than {CHANGELOG} characters", m.id, m.version)));
+        }
+
+        let i = match catalog.modules.iter().position(|c| c.id == m.id) {
+            Some(i) => i,
+            None => {
+                let new = Module {
+                    id: m.id.clone(),
+                    name: String::new(),
+                    summary: String::new(),
+                    publisher: by.clone(),
+                    repo: String::new(),
+                    categories: vec![],
+                    versions: vec![],
+                    withdrawn: None,
+                    extra: Default::default(),
+                };
+                catalog.modules.push(new);
+                catalog.modules.len() - 1
+            }
+        };
+        let new_module = catalog.modules[i].versions.is_empty();
+        let module = &mut catalog.modules[i];
+        if module.publisher != by {
+            return Err(cannot(format!(
+                "{}: it is signed with {by}, and the publisher of {} is {}",
+                path.display(),
+                m.id,
+                module.publisher
+            )));
+        }
+        // What a module says about itself comes from its newest version, so adding an older one
+        // doesn't put old words back.
+        if !module.versions.iter().any(|v| Version::parse(&v.version).is_ok_and(|v| v > version)) {
+            (module.name, module.summary, module.repo) = (m.name.clone(), m.summary.clone(), m.repo.clone());
+            if !m.categories.is_empty() {
+                module.categories = m.categories.clone();
+            }
+        }
+        if let Some(w) = withdrawn {
+            module.withdrawn = Some(w.to_owned());
+        }
+        let capabilities = m.permissions.iter().map(|p| p.capability.clone()).collect();
+        let mut view_images: Vec<String> = m.views.values().flat_map(|v| v.images.iter().cloned()).collect();
+        view_images.sort();
+        view_images.dedup();
+        let mut ports: Vec<witty_hostkit::catalog::Port> = m
+            .permissions
+            .iter()
+            .flat_map(|p| &p.ports)
+            .map(|r| witty_hostkit::catalog::Port { protocol: r.protocol.clone(), from: r.from, to: r.to })
+            .collect();
+        ports.sort();
+        ports.dedup();
+        let published = jiff::Timestamp::from_second(jiff::Timestamp::now().as_second()).expect("now is a time").to_string();
+        let at = match module.versions.iter().position(|v| Version::parse(&v.version).is_ok_and(|v| v == version)) {
+            Some(j) => j,
+            None => {
+                let v = witty_hostkit::catalog::Version {
+                    version: m.version.clone(),
+                    api: String::new(),
+                    server: String::new(),
+                    status: String::new(),
+                    status_note: None,
+                    capabilities: vec![],
+                    view_images: vec![],
+                    ports: vec![],
+                    published,
+                    changelog: None,
+                    screens: None,
+                    adds: None,
+                    packages: vec![],
+                    extra: Default::default(),
+                };
+                module.versions.push(v);
+                module.versions.len() - 1
+            }
+        };
+        let v = &mut module.versions[at];
+        (v.api, v.server, v.status, v.capabilities) = (m.api.clone(), m.server.clone(), m.status.clone(), capabilities);
+        v.view_images = view_images;
+        v.ports = ports;
+        (v.screens, v.adds) = adds_of(path, &m)?;
+        v.status_note = Some(m.status_note.clone()).filter(|n| !n.is_empty());
+        if note.is_some() {
+            v.changelog = note;
+        }
+        let others = v.packages.iter().any(|p| (p.platform == ANY) != (platform == ANY));
+        if others {
+            return Err(cannot(format!(
+                "{}: {} {} has packages for a platform and for any, and it can't have both",
+                path.display(),
+                m.id,
+                m.version
+            )));
+        }
+        let entry = Package { platform: platform.clone(), url: url.clone(), size, sha256, extra: Default::default() };
+        let replaced = match v.packages.iter_mut().find(|p| p.platform == platform) {
+            Some(p) => {
+                p.url = entry.url;
+                (p.size, p.sha256) = (entry.size, entry.sha256);
+                true
+            }
+            None => {
+                v.packages.push(entry);
+                false
+            }
+        };
+        v.packages.sort_by(|a, b| a.platform.cmp(&b.platform));
+        module.versions.sort_by(|a, b| {
+            newest_first(
+                &Version::parse(&a.version).unwrap_or(Version::new(0, 0, 0)),
+                &Version::parse(&b.version).unwrap_or(Version::new(0, 0, 0)),
+            )
+        });
+        catalog.modules.sort_by(|a, b| a.id.cmp(&b.id));
+        done.push(Added { id: m.id, version: m.version, platform, url, replaced, new_module });
+    }
+    let bytes = catalog.to_bytes();
+    let found = problems(&bytes).0;
+    if !found.is_empty() {
+        return Err(found);
+    }
+    pack::write_file(file, &bytes)?;
+    Ok(done)
+}
+
+/// Every problem in the catalogue's bytes, and how many modules and versions it lists. What the
+/// schema says; that modules are sorted by id and each one's versions newest first, with none
+/// twice; and that a version has one package for each platform, or one for every platform.
+fn problems(bytes: &[u8]) -> (Vec<Diagnostic>, usize, usize) {
+    let mut found = vec![];
+    if bytes.len() > LARGEST {
+        found.push(unsound(format!("it is {} bytes, and a catalogue may be {LARGEST}", bytes.len())));
+    }
+    let doc: Value = match serde_json::from_slice(bytes) {
+        Ok(d) => d,
+        Err(e) => return (vec![unsound(format!("it can't be read: {e}"))], 0, 0),
+    };
+    match witty_hostkit::catalog::format_of(&doc) {
+        Some(f) if f > 7 => {
+            return (vec![Diagnostic::new(code("WM6015"), format!("it is format {f}, and this reads format 7"))], 0, 0);
+        }
+        _ => {}
+    }
+    found.extend(witty_schemas::check_catalog(&doc).into_iter().map(|m| unsound(m.message).at("catalog.json", m.pointer)));
+
+    let (mut modules, mut versions) = (0, 0);
+    let list = doc["modules"].as_array().cloned().unwrap_or_default();
+    modules += list.len();
+    let mut last: Option<&str> = None;
+    let mut seen = std::collections::BTreeSet::new();
+    for (i, m) in list.iter().enumerate() {
+        let id = m["id"].as_str().unwrap_or_default();
+        if !seen.insert(id) {
+            found.push(unsound(format!("{id} is listed twice")).at("catalog.json", format!("/modules/{i}")));
+        } else if last.is_some_and(|l| l > id) {
+            found.push(
+                unsound(format!("{id} comes after {}: modules are sorted by id", last.unwrap_or_default()))
+                    .at("catalog.json", format!("/modules/{i}")),
+            );
+        }
+        last = Some(id);
+        let vs = m["versions"].as_array().cloned().unwrap_or_default();
+        versions += vs.len();
+        let mut before: Option<Version> = None;
+        let mut had = vec![];
+        for (j, v) in vs.iter().enumerate() {
+            let at = format!("/modules/{i}/versions/{j}");
+            if let Some(now) = v["version"].as_str().and_then(|s| Version::parse(s).ok()) {
+                if had.contains(&now) {
+                    found.push(unsound(format!("{id} {now} is listed twice")).at("catalog.json", &at));
+                } else if before.as_ref().is_some_and(|b| *b < now) {
+                    found.push(
+                        unsound(format!("{id} {now} comes after an older version: versions are newest first")).at("catalog.json", &at),
+                    );
+                }
+                before = Some(now.clone());
+                had.push(now);
+            }
+            let ps = v["packages"].as_array().cloned().unwrap_or_default();
+            let platforms: Vec<&str> = ps.iter().filter_map(|p| p["platform"].as_str()).collect();
+            for (k, p) in platforms.iter().enumerate() {
+                if platforms[..k].contains(p) {
+                    found.push(unsound(format!("{id} has two packages for {p}")).at("catalog.json", format!("{at}/packages/{k}")));
+                }
+            }
+            if platforms.contains(&ANY) && platforms.len() > 1 {
+                found.push(
+                    unsound(format!("{id} has a package for every platform, and others for single ones"))
+                        .at("catalog.json", format!("{at}/packages")),
+                );
+            }
+        }
+    }
+    (found, modules, versions)
+}
+
+/// What checking a catalogue found.
+#[derive(Debug)]
+pub struct Checked {
+    /// Everything wrong with it.
+    pub problems: Vec<Diagnostic>,
+    /// How many modules it lists.
+    pub modules: usize,
+    /// How many versions in all.
+    pub versions: usize,
+    /// The key it is signed with, when it is signed well.
+    pub public: Option<String>,
+}
+
+/// Checks a catalogue and its signature, and with a key that it is signed with that key. Reports
+/// every problem it finds.
+pub fn check(file: &Path, public: Option<&str>) -> Checked {
+    let bytes = match std::fs::read(file) {
+        Ok(b) => b,
+        Err(e) => return Checked { problems: io(file)(e), modules: 0, versions: 0, public: None },
+    };
+    let (mut found, modules, versions) = problems(&bytes);
+    let sig = pack::sig_file(file);
+    let signed = match std::fs::read(&sig) {
+        Err(e) => Err(format!("{}: {e}", sig.display())),
+        Ok(line) => signed_by(&bytes, &line, public),
+    };
+    let public = match signed {
+        Ok(by) => Some(by),
+        Err(why) => {
+            found.push(Diagnostic::new(code("WM6006"), format!("the catalogue: {why}")).at(file.display().to_string(), ""));
+            None
+        }
+    };
+    Checked { problems: found, modules, versions, public }
+}
+
+/// Signs a catalogue with the store's key, in the file of its signature. Only one that passes its
+/// checks is signed. Gives the public key.
+pub fn sign(file: &Path, key: &Path) -> Result<String> {
+    let bytes = std::fs::read(file).map_err(io(file))?;
+    let found = problems(&bytes).0;
+    if !found.is_empty() {
+        return Err(found);
+    }
+    let (line, public) = pack::sign_bytes(&bytes, key)?;
+    pack::write_file(&pack::sig_file(file), line.as_bytes())?;
+    Ok(public)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sha2::Digest;
+
+    fn key(d: &Path, name: &str) -> (PathBuf, String) {
+        let (private, public) = pack::keygen();
+        let k = d.join(name);
+        std::fs::write(&k, private).unwrap();
+        (k, public)
+    }
+
+    /// A package of a module, signed with a key, with a program for a platform when it has one.
+    fn package(d: &Path, id: &str, version: &str, program: Option<&str>, key: &Path) -> PathBuf {
+        package_with(d, id, version, program, key, "")
+    }
+
+    /// The same, with more in the manifest: a comma first.
+    fn package_with(d: &Path, id: &str, version: &str, program: Option<&str>, key: &Path, more: &str) -> PathBuf {
+        let runs = if program.is_some() { r#","processes":{"main":{"limits":{"memory":"8MB","cpu":0.1}}}"# } else { "" };
+        let manifest = format!(
+            r#"{{"id":"{id}","name":"Name of {id}","version":"{version}","publisher":"someone","license":"MIT","status":"stable","api":"7","server":">=0.10.0-alpha","summary":"Does {id}.","repo":"someone/{id}","categories":["tools"],"permissions":[{{"capability":"notify","why":"Tells people what happened."}}]{runs}{more}}}"#
+        );
+        let mut files = pack::Files::new();
+        files.insert("witty.json".into(), manifest.into_bytes());
+        if let Some(p) = program {
+            files.insert(format!("bin/{p}/main"), b"program".to_vec());
+        }
+        let digests: String = files.iter().map(|(n, b)| format!("{}  {n}\n", pack::hex(&sha2::Sha256::digest(b)))).collect();
+        files.insert(pack::DIGESTS.into(), digests.into_bytes());
+        let name = format!("{id}-{version}-{}.wmod", program.unwrap_or("any"));
+        let out = d.join("dist").join(name);
+        pack::write(&out, &files).unwrap();
+        pack::sign(&out, key).unwrap();
+        out
+    }
+
+    fn code_of<T: std::fmt::Debug>(r: Result<T>) -> String {
+        r.unwrap_err()[0].code.clone()
+    }
+
+    fn read(file: &Path) -> Value {
+        serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn the_hosts_a_modules_views_load_pictures_from_are_listed_with_what_it_asks_for() {
+        let d = tempfile::tempdir().unwrap();
+        let (k, _) = key(d.path(), "a.key");
+        let file = d.path().join("catalog.json");
+        let views = r#","views":{"map":{"root":"web","fallback":false,"images":["https://b.example.org","https://a.example.org"]},"list":{"root":"web2","fallback":false,"images":["https://b.example.org"]}}"#;
+        let (with, without) = (package_with(d.path(), "maps", "1.0.0", None, &k, views), package(d.path(), "plain", "1.0.0", None, &k));
+        add(&file, &[with, without], None, None, None).unwrap();
+        let doc = read(&file);
+        let by = |id: &str| doc["modules"].as_array().unwrap().iter().find(|m| m["id"] == id).unwrap()["versions"][0].clone();
+        assert_eq!(by("maps")["viewImages"], serde_json::json!(["https://a.example.org", "https://b.example.org"]));
+        assert!(by("plain").get("viewImages").is_none(), "left out when there are none");
+        witty_hostkit::catalog::parse_catalog(&std::fs::read(&file).unwrap()).unwrap();
+    }
+
+    #[test]
+    fn the_ports_a_module_may_bind_are_listed_with_what_it_asks_for() {
+        let d = tempfile::tempdir().unwrap();
+        let (k, _) = key(d.path(), "a.key");
+        let file = d.path().join("catalog.json");
+        let r = |p: &str, from: u32, to: u32| format!(r#"{{"protocol":"{p}","from":{from},"to":{to},"why":"What the ports are for."}}"#);
+        let more = format!(
+            r#","permissions":[{{"capability":"network.listen.lan","why":"Listens for the stream.","ports":[{},{},{}]}}]"#,
+            r("udp", 47998, 48000),
+            r("tcp", 47984, 47984),
+            r("udp", 47998, 48000)
+        );
+        let (with, without) = (package_with(d.path(), "stream", "1.0.0", None, &k, &more), package(d.path(), "plain", "1.0.0", None, &k));
+        add(&file, &[with, without], None, None, None).unwrap();
+        let doc = read(&file);
+        let by = |id: &str| doc["modules"].as_array().unwrap().iter().find(|m| m["id"] == id).unwrap()["versions"][0].clone();
+        assert_eq!(
+            by("stream")["ports"],
+            serde_json::json!([{"protocol":"tcp","from":47984,"to":47984},{"protocol":"udp","from":47998,"to":48000}]),
+            "sorted, without repeats"
+        );
+        assert!(by("plain").get("ports").is_none(), "left out when there are none");
+        witty_hostkit::catalog::parse_catalog(&std::fs::read(&file).unwrap()).unwrap();
+    }
+
+    #[test]
+    fn a_catalogue_is_made_by_adding_packages_and_is_always_sorted() {
+        let d = tempfile::tempdir().unwrap();
+        let (k, public) = key(d.path(), "a.key");
+        let file = d.path().join("catalog.json");
+        let (b2, b1, z) = (
+            package(d.path(), "bee", "1.2.0", Some("linux-x64"), &k),
+            package(d.path(), "bee", "1.10.0-beta", Some("macos-arm64"), &k),
+            package(d.path(), "zed", "0.1.0", None, &k),
+        );
+        std::fs::write(d.path().join("CHANGELOG.md"), "# Log\n\n## [1.10.0-beta] - 2026-12-01\n\n- Newer.\n\n## v1.2.0\n\n- Older.\n")
+            .unwrap();
+        let log = d.path().join("CHANGELOG.md");
+
+        let done = add(&file, &[z.clone(), b2.clone(), b1.clone()], Some("https://dl.example.com/files/"), Some(&log), None).unwrap();
+        assert_eq!(done.len(), 3);
+        assert_eq!(done[1].url, "https://dl.example.com/files/bee-1.2.0-linux-x64.wmod");
+        assert!(done.iter().all(|a| a.new_module == (a.id == "zed" || a.version == "1.2.0" || a.version == "1.10.0-beta") || !a.replaced));
+        let doc = read(&file);
+        let ids: Vec<_> = doc["modules"].as_array().unwrap().iter().map(|m| m["id"].as_str().unwrap()).collect();
+        assert_eq!(ids, ["bee", "zed"]);
+        let bee = &doc["modules"][0];
+        assert_eq!(bee["publisher"], public.as_str());
+        // Newest first: 1.10.0-beta is newer than 1.2.0, since it is compared as a number.
+        assert_eq!((bee["versions"][0]["version"].as_str(), bee["versions"][1]["version"].as_str()), (Some("1.10.0-beta"), Some("1.2.0")));
+        assert_eq!(bee["versions"][0]["changelog"], "- Newer.");
+        assert_eq!(bee["versions"][1]["changelog"], "- Older.");
+        assert_eq!(bee["versions"][1]["capabilities"][0], "notify");
+        let p = &bee["versions"][1]["packages"][0];
+        assert_eq!(p["platform"], "linux-x64");
+        assert_eq!(p["size"].as_u64().unwrap(), std::fs::metadata(&b2).unwrap().len());
+        assert_eq!(p["sha256"].as_str().unwrap(), pack::hex(&sha2::Sha256::digest(std::fs::read(&b2).unwrap())));
+        assert_eq!(doc["modules"][1]["versions"][0]["packages"][0]["platform"], "any-any");
+        assert!(doc["modules"][1]["versions"][0].get("changelog").is_none());
+
+        // A second platform of a version joins it, in order, and the same one again replaces it.
+        let l2 = package(d.path(), "bee", "1.2.0", Some("linux-arm64"), &k);
+        let again = add(&file, &[l2, b2.clone()], None, None, Some("https://dl.example.com/withdrawals.json")).unwrap();
+        assert_eq!(again.iter().map(|a| a.replaced).collect::<Vec<_>>(), [false, true]);
+        assert_eq!(again[0].url, "https://github.com/someone/bee/releases/download/v1.2.0/bee-1.2.0-linux-arm64.wmod");
+        let doc = read(&file);
+        let platforms: Vec<_> =
+            doc["modules"][0]["versions"][1]["packages"].as_array().unwrap().iter().map(|p| p["platform"].as_str().unwrap()).collect();
+        assert_eq!(platforms, ["linux-arm64", "linux-x64"]);
+        assert_eq!(doc["modules"][0]["withdrawn"], "https://dl.example.com/withdrawals.json");
+        // It kept what it had: the changelog, though this time none was given.
+        assert_eq!(doc["modules"][0]["versions"][1]["changelog"], "- Older.");
+        assert_eq!(doc["modules"][0]["versions"].as_array().unwrap().len(), 2);
+        assert_eq!(check(&file, None).problems.iter().map(|d| d.code.as_str()).collect::<Vec<_>>(), ["WM6006"], "it isn't signed yet");
+    }
+
+    #[test]
+    fn an_entry_sums_up_what_a_version_adds_and_an_older_one_keeps_the_words() {
+        let d = tempfile::tempdir().unwrap();
+        let (k, _) = key(d.path(), "a.key");
+        let file = d.path().join("catalog.json");
+        let more = r#","ui":{"documents":["screens.json"]},"routes":"api.json","data":{"format":1,"migrations":"main"},"declares":{"libraryKinds":[{"id":"games","label":"Games"}]},"settingsPages":[{"id":"general","title":"General"}],"views":{"play":{"root":"web","fallback":false}}"#;
+        let newer = package_with(d.path(), "shelf", "1.1.0", None, &k, more);
+        let screens = r#"{"sdui":9,"module":"shelf","pages":[{"id":"shelf","kind":"library","title":"Shelf","match":{"libraryKind":"games"},"sections":[]}],"navigation":[{"id":"shelf","type":"page","page":"shelf"}]}"#;
+        let routes = r#"{"openapi":"3.1.0","info":{"title":"T","version":"1"},"paths":{"/a":{"get":{"operationId":"a","x-witty-auth":"user","responses":{"204":{"description":"ok"}}}}}}"#;
+        add_files(&newer, &[("screens.json", screens), ("api.json", routes)], &k);
+        add(&file, &[newer], None, None, None).unwrap();
+        let older = package(d.path(), "shelf", "1.0.0", None, &k);
+        add(&file, &[older], None, None, None).unwrap();
+        let doc = read(&file);
+        let v = &doc["modules"][0]["versions"][0];
+        assert_eq!(v["screens"]["pages"][0]["title"], "Shelf");
+        assert_eq!(v["screens"]["navigation"], serde_json::json!(["Shelf"]));
+        assert_eq!(v["screens"]["libraryKinds"], serde_json::json!(["games"]));
+        assert_eq!(v["adds"], serde_json::json!({"routes": 1, "views": ["play"], "settings": ["General"], "data": true}));
+        assert!(doc["modules"][0]["versions"][1].get("screens").is_none(), "nothing to say");
+        assert_eq!(doc["modules"][0]["versions"][1]["version"], "1.0.0");
+        witty_hostkit::catalog::parse_catalog(&std::fs::read(&file).unwrap()).unwrap();
+    }
+
+    /// Puts more files in a package that `package_with` made, and signs it again.
+    fn add_files(package: &Path, more: &[(&str, &str)], key: &Path) {
+        let mut z = zip::ZipArchive::new(std::fs::File::open(package).unwrap()).unwrap();
+        let mut files = pack::Files::new();
+        for i in 0..z.len() {
+            let mut f = z.by_index(i).unwrap();
+            let name = f.name().unwrap().into_owned();
+            if !name.starts_with("META-INF/") {
+                let mut b = vec![];
+                std::io::Read::read_to_end(&mut f, &mut b).unwrap();
+                files.insert(name, b);
+            }
+        }
+        files.extend(more.iter().map(|(n, b)| ((*n).to_owned(), b.as_bytes().to_vec())));
+        let digests: String = files.iter().map(|(n, b)| format!("{}  {n}\n", pack::hex(&sha2::Sha256::digest(b)))).collect();
+        files.insert(pack::DIGESTS.into(), digests.into_bytes());
+        pack::write(package, &files).unwrap();
+        pack::sign(package, key).unwrap();
+    }
+
+    #[test]
+    fn a_module_stays_with_its_publisher_and_a_refused_package_changes_nothing() {
+        let d = tempfile::tempdir().unwrap();
+        let (k, _) = key(d.path(), "a.key");
+        let (other, _) = key(d.path(), "b.key");
+        let file = d.path().join("catalog.json");
+        add(&file, &[package(d.path(), "bee", "1.0.0", None, &k)], None, None, None).unwrap();
+        let before = std::fs::read(&file).unwrap();
+        let theirs = package(d.path(), "bee", "1.0.1", None, &other);
+        let good = package(d.path(), "zed", "1.0.0", None, &other);
+        // Even one that comes with a package that would be fine.
+        assert_eq!(code_of(add(&file, &[good.clone(), theirs], None, None, None)), "WM6020");
+        assert_eq!(std::fs::read(&file).unwrap(), before);
+        // Another module is another publisher's.
+        add(&file, &[good], None, None, None).unwrap();
+        // A package that was changed isn't whole.
+        let broken = package(d.path(), "bee", "1.0.2", None, &k);
+        let bytes = std::fs::read(&broken).unwrap();
+        std::fs::write(&broken, &bytes[..bytes.len() / 2]).unwrap();
+        assert_eq!(code_of(add(&file, &[broken], None, None, None)), "WM6005");
+        assert_eq!(code_of(add(&file, &[d.path().join("none.wmod")], None, None, None)), "WM6005");
+        // The same version for every platform and for one can't both be listed.
+        let mixed = package(d.path(), "bee", "1.0.0", Some("linux-x64"), &k);
+        assert_eq!(code_of(add(&file, &[mixed], None, None, None)), "WM6020");
+    }
+
+    #[test]
+    fn a_catalogue_is_signed_and_checked() {
+        let d = tempfile::tempdir().unwrap();
+        let (k, _) = key(d.path(), "a.key");
+        let (store, store_public) = key(d.path(), "store.key");
+        let file = d.path().join("catalog.json");
+        add(
+            &file,
+            &[package(d.path(), "bee", "1.0.0", None, &k), package(d.path(), "ant", "2.0.0", Some("linux-x64"), &k)],
+            None,
+            None,
+            None,
+        )
+        .unwrap();
+        let c = check(&file, None);
+        assert_eq!((c.modules, c.versions), (2, 2));
+        assert_eq!(sign(&file, &store).unwrap(), store_public);
+        let c = check(&file, Some(&store_public));
+        assert_eq!((c.problems.len(), c.public.as_deref()), (0, Some(store_public.as_str())), "{:?}", c.problems);
+        // Without a key it is checked for its own sake: a signature that is good.
+        assert!(check(&file, None).problems.is_empty());
+        let wrong = check(&file, Some(&key(d.path(), "c.key").1));
+        assert_eq!(wrong.problems[0].code, "WM6006");
+
+        // A catalogue that was changed afterwards no longer matches its signature.
+        let good = std::fs::read_to_string(&file).unwrap();
+        std::fs::write(&file, good.replace("\"size\"", "\"size\" ")).unwrap();
+        assert_eq!(check(&file, None).problems[0].code, "WM6006");
+        std::fs::write(&file, &good).unwrap();
+        std::fs::remove_file(pack::sig_file(&file)).unwrap();
+        assert_eq!(check(&file, None).problems[0].code, "WM6006");
+        std::fs::write(d.path().join("nothing.json"), "").unwrap();
+        assert_eq!(check(&d.path().join("none.json"), None).problems[0].code, "WM6008");
+    }
+
+    #[test]
+    fn every_problem_of_a_catalogue_is_reported_and_none_is_signed() {
+        let d = tempfile::tempdir().unwrap();
+        let (k, _) = key(d.path(), "a.key");
+        let (store, _) = key(d.path(), "store.key");
+        let file = d.path().join("catalog.json");
+        add(
+            &file,
+            &[
+                package(d.path(), "ant", "2.0.0", None, &k),
+                package(d.path(), "bee", "1.0.0", None, &k),
+                package(d.path(), "bee", "1.1.0", None, &k),
+            ],
+            None,
+            None,
+            None,
+        )
+        .unwrap();
+        let mut doc = read(&file);
+        // Modules in the wrong order, a module twice, versions oldest first, a platform twice,
+        // and one value that isn't what the schema says.
+        let modules = doc["modules"].as_array_mut().unwrap();
+        modules.reverse();
+        modules[0]["versions"].as_array_mut().unwrap().reverse();
+        let twice = modules[0].clone();
+        modules.push(twice);
+        let pkg = modules[1]["versions"][0]["packages"][0].clone();
+        modules[1]["versions"][0]["packages"].as_array_mut().unwrap().push(pkg);
+        modules[1]["name"] = "".into();
+        std::fs::write(&file, serde_json::to_vec_pretty(&doc).unwrap()).unwrap();
+        let found = check(&file, None).problems;
+        let text: Vec<_> = found.iter().map(|d| d.message.as_str()).collect();
+        for want in ["sorted by id", "listed twice", "newest first", "two packages for any-any", "shorter than 1"] {
+            assert!(text.iter().any(|t| t.contains(want)), "{want}: {text:#?}");
+        }
+        assert_eq!(code_of(sign(&file, &store)), "WM6014");
+        assert!(!pack::sig_file(&file).exists());
+
+        std::fs::write(&file, r#"{"format":8,"modules":[]}"#).unwrap();
+        assert_eq!(check(&file, None).problems[0].code, "WM6015");
+        assert_eq!(code_of(add(&file, &[], None, None, None)), "WM6015");
+        std::fs::write(&file, "nonsense").unwrap();
+        assert_eq!(check(&file, None).problems[0].code, "WM6014");
+    }
+
+    #[test]
+    fn what_a_newer_tool_added_is_kept_and_a_folder_is_a_web_address() {
+        let d = tempfile::tempdir().unwrap();
+        let (k, _) = key(d.path(), "a.key");
+        let file = d.path().join("catalog.json");
+        add(&file, &[package(d.path(), "bee", "1.0.0", None, &k)], None, None, None).unwrap();
+        let mut doc = read(&file);
+        doc["motd"] = "Hi".into();
+        doc["modules"][0]["versions"][0]["yanked"] = false.into();
+        std::fs::write(&file, serde_json::to_vec_pretty(&doc).unwrap()).unwrap();
+        let done = add(&file, &[package(d.path(), "bee", "1.0.1", None, &k)], Some(d.path().to_str().unwrap()), None, None).unwrap();
+        assert!(done[0].url.starts_with("file://") && done[0].url.ends_with("/bee-1.0.1-any.wmod"), "{}", done[0].url);
+        let doc = read(&file);
+        assert_eq!((doc["motd"].as_str(), doc["modules"][0]["versions"][1]["yanked"].as_bool()), (Some("Hi"), Some(false)));
+        assert!(check(&file, None).problems.iter().all(|d| d.code == "WM6006"));
+    }
+
+    #[test]
+    fn a_changelog_gives_the_section_of_a_version() {
+        let md = "# Log\n\n## 0.3.0\n\nThree.\n\n- a\n\n## v0.2.0\r\n\r\nTwo.\r\n\r\n## [0.1.0] - 2026-11-01\n\nOne.\n";
+        assert_eq!(changelog_for(md, "0.3.0"), "Three.\n\n- a");
+        assert_eq!(changelog_for(md, "0.2.0"), "Two.");
+        assert_eq!(changelog_for(md, "0.1.0"), "One.");
+        assert_eq!(changelog_for(md, "0.4.0"), "");
+    }
+}

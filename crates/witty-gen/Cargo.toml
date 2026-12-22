@@ -1,0 +1,16 @@
+[package]
+name = "witty-gen"
+description = "Generates the Witty SDKs from the module API's OpenAPI documents, and the Rust of the media server's own contract"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+serde_json.workspace = true
+witty-doc.workspace = true
+witty-schemas.workspace = true

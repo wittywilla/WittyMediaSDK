@@ -1,0 +1,1734 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.wittymediaserver.com/module/7/manifest.json",
+  "title": "witty.json: a WittyMediaServer module (module API 7)",
+  "description": "The one manifest of a module package. Everything a host needs to know before it runs any of the module's code.",
+  "type": "object",
+  "required": [
+    "id",
+    "name",
+    "version",
+    "publisher",
+    "license",
+    "status",
+    "api",
+    "server"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "format": "uri"
+    },
+    "id": {
+      "description": "The module's stable id. Never changes once published.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]{1,63}$"
+    },
+    "name": {
+      "description": "The name people see.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "version": {
+      "$ref": "#/$defs/semver"
+    },
+    "publisher": {
+      "description": "The publisher's id in the catalogue, whose key signs the package.",
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{1,38}$"
+    },
+    "license": {
+      "description": "An SPDX license expression.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "repo": {
+      "description": "owner/name on GitHub, where releases are published.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$"
+    },
+    "homepage": {
+      "type": "string",
+      "format": "uri"
+    },
+    "status": {
+      "enum": [
+        "stable",
+        "beta",
+        "experimental",
+        "incomplete"
+      ]
+    },
+    "statusNote": {
+      "description": "One line on what is missing or may break. Required for experimental and incomplete.",
+      "type": "string",
+      "maxLength": 500
+    },
+    "api": {
+      "description": "The module API minor it needs: \"7\" or \"7.N\". A host offering an older minor refuses it, and says why.",
+      "type": "string",
+      "pattern": "^7(\\.(0|[1-9][0-9]*))?$"
+    },
+    "server": {
+      "description": "The WittyMediaServer versions it runs on, as a range within the 0.10 series.",
+      "type": "string",
+      "pattern": "^>=0\\.10\\.[0-9]+(-(alpha|beta))?( <0\\.(10|11)\\.[0-9]+(-(alpha|beta))?)?$"
+    },
+    "summary": {
+      "type": "string",
+      "maxLength": 200
+    },
+    "description": {
+      "description": "Markdown file in the package, shown on the module's page.",
+      "$ref": "#/$defs/path"
+    },
+    "icon": {
+      "description": "An SVG or PNG in the package.",
+      "$ref": "#/$defs/path"
+    },
+    "categories": {
+      "type": "array",
+      "maxItems": 4,
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "video",
+          "music",
+          "photos",
+          "books",
+          "games",
+          "tv",
+          "discs",
+          "tools",
+          "integrations",
+          "appearance",
+          "system"
+        ]
+      }
+    },
+    "requires": {
+      "description": "Other modules this one is built on, by id and version range. Prefer shared features (uses).",
+      "type": "object",
+      "maxProperties": 16,
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9]{1,63}$"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/range"
+      }
+    },
+    "permissions": {
+      "type": "array",
+      "maxItems": 32,
+      "items": {
+        "$ref": "#/$defs/permission"
+      }
+    },
+    "processes": {
+      "description": "The programs the module runs, each its own OS process speaking the Module API on a local socket. Empty for a UI-only module.",
+      "type": "object",
+      "maxProperties": 8,
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9-]{0,31}$"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/process"
+      }
+    },
+    "routes": {
+      "description": "The module's own HTTP API (OpenAPI 3.1) that apps call at /api/v2/modules/<id>/...",
+      "$ref": "#/$defs/path"
+    },
+    "ui": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "documents": {
+          "description": "SDUI documents (glob patterns), checked against https://schemas.wittymediaserver.com/sdui/9/module-ui.json.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "items": {
+            "$ref": "#/$defs/glob"
+          }
+        }
+      }
+    },
+    "views": {
+      "description": "Custom views: static web apps run in an isolated frame.",
+      "type": "object",
+      "maxProperties": 16,
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9-]{0,31}$"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/view"
+      }
+    },
+    "extends": {
+      "$ref": "#/$defs/extends"
+    },
+    "declares": {
+      "$ref": "#/$defs/declares"
+    },
+    "provides": {
+      "type": "array",
+      "maxItems": 16,
+      "items": {
+        "$ref": "#/$defs/provide"
+      }
+    },
+    "uses": {
+      "type": "array",
+      "maxItems": 32,
+      "items": {
+        "$ref": "#/$defs/use"
+      }
+    },
+    "events": {
+      "$ref": "#/$defs/events"
+    },
+    "data": {
+      "$ref": "#/$defs/data"
+    },
+    "settings": {
+      "description": "Settings and secrets an admin sets, as a JSON Schema in the package. The host draws the form and stores the values.",
+      "$ref": "#/$defs/path"
+    },
+    "settingsPages": {
+      "description": "Pages the server draws the module's settings on, in order, at most 4. A settings property says which with x-witty-page; one without goes on the first page. The server draws them; the module only says what is on each.",
+      "type": "array",
+      "maxItems": 4,
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "title"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "#/$defs/localId"
+          },
+          "title": {
+            "$ref": "#/$defs/label"
+          },
+          "admin": {
+            "description": "Only administrators see the page.",
+            "type": "boolean"
+          },
+          "launch": {
+            "description": "A page of the module's screens file that choosing this entry opens, in place of drawing settings.",
+            "$ref": "#/$defs/localId"
+          },
+          "hidden": {
+            "description": "Takes the server's own section with this page's id out of the settings menu; its address opens launch instead.",
+            "type": "boolean"
+          },
+          "after": {
+            "description": "The id of one of the server's own settings pages or sections this page comes after.",
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,63}$"
+          },
+          "keywords": {
+            "description": "Words the server's settings search finds the page by: at most 16, each a short word.",
+            "type": "array",
+            "maxItems": 16,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40
+            }
+          },
+          "notes": {
+            "description": "Notes drawn at the top of the page, at most 4.",
+            "type": "array",
+            "maxItems": 4,
+            "items": {
+              "type": "object",
+              "required": [
+                "label",
+                "text"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "label": {
+                  "$ref": "#/$defs/label"
+                },
+                "text": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 500
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "native": {
+      "description": "The module's list of native files it may run, in the package: a JSON list of {name, sha256, os, arch, kind, size} (schemas/7/native.json), at most 4096. The module downloads such files itself and asks the host to verify them against this list (verifyNative); only a file that matches is made runnable. Needs the capability native.run.",
+      "$ref": "#/$defs/path"
+    },
+    "libraryFiles": {
+      "description": "What the module may write into a library's folder with putLibraryFile (capability library.files.write).",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxBytes": {
+          "description": "The most bytes one file may be. Without it 4 GiB (4294967296); at most 64 GiB (68719476736). The host refuses a longer file, by its Content-Length, before it reads any of it.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 68719476736
+        }
+      }
+    },
+    "bundled": {
+      "description": "The native parts the package bundles or the module links, each credited in the package's CREDITS.md and credits.json, and each with its licence text. An entry without files is a part linked into a program, or one the module downloads; one with files lists them per platform, under bundled/<os>-<arch>/. Only the module's helper processes (helper: true) reach them.",
+      "type": "array",
+      "maxItems": 64,
+      "items": {
+        "$ref": "#/$defs/bundled"
+      }
+    },
+    "locales": {
+      "description": "Folder of <lang>.json string tables.",
+      "$ref": "#/$defs/path"
+    },
+    "build": {
+      "$ref": "#/$defs/build"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "enum": [
+              "experimental",
+              "incomplete"
+            ]
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "required": [
+          "statusNote"
+        ]
+      }
+    }
+  ],
+  "$defs": {
+    "semver": {
+      "description": "Semantic version; a pre-release names the channel (alpha or beta).",
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-(alpha|beta)(\\.[0-9]+)?)?$"
+    },
+    "range": {
+      "description": "A version range: \">=1.2.0 <2.0.0\", \"^1.2.0\", \"~1.2.0\" or an exact version.",
+      "type": "string",
+      "pattern": "^(\\^|~)?[0-9]+\\.[0-9]+\\.[0-9]+(-[a-z0-9.]+)?$|^>=?[0-9]+\\.[0-9]+\\.[0-9]+(-[a-z0-9.]+)?( <=?[0-9]+\\.[0-9]+\\.[0-9]+(-[a-z0-9.]+)?)?$"
+    },
+    "path": {
+      "description": "A file or folder in the package, relative, with forward slashes, never leaving the package.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-][A-Za-z0-9._/-]{0,199}$",
+      "not": {
+        "pattern": "(^|/)\\.\\.(/|$)"
+      }
+    },
+    "glob": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_*-][A-Za-z0-9._/*-]{0,199}$",
+      "not": {
+        "pattern": "(^|/)\\.\\.(/|$)"
+      }
+    },
+    "duration": {
+      "type": "string",
+      "pattern": "^[0-9]+(ms|s|m|h)$"
+    },
+    "size": {
+      "type": "string",
+      "pattern": "^[0-9]+(B|KB|MB|GB)$"
+    },
+    "localId": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,63}$"
+    },
+    "operationId": {
+      "description": "An operationId in the module's own routes document.",
+      "type": "string",
+      "pattern": "^[a-zA-Z][a-zA-Z0-9_.]{0,63}$"
+    },
+    "icon": {
+      "description": "A name from the host's icon set, drawn the same in every app.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,39}$"
+    },
+    "label": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 60
+    },
+    "permission": {
+      "type": "object",
+      "required": [
+        "capability",
+        "why"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "capability": {
+          "$ref": "https://schemas.wittymediaserver.com/module/7/capabilities.json#/$defs/name"
+        },
+        "why": {
+          "description": "Why the module needs it, in plain words, shown at consent.",
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 200
+        },
+        "optional": {
+          "description": "The module works without it; the admin may refuse it and still install.",
+          "type": "boolean"
+        },
+        "hosts": {
+          "description": "For network: every host name reached. *.example.com allows its subdomains.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^(\\*\\.)?([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$"
+          }
+        },
+        "any": {
+          "description": "For network: any host. Shown in red at consent.",
+          "const": true
+        },
+        "programs": {
+          "description": "For programs: the programs it starts. One of the host's tools (\"tool:ffmpeg\"); one of the module's own processes by its name, to start that program again as a child; or another program of the package by its name, which witty builds as it does a process (a cargo binary of that name, or build), or which is there under bundled/<os>-<arch>/. listTools gives where each is.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^(tool:[a-z0-9-]{1,32}|[A-Za-z0-9_-][A-Za-z0-9._/-]{0,199})$",
+            "not": {
+              "pattern": "(^|/)\\.\\.(/|$)"
+            }
+          }
+        },
+        "programLimits": {
+          "description": "For programs: what one run of a program may use, by its name in programs. A program with limits here is measured and held to them by itself, with what it starts, and isn't counted in the limits of the process that started it: over its memory, only that run is ended (WM5012), and the process that started it sees it end. A program without them counts as its process.",
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 16,
+          "additionalProperties": {
+            "type": "object",
+            "required": [
+              "memory",
+              "cpu"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "memory": {
+                "description": "The most memory one run may hold, with what it starts. A run that goes over is ended.",
+                "$ref": "#/$defs/size"
+              },
+              "cpu": {
+                "description": "The share of one core one run may use for a minute or longer, 0.05 to 64. A run that goes over only gets what nothing else wants.",
+                "type": "number",
+                "minimum": 0.05,
+                "maximum": 64
+              },
+              "reason": {
+                "description": "Why it needs more than 512 MB, in a sentence an administrator reads. witty test warns without one.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              }
+            }
+          }
+        },
+        "devices": {
+          "description": "For devices: device classes.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^(tuner|gpu|optical|audio|usb:[0-9a-f]{4}:[0-9a-f]{4})$"
+          }
+        },
+        "features": {
+          "description": "For features.provide and features.use: the feature names.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/featureName"
+          }
+        },
+        "ports": {
+          "description": "For network.listen.lan, and for network with any: the ports the module may bind on the home network, as ranges, each with the reason an administrator reads. At most 4 ranges and 1024 ports in all. A server's administrator may move a range, so the module reads the ports it was given from the grants (GET /v1/grants). The sandbox lets the module bind exactly these, and no other port.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "items": {
+            "type": "object",
+            "required": [
+              "protocol",
+              "from",
+              "to",
+              "why"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "protocol": {
+                "enum": [
+                  "udp",
+                  "tcp"
+                ]
+              },
+              "from": {
+                "type": "integer",
+                "minimum": 1024,
+                "maximum": 65535
+              },
+              "to": {
+                "type": "integer",
+                "minimum": 1024,
+                "maximum": 65535
+              },
+              "why": {
+                "description": "What the ports are for, in plain words, shown at consent.",
+                "type": "string",
+                "minLength": 10,
+                "maxLength": 200
+              }
+            }
+          }
+        },
+        "beside": {
+          "description": "For files.writeBeside: the names it may write beside an item, at most 16: an exact name with no separator (cover.jpg) or *. and 1 to 16 letters or digits (*.nfo). A name is matched without regard to ASCII case. Shown at consent. witty check says WM1043 for files.writeBeside with no list or a list on another capability, and WM1044 for an entry that isn't one.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "capability": {
+                "const": "network"
+              }
+            }
+          },
+          "then": {
+            "oneOf": [
+              {
+                "required": [
+                  "hosts"
+                ]
+              },
+              {
+                "required": [
+                  "any"
+                ]
+              }
+            ]
+          },
+          "else": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "hosts"
+                  ]
+                },
+                {
+                  "required": [
+                    "any"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "capability": {
+                "const": "programs"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "programs"
+            ]
+          },
+          "else": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "programs"
+                  ]
+                },
+                {
+                  "required": [
+                    "programLimits"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "capability": {
+                "const": "devices"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "devices"
+            ]
+          },
+          "else": {
+            "not": {
+              "required": [
+                "devices"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "capability": {
+                "enum": [
+                  "network",
+                  "network.listen.lan"
+                ]
+              }
+            }
+          },
+          "else": {
+            "not": {
+              "required": [
+                "ports"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "capability": {
+                "const": "native.userLibrary"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "optional"
+            ],
+            "properties": {
+              "optional": {
+                "const": true
+              }
+            }
+          }
+        }
+      ]
+    },
+    "process": {
+      "type": "object",
+      "required": [
+        "limits"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "run": {
+          "description": "always: started with the host. on-demand: started by the first call, stopped when idle.",
+          "enum": [
+            "always",
+            "on-demand"
+          ],
+          "default": "on-demand"
+        },
+        "entry": {
+          "description": "The program, relative to the package's bin/<os>-<arch>/, or bundled/<os>-<arch>/ for a helper (without .exe). A helper's may have folders in it, such as jre/bin/java. Never absolute, never with .. or an empty part (WM1040). Defaults to the process's name.",
+          "type": "string",
+          "maxLength": 200
+        },
+        "args": {
+          "description": "A helper's arguments: at most 64, each 1 to 1024 characters (WM1040). The host replaces each exact token $WITTY_BUNDLED and $WITTY_DATA in an argument with the helper's bundled folder and the module's data folder, and expands nothing else. The host runs the helper's program directly, so no programs capability is needed.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "helper": {
+          "description": "A helper: a program built with the system's C library (glibc on Linux) that may load the module's bundled libraries and the library an administrator supplies (native.userLibrary). It is packed under bundled/<os>-<arch>/, gets WITTY_BUNDLED, and is reached over sockets between the module's processes. The module's other programs never load native libraries.",
+          "type": "boolean"
+        },
+        "idleStop": {
+          "$ref": "#/$defs/duration"
+        },
+        "startTimeout": {
+          "$ref": "#/$defs/duration"
+        },
+        "permissions": {
+          "description": "Capabilities this process gets, a subset of the module's. Defaults to all of them. A parser of untrusted files should list none.",
+          "type": "array",
+          "maxItems": 32,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "https://schemas.wittymediaserver.com/module/7/capabilities.json#/$defs/name"
+          }
+        },
+        "optIn": {
+          "description": "The name of one of the module's optional permissions. This process runs only when an administrator has granted that permission. The host never starts it otherwise, and the low-end budget doesn't count it.",
+          "$ref": "https://schemas.wittymediaserver.com/module/7/capabilities.json#/$defs/name"
+        },
+        "limits": {
+          "description": "What the process may use. A host measures it and holds it to this, with everything it starts.",
+          "type": "object",
+          "required": [
+            "memory",
+            "cpu"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "memory": {
+              "description": "The most memory it may hold. A process that goes over is ended.",
+              "$ref": "#/$defs/size"
+            },
+            "cpu": {
+              "description": "The share of one core it may use for a minute or longer, 0.05 to 64. A process that goes over only gets what nothing else wants.",
+              "type": "number",
+              "minimum": 0.05,
+              "maximum": 64
+            },
+            "processes": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1024
+            },
+            "files": {
+              "type": "integer",
+              "minimum": 16,
+              "maximum": 65536
+            },
+            "disk": {
+              "description": "Quota of the module's data folder.",
+              "$ref": "#/$defs/size"
+            },
+            "reason": {
+              "description": "Why the process needs this much while it works (converting a large book, say), shown to administrators. A process with a reason isn't counted in the module's low-end total; its memory limit still holds it, and with nothing to do it must still use next to nothing.",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        }
+      }
+    },
+    "view": {
+      "type": "object",
+      "required": [
+        "root"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "root": {
+          "description": "Folder holding index.html.",
+          "$ref": "#/$defs/path"
+        },
+        "title": {
+          "$ref": "#/$defs/label"
+        },
+        "fallback": {
+          "description": "The SDUI page shown where web pages can't be, as on Apple TV, or false when the view is missing there.",
+          "oneOf": [
+            {
+              "$ref": "#/$defs/localId"
+            },
+            {
+              "const": false
+            }
+          ]
+        },
+        "features": {
+          "description": "Frame features asked for.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "fullscreen",
+              "pointer-lock",
+              "gamepad",
+              "autoplay",
+              "clipboard-write"
+            ]
+          }
+        },
+        "images": {
+          "description": "Outside hosts the view may load pictures from, such as the tile servers of a map: origins only, https://host or https://host:port, at most 8. They are added to the view's img-src and to nothing else. They let the person's browser reach outside, so an administrator is shown them with the module's permissions when it is installed.",
+          "type": "array",
+          "maxItems": 8,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "maxLength": 260
+          }
+        },
+        "display": {
+          "description": "How the app shows the view: page (the default) takes the screen; dialog opens over what the person was doing, which is what a view that gives something needs.",
+          "enum": [
+            "page",
+            "dialog"
+          ]
+        },
+        "gives": {
+          "description": "What a dialog gives to whoever opened it, as the result of close in the view bridge. folders: {\"folders\": [whole paths]}, a choice of the server's folders; the server's Browse folders button opens the module that gives it. Only a view with display dialog may give.",
+          "enum": [
+            "folders"
+          ]
+        }
+      }
+    },
+    "run": {
+      "description": "What happens when a person picks an entry: a call to one of the module's operations, an SDUI page, or a view.",
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "call": {
+          "$ref": "#/$defs/operationId"
+        },
+        "page": {
+          "$ref": "#/$defs/localId"
+        },
+        "view": {
+          "$ref": "#/$defs/localId"
+        }
+      }
+    },
+    "contribution": {
+      "type": "object",
+      "required": [
+        "id",
+        "label",
+        "run"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/localId"
+        },
+        "label": {
+          "$ref": "#/$defs/label"
+        },
+        "icon": {
+          "$ref": "#/$defs/icon"
+        },
+        "admin": {
+          "description": "Only administrators see it.",
+          "type": "boolean"
+        },
+        "run": {
+          "$ref": "#/$defs/run"
+        }
+      }
+    },
+    "extends": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "menus": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/$defs/contribution"
+              }
+            ],
+            "required": [
+              "menu"
+            ],
+            "properties": {
+              "menu": {
+                "enum": [
+                  "account",
+                  "add",
+                  "admin"
+                ]
+              }
+            },
+            "unevaluatedProperties": false
+          }
+        },
+        "actions": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/$defs/contribution"
+              }
+            ],
+            "required": [
+              "on"
+            ],
+            "properties": {
+              "on": {
+                "enum": [
+                  "item",
+                  "library"
+                ]
+              },
+              "mediaKinds": {
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9-]{0,31}$"
+                }
+              },
+              "libraryKinds": {
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9-]{0,31}$"
+                }
+              },
+              "confirm": {
+                "description": "A question asked before it runs.",
+                "type": "string",
+                "maxLength": 200
+              }
+            },
+            "unevaluatedProperties": false
+          }
+        },
+        "playerControls": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/$defs/contribution"
+              }
+            ],
+            "required": [
+              "place"
+            ],
+            "properties": {
+              "place": {
+                "enum": [
+                  "bar",
+                  "menu"
+                ]
+              },
+              "mediaKinds": {
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9-]{0,31}$"
+                }
+              }
+            },
+            "unevaluatedProperties": false
+          }
+        },
+        "jobs": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "label",
+              "process"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/localId"
+              },
+              "label": {
+                "$ref": "#/$defs/label"
+              },
+              "process": {
+                "description": "The process that runs it.",
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,31}$"
+              },
+              "every": {
+                "$ref": "#/$defs/duration"
+              },
+              "after": {
+                "description": "How long after the module starts the job first runs, at most 24h (such as 90s, 10m or 2h). On its own the job runs once, each time the module starts; with every it goes on every that often after the first run.",
+                "$ref": "#/$defs/duration"
+              },
+              "at": {
+                "description": "A time of day, HH:MM, in the server's zone.",
+                "type": "string",
+                "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+              },
+              "atStart": {
+                "type": "boolean"
+              },
+              "timeout": {
+                "$ref": "#/$defs/duration"
+              },
+              "byHand": {
+                "description": "An admin may run it from Tasks.",
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "scan": {
+          "type": "object",
+          "required": [
+            "libraryKinds",
+            "process"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "libraryKinds": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,31}$"
+              }
+            },
+            "process": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{0,31}$"
+            },
+            "describe": {
+              "type": "boolean"
+            },
+            "identify": {
+              "description": "The host sends files to scanIdentify during a scan. Without it, only describe is used, for files the host itself claims.",
+              "type": "boolean"
+            },
+            "batch": {
+              "description": "The host sends the files of a folder in one scanIdentifyBatch call, 1 to 512 at a time, in place of one scanIdentify call for each. The module answers each file, in the same order. Needs identify.",
+              "type": "boolean"
+            },
+            "extensions": {
+              "description": "File name endings, lower case, that the module recognises beyond the host's own. The host sends only files with these endings, or of the library kinds listed, to scanIdentify.",
+              "type": "array",
+              "maxItems": 256,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^\\.[a-z0-9]{1,10}$"
+              }
+            },
+            "hashes": {
+              "description": "Hashes of each file the host sends to scanIdentify, in Identify.hashes, in lower case hex: crc32, md5 and sha1, one to three of them, once each. The host reads the file once and caches them by path, size and modified time. Needs identify.",
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 3,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "enum": [
+                  "crc32",
+                  "md5",
+                  "sha1"
+                ]
+              }
+            },
+            "facets": {
+              "description": "Ways to group and filter the library. Each id is a key the module fills in Described.fields, for example a games library by console.",
+              "type": "array",
+              "maxItems": 4,
+              "items": {
+                "type": "object",
+                "required": [
+                  "id",
+                  "label"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "id": {
+                    "$ref": "#/$defs/localId"
+                  },
+                  "label": {
+                    "$ref": "#/$defs/label"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "checks": {
+          "description": "Questions an administrator's diagnostics ask the module, such as whether its sources answer.",
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "label",
+              "process"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/localId"
+              },
+              "label": {
+                "$ref": "#/$defs/label"
+              },
+              "process": {
+                "description": "The process that answers it.",
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,31}$"
+              }
+            }
+          }
+        },
+        "diagnose": {
+          "description": "Folders or files an administrator may have the module look at and report on, such as a disc copied to a folder or a disc image: the server offers it in its diagnostics for each kind, makes a task, and sends POST /v1/diagnose of the module API (Module::diagnose). The module needs the capability diagnose, which gives read-only access to the path picked for that task only, and subscribes to task.cancelled to stop when the administrator cancels.",
+          "type": "object",
+          "required": [
+            "kinds"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "process": {
+              "description": "The process that answers it; the main one when left out.",
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{0,31}$"
+            },
+            "kinds": {
+              "description": "What may be picked, 1 to 32 kinds, each named once.",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "name",
+                  "title"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "$ref": "#/$defs/localId"
+                  },
+                  "title": {
+                    "$ref": "#/$defs/label"
+                  },
+                  "markers": {
+                    "description": "Names of folders or files, such as VIDEO_TS or BDMV, at least one of which a picked folder has directly inside it to be this kind. Plain names: no / or \\, not . or ..",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "extensions": {
+                    "description": "File name endings of a picked file of this kind, such as .iso: a dot and 1 to 10 lower case letters or digits.",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "options": {
+              "description": "A JSON Schema file of the choices an administrator makes for a diagnose, in the form of the settings schema: an object with properties. They come in DiagnoseRequest.options.",
+              "type": "string"
+            }
+          }
+        },
+        "players": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "required": [
+              "mediaKinds",
+              "view"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "mediaKinds": {
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9-]{0,31}$"
+                }
+              },
+              "view": {
+                "$ref": "#/$defs/localId"
+              },
+              "stream": {
+                "description": "The operationId of a GET route of the module that streams the item the person chose: it takes `item` (as a query parameter or in its path) and a Range, as a file does. The app's own player plays it, so playback goes on when the view closes; the view is the player's screen while it is open, and witty.play(item) hands the item over to it. The route's x-witty-auth is user or ticket.",
+                "$ref": "#/$defs/operationId"
+              }
+            }
+          }
+        },
+        "readers": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "required": [
+              "formats",
+              "view"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "formats": {
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9]{1,16}$"
+                }
+              },
+              "view": {
+                "$ref": "#/$defs/localId"
+              },
+              "book": {
+                "description": "The module takes books apart for the reader bridge: the host asks it for the item's info, pages, chapters and search, and the view only draws them. Needs the routes readerInfo (GET /reader/{item}/info), readerPage (GET /reader/{item}/pages/{n}), readerChapter (GET /reader/{item}/chapter, query path) and readerSearch (GET /reader/{item}/search, query q), each with x-witty-auth host.",
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "setup": {
+          "type": "array",
+          "maxItems": 4,
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "label",
+              "run"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/localId"
+              },
+              "label": {
+                "$ref": "#/$defs/label"
+              },
+              "run": {
+                "$ref": "#/$defs/run"
+              },
+              "after": {
+                "description": "The id of another setup step, or of one of the server's own (modules, libraries, details, people, remote, ready), this one comes after. A step with neither after nor before goes where it is listed. An unknown id, the step's own, or after and before together are refused by witty check.",
+                "$ref": "#/$defs/localId"
+              },
+              "before": {
+                "description": "Like after, but the step comes before it. A step has one of the two.",
+                "$ref": "#/$defs/localId"
+              },
+              "libraryKinds": {
+                "description": "Shown only when a library of one of these kinds exists or is being added. Without it, always.",
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 8,
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9-]{0,31}$"
+                }
+              },
+              "saves": {
+                "description": "The settings of this module the step may change, by the name of their property in the settings schema.",
+                "type": "array",
+                "maxItems": 32,
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                }
+              },
+              "version": {
+                "description": "A whole number from 1. When the module raises it, every administrator is shown the step again, even one who finished it.",
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1000000
+              },
+              "later": {
+                "description": "What an administrator is told when they skip the step for now, at most 80 characters (for example where to find it again).",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+              }
+            }
+          }
+        },
+        "visualizer": {
+          "description": "Files for the apps' visualizer, in the package: each is a file or a folder. The host serves them to apps as module assets, so the visualizer lists the effects, library, transitions and palettes the module brings, and applies its flash guard.",
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": false,
+          "properties": {
+            "effects": {
+              "$ref": "#/$defs/path"
+            },
+            "library": {
+              "$ref": "#/$defs/path",
+              "description": "The shader library: a file, or a folder with one file per shading language (`lib.wgsl`, `lib.glsl`); an app takes the one for its renderer by its extension."
+            },
+            "transitions": {
+              "$ref": "#/$defs/path"
+            },
+            "palettes": {
+              "$ref": "#/$defs/path"
+            },
+            "guard": {
+              "$ref": "#/$defs/path",
+              "description": "The flash guard: a JSON file with the photosensitivity limits every app must apply to this module's effects (how often and how much the picture may flash). An app that can't apply it doesn't show the effects."
+            }
+          }
+        },
+        "doctor": {
+          "description": "The module answers GET /v1/doctor with checks of its own, which the diagnostics show under it.",
+          "type": "boolean"
+        }
+      }
+    },
+    "declares": {
+      "description": "Facts the host reads without running anything: they replace the server's static lists.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "libraryKinds": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "label"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,31}$"
+              },
+              "label": {
+                "$ref": "#/$defs/label"
+              },
+              "icon": {
+                "$ref": "#/$defs/icon"
+              }
+            }
+          }
+        },
+        "mediaKinds": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "label"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,31}$"
+              },
+              "label": {
+                "$ref": "#/$defs/label"
+              }
+            }
+          }
+        },
+        "parental": {
+          "description": "Switches a profile's limits get, each hiding this module's parts when off.",
+          "type": "array",
+          "maxItems": 4,
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "label"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/localId"
+              },
+              "label": {
+                "$ref": "#/$defs/label"
+              }
+            }
+          }
+        },
+        "logTopics": {
+          "description": "The log topics the module writes, each with the label an administrator's log filter shows.",
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "label"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/localId"
+              },
+              "label": {
+                "$ref": "#/$defs/label"
+              },
+              "description": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              }
+            }
+          }
+        },
+        "notifyKinds": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "label"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/localId"
+              },
+              "label": {
+                "$ref": "#/$defs/label"
+              }
+            }
+          }
+        },
+        "flags": {
+          "description": "Capability flags apps read (GET /api/capabilities), named <module>.<flag>.",
+          "type": "array",
+          "maxItems": 16,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/localId"
+          }
+        }
+      }
+    },
+    "featureName": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]*(\\.[a-z][a-z0-9]*){1,3}$"
+    },
+    "provide": {
+      "type": "object",
+      "required": [
+        "name",
+        "version",
+        "contract"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/featureName"
+        },
+        "version": {
+          "$ref": "#/$defs/semver"
+        },
+        "contract": {
+          "description": "The feature's contract in the package, in the form of feature.json: its calls with the JSON Schema of each request and answer, with examples, and its events. The module must answer every call.",
+          "$ref": "#/$defs/path"
+        },
+        "process": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,31}$"
+        },
+        "label": {
+          "$ref": "#/$defs/label"
+        }
+      }
+    },
+    "use": {
+      "type": "object",
+      "required": [
+        "name",
+        "range"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/featureName"
+        },
+        "range": {
+          "$ref": "#/$defs/range"
+        },
+        "optional": {
+          "type": "boolean"
+        }
+      }
+    },
+    "eventType": {
+      "description": "An event's type: dotted words, where a word after the first may have hyphens, as a shared feature's event does (example.weather.rain-started).",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*){1,4}$"
+    },
+    "events": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "subscribe": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/eventType"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "type": {
+                    "$ref": "#/$defs/eventType"
+                  },
+                  "wake": {
+                    "type": "boolean"
+                  },
+                  "process": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9-]{0,31}$"
+                  },
+                  "kinds": {
+                    "description": "Only for these kinds: of items for library.item.added, changed and removed and library.items.changed, and of the library for library.removed. Events of another kind never come and never start the process.",
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 32,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "emit": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "type": "object",
+            "required": [
+              "type",
+              "schema"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "$ref": "#/$defs/localId"
+              },
+              "schema": {
+                "$ref": "#/$defs/path"
+              }
+            }
+          }
+        }
+      }
+    },
+    "data": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "format": {
+          "description": "The shape of the data this version keeps. Raised on every migration.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "migrations": {
+          "description": "Process that runs migrations. Required when format > 1.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,31}$"
+        },
+        "backup": {
+          "enum": [
+            "settings",
+            "library",
+            "saves",
+            "none"
+          ]
+        },
+        "export": {
+          "type": "boolean"
+        },
+        "uninstall": {
+          "enum": [
+            "ask",
+            "keep",
+            "remove"
+          ],
+          "default": "ask"
+        },
+        "personal": {
+          "description": "It keeps data about people, so it must handle user.deleted.",
+          "type": "boolean"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "format": {
+                "minimum": 2
+              }
+            },
+            "required": [
+              "format"
+            ]
+          },
+          "then": {
+            "required": [
+              "migrations"
+            ]
+          }
+        }
+      ]
+    },
+    "build": {
+      "description": "How witty build makes each process. The SDK knows Rust; command runs anything else.",
+      "type": "object",
+      "additionalProperties": false,
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9-]{0,31}$"
+      },
+      "patternProperties": {
+        "^[a-z][a-z0-9-]{0,31}$": {
+          "type": "object",
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "enum": [
+                "rust",
+                "command"
+              ]
+            },
+            "main": {
+              "description": "rust: the binary target. Defaults to the process's name.",
+              "type": "string",
+              "maxLength": 200
+            },
+            "command": {
+              "description": "command: run in the module's folder with WITTY_OS, WITTY_ARCH and WITTY_OUT set. It leaves the program at WITTY_OUT.",
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "bundled": {
+      "description": "A bundled native part. witty check says what is missing (WM1036 to WM1038), so the schema requires nothing.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "description": "Its name, as its makers call it.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "version": {
+          "description": "Its exact version.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "license": {
+          "description": "Its licence, an SPDX expression.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "source": {
+          "description": "Where the source of this very version is: an https address with the version in it. A GPL or LGPL part needs it, or an offer (WM1038).",
+          "type": "string",
+          "maxLength": 500
+        },
+        "text": {
+          "description": "The full text of its licence, in the package.",
+          "$ref": "#/$defs/path"
+        },
+        "offer": {
+          "description": "A written offer of its source, in the package, for a GPL or LGPL part whose source isn't at an https address.",
+          "$ref": "#/$defs/path"
+        },
+        "files": {
+          "description": "Its files, for each platform it is built for, each under bundled/<os>-<arch>/. An entry that ends in / lists the whole folder tree under it, which has to hold a file. witty pack puts only a platform's own into its package.",
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^(linux|macos|windows)-(x64|arm64)$"
+          },
+          "additionalProperties": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 64,
+            "uniqueItems": true,
+            "items": {
+              "$ref": "#/$defs/path"
+            }
+          }
+        }
+      }
+    }
+  }
+}

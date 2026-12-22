@@ -1,0 +1,2125 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! Laying a page out. This is the only place that says where things go, so every app puts them in
+//! the same place.
+//!
+//! Each component has one function that both measures and draws: with no scene to draw into it
+//! only answers its height. [`Stage::new`] measures the page's sections once; [`Stage::scene`]
+//! draws those near the window, and of a long row or grid only the cards near it. Cards of a row
+//! are all of one size, worked out from their style, so a row of a thousand costs what a row of
+//! ten does.
+
+use crate::catalogue::{card_style, catalogue};
+use crate::normalise::{Normaliser, clock, control_role, join, objects, plain_text, tick_label};
+use crate::scene::{
+    Access, Align, Colour, Family, Paint, Piece, Range, Rect, Rename, Scene, Scroller, Stop, TextMeasure, TextStyle, Theme, View, Wanted,
+    When, Window,
+};
+use crate::words;
+use crate::{Action, Document, Layout, Node, Props, PropsExt, profile_for};
+use serde::Deserialize;
+use serde_json::Value;
+use std::borrow::Cow;
+use std::cell::RefCell;
+use std::collections::{BTreeMap, HashMap};
+use std::rc::Rc;
+use std::sync::LazyLock;
+
+mod guide;
+
+/// The name of the weight each type role is set in, read from the catalogue once.
+static TYPE_WEIGHTS: LazyLock<HashMap<&'static str, &'static str>> = LazyLock::new(|| {
+    let roles = catalogue().theme["typeRoles"].as_object();
+    roles.into_iter().flatten().filter_map(|(role, v)| Some((role.as_str(), v["weight"].as_str()?))).collect()
+});
+
+/// The theme a scope's tokens make of the one it is in, by where each is.
+type Scopes = RefCell<HashMap<(usize, usize), (Rc<Theme>, Rc<Theme>)>>;
+
+/// The widest a page's content gets on a desktop.
+const WIDEST: f32 = 1600.0;
+
+/// A page measured for a window, ready to draw at any scroll offset.
+pub struct Stage<'d> {
+    doc: &'d Document,
+    layout: Cow<'d, Layout>,
+    window: Window,
+    theme: Rc<Theme>,
+    /// The themes the page's scopes make, kept so each is made once.
+    scopes: Scopes,
+    /// Each section's top and height.
+    blocks: Vec<(f32, f32)>,
+    /// The whole page's height.
+    pub height: f32,
+    /// Where the page's first line of stops is, whatever part of the page a scene covers.
+    first_line: f32,
+}
+
+/// The bar at the foot of the screen, the column at its end edge when the look puts the dock at
+/// the side, or the sheet it is on a phone. It doesn't scroll with the page: its places are from
+/// its own top left, and [`crate::Frame::dock_at`] says where it goes.
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize)]
+pub struct DockScene<'d> {
+    /// It is a sheet that an "Options" button opens, not a bar.
+    pub sheet: bool,
+    /// It is a column at the end edge, [`side_dock_width`] wide.
+    pub side: bool,
+    /// How wide it is: the window's width, or the column's.
+    pub width: f32,
+    /// What is in it.
+    pub scene: Scene<'d>,
+}
+
+impl<'d> Stage<'d> {
+    /// Measures a page for a window.
+    pub fn new(doc: &'d Document, window: &Window, theme: &Theme, measure: &mut dyn TextMeasure) -> Self {
+        let layout = doc.layout.as_ref().map_or_else(|| Cow::Owned(profile_for("web", "")), Cow::Borrowed);
+        let theme = Rc::new(doc.theme.as_ref().map_or_else(|| theme.clone(), |t| theme.with(&t.tokens)));
+        let mut s = Self {
+            doc,
+            layout,
+            window: window.clone(),
+            theme,
+            scopes: Scopes::default(),
+            blocks: Vec::new(),
+            height: 0.0,
+            first_line: 0.0,
+        };
+        let view = View::default();
+        let mut pen = s.pen(&view, measure, None);
+        let (x, w) = pen.content();
+        let mut y = pen.page_top() + pen.page_title(x, w);
+        let mut blocks = Vec::with_capacity(doc.root.children.len());
+        for n in &doc.root.children {
+            let h = if n.component == "Dock" { 0.0 } else { pen.node(n, None, Rect::new(x, y, w, 0.0)) };
+            blocks.push((y, h));
+            y += if h > 0.0 { h + pen.section_gap() } else { 0.0 };
+        }
+        let foot = pen.insets()[2] + if pen.dock_bar() { pen.l.dock.height as f32 } else { 0.0 };
+        (s.blocks, s.height) = (blocks, y + foot);
+        s.first_line = s.first_line(measure);
+        s
+    }
+
+    /// The top of the first stops, found by drawing sections from the top until one has some:
+    /// usually the first or second.
+    fn first_line(&self, measure: &mut dyn TextMeasure) -> f32 {
+        for (n, (y, h)) in self.doc.root.children.iter().zip(&self.blocks) {
+            if *h <= 0.0 {
+                continue;
+            }
+            let view = View { page: *y, ..View::default() };
+            let mut out = Scene::default();
+            let mut pen = self.pen(&view, measure, Some(&mut out));
+            let (x, w) = pen.content();
+            pen.node(n, Some(&self.doc.root), Rect::new(x, *y, w, 0.0));
+            if let Some(top) = out.stops.iter().map(|s| s.rect.y).reduce(f32::min) {
+                return top;
+            }
+        }
+        0.0
+    }
+
+    fn pen<'a>(&'a self, view: &'a View, measure: &'a mut dyn TextMeasure, out: Option<&'a mut Scene<'d>>) -> Pen<'a, 'd> {
+        Pen {
+            doc: self.doc,
+            l: &self.layout,
+            window: &self.window,
+            theme: self.theme.clone(),
+            scopes: &self.scopes,
+            view,
+            measure,
+            out,
+            node: &self.doc.root,
+            part: "",
+            scroller: None,
+            inside: None,
+        }
+    }
+
+    /// Draws what is near the window, at these offsets.
+    pub fn scene(&self, view: &View, measure: &mut dyn TextMeasure) -> Scene<'d> {
+        let spare = self.window.height / 2.0;
+        let covers = [(view.page - spare).max(0.0), view.page + spare];
+        let mut out =
+            Scene { height: self.height, covers, first_line: self.first_line, still: self.window.reduce_motion, ..Scene::default() };
+        let mut pen = self.pen(view, measure, Some(&mut out));
+        let (x, w) = pen.content();
+        pen.page(Rect::new(0.0, 0.0, self.window.width, self.height), x, w);
+        for (n, (y, h)) in self.doc.root.children.iter().zip(&self.blocks) {
+            if *h > 0.0 && pen.near(*y, *h) {
+                pen.node(n, Some(&self.doc.root), Rect::new(x, *y, w, 0.0));
+            }
+        }
+        out
+    }
+
+    /// Draws the page's dock, when it has one.
+    pub fn dock(&self, view: &View, measure: &mut dyn TextMeasure) -> Option<DockScene<'d>> {
+        let n = self.doc.dock()?;
+        let (sheet, side) = {
+            let pen = self.pen(view, measure, None);
+            let sheet = !pen.dock_bar();
+            (sheet, !sheet && pen.dock_side() && self.doc.dock_has_buttons())
+        };
+        // A column is drawn in a window of its own width, so it mirrors within itself.
+        let narrow = Window { width: side_dock_width(&self.layout), ..self.window.clone() };
+        let mut scene = Scene::default();
+        let mut pen = Pen { window: if side { &narrow } else { &self.window }, ..self.pen(view, measure, Some(&mut scene)) };
+        let (width, h) = pen.dock(n, sheet, side);
+        (scene.height, scene.covers) = (h, [0.0, 0.0]);
+        Some(DockScene { sheet, side, width, scene })
+    }
+}
+
+/// How wide a dock at the side is: three times a bar's height, so its buttons have room for words.
+pub fn side_dock_width(l: &Layout) -> f32 {
+    (l.dock.height as f32 * 3.0).round()
+}
+
+/// How a button looks.
+#[derive(Clone, Copy, PartialEq)]
+enum Style {
+    Primary,
+    Secondary,
+    Ghost,
+    /// One of several, and the one chosen.
+    Chosen,
+    /// Over a picture.
+    OnImage,
+}
+
+/// One button to draw.
+struct Press<'d> {
+    part: &'d str,
+    label: Cow<'d, str>,
+    icon: &'d str,
+    style: Style,
+    action: Option<Cow<'d, Action>>,
+}
+
+/// Draws one node at a time, or only measures when `out` is `None`.
+struct Pen<'a, 'd> {
+    doc: &'d Document,
+    l: &'a Layout,
+    window: &'a Window,
+    theme: Rc<Theme>,
+    scopes: &'a Scopes,
+    view: &'a View,
+    measure: &'a mut dyn TextMeasure,
+    out: Option<&'a mut Scene<'d>>,
+    /// The node being drawn.
+    node: &'d Node,
+    /// The part of it being drawn.
+    part: &'d str,
+    /// The scroller being drawn into.
+    scroller: Option<usize>,
+    /// The entry of the accessibility tree that holds what is drawn now.
+    inside: Option<usize>,
+}
+
+fn text_of<'d>(p: &'d Props, key: &str) -> Cow<'d, str> {
+    Cow::Borrowed(p.text(key))
+}
+
+fn action_of<'d>(p: &'d Props) -> Option<Cow<'d, Action>> {
+    action_in(p, "action")
+}
+
+/// Words joined by spaces, the empty ones left out: "40 kbps".
+fn join_words(words: &[&str]) -> String {
+    words.iter().filter(|w| !w.is_empty()).copied().collect::<Vec<_>>().join(" ")
+}
+
+/// Whether a picture property has an address to draw: a logo with none is left out, and the title's
+/// words stand in its place.
+fn has_picture(p: &Props, key: &str) -> bool {
+    p.object(key).is_some_and(|m| !m.text("url").is_empty())
+}
+
+fn action_in<'d>(p: &'d Props, key: &str) -> Option<Cow<'d, Action>> {
+    Action::deserialize(p.get(key)?).ok().map(Cow::Owned)
+}
+
+impl<'d> Pen<'_, 'd> {
+    // What the device is.
+
+    fn tv(&self) -> bool {
+        self.l.form_factor == "tv"
+    }
+
+    fn compact(&self) -> bool {
+        !self.tv() && self.window.width < 600.0
+    }
+
+    fn touch(&self) -> bool {
+        matches!(self.l.form_factor.as_str(), "phone" | "tablet" | "headset")
+    }
+
+    fn space(&self, step: &str) -> f32 {
+        self.l.space(step) as f32
+    }
+
+    fn section_gap(&self) -> f32 {
+        self.space(if self.compact() { "m" } else { "l" })
+    }
+
+    fn gap(&self) -> f32 {
+        if self.compact() { self.space("s") + self.space("xs") } else { self.space("m") }
+    }
+
+    /// The insets as the page is laid out, before it is turned: top, end, bottom, start.
+    fn insets(&self) -> [f32; 4] {
+        let s = &self.l.safe_area;
+        let own = [s.top, s.right, s.bottom, s.left].map(|v| v as f32);
+        let [t, r, b, l] = std::array::from_fn(|i| own[i].max(self.window.insets[i]));
+        if self.window.right_to_left { [t, l, b, r] } else { [t, r, b, l] }
+    }
+
+    /// The left edge and the width of the page's sections.
+    fn content(&self) -> (f32, f32) {
+        let [_, right, _, left] = self.insets();
+        let margin = if self.l.safe_area.left > 0 { 0.0 } else { self.space("m") };
+        let w = (self.window.width - left - right - 2.0 * margin).max(1.0);
+        (left + margin, if self.tv() { w } else { w.min(WIDEST) })
+    }
+
+    fn page_top(&self) -> f32 {
+        // A picture at the head of a page reaches the window's edge.
+        let first = self.doc.root.children.first().map_or("", |n| n.component.as_str());
+        if self.bleeds(first) { 0.0 } else { self.insets()[0] + self.space("m") }
+    }
+
+    fn bleeds(&self, component: &str) -> bool {
+        matches!(component, "Hero" | "DetailHeader")
+    }
+
+    fn dock_bar(&self) -> bool {
+        self.l.dock.placement == "bottom" && self.doc.dock().is_some()
+    }
+
+    /// The look puts the dock at the side.
+    fn dock_side(&self) -> bool {
+        self.l.shell.as_ref().and_then(|s| s.placements.get("dock")).is_some_and(|p| p.position == "side")
+    }
+
+    /// Whether something this far down the page is near enough to the window to draw.
+    fn near(&self, y: f32, h: f32) -> bool {
+        let spare = self.window.height;
+        y < self.view.page + self.window.height + spare && y + h > self.view.page - spare
+    }
+
+    fn role(&self, role: &str) -> Colour {
+        // More contrast: what is usually quieter is as strong as the text.
+        let role = match role {
+            "secondaryText" | "hintText" if self.window.high_contrast => "text",
+            _ => role,
+        };
+        debug_assert!(self.theme.has_role(&self.node.component, role), "the catalogue gives {} no colour for {role}", self.node.component);
+        self.theme.role(&self.node.component, role)
+    }
+
+    fn style(&self, role: &str) -> TextStyle {
+        let size = self.l.text.get(role).copied().unwrap_or(16) as f32 * self.window.text_scale;
+        let heading = matches!(role, "display" | "heading" | "pageTitle");
+        let weight = TYPE_WEIGHTS.get(role).copied().unwrap_or("body");
+        TextStyle {
+            size,
+            line: (size * if heading { 1.2 } else { 1.35 }).round(),
+            weight: self
+                .theme
+                .weights
+                .get(weight)
+                .copied()
+                .unwrap_or(400)
+                .saturating_add(if self.window.bold_text { 200 } else { 0 })
+                .min(900),
+            family: if heading { Family::Display } else { Family::Body },
+        }
+    }
+
+    // Putting things in the scene.
+
+    fn drawing(&self) -> bool {
+        self.out.is_some()
+    }
+
+    /// The same place as it is for a language read from the right.
+    fn turned(&self, r: Rect) -> Rect {
+        if self.window.right_to_left { Rect { x: self.window.width - r.x - r.w, ..r } } else { r }
+    }
+
+    fn put(&mut self, rect: Rect, when: When, paint: Paint<'d>) {
+        let (rect, node, part, scroller) = (self.turned(rect), self.node.id.as_str(), self.part, self.scroller);
+        if let Some(out) = &mut self.out {
+            out.pieces.push(Piece { node, part, rect, scroller, when, paint });
+        }
+    }
+
+    fn fill(&mut self, rect: Rect, fill: Colour, corner: f32) {
+        self.put(rect, When::Always, Paint::Box { fill, line: Colour::default(), thick: 0.0, corner });
+    }
+
+    fn line(&mut self, rect: Rect, line: Colour, corner: f32) {
+        self.put(rect, When::Always, Paint::Box { fill: Colour::default(), line, thick: 1.0, corner });
+    }
+
+    fn icon(&mut self, name: &'d str, rect: Rect, role: &str) {
+        if !name.is_empty() {
+            let colour = self.role(role);
+            self.put(rect, When::Always, Paint::Icon { name, colour });
+        }
+    }
+
+    /// Writes a text at the top of `r`, at most `lines` lines of it, and answers its height.
+    fn text(&mut self, text: impl Into<Cow<'d, str>>, role: &str, colour: &str, r: Rect, lines: u32, align: Align) -> f32 {
+        let text = text.into();
+        if text.is_empty() {
+            return 0.0;
+        }
+        let (style, colour) = (self.style(role), self.role(colour));
+        let size = if lines == 1 { 1 } else { self.measure.measure(&text, &style, r.w, lines).lines };
+        let h = style.line * size as f32;
+        self.put(Rect { h, ..r }, When::Always, Paint::Text { text, style, colour, lines, align });
+        h
+    }
+
+    fn wide(&mut self, text: &str, role: &str) -> f32 {
+        let style = self.style(role);
+        self.measure.measure(text, &style, f32::INFINITY, 1).width.ceil()
+    }
+
+    /// A picture from a property that holds one.
+    fn picture(&mut self, p: &'d Props, key: &str, rect: Rect, corner: f32, fill: bool) -> bool {
+        let Some(url) = p.object(key).map(|m| m.text("url")).filter(|u| !u.is_empty()) else { return false };
+        let before = if fill { self.role("surface") } else { Colour::default() };
+        self.put(rect, When::Always, Paint::Picture { url, fill, corner, before });
+        true
+    }
+
+    /// Something that can be selected: where it is, its focus ring and what it does.
+    fn stop(&mut self, part: &'d str, rect: Rect, corner: f32, action: Option<Cow<'d, Action>>) {
+        if !self.drawing() {
+            return;
+        }
+        let (thick, off) = (self.theme.corner("focusWidth"), self.theme.corner("focusOffset"));
+        let thick = if self.window.high_contrast { (thick * 1.5).max(thick + 1.0) } else { thick };
+        let ring = Paint::Box { fill: Colour::default(), line: self.role("focus"), thick, corner: corner + thick + off };
+        let before = std::mem::replace(&mut self.part, part);
+        self.put(rect.inset(-thick - off), When::Focused, ring);
+        self.part = before;
+        let (rect, scroller, n) = (self.turned(rect), self.scroller, self.node);
+        if let Some(out) = &mut self.out {
+            out.stops.push(Stop { node: &n.id, part, rect, scroller, focus: n.focus.as_ref(), action });
+        }
+    }
+
+    /// The tints over a row or a button while it is hovered or pressed.
+    fn tints(&mut self, rect: Rect, corner: f32) {
+        for (role, when) in [("hover", When::Hovered), ("pressed", When::Pressed)] {
+            let fill = self.role(role);
+            if fill != Colour::default() {
+                self.put(rect, when, Paint::Box { fill, line: Colour::default(), thick: 0.0, corner });
+            }
+        }
+    }
+
+    fn say(
+        &mut self,
+        part: &'d str,
+        role: &str,
+        label: &str,
+        rect: Rect,
+        place: Option<[usize; 2]>,
+        progress: Option<i64>,
+    ) -> Option<usize> {
+        let (rect, node, scroller, parent) = (self.turned(rect), self.node.id.as_str(), self.scroller, self.inside);
+        let out = self.out.as_mut()?;
+        out.access.push(Access {
+            node,
+            part,
+            rect,
+            scroller,
+            parent,
+            role: role.into(),
+            label: label.into(),
+            place,
+            progress,
+            selected: false,
+            expanded: None,
+            checked: None,
+            mixed: false,
+            disabled: false,
+            input: "",
+            secret: false,
+            reveal: false,
+            range: None,
+        });
+        Some(out.access.len() - 1)
+    }
+
+    fn want(&mut self, p: &'d Props) {
+        let url = p.object("more").map_or("", |m| m.text("url"));
+        let node = self.node.id.as_str();
+        if let Some(out) = self.out.as_mut().filter(|_| !url.is_empty()) {
+            out.wanted.push(Wanted { node, url });
+        }
+    }
+
+    // Buttons.
+
+    fn button_height(&self) -> f32 {
+        let least = if self.tv() {
+            66.0
+        } else if self.touch() {
+            44.0
+        } else {
+            36.0
+        };
+        (self.style("body").line + 14.0).max(least)
+    }
+
+    fn button_width(&mut self, b: &Press<'d>) -> f32 {
+        let (h, text) = (self.button_height(), self.wide(&b.label, "body"));
+        let icon = if b.icon.is_empty() { 0.0 } else { self.style("body").line + h * 0.2 };
+        (text + icon + h * 0.8).ceil()
+    }
+
+    fn button(&mut self, b: Press<'d>, r: Rect) {
+        if !self.drawing() {
+            return;
+        }
+        self.part = b.part;
+        let corner = self.theme.corner("button").min(r.h / 2.0);
+        let (fill, line, ink) = match b.style {
+            Style::Primary => (self.role("accent"), Colour::default(), "onAccent"),
+            Style::Secondary => (Colour::default(), self.role("outline"), "text"),
+            Style::Ghost => (Colour::default(), Colour::default(), "text"),
+            Style::Chosen => (self.role("selected"), self.role("selectedBorder"), "selectedText"),
+            Style::OnImage => (self.role("scrim"), self.role("outline"), "onImage"),
+        };
+        self.put(r, When::Always, Paint::Box { fill, line, thick: if line == Colour::default() { 0.0 } else { 1.0 }, corner });
+        if b.style == Style::Primary {
+            for when in [When::Hovered, When::Pressed] {
+                let fill = self.role("accentHover");
+                self.put(r, when, Paint::Box { fill, line: Colour::default(), thick: 0.0, corner });
+            }
+        } else {
+            self.tints(r, corner);
+        }
+        let line = self.style("body").line;
+        let side = r.h * 0.4;
+        let mut inner = Rect::new(r.x + side, r.y + (r.h - line) / 2.0, (r.w - 2.0 * side).max(0.0), line);
+        if !b.icon.is_empty() {
+            self.icon(b.icon, Rect { w: line, ..inner }, ink);
+            let by = line + r.h * 0.2;
+            (inner.x, inner.w) = (inner.x + by, (inner.w - by).max(0.0));
+        }
+        let align = if b.icon.is_empty() { Align::Centre } else { Align::Start };
+        if !b.part.is_empty()
+            && let Some(i) = self.say(b.part, "button", &b.label, r, None, None)
+            && let Some(o) = self.out.as_mut()
+        {
+            o.access[i].selected = b.style == Style::Chosen;
+        }
+        self.text(b.label, "body", ink, inner, 1, align);
+        self.stop(b.part, r, corner, b.action);
+        self.part = "";
+    }
+
+    /// Buttons from left to right, onto further lines when they don't fit.
+    fn buttons(&mut self, list: Vec<Press<'d>>, r: Rect) -> f32 {
+        if list.is_empty() {
+            return 0.0;
+        }
+        let (h, gap) = (self.button_height(), self.space("s"));
+        let (mut x, mut y) = (r.x, r.y);
+        for b in list {
+            let w = self.button_width(&b).min(r.w);
+            if x > r.x && x + w > r.x + r.w {
+                (x, y) = (r.x, y + h + gap);
+            }
+            self.button(b, Rect::new(x, y, w, h));
+            x += w + gap;
+        }
+        y + h - r.y
+    }
+
+    /// The buttons of an `actions` property. `on_image`: over a picture.
+    fn actions(&self, p: &'d Props, on_image: bool) -> Vec<Press<'d>> {
+        let after = p.int("menuAfter", 0) as usize;
+        let mut all: Vec<_> = objects(p, "actions")
+            .map(|a| Press {
+                part: a.text("id"),
+                label: text_of(a, "label"),
+                icon: a.text("icon"),
+                style: match (a.flag("primary", false), on_image) {
+                    (true, _) => Style::Primary,
+                    (_, true) => Style::OnImage,
+                    _ => Style::Secondary,
+                },
+                action: action_of(a),
+            })
+            .collect();
+        if after > 0 && after < all.len() {
+            all.truncate(after);
+            all.push(Press {
+                part: "more",
+                label: self.word("more").into(),
+                icon: "more",
+                style: if on_image { Style::OnImage } else { Style::Secondary },
+                action: None,
+            });
+        }
+        all
+    }
+
+    // The page.
+
+    fn page_title(&mut self, x: f32, w: f32) -> f32 {
+        let first = self.doc.root.children.first().map_or("", |n| n.component.as_str());
+        if self.bleeds(first) || self.doc.page.title.is_empty() {
+            return 0.0;
+        }
+        let y = self.page_top();
+        self.node = &self.doc.root;
+        self.text(text_of(&self.doc.root.props, "title"), "pageTitle", "text", Rect::new(x, y, w, 0.0), 1, Align::Start) + self.space("m")
+    }
+
+    fn page(&mut self, all: Rect, x: f32, w: f32) {
+        self.node = &self.doc.root;
+        let ground = self.role("background");
+        self.fill(all, ground, 0.0);
+        self.inside = self.say("", "main", &self.doc.page.title, all, None, None);
+        if self.near(0.0, 200.0) {
+            let h = self.page_title(x, w);
+            if h > 0.0 {
+                self.say("", "heading 1", &self.doc.page.title, Rect::new(x, self.page_top(), w, h), None, None);
+            }
+        }
+    }
+
+    /// The theme these tokens make of the one now in use, made once for each place they are.
+    fn scoped(&self, tokens: &'d BTreeMap<String, String>) -> Rc<Theme> {
+        let key = (Rc::as_ptr(&self.theme) as usize, std::ptr::from_ref(tokens) as usize);
+        if let Some((_, made)) = self.scopes.borrow().get(&key) {
+            return made.clone();
+        }
+        let made = Rc::new(self.theme.with(tokens));
+        // The theme it was made of is kept too, so that its place is never taken by another.
+        self.scopes.borrow_mut().insert(key, (self.theme.clone(), made.clone()));
+        made
+    }
+
+    /// Draws a node and everything in it at the top of `r`, and answers its height.
+    fn node(&mut self, n: &'d Node, parent: Option<&'d Node>, r: Rect) -> f32 {
+        self.placed(n, parent, r, None)
+    }
+
+    /// The same, for one of a list: `place` is which, of how many.
+    fn placed(&mut self, n: &'d Node, parent: Option<&'d Node>, r: Rect, place: Option<[usize; 2]>) -> f32 {
+        let before = (self.node, self.theme.clone(), self.inside);
+        self.node = n;
+        if !n.tokens.is_empty() {
+            self.theme = self.scoped(&n.tokens);
+        }
+        let mut entry = None;
+        if self.drawing() {
+            let e = Normaliser { l: self.l, page: &self.doc.page.title, lang: &self.doc.meta.language }.name(n, parent);
+            // What holds cards is a list of them, named by its title.
+            let role =
+                if matches!(n.component.as_str(), "Shelf" | "Grid" | "Carousel" | "NumberedRow" | "SeasonList" | "List" | "TrackList") {
+                    "list"
+                } else {
+                    e.role.as_str()
+                };
+            // A row with a control is told of by its row, which knows whether it is on.
+            let told_by_row = n.component == "ListItem" && n.props.contains_key("control");
+            if role != "none" && !told_by_row {
+                entry = self.say("", role, &e.label, r, place, e.progress);
+                self.inside = entry.or(self.inside);
+            }
+        }
+        let h = self.component(n, parent, r);
+        if let (Some(i), Some(out)) = (entry, &mut self.out) {
+            out.access[i].rect.h = h;
+        }
+        (self.node, self.theme, self.inside) = before;
+        h
+    }
+
+    fn component(&mut self, n: &'d Node, parent: Option<&'d Node>, r: Rect) -> f32 {
+        let p = &n.props;
+        match n.component.as_str() {
+            "Shelf" | "Carousel" | "Grid" => self.collection(n, r),
+            "List" | "NumberedRow" => self.list(n, r),
+            "ListItem" => self.row(n, parent, r, false, true),
+            "TrackList" => self.tracks(n, r),
+            "TimeGrid" => self.time_grid(n, r),
+            "Hero" => self.hero(n, r),
+            "DetailHeader" => self.header(n, r),
+            "Tabs" | "CrossBar" => self.tabs(n, r),
+            "Tab" | "Stack" => self.stack(n, r),
+            "Split" => self.split(n, r),
+            "WidgetGrid" => self.widgets(n, r),
+            "Widget" => self.widget(n, r),
+            "FilterBar" => self.filters(n, r),
+            "SeasonList" => self.seasons(n, r),
+            "Credits" => self.credits(n, r),
+            "Banner" => self.banner(n, r),
+            "Text" => self.prose(p, r),
+            "Notice" => self.notice(n, r),
+            "Form" => self.form(n, r),
+            "SearchBox" => self.search(p, r),
+            "QR" => self.code(p, r),
+            "Divider" => {
+                let (by, line) = (if p.flag("inset", false) { self.space("m") } else { 0.0 }, self.role("border"));
+                self.fill(Rect::new(r.x + by, r.y, r.w - 2.0 * by, 1.0), line, 0.0);
+                1.0
+            }
+            "Spacer" => self.space(p.text_or("size", "m")),
+            "Button" => {
+                let b = self.lone_button(n);
+                let w = self.button_width(&b).min(r.w);
+                let h = self.button_height();
+                self.button(b, Rect::new(r.x, r.y, w, h));
+                h
+            }
+            "Image" => {
+                let w = r.w.min(960.0);
+                let box_ = Rect::new(r.x, r.y, w, aspect(w, p.text_or("aspect", "16/9")));
+                let corner = if p.flag("rounded", true) { self.theme.corner("image") } else { 0.0 };
+                self.picture(p, "image", box_, corner, p.text("fit") != "contain");
+                if n.action.is_some() {
+                    self.stop("", box_, corner, n.action.as_deref().map(Cow::Borrowed));
+                }
+                box_.h
+            }
+            "NativeView" => {
+                let h = (self.window.height - self.insets()[0] - self.insets()[2]).max(240.0);
+                let box_ = Rect { h, ..r };
+                self.put(box_, When::Always, Paint::View { name: p.text("view"), library: p.text("library") });
+                self.stop("", box_, 0.0, None);
+                h
+            }
+            _ => 0.0,
+        }
+    }
+
+    fn lone_button(&self, n: &'d Node) -> Press<'d> {
+        let style = match n.props.text("variant") {
+            "secondary" => Style::Secondary,
+            "ghost" => Style::Ghost,
+            _ => Style::Primary,
+        };
+        Press {
+            part: "",
+            label: text_of(&n.props, "label"),
+            icon: n.props.text("icon"),
+            style,
+            action: n.action.as_deref().filter(|_| !n.props.flag("disabled", false)).map(Cow::Borrowed),
+        }
+    }
+
+    /// A section's heading, with "See all" at its end.
+    fn heading(&mut self, p: &'d Props, r: Rect) -> f32 {
+        let title = p.text("title");
+        if title.is_empty() {
+            return 0.0;
+        }
+        let mut w = r.w;
+        if let Some(all) = p.object("seeAll").filter(|_| !p.flag("seeAllCard", false)) {
+            let label = text_of(all, "label");
+            let (wide, line) = (self.wide(&label, "body"), self.style("body").line);
+            let at = Rect::new(r.x + r.w - wide, r.y + self.style("heading").line - line, wide, line);
+            self.text(label.clone(), "body", "link", at, 1, Align::End);
+            if self.drawing() {
+                self.say("seeAll", "link", &format!("{label}, {title}"), at, None, None);
+                self.stop("seeAll", at, 2.0, Some(Cow::Owned(Action::navigate(all.text("route")))));
+            }
+            w -= wide + self.space("m");
+        }
+        let mut h = self.text(title, "heading", "text", Rect { w, ..r }, 1, Align::Start);
+        self.say("", "heading 2", title, Rect { w, h, ..r }, None, None);
+        h += self.text(text_of(p, "subtitle"), "caption", "secondaryText", Rect { y: r.y + h, w, ..r }, 1, Align::Start);
+        h + self.space("s") + self.space("xs")
+    }
+
+    /// A word the renderer writes, in the page's language.
+    fn word(&self, id: &str) -> &'static str {
+        words::word(&self.doc.meta.language, id)
+    }
+
+    /// A word with its braces filled in.
+    fn word_with(&self, id: &str, values: &[(&str, &str)]) -> String {
+        words::fill(&self.doc.meta.language, id, values)
+    }
+
+    /// What an empty or a failed section says. A failed one offers to try again: the button asks
+    /// for the section's `more.url`, as the app does for the rest of its items.
+    fn message(&mut self, p: &'d Props, r: Rect, failed: bool) -> f32 {
+        let text = if failed { Cow::Borrowed(self.word("couldntLoad")) } else { text_of(p, "emptyText") };
+        let mut h = self.text(text, "body", "secondaryText", r, 2, Align::Start);
+        h += self.text(text_of(p, "emptyHint"), "caption", "secondaryText", Rect { y: r.y + h, ..r }, 3, Align::Start);
+        let press = |label, action| Press { part: "empty", label, icon: "", style: Style::Secondary, action };
+        let button = match p.object("emptyAction") {
+            _ if failed => {
+                let url = p.object("more").map_or("", |m| m.text("url"));
+                let retry = Action::command("section.retry", "").with("node", self.node.id.clone()).with("url", url);
+                Some(press(self.word("tryAgain").into(), (!url.is_empty()).then_some(Cow::Owned(retry))))
+            }
+            Some(a) => Some(press(text_of(a, "label"), action_of(a))),
+            None => None,
+        };
+        if let Some(b) = button {
+            let gap = self.space("s");
+            h += gap + self.buttons(vec![b], Rect { y: r.y + h + gap, ..r });
+        }
+        h
+    }
+
+    // Cards.
+
+    /// How high a card of a style is at a width, its words included.
+    fn card_height(&self, style: &str, w: f32, titles: bool) -> f32 {
+        let Some(s) = card_style(style) else { return 0.0 };
+        if s.shape == "chip" {
+            return self.button_height();
+        }
+        let (title, small) = (self.style("title").line, self.style("caption").line);
+        let mut h = aspect(w, &s.aspect);
+        if titles && !over_picture(style) {
+            let shows = |f: &str| s.shows.iter().any(|x| x == f);
+            h += self.space("s");
+            h += if shows("title") { title * s.title_lines.max(1) as f32 } else { 0.0 };
+            h += if shows("subtitle") { small * s.subtitle_lines.max(1) as f32 } else { 0.0 };
+            h += small
+                * (2.0 * f32::from(u8::from(shows("synopsis"))) + f32::from(u8::from(shows("now"))) + f32::from(u8::from(shows("next"))));
+            h += if shows("remaining") { small } else { 0.0 };
+        }
+        h.ceil()
+    }
+
+    fn card(&mut self, n: &'d Node, r: Rect, titles: bool) {
+        let (p, style) = (&n.props, n.props.text("style"));
+        let Some(s) = card_style(style) else { return };
+        if s.shape == "chip" {
+            let b = Press {
+                part: "",
+                label: text_of(p, "title"),
+                icon: "",
+                style: Style::Secondary,
+                action: n.action.as_deref().map(Cow::Borrowed),
+            };
+            return self.button(b, r);
+        }
+        let pic = Rect { h: aspect(r.w, &s.aspect).round(), ..r };
+        let corner = if s.shape == "circle" { pic.w / 2.0 } else { self.theme.corner("card") };
+        if !self.picture(p, "image", pic, corner, true) {
+            let ground = self.role("surface");
+            self.fill(pic, ground, corner);
+            let side = (pic.h * 0.4).min(pic.w * 0.4);
+            self.icon(
+                p.text_or("icon", "library"),
+                Rect::new(pic.x + (pic.w - side) / 2.0, pic.y + (pic.h - side) / 2.0, side, side),
+                "hintText",
+            );
+        }
+        self.marks(p, pic, corner);
+        let over = over_picture(style);
+        let pad = self.space("s");
+        if over && titles {
+            let h = self.style("title").line + self.style("caption").line + 2.0 * pad;
+            let (shade, foot) = (self.role("scrim"), Rect { y: pic.y + pic.h - h, h, ..pic });
+            self.put(foot, When::Always, Paint::Fade { from: Colour::default(), to: shade, down: true, corner });
+            let at = Rect::new(pic.x + pad, foot.y + pad, pic.w - 2.0 * pad, 0.0);
+            let used = self.text(text_of(p, "title"), "title", "onImage", at, 1, Align::Start);
+            self.text(text_of(p, "subtitle"), "caption", "onImage", Rect { y: at.y + used, ..at }, 1, Align::Start);
+        } else if titles {
+            let mut at = Rect { y: pic.y + pic.h + pad, h: 0.0, ..r };
+            let align = if s.shape == "circle" { Align::Centre } else { Align::Start };
+            for show in &s.shows {
+                let (text, role, colour, lines): (Cow<'d, str>, _, _, _) = match show.as_str() {
+                    "title" => (text_of(p, "title"), "title", "text", s.title_lines),
+                    "subtitle" => (text_of(p, "subtitle"), "caption", "secondaryText", s.subtitle_lines),
+                    "synopsis" => (text_of(p, "synopsis"), "caption", "secondaryText", 2),
+                    "remaining" => (text_of(p, "remaining"), "caption", "hintText", 1),
+                    "now" | "next" => (p.object(show).map(|m| text_of(m, "title")).unwrap_or_default(), "caption", "secondaryText", 1),
+                    _ => continue,
+                };
+                at.y += self.text(text, role, colour, at, lines.max(1) as u32, align);
+            }
+        }
+        if n.focus.is_some() {
+            self.stop("", pic, corner, n.action.as_deref().map(Cow::Borrowed));
+        }
+    }
+
+    /// What lies on a card's picture: badges, how much is left to see, whether it was seen.
+    fn marks(&mut self, p: &'d Props, pic: Rect, corner: f32) {
+        let (small, pad) = (self.style("badge").line + 4.0, self.space("xs").max(4.0));
+        let (ground, round) = (self.role("badge"), self.theme.corner("badge"));
+        let mut x = pic.x + pad;
+        let count = p.num("unwatched").map(|c| c.to_string());
+        let rank = p.num("rank").map(|c| c.to_string());
+        let words = p.array("badges").iter().filter_map(|b| b.as_str()).map(Cow::Borrowed);
+        let number = Some(p.text("number")).filter(|s| !s.is_empty()).map(Cow::Borrowed);
+        for word in rank.map(Cow::Owned).into_iter().chain(number).chain(words) {
+            let w = self.wide(&word, "badge") + 12.0;
+            if x + w > pic.x + pic.w - pad {
+                break;
+            }
+            let at = Rect::new(x, pic.y + pad, w, small);
+            self.fill(at, ground, round);
+            self.text(word, "badge", "badgeText", Rect { y: at.y + 2.0, ..at }, 1, Align::Centre);
+            x += w + pad;
+        }
+        let right = pic.x + pic.w - pad;
+        if p.flag("watched", false) {
+            let at = Rect::new(right - small, pic.y + pad, small, small);
+            let mark = self.role("watched");
+            self.fill(at, mark, small / 2.0);
+            self.icon("check", at.inset(3.0), "onWatched");
+        } else if let Some(count) = count {
+            let w = self.wide(&count, "badge") + 12.0;
+            let at = Rect::new(right - w, pic.y + pad, w, small);
+            self.fill(at, ground, round);
+            self.text(count, "badge", "badgeText", Rect { y: at.y + 2.0, ..at }, 1, Align::Centre);
+        }
+        if let Some(f) = p.num("progress") {
+            let inset = corner.min(pad * 2.0);
+            self.bar(f, Rect::new(pic.x + inset, pic.y + pic.h - pad - 4.0, pic.w - 2.0 * inset, 4.0));
+        }
+    }
+
+    fn bar(&mut self, f: f64, r: Rect) {
+        let (track, done) = (self.role("progressTrack"), self.role("progress"));
+        self.fill(r, track, r.h / 2.0);
+        self.fill(Rect { w: r.w * f.clamp(0.0, 1.0) as f32, ..r }, done, r.h / 2.0);
+    }
+
+    fn collection(&mut self, n: &'d Node, r: Rect) -> f32 {
+        let p = &n.props;
+        let top = self.heading(p, r);
+        let at = Rect { y: r.y + top, ..r };
+        let style = p.text_or("cardStyle", "poster");
+        let width = p.object("card").map_or(160, |c| c.int("width", 160)) as f32;
+        let titles = p.flag("showTitles", true);
+        top + match n.state.as_str() {
+            "empty" | "error" => self.message(p, at, n.state == "error"),
+            "deferred" => {
+                self.want(p);
+                let (h, ground, corner) = (self.card_height(style, width, titles), self.role("surface"), self.theme.corner("card"));
+                let pic = card_style(style).map_or(h, |s| aspect(width, &s.aspect));
+                for i in 0..self.l.placeholders(width as i64) {
+                    let x = r.x + i as f32 * (width + self.gap());
+                    if x < r.x + r.w {
+                        self.fill(Rect::new(x, at.y, width.min(r.x + r.w - x), pic), ground, corner);
+                    }
+                }
+                h
+            }
+            _ if n.component == "Grid" && p.text("view") == "list" => self.rows(n, &n.children, at, self.row_height(false)),
+            _ if n.component == "Grid" => self.grid(n, &n.children, style, width, titles, at),
+            _ if style == "chip" => self.chips(n, at),
+            _ => self.shelf(n, &n.children, style, width, titles, at),
+        }
+    }
+
+    /// Cards beside each other in a row that scrolls. Only those near its window are drawn.
+    fn shelf(&mut self, n: &'d Node, cards: &'d [Node], style: &str, w: f32, titles: bool, r: Rect) -> f32 {
+        let (h, step) = (self.card_height(style, w, titles), w + self.gap());
+        let offset = self.view.rows.get(&n.id).copied().unwrap_or(0.0);
+        let all = n.props.object("seeAll").filter(|_| n.props.flag("seeAllCard", false));
+        let count = cards.len() + usize::from(all.is_some());
+        if !self.drawing() || count == 0 {
+            return h;
+        }
+        let seen = Rect::new(0.0, r.y, self.window.width, h);
+        let spare = seen.w / 2.0;
+        self.scroll(n, seen, 2.0 * r.x + count as f32 * step - self.gap(), [(offset - spare).max(0.0), offset + spare], |pen| {
+            let first = ((offset - 2.0 * spare - r.x) / step).floor().max(0.0) as usize;
+            let last = (((offset + seen.w + spare - r.x) / step).ceil().max(0.0) as usize).min(count);
+            let total = n.props.int("total", 0).max(cards.len() as i64) as usize;
+            for (i, c) in cards.iter().enumerate().take(last).skip(first) {
+                pen.one_card(c, n, Rect::new(r.x + i as f32 * step, r.y, w, h), titles, [i + 1, total]);
+            }
+            if let Some(all) = all.filter(|_| last == count) {
+                pen.see_all(
+                    all,
+                    Rect::new(r.x + cards.len() as f32 * step, r.y, w, aspect(w, card_style(style).map_or("1/1", |s| &s.aspect))),
+                );
+            }
+            if last + 4 >= count {
+                pen.want(&n.props);
+            }
+        });
+        h
+    }
+
+    fn see_all(&mut self, all: &'d Props, r: Rect) {
+        let (ground, corner) = (self.role("surface"), self.theme.corner("card"));
+        self.fill(r, ground, corner);
+        let line = self.style("title").line;
+        self.text(text_of(all, "label"), "title", "link", Rect { y: r.y + (r.h - line) / 2.0, ..r }, 1, Align::Centre);
+        self.say("seeAll", "button", all.text("label"), r, None, None);
+        self.stop("seeAll", r, corner, Some(Cow::Owned(Action::navigate(all.text("route")))));
+    }
+
+    fn one_card(&mut self, c: &'d Node, parent: &'d Node, r: Rect, titles: bool, place: [usize; 2]) {
+        let before = (self.node, self.inside);
+        self.node = c;
+        let e = Normaliser { l: self.l, page: "", lang: &self.doc.meta.language }.name(c, Some(parent));
+        // One of a list, so a reader says which of how many; what it does is its stop's.
+        self.say("", "listitem", &e.label, r, Some(place), e.progress);
+        if c.component == "Card" {
+            self.card(c, r, titles);
+        } else {
+            self.row(c, Some(parent), r, false, true);
+        }
+        (self.node, self.inside) = before;
+    }
+
+    /// Draws into a row that scrolls along.
+    fn scroll(&mut self, n: &'d Node, rect: Rect, content: f32, covers: [f32; 2], draw: impl FnOnce(&mut Self)) {
+        let before = self.scroller;
+        let (rect, from_right) = (self.turned(rect), self.window.right_to_left);
+        if let Some(out) = &mut self.out {
+            out.scrollers.push(Scroller { node: &n.id, rect, content, covers, from_right, down: false });
+            self.scroller = Some(out.scrollers.len() - 1);
+        }
+        draw(self);
+        self.scroller = before;
+    }
+
+    fn chips(&mut self, n: &'d Node, r: Rect) -> f32 {
+        let (h, gap) = (self.button_height(), self.space("s"));
+        if !self.drawing() {
+            return h;
+        }
+        let mut x = r.x;
+        let mut places = Vec::with_capacity(n.children.len());
+        for c in &n.children {
+            let w = self.wide(c.props.text("title"), "body") + h * 0.8;
+            places.push(Rect::new(x, r.y, w, h));
+            x += w + gap;
+        }
+        self.scroll(n, Rect::new(0.0, r.y, self.window.width, h), x - gap + r.x, [0.0, f32::MAX], |pen| {
+            for (i, (c, at)) in n.children.iter().zip(places).enumerate() {
+                pen.one_card(c, n, at, true, [i + 1, n.children.len()]);
+            }
+            pen.want(&n.props);
+        });
+        h
+    }
+
+    /// Cards in as many columns as fit, stretched to fill each row.
+    fn grid(&mut self, n: &'d Node, cards: &'d [Node], style: &str, w: f32, titles: bool, r: Rect) -> f32 {
+        let gap = self.gap();
+        let fit = ((r.w + gap) / (w + gap)).floor() as usize;
+        let columns = if self.tv() { n.props.int("columns", fit as i64) as usize } else { fit.max(if w < 130.0 { 3 } else { 2 }) }.max(1);
+        let w = ((r.w + gap) / columns as f32 - gap).floor().max(1.0);
+        let h = self.card_height(style, w, titles);
+        let step = h + self.gap();
+        let rows = cards.len().div_ceil(columns);
+        if self.drawing() {
+            let total = n.props.int("total", 0).max(cards.len() as i64) as usize;
+            for row in 0..rows {
+                let y = r.y + row as f32 * step;
+                if !self.near(y, h) {
+                    continue;
+                }
+                for (i, c) in cards.iter().enumerate().skip(row * columns).take(columns) {
+                    let x = r.x + (i - row * columns) as f32 * (w + gap);
+                    self.one_card(c, n, Rect::new(x, y, w, h), titles, [i + 1, total]);
+                }
+            }
+            if self.near(r.y + rows as f32 * step, 1.0) {
+                self.want(&n.props);
+            }
+        }
+        (rows as f32 * step - self.gap()).max(0.0)
+    }
+
+    // Rows.
+
+    fn row_height(&self, dense: bool) -> f32 {
+        let least = if self.tv() {
+            90.0
+        } else if dense {
+            44.0
+        } else {
+            56.0
+        };
+        (self.style("body").line + self.style("caption").line + 12.0).max(least)
+    }
+
+    fn list(&mut self, n: &'d Node, r: Rect) -> f32 {
+        let top = self.heading(&n.props, r);
+        let at = Rect { y: r.y + top, ..r };
+        if matches!(n.state.as_str(), "empty" | "error") {
+            return top + self.message(&n.props, at, n.state == "error");
+        }
+        top + self.rows(n, &n.children, at, self.row_height(n.props.flag("dense", false)))
+    }
+
+    /// Rows of one height, under each other: those whose conditions hold.
+    fn rows(&mut self, n: &'d Node, rows: &'d [Node], r: Rect, h: f32) -> f32 {
+        let shown: Vec<&'d Node> = rows.iter().filter(|c| crate::shown(c, rows)).collect();
+        if self.drawing() {
+            for (i, c) in shown.iter().enumerate() {
+                let y = r.y + i as f32 * h;
+                if self.near(y, h) {
+                    self.one_card_row(c, n, Rect::new(r.x, y, r.w, h), [i + 1, shown.len()]);
+                }
+            }
+            if self.near(r.y + shown.len() as f32 * h, 1.0) {
+                self.want(&n.props);
+            }
+        }
+        shown.len() as f32 * h
+    }
+
+    /// One row: a tick box, a number, a picture or an icon, its words, and what stands at its end.
+    /// `list` is the list it is one of, whose settings a track follows.
+    fn row(&mut self, n: &'d Node, parent: Option<&'d Node>, r: Rect, dense: bool, pictured: bool) -> f32 {
+        let p = &n.props;
+        let none = Props::new();
+        let track = n.component == "Track";
+        let list = if track { parent.map_or(&none, |l| &l.props) } else { &none };
+        // A control's conditions name the other controls of the rows it is one of.
+        let rows = parent.map_or(std::slice::from_ref(n), |l| l.children.as_slice());
+        let control = p.object("control");
+        let on = control.is_none() || crate::enabled(n, rows);
+        let r = Rect { h: if r.h > 0.0 { r.h } else { self.row_height(dense) }, ..r };
+        if !self.drawing() {
+            return r.h;
+        }
+        let (pad, corner) = (self.space("s"), self.theme.corner("row"));
+        self.tints(r, corner);
+        let (body, small) = (self.style("body").line, self.style("caption").line);
+        let (mut x, mut end) = (r.x + pad, r.x + r.w - pad);
+        let middle = |h: f32| r.y + (r.h - h) / 2.0;
+        if let Some(set) = p.get("checked").and_then(Value::as_bool).filter(|_| track) {
+            x += self.tick(n, set, x, r) + pad;
+        }
+        if let Some(c) = control.filter(|c| matches!(c.text("type"), "check" | "radio")) {
+            x += self.mark(c.text("type") == "radio", c.flag("value", false), on, x, r) + pad;
+        }
+        let number = if track && !list.flag("showNumbers", true) { String::new() } else { p.id("number") };
+        // The track that is playing has a mark where its number is.
+        let playing = track && p.flag("playing", false);
+        if playing || !number.is_empty() {
+            let w = (body * 1.6).round();
+            if playing {
+                self.icon("play", Rect::new(x + (w - body) / 2.0, middle(body), body, body), "playing");
+            } else {
+                self.text(number, "title", "hintText", Rect::new(x, middle(self.style("title").line), w, 0.0), 1, Align::Centre);
+            }
+            x += w + pad;
+        }
+        if let Some(m) = p.object("image").filter(|_| pictured) {
+            let h = r.h - 8.0;
+            let w = (h * m.int("width", 1) as f32 / m.int("height", 1).max(1) as f32).round();
+            self.picture(p, "image", Rect::new(x, r.y + 4.0, w, h), self.theme.corner("thumb"), true);
+            x += w + pad;
+        } else if !p.text("icon").is_empty() {
+            self.icon(p.text("icon"), Rect::new(x, middle(body), body, body), "icon");
+            x += body + pad;
+        }
+        if let Some(c) = control.filter(|c| !matches!(c.text("type"), "check" | "radio")) {
+            end -= self.control(c, on, end, r) + pad;
+        }
+        let length = p.num("durationSec").filter(|_| !track || list.flag("showDuration", true)).map(|d| clock(d as i64));
+        let trailing = length.map_or_else(|| text_of(p, "trailing"), Cow::Owned);
+        // A track's note, a short result such as "Done", stands before its length.
+        for words in [trailing, if track { text_of(p, "note") } else { Cow::Borrowed("") }] {
+            if !words.is_empty() {
+                let w = self.wide(&words, "caption").min(r.w / 3.0);
+                self.text(words, "caption", "secondaryText", Rect::new(end - w, middle(small), w, 0.0), 1, Align::End);
+                end -= w + pad;
+            }
+        }
+        for a in objects(p, "actions") {
+            let b = Press {
+                part: a.text("label"),
+                label: text_of(a, "label"),
+                icon: a.text("icon"),
+                style: Style::Ghost,
+                action: action_of(a),
+            };
+            let (w, h) = (self.button_width(&b), self.button_height().min(r.h));
+            self.button(b, Rect::new(end - w, middle(h), w, h));
+            end -= w + pad;
+        }
+        // What is wrong with a control takes the place of the line under the title.
+        let error = control.map_or("", |c| c.text("error"));
+        let under = if track {
+            // A song's own artist when it isn't the album's, whatever showArtist says.
+            p.text(if list.flag("showArtist", false) { "artist" } else { "credit" })
+        } else {
+            [error, p.text("subtitle"), p.text("credit")].into_iter().find(|s| !s.is_empty()).unwrap_or("")
+        };
+        let mut words = Rect::new(x, 0.0, (end - x).max(1.0), 0.0);
+        let tall = body + if under.is_empty() { 0.0 } else { small };
+        // What the row has room for of an episode's synopsis.
+        let room = ((r.h - tall - 12.0) / small).floor().clamp(0.0, 2.0) as u32;
+        let about = if room > 0 { p.text("synopsis") } else { "" };
+        let style = self.style("caption");
+        let about_lines = if about.is_empty() { 0 } else { self.measure.measure(about, &style, words.w, room).lines };
+        words.y = middle(tall + small * about_lines as f32);
+        words.y += self.text(text_of(p, "title"), "body", if on { "text" } else { "hintText" }, words, 1, Align::Start);
+        words.y += self.text(under, "caption", if error.is_empty() { "secondaryText" } else { "danger" }, words, 1, Align::Start);
+        self.text(about, "caption", "secondaryText", words, room, Align::Start);
+        if let Some(f) = p.num("progress") {
+            self.bar(f, Rect::new(x, r.y + r.h - 5.0, (end - x).max(1.0), 3.0));
+        }
+        if let Some(c) = control {
+            // What the control is, and for one that is on or off whether it is.
+            let kind = c.text("type");
+            let secret = kind == "secret";
+            // A stored secret is said as set; its value never is.
+            let set = secret && (c.flag("hasValue", false) || !c.text("value").is_empty());
+            let label = join(&[p.text("title"), p.text("subtitle"), if set { self.word("set") } else { "" }, error]);
+            if let Some(i) = self.say("control", control_role(kind), &label, r, None, None)
+                && let Some(o) = self.out.as_mut()
+            {
+                let a = &mut o.access[i];
+                a.checked = matches!(kind, "switch" | "check" | "radio").then(|| c.flag("value", false));
+                a.disabled = !on;
+                if matches!(kind, "field" | "secret") {
+                    a.input = if secret && c.text("input") != "pin" { "password" } else { c.text("input") };
+                    a.secret = secret;
+                    a.reveal = secret && c.flag("reveal", false);
+                }
+                if kind == "slider" {
+                    let (min, max) = (c.num("min").unwrap_or(0.0), c.num("max").unwrap_or(100.0));
+                    let now = c.num("value").unwrap_or(min).clamp(min.min(max), max.max(min));
+                    let text = join_words(&[&crate::wire::number(now).to_string(), c.text("unit")]);
+                    a.range = Some(Box::new(Range { min, max, now, text }));
+                }
+            }
+        }
+        if (n.focus.is_some() && on) || n.action.is_some() {
+            self.stop("", r, corner, n.action.as_deref().map(Cow::Borrowed));
+            if let (Some(o), Some(action)) = (self.out.as_mut(), action_in(p, "rename").filter(|_| track))
+                && let Some(stop) = o.stops.len().checked_sub(1)
+            {
+                o.renames.push(Rename { stop, action });
+            }
+        }
+        r.h
+    }
+
+    /// A track's tick box, at `x`: a stop of its own, which toggles it. Answers its width.
+    fn tick(&mut self, n: &'d Node, on: bool, x: f32, r: Rect) -> f32 {
+        let p = &n.props;
+        let before = std::mem::replace(&mut self.part, "tick");
+        let side = self.mark(false, on, true, x, r);
+        self.part = before;
+        let at = Rect::new(x, r.y + (r.h - side) / 2.0, side, side);
+        let corner = self.theme.corner("field").min(side / 4.0);
+        if let Some(i) = self.say("tick", "checkbox", &tick_label(&self.doc.meta.language, p), at, None, None)
+            && let Some(o) = self.out.as_mut()
+        {
+            o.access[i].checked = Some(on);
+        }
+        // As tall as the row, so it is as easy to press as the row is.
+        self.stop("tick", Rect::new(at.x - 4.0, r.y, side + 8.0, r.h), corner, action_in(p, "toggle"));
+        side
+    }
+
+    /// A row's control, which ends at `end`: dimmed when it can't be changed now. Answers its width.
+    fn control(&mut self, c: &'d Props, on: bool, end: f32, r: Rect) -> f32 {
+        let line = self.style("body").line;
+        let middle = |h: f32| r.y + (r.h - h) / 2.0;
+        let ink = if on { "text" } else { "hintText" };
+        match c.text("type") {
+            "switch" => {
+                let (w, h) = (line * 2.0, line * 1.15);
+                let (at, set) = (Rect::new(end - w, middle(h), w, h), c.flag("value", false));
+                if set {
+                    let fill = self.role(if on { "accent" } else { "fieldOutline" });
+                    self.fill(at, fill, h / 2.0);
+                } else {
+                    let edge = self.role("fieldOutline");
+                    self.line(at, edge, h / 2.0);
+                }
+                let knob = self.role(if set { "onAccent" } else { "fieldOutline" });
+                let side = h - 6.0;
+                self.fill(Rect::new(if set { at.x + w - side - 3.0 } else { at.x + 3.0 }, at.y + 3.0, side, side), knob, side / 2.0);
+                w
+            }
+            "slider" => {
+                let (lo, hi) = (c.num("min").unwrap_or(0.0), c.num("max").unwrap_or(100.0));
+                let v = c.num("value").unwrap_or(lo).clamp(lo.min(hi), hi.max(lo));
+                let shown = join_words(&[&crate::wire::number(v).to_string(), c.text("unit")]);
+                let words = self.wide(&shown, "caption");
+                let w = (line * 6.0).min(r.w * 0.3);
+                let track = Rect::new(end - w, middle(4.0), w, 4.0);
+                let (full, empty) = (self.role(if on { "accent" } else { "fieldOutline" }), self.role("fieldOutline"));
+                let f = if hi > lo { ((v - lo) / (hi - lo)) as f32 } else { 0.0 };
+                self.fill(track, empty, 2.0);
+                self.fill(Rect { w: (w * f).round(), ..track }, full, 2.0);
+                let knob = line * 0.9;
+                self.fill(Rect::new(track.x + w * f - knob / 2.0, middle(knob), knob, knob), full, knob / 2.0);
+                let pad = self.space("s");
+                self.text(
+                    shown,
+                    "caption",
+                    "secondaryText",
+                    Rect::new(end - w - pad - words, middle(self.style("caption").line), words, 0.0),
+                    1,
+                    Align::End,
+                );
+                w + pad + words
+            }
+            "colour" => {
+                let value = c.text("value");
+                let swatch = line * 1.2;
+                let shown = if value.is_empty() { Cow::Borrowed(self.word("none")) } else { Cow::Borrowed(value) };
+                let words = self.wide(&shown, "body");
+                let at = Rect::new(end - swatch, middle(swatch), swatch, swatch);
+                let edge = self.role("fieldOutline");
+                match Colour::parse(value) {
+                    Some(fill) => {
+                        self.put(at, When::Always, Paint::Box { fill, line: edge, thick: 1.0, corner: self.theme.corner("field") })
+                    }
+                    None => self.line(at, edge, self.theme.corner("field")),
+                }
+                let pad = self.space("s");
+                self.text(shown, "body", ink, Rect::new(at.x - pad - words, middle(line), words, 0.0), 1, Align::End);
+                swatch + pad + words
+            }
+            kind => {
+                // A select, a field or a path: a box with what it holds, and for a path Browse.
+                let browse = if kind == "path" { self.browse(c, on, end, r) } else { 0.0 };
+                let end = end - browse;
+                let value = c.id("value");
+                let secret = kind == "secret";
+                let shown = if kind == "select" {
+                    objects(c, "options").find(|o| o.id("value") == value).map_or(Cow::Owned(value), |o| text_of(o, "label"))
+                } else if secret {
+                    // A secret is never shown: dots say that one is stored, or typed.
+                    if c.flag("hasValue", false) || !value.is_empty() {
+                        Cow::Borrowed("\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}")
+                    } else {
+                        Cow::Borrowed("")
+                    }
+                } else if let Some(l) = c.get("value").and_then(Value::as_array) {
+                    Cow::Owned(l.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(", "))
+                } else {
+                    Cow::Owned(join_words(&[&value, c.text("unit")]))
+                };
+                let (w, h) = ((r.w * 0.4).min(280.0), (line + 12.0).min(r.h));
+                let at = Rect::new(end - w, middle(h), w, h);
+                let edge = self.role(if c.text("error").is_empty() { "fieldOutline" } else { "danger" });
+                self.line(at, edge, self.theme.corner("field"));
+                let empty = shown.is_empty();
+                let shown = if empty { text_of(c, "placeholder") } else { shown };
+                self.text(
+                    shown,
+                    "body",
+                    if empty { "hintText" } else { ink },
+                    Rect::new(at.x + 10.0, middle(line), w - 20.0, 0.0),
+                    1,
+                    Align::Start,
+                );
+                w + browse
+            }
+        }
+    }
+
+    /// A path's Browse button, a stop of its own, ending at `end`. Answers its width and the gap.
+    fn browse(&mut self, c: &'d Props, on: bool, end: f32, r: Rect) -> f32 {
+        let b = Press {
+            part: "browse",
+            label: self.word("browse").into(),
+            icon: "folder",
+            style: Style::Secondary,
+            action: action_in(c, "browse").filter(|_| on),
+        };
+        let (w, h) = (self.button_width(&b), self.button_height().min(r.h));
+        self.button(b, Rect::new(end - w, r.y + (r.h - h) / 2.0, w, h));
+        w + self.space("s")
+    }
+
+    /// A check's box or a radio's circle at `x`, ticked or filled when `set`. Answers its width.
+    fn mark(&mut self, radio: bool, set: bool, on: bool, x: f32, r: Rect) -> f32 {
+        let side = (self.style("body").line * 1.1).round();
+        let at = Rect::new(x, r.y + (r.h - side) / 2.0, side, side);
+        let corner = if radio { side / 2.0 } else { self.theme.corner("field").min(side / 4.0) };
+        let (fill, edge) = (self.role(if on { "accent" } else { "fieldOutline" }), self.role("fieldOutline"));
+        if set && !radio {
+            self.fill(at, fill, corner);
+            self.icon("check", at.inset(side * 0.12), "onAccent");
+        } else {
+            self.line(at, if set { fill } else { edge }, corner);
+            if set {
+                let dot = at.inset(side * 0.28);
+                self.fill(dot, fill, dot.w / 2.0);
+            }
+        }
+        side
+    }
+
+    fn tracks(&mut self, n: &'d Node, r: Rect) -> f32 {
+        let h = self.row_height(!self.touch());
+        let head = self.tick_all(n, r, h);
+        head + self.track_rows(n, Rect { y: r.y + head, ..r }, h)
+    }
+
+    /// A list's own tick box, above its tracks: ticked when every track with a tick box is,
+    /// mixed when some are. A row of its own, and a stop that runs the list's `tickAll`.
+    fn tick_all(&mut self, n: &'d Node, r: Rect, h: f32) -> f32 {
+        let Some(action) = action_in(&n.props, "tickAll") else { return 0.0 };
+        let ticks: Vec<bool> = n
+            .children
+            .iter()
+            .filter(|t| t.props.contains_key("toggle"))
+            .filter_map(|t| t.props.get("checked").and_then(Value::as_bool))
+            .collect();
+        if ticks.is_empty() || !self.drawing() {
+            return if ticks.is_empty() { 0.0 } else { h };
+        }
+        let (all, some) = (ticks.iter().all(|t| *t), ticks.iter().any(|t| *t));
+        let mixed = some && !all;
+        let before = std::mem::replace(&mut self.node, n);
+        let pad = self.space("s");
+        let row = Rect::new(r.x, r.y, r.w, h);
+        let (x, corner) = (r.x + pad, self.theme.corner("row"));
+        self.tints(row, corner);
+        let side = self.mark(false, all, true, x, row);
+        let at = Rect::new(x, row.y + (h - side) / 2.0, side, side);
+        if mixed {
+            // A bar across a filled box: some, not all.
+            let box_corner = self.theme.corner("field").min(side / 4.0);
+            self.fill(at, self.role("accent"), box_corner);
+            let bar = (side * 0.12).max(2.0).round();
+            self.fill(Rect::new(at.x + side * 0.22, at.y + (side - bar) / 2.0, side * 0.56, bar), self.role("onAccent"), bar / 2.0);
+        }
+        let label = n.props.text_or("tickAllLabel", self.word("selectEveryTrack"));
+        let words = Rect { x: at.x + side + pad, w: (r.w - side - 3.0 * pad).max(0.0), ..row };
+        self.text(Cow::Borrowed(label), "body", "text", Rect { y: row.y + (h - self.style("body").line) / 2.0, ..words }, 1, Align::Start);
+        if let Some(i) = self.say("tickAll", "checkbox", label, row, None, None)
+            && let Some(o) = self.out.as_mut()
+        {
+            o.access[i].checked = Some(all);
+            o.access[i].mixed = mixed;
+        }
+        self.stop("tickAll", row, corner, Some(action));
+        self.node = before;
+        h
+    }
+
+    fn track_rows(&mut self, n: &'d Node, r: Rect, h: f32) -> f32 {
+        if n.props.int("discs", 0) < 2 {
+            return self.rows(n, &n.children, r, h);
+        }
+        let (mut y, mut disc) = (r.y, 0);
+        for (i, t) in n.children.iter().enumerate() {
+            if t.props.int("disc", 1) != disc {
+                disc = t.props.int("disc", 1);
+                let at = Rect { y: y + self.space("s"), ..r };
+                y += self.text(self.word_with("disc", &[("num", &disc.to_string())]), "title", "secondaryText", at, 1, Align::Start)
+                    + 2.0 * self.space("s");
+            }
+            if self.drawing() && self.near(y, h) {
+                self.one_card_row(t, n, Rect::new(r.x, y, r.w, h), [i + 1, n.children.len()]);
+            }
+            y += h;
+        }
+        y - r.y
+    }
+
+    // Larger sections.
+
+    fn hero(&mut self, n: &'d Node, r: Rect) -> f32 {
+        let full = Rect { x: 0.0, w: self.window.width, ..r };
+        let size = n.props.object("size").map_or((16, 9), |s| (s.int("width", 16).max(1), s.int("height", 9)));
+        let most = self.window.height * if self.compact() { 0.7 } else { 0.8 };
+        // At the top of the page it runs up under a bar of the app's frame, and is that much taller.
+        let under = if r.y <= 0.0 { (self.window.insets[0] - self.l.safe_area.top as f32).max(0.0) } else { 0.0 };
+        let h = (full.w * size.1 as f32 / size.0 as f32).min(most).round() + under;
+        let count = n.children.len();
+        if !self.drawing() || count == 0 {
+            return h;
+        }
+        let now = self.view.slides.get(&n.id).copied().unwrap_or(0) % count;
+        let (slide, box_) = (&n.children[now], Rect { h, ..full });
+        let before = (self.node, self.inside);
+        let label = Normaliser { l: self.l, page: "", lang: &self.doc.meta.language }.name(slide, Some(n)).label;
+        self.inside = self.say("", "group", &label, box_, Some([now + 1, count]), None).or(self.inside);
+        let p = &slide.props;
+        if !self.picture(p, "image", box_, 0.0, true) {
+            let ground = self.role("surface");
+            self.fill(box_, ground, 0.0);
+        }
+        let (ground, shade) = (self.role("background"), self.role("scrim"));
+        self.put(box_, When::Always, Paint::Fade { from: shade, to: Colour::default(), down: false, corner: 0.0 });
+        self.put(
+            Rect { y: r.y + h * 0.5, h: h * 0.5, ..box_ },
+            When::Always,
+            Paint::Fade { from: Colour::default(), to: ground, down: true, corner: 0.0 },
+        );
+        let w = if self.compact() { r.w } else { (r.w * 0.5).max(420.0).min(r.w) };
+        let foot = r.y + h - self.space("l") - if count > 1 { 16.0 } else { 0.0 };
+        let mut at = Rect::new(r.x, 0.0, w, 0.0);
+        let total = self.hero_words(p, at, false);
+        at.y = (foot - total).max(r.y + self.insets()[0]);
+        self.hero_words(p, at, true);
+        (self.node, self.inside) = before;
+        if count > 1 {
+            let (ink, dim) = (self.role("onImage"), self.role("outline"));
+            for i in 0..count {
+                let side = if i == now { 8.0 } else { 6.0 };
+                let x = r.x + r.w - (count - i) as f32 * 14.0;
+                self.fill(
+                    Rect::new(x, r.y + h - 20.0 - side / 2.0, side, side),
+                    if i == now { ink } else { Colour(dim.0 & !255 | 128) },
+                    side / 2.0,
+                );
+            }
+        }
+        h
+    }
+
+    /// A slide's words and buttons. Drawn, or only measured.
+    fn hero_words(&mut self, p: &'d Props, r: Rect, draw: bool) -> f32 {
+        let kept = if draw { None } else { self.out.take() };
+        let (mut y, gap) = (r.y, self.space("s"));
+        if has_picture(p, "logo") {
+            let h = (r.w * 0.3).min(140.0);
+            self.picture(p, "logo", Rect { y, h, w: r.w * 0.8, ..r }, 0.0, false);
+            y += h + gap;
+        } else {
+            y += self.text(text_of(p, "title"), "display", "onImage", Rect { y, ..r }, 2, Align::Start) + gap;
+        }
+        y += self.text(joined_facts(p), "caption", "onImage", Rect { y, ..r }, 1, Align::Start);
+        y += self.text(text_of(p, "synopsis"), "body", "onImage", Rect { y: y + gap, ..r }, 3, Align::Start) + gap;
+        y += gap + self.buttons(self.actions(p, true), Rect { y: y + gap, ..r });
+        if !draw {
+            self.out = kept;
+        }
+        y - r.y
+    }
+
+    fn header(&mut self, n: &'d Node, r: Rect) -> f32 {
+        let p = &n.props;
+        let gap = self.space("s");
+        let images = p.object("images");
+        let has = |k: &str| images.is_some_and(|i| i.contains_key(k));
+        let (backdrop, mut y) = (has("backdrop") && p.text("layout") != "poster", r.y);
+        let mut words = r;
+        if let Some(i) = images.filter(|_| backdrop) {
+            let w = self.window.width;
+            let h = (w * 9.0 / 16.0).min(self.window.height * if self.compact() { 0.45 } else { 0.6 }).round();
+            let box_ = Rect::new(0.0, r.y, w, h);
+            self.picture(i, "backdrop", box_, 0.0, true);
+            let ground = self.role("background");
+            self.put(box_, When::Always, Paint::Fade { from: Colour(ground.0 & !255 | 64), to: ground, down: true, corner: 0.0 });
+            y += if self.compact() { h - gap } else { h * 0.45 };
+        } else {
+            y += self.insets()[0] + self.space("m");
+        }
+        let (top, mut foot) = (y, y);
+        if let Some(i) = images.filter(|i| i.contains_key("poster")) {
+            let m = i.object("poster");
+            let shape = m.map_or("2/3", |m| m.text_or("aspect", "2/3"));
+            let wide = !self.compact();
+            let w = if wide {
+                (r.w * 0.22).clamp(140.0, 320.0)
+            } else if backdrop {
+                0.0
+            } else {
+                (r.w * 0.45).min(220.0)
+            };
+            if w > 0.0 {
+                let box_ = Rect::new(if wide { r.x } else { r.x + (r.w - w) / 2.0 }, y, w, aspect(w, shape));
+                self.picture(i, "poster", box_, self.theme.corner("card"), true);
+                foot = box_.y + box_.h;
+                if wide {
+                    let by = w + self.space("l");
+                    (words.x, words.w) = (r.x + by, r.w - by);
+                } else {
+                    y = foot + self.space("m");
+                }
+            }
+        }
+        if let Some(i) = images.filter(|i| has_picture(i, "logo")) {
+            let h = (words.w * 0.25).min(120.0);
+            self.picture(i, "logo", Rect::new(words.x, y, (words.w * 0.6).min(480.0), h), 0.0, false);
+            y += h + gap;
+        } else {
+            let h = self.text(text_of(p, "title"), "pageTitle", "text", Rect { y, ..words }, 2, Align::Start);
+            self.say("", "heading 1", p.text("title"), Rect { y, h, ..words }, None, None);
+            y += h;
+        }
+        let prose = Rect { w: words.w.min(self.style("body").size * 38.0), ..words };
+        y += self.text(text_of(p, "tagline"), "body", "secondaryText", Rect { y, ..words }, 1, Align::Start);
+        y += gap + self.text(joined_facts(p), "caption", "secondaryText", Rect { y: y + gap, ..words }, 2, Align::Start);
+        if let Some(f) = p.num("progress") {
+            self.bar(f, Rect::new(words.x, y + gap, words.w.min(320.0), 4.0));
+            y += gap + 4.0;
+        }
+        let h = self.buttons(self.actions(p, false), Rect { y: y + self.space("m"), ..words });
+        y += if h > 0.0 { h + self.space("m") } else { 0.0 };
+        y += gap + self.text(text_of(p, "overview"), "body", "text", Rect { y: y + gap, ..prose }, 4, Align::Start);
+        y.max(foot).max(top) - r.y
+    }
+
+    fn tabs(&mut self, n: &'d Node, r: Rect) -> f32 {
+        let line = self.style("title").line;
+        let (cross, gap) = (n.component == "CrossBar", self.space("m"));
+        let bar = (line + 20.0).max(if self.tv() { 66.0 } else { 44.0 }) + if cross { line * 1.5 } else { 0.0 };
+        if self.drawing() {
+            let mut x = r.x;
+            let places: Vec<Rect> = n
+                .children
+                .iter()
+                .map(|t| {
+                    let w = self.wide(t.props.text("label"), "title") + 24.0;
+                    let at = Rect::new(x, r.y, w, bar);
+                    x += w + gap / 2.0;
+                    at
+                })
+                .collect();
+            let edge = self.role("border");
+            self.fill(Rect::new(r.x, r.y + bar - 1.0, r.w, 1.0), edge, 0.0);
+            self.scroll(n, Rect::new(0.0, r.y, self.window.width, bar), x - gap / 2.0 + r.x, [0.0, f32::MAX], |pen| {
+                for (i, (t, at)) in n.children.iter().zip(places).enumerate() {
+                    pen.tab(t, n, at, cross, [i + 1, n.children.len()]);
+                }
+            });
+        }
+        let gap = self.space("m");
+        let chosen = n.children.iter().find(|t| t.props.flag("selected", false));
+        bar + gap + chosen.map_or(0.0, |t| self.stack(t, Rect { y: r.y + bar + gap, ..r }))
+    }
+
+    fn tab(&mut self, t: &'d Node, n: &'d Node, r: Rect, cross: bool, place: [usize; 2]) {
+        let (before, line, on) = (self.node, self.style("title").line, t.props.flag("selected", false));
+        self.node = t;
+        let label = Normaliser { l: self.l, page: "", lang: &self.doc.meta.language }.name(t, Some(n)).label;
+        // Chosen is said as a state, not as words in the label.
+        let label = label.strip_suffix(", selected").unwrap_or(&label).to_owned();
+        if let Some(i) = self.say("", "tab", &label, r, Some(place), None)
+            && let Some(o) = self.out.as_mut()
+        {
+            o.access[i].selected = on;
+        }
+        let corner = self.theme.corner("segment");
+        self.tints(r, corner);
+        let ink = if on { "selectedText" } else { "text" };
+        let mut y = r.y + 10.0;
+        if cross {
+            let side = line * 1.3;
+            self.icon(t.props.text_or("icon", "library"), Rect::new(r.x + (r.w - side) / 2.0, y, side, side), ink);
+            y += line * 1.5;
+        }
+        self.text(text_of(&t.props, "label"), "title", ink, Rect { y, ..r }, 1, Align::Centre);
+        if on {
+            let accent = self.role("accent");
+            self.fill(Rect::new(r.x, r.y + r.h - 3.0, r.w, 3.0), accent, 1.5);
+        }
+        self.stop("", r, corner, t.action.as_deref().map(Cow::Borrowed));
+        self.node = before;
+    }
+
+    fn stack(&mut self, n: &'d Node, r: Rect) -> f32 {
+        let p = &n.props;
+        let tab = n.component == "Tab";
+        let gap = if tab { self.section_gap() } else { self.space(p.text_or("gap", "m")) };
+        if p.text("direction") == "row" {
+            let widths: Vec<f32> = n.children.iter().map(|c| self.natural(c, r.w)).collect();
+            let (mut x, mut y, mut tall) = (r.x, r.y, 0.0f32);
+            for (c, w) in n.children.iter().zip(widths) {
+                if x > r.x && x + w > r.x + r.w {
+                    (x, y, tall) = (r.x, y + tall + gap, 0.0);
+                }
+                tall = tall.max(self.node(c, Some(n), Rect::new(x, y, w, 0.0)));
+                x += w + gap;
+            }
+            return y + tall - r.y;
+        }
+        let mut y = r.y;
+        for c in &n.children {
+            let h = self.node(c, Some(n), Rect { y, h: 0.0, ..r });
+            y += if h > 0.0 { h + gap } else { 0.0 };
+        }
+        (y - gap - r.y).max(0.0)
+    }
+
+    /// How wide a node is in a row of its own kind.
+    fn natural(&mut self, n: &'d Node, most: f32) -> f32 {
+        let before = std::mem::replace(&mut self.node, n);
+        let w = match n.component.as_str() {
+            "Button" => {
+                let b = self.lone_button(n);
+                self.button_width(&b)
+            }
+            "Text" => {
+                let role = n.props.text_or("role", "body");
+                self.wide(n.props.text("text"), role)
+            }
+            "Spacer" => self.space(n.props.text_or("size", "m")),
+            "Image" => n.props.object("image").map_or(160.0, |i| (i.int("width", 160) / self.l.scale.max(1)) as f32).min(most / 3.0),
+            _ => most.min(320.0),
+        };
+        self.node = before;
+        w.min(most)
+    }
+
+    fn split(&mut self, n: &'d Node, r: Rect) -> f32 {
+        let p = &n.props;
+        let gap = self.space(p.text_or("gap", "l"));
+        let below = match p.text_or("stackBelow", "medium") {
+            "compact" => 0.0,
+            "expanded" => 840.0,
+            "large" => 1200.0,
+            _ => 600.0,
+        };
+        if n.children.len() != 2 || (!self.tv() && self.window.width < below) {
+            return self.stack(n, r);
+        }
+        let share = p.text("ratio").split_once(['/', ':']).and_then(|(a, b)| Some((a.parse::<f32>().ok()?, b.parse::<f32>().ok()?)));
+        let (a, b) = share.filter(|(a, b)| *a > 0.0 && *b > 0.0).unwrap_or((1.0, 1.0));
+        let first = ((r.w - gap) * a / (a + b)).round();
+        let left = self.node(&n.children[0], Some(n), Rect { w: first, ..r });
+        let right = self.node(&n.children[1], Some(n), Rect { x: r.x + first + gap, w: r.w - gap - first, ..r });
+        left.max(right)
+    }
+
+    fn widgets(&mut self, n: &'d Node, r: Rect) -> f32 {
+        let columns = n.props.int("columns", 4).clamp(1, if self.compact() { 2 } else { 12 });
+        let gap = self.gap();
+        let cell = (r.w + gap) / columns as f32;
+        let tall = if self.tv() { 300.0 } else { 200.0 };
+        let (mut foot, mut x, mut y) = (0.0f32, 0, 0);
+        for c in &n.children {
+            let (w, h) = (c.props.int("w", 1).clamp(1, columns), c.props.int("h", 1).max(1));
+            // Where there are fewer columns than the page was made for, cells follow each other.
+            let (cx, cy) = if columns == n.props.int("columns", 4) {
+                (c.props.int("x", 0), c.props.int("y", 0))
+            } else {
+                if x + w > columns {
+                    (x, y) = (0, y + 1);
+                }
+                let at = (x, y);
+                x += w;
+                y += h - 1;
+                at
+            };
+            let at =
+                Rect::new(r.x + cx as f32 * cell, r.y + cy as f32 * (tall + gap), w as f32 * cell - gap, h as f32 * (tall + gap) - gap);
+            if !self.drawing() || self.near(at.y, at.h) {
+                self.node(c, Some(n), at);
+            }
+            foot = foot.max(at.y + at.h);
+        }
+        (foot - r.y).max(0.0)
+    }
+
+    fn widget(&mut self, n: &'d Node, r: Rect) -> f32 {
+        let (pad, corner) = (self.space("m"), self.theme.corner("card"));
+        let (ground, edge) = (self.role("background"), self.role("border"));
+        self.put(r, When::Always, Paint::Box { fill: ground, line: edge, thick: 1.0, corner });
+        let at = r.inset(pad);
+        let used = self.text(text_of(&n.props, "title"), "heading", "text", at, 1, Align::Start) + self.space("s");
+        let room = Rect { y: at.y + used, h: (at.h - used).max(0.0), ..at };
+        if n.props.text("kind") == "clock" {
+            self.put(room, When::Always, Paint::View { name: "clock", library: "" });
+            return r.h;
+        }
+        let row = self.row_height(true);
+        let fit = (room.h / row).floor() as usize;
+        for (i, c) in n.children.iter().enumerate().take(fit) {
+            self.one_card_row(c, n, Rect::new(room.x, room.y + i as f32 * row, room.w, row), [i + 1, n.children.len()]);
+        }
+        r.h
+    }
+
+    /// A card as a row, for a place too small for pictures.
+    fn one_card_row(&mut self, c: &'d Node, parent: &'d Node, r: Rect, place: [usize; 2]) {
+        let before = (self.node, self.inside);
+        self.node = c;
+        let e = Normaliser { l: self.l, page: "", lang: &self.doc.meta.language }.name(c, Some(parent));
+        // One of a list, so a reader says which of how many; what it does is its stop's. The track
+        // that is playing is the current one.
+        if let Some(i) = self.say("", "listitem", &e.label, r, Some(place), e.progress)
+            && let Some(o) = self.out.as_mut()
+        {
+            o.access[i].selected = e.playing;
+        }
+        self.row(c, Some(parent), r, true, parent.props.flag("playlistPictures", true));
+        (self.node, self.inside) = before;
+    }
+
+    fn filters(&mut self, n: &'d Node, r: Rect) -> f32 {
+        let p = &n.props;
+        let mut list = Vec::new();
+        let choice = |m: &'d Props| objects(m, "options").find(|o| o.text("value") == m.text("value")).map(|o| o.text("label"));
+        if let Some(s) = p.object("sort") {
+            list.push(Press {
+                part: "sort",
+                label: self.word_with("sortBy", &[("value", choice(s).unwrap_or(""))]).into(),
+                icon: "",
+                style: Style::Secondary,
+                action: None,
+            });
+        }
+        for f in objects(p, "fields") {
+            let label = choice(f).map_or_else(|| text_of(f, "label"), |c| format!("{}: {c}", f.text("label")).into());
+            list.push(Press { part: f.text("id"), label, icon: "", style: Style::Secondary, action: None });
+        }
+        let h = self.buttons(list, r);
+        let gap = self.space("s");
+        let used = self.text(text_of(p, "countText"), "caption", "secondaryText", Rect { y: r.y + h + gap, ..r }, 1, Align::Start);
+        h + if used > 0.0 { gap + used } else { 0.0 }
+    }
+
+    fn seasons(&mut self, n: &'d Node, r: Rect) -> f32 {
+        let p = &n.props;
+        let mut y = r.y + self.heading(p, r);
+        let list: Vec<_> = objects(p, "seasons").collect();
+        if list.len() > 1 {
+            let press = |s: &'d Props| Press {
+                part: s.text("url"),
+                label: text_of(s, "title"),
+                icon: "",
+                style: if s.flag("selected", false) { Style::Chosen } else { Style::Secondary },
+                action: None,
+            };
+            y += self.buttons(list.into_iter().map(press).collect(), Rect { y, ..r }) + self.space("m");
+        }
+        let at = Rect { y, ..r };
+        let w = p.object("card").map_or(224, |c| c.int("width", 224)) as f32;
+        y - r.y
+            + match p.text("style") {
+                "list" => self.rows(n, &n.children, at, self.row_height(false).max(w * 0.3)),
+                _ if self.tv() => self.shelf(n, &n.children, "episode", w, true, at),
+                _ => self.grid(n, &n.children, "episode", w, true, at),
+            }
+    }
+
+    fn credits(&mut self, n: &'d Node, r: Rect) -> f32 {
+        let p = &n.props;
+        let mut y = r.y + self.heading(p, r);
+        if matches!(n.state.as_str(), "empty" | "error") {
+            return y - r.y + self.message(p, Rect { y, ..r }, n.state == "error");
+        }
+        let w = p.object("card").map_or(120, |c| c.int("width", 120)) as f32;
+        let mut rest = &n.children[..];
+        for g in objects(p, "groups") {
+            let (here, after) = rest.split_at((g.int("shown", 0).max(0) as usize).min(rest.len()));
+            rest = after;
+            y += self.text(text_of(g, "label"), "title", "secondaryText", Rect { y, ..r }, 1, Align::Start) + self.space("s");
+            y += self.grid(n, here, "person", w, true, Rect { y, ..r }) + self.space("m");
+        }
+        if let Some(m) = p.object("more") {
+            let b = Press {
+                part: "more",
+                label: m.text_or("label", self.word("showAll")).into(),
+                icon: "",
+                style: Style::Secondary,
+                action: None,
+            };
+            y += self.buttons(vec![b], Rect { y, ..r }) + self.space("m");
+        }
+        y - self.space("m") - r.y
+    }
+
+    fn banner(&mut self, n: &'d Node, r: Rect) -> f32 {
+        let p = &n.props;
+        let small = p.text("style") == "compact";
+        let h = match (self.tv(), small) {
+            (true, _) => 300.0,
+            (_, true) => 96.0,
+            _ => (r.w * 9.0 / 16.0).min(360.0),
+        };
+        if !self.drawing() {
+            return h;
+        }
+        let (box_, corner, pad) = (Rect { h, ..r }, self.theme.corner("image"), self.space("m"));
+        let pictured = self.picture(p, "image", box_, corner, true);
+        if pictured {
+            let shade = self.role("scrim");
+            self.put(box_, When::Always, Paint::Fade { from: shade, to: Colour(shade.0 & !255 | 32), down: false, corner });
+        } else {
+            let (ground, edge) = (self.role("background"), self.role("border"));
+            self.put(box_, When::Always, Paint::Box { fill: ground, line: edge, thick: 1.0, corner });
+        }
+        let ink = |plain: &'static str| if pictured { "onImage" } else { plain };
+        let w = (r.w - 2.0 * pad).min(if self.compact() { f32::MAX } else { 640.0 });
+        let button = Some(text_of(p, "buttonLabel")).filter(|b| !b.is_empty() && !small);
+        let words =
+            self.style("heading").line + if p.contains_key("text") { self.style("body").line * if small { 1.0 } else { 2.0 } } else { 0.0 };
+        let foot = if button.is_some() { self.button_height() + pad } else { 0.0 };
+        let mut at = Rect::new(r.x + pad, (r.y + h - pad - foot - words).max(r.y + pad / 2.0), w, 0.0);
+        at.y += self.text(text_of(p, "title"), "heading", ink("text"), at, 1, Align::Start);
+        self.text(text_of(p, "text"), "body", ink("secondaryText"), at, if small { 1 } else { 2 }, Align::Start);
+        self.stop("", box_, corner, n.action.as_deref().map(Cow::Borrowed));
+        if let Some(label) = button {
+            // The whole banner is the button; this shows what it says.
+            let b = Press { part: "", label, icon: "", style: Style::Primary, action: None };
+            let (w, bh) = (self.button_width(&b), self.button_height());
+            let to = Rect::new(r.x + pad, r.y + h - pad - bh, w, bh);
+            let fill = self.role("accent");
+            self.fill(to, fill, self.theme.corner("button").min(bh / 2.0));
+            let line = self.style("body").line;
+            self.text(b.label, "body", "onAccent", Rect { y: to.y + (bh - line) / 2.0, ..to }, 1, Align::Centre);
+        }
+        h
+    }
+
+    fn prose(&mut self, p: &'d Props, r: Rect) -> f32 {
+        let role = p.text_or("role", "body");
+        let colour = if role == "caption" { "secondaryText" } else { "text" };
+        let align = match p.text("align") {
+            "center" => Align::Centre,
+            "end" => Align::End,
+            _ => Align::Start,
+        };
+        let most = p.int("maxLines", 0);
+        let lines = if most > 0 { most as u32 } else { 200 };
+        let width = if matches!(role, "body" | "caption") { r.w.min(self.style(role).size * 38.0) } else { r.w };
+        let r = if align == Align::Start { Rect { w: width, ..r } } else { r };
+        if p.text("format") != "markdown" {
+            return self.text(text_of(p, "text"), role, colour, r, lines, align);
+        }
+        let mut y = r.y;
+        for part in p.text("text").split("\n\n").map(str::trim).filter(|s| !s.is_empty()) {
+            let marks = part.chars().take_while(|c| *c == '#').count();
+            let role = match marks {
+                0 => role,
+                1 => "heading",
+                _ => "title",
+            };
+            y += self.text(plain_text(part), role, colour, Rect { y, ..r }, lines, align) + self.space("s");
+        }
+        (y - self.space("s") - r.y).max(0.0)
+    }
+
+    fn notice(&mut self, n: &'d Node, r: Rect) -> f32 {
+        let p = &n.props;
+        let tone = match p.text("tone") {
+            "success" => "success",
+            "warning" => "warning",
+            "danger" => "danger",
+            _ => "info",
+        };
+        let mut buttons = Vec::new();
+        if !p.text("buttonLabel").is_empty() {
+            buttons.push(Press {
+                part: "button",
+                label: text_of(p, "buttonLabel"),
+                icon: "",
+                style: Style::Primary,
+                action: n.action.as_deref().map(Cow::Borrowed),
+            });
+        }
+        if let Some(d) = p.object("dismiss") {
+            let mut a = Action::command(d.text("op"), "");
+            a.params = d.object("params").cloned().unwrap_or_default();
+            buttons.push(Press { part: "dismiss", label: text_of(d, "label"), icon: "", style: Style::Ghost, action: Some(Cow::Owned(a)) });
+        }
+        let (pad, side) = (self.space("m"), self.style("title").line);
+        let in_ = Rect::new(r.x + 2.0 * pad + side, r.y + pad, r.w - 3.0 * pad - side, 0.0);
+        // Its height is known only once its words are broken into lines, and its ground is drawn first.
+        let kept = self.out.take();
+        let words = self.notice_words(p, in_);
+        let list: Vec<f32> = buttons.iter().map(|b| self.button_width(b)).collect();
+        let rows = if list.is_empty() {
+            0.0
+        } else if list.iter().sum::<f32>() + self.space("s") * list.len() as f32 > in_.w + self.space("s") {
+            list.len() as f32
+        } else {
+            1.0
+        };
+        let foot = if rows > 0.0 { pad + rows * (self.button_height() + self.space("s")) - self.space("s") } else { 0.0 };
+        let h = words + foot + 2.0 * pad;
+        self.out = kept;
+        if self.drawing() {
+            let (ground, ink, corner) = (self.role("background"), self.role(tone), self.theme.corner("card"));
+            self.fill(Rect { h, ..r }, ground, corner);
+            self.fill(Rect { w: 4.0, h, ..r }, ink, 2.0);
+            let usual = if matches!(tone, "warning" | "danger") { "warning" } else { "info" };
+            self.icon(p.text_or("icon", usual), Rect::new(r.x + pad, r.y + pad, side, side), tone);
+            self.notice_words(p, in_);
+            self.buttons(buttons, Rect { y: in_.y + words + pad, ..in_ });
+        }
+        h
+    }
+
+    fn notice_words(&mut self, p: &'d Props, r: Rect) -> f32 {
+        let h = self.text(text_of(p, "title"), "title", "text", r, 2, Align::Start);
+        h + self.text(text_of(p, "text"), "body", "secondaryText", Rect { y: r.y + h, ..r }, 12, Align::Start)
+    }
+
+    fn form(&mut self, n: &'d Node, r: Rect) -> f32 {
+        let p = &n.props;
+        let r = if self.touch() || self.tv() { r } else { Rect { w: r.w.min(720.0), ..r } };
+        let mut y = r.y + self.heading(p, r);
+        for c in n.children.iter().filter(|c| crate::shown(c, &n.children)) {
+            y += self.node(c, Some(n), Rect { y, h: 0.0, ..r });
+        }
+        // A form with nothing to run is one that's only shown, such as on a television.
+        if n.action.is_none() {
+            return y - r.y;
+        }
+        let mut list = vec![Press {
+            part: "submit",
+            label: p.text_or("submitLabel", self.word("save")).into(),
+            icon: "",
+            style: Style::Primary,
+            action: n.action.as_deref().map(Cow::Borrowed),
+        }];
+        if !p.text("cancelLabel").is_empty() {
+            let back = Action { kind: "back".into(), ..Action::default() };
+            list.push(Press {
+                part: "cancel",
+                label: text_of(p, "cancelLabel"),
+                icon: "",
+                style: Style::Secondary,
+                action: Some(Cow::Owned(back)),
+            });
+        }
+        let gap = self.space("m");
+        y += gap + self.buttons(list, Rect { y: y + gap, ..r });
+        y - r.y
+    }
+
+    fn search(&mut self, p: &'d Props, r: Rect) -> f32 {
+        let (h, line) = (self.button_height().max(44.0), self.style("body").line);
+        let box_ = Rect { w: if self.touch() { r.w } else { r.w.min(560.0) }, h, ..r };
+        let (ground, edge, corner) = (self.role("surface"), self.role("fieldOutline"), self.theme.corner("field"));
+        self.put(box_, When::Always, Paint::Box { fill: ground, line: edge, thick: 1.0, corner });
+        let y = r.y + (h - line) / 2.0;
+        self.icon("search", Rect::new(r.x + 12.0, y, line, line), "icon");
+        let typed = p.text("query");
+        let (text, ink) = if typed.is_empty() { (p.text_or("placeholder", self.word("search")), "hintText") } else { (typed, "text") };
+        // While it holds a search, a clear button at the far end takes it away.
+        let clear = if typed.is_empty() { 0.0 } else { line + 12.0 };
+        self.text(text, "body", ink, Rect::new(r.x + 20.0 + line, y, box_.w - 32.0 - line - clear, 0.0), 1, Align::Start);
+        self.stop("", box_, corner, None);
+        if !typed.is_empty() {
+            self.icon("close", Rect::new(r.x + box_.w - 12.0 - line, y, line, line), "icon");
+        }
+        h
+    }
+
+    fn code(&mut self, p: &'d Props, r: Rect) -> f32 {
+        let side = match (self.tv(), p.text_or("size", "m")) {
+            (true, "s") => 160.0,
+            (true, "l") => 320.0,
+            (true, _) => 240.0,
+            (_, "s") => 140.0,
+            (_, "l") => 280.0,
+            _ => 200.0,
+        };
+        let box_ = Rect::new(r.x + (r.w - side) / 2.0, r.y, side, side);
+        // Dark on light whatever the theme, with a quiet edge, so every camera reads it.
+        self.fill(box_, Colour(0xffff_ffff), self.theme.corner("badge"));
+        self.put(box_.inset(side / 12.0), When::Always, Paint::Code { value: p.text("value"), route: p.flag("isRoute", false) });
+        let gap = self.space("s");
+        side + gap + self.text(text_of(p, "label"), "caption", "secondaryText", Rect { y: r.y + side + gap, ..r }, 2, Align::Centre)
+    }
+
+    fn dock(&mut self, n: &'d Node, sheet: bool, side: bool) -> (f32, f32) {
+        self.node = n;
+        let (bh, pad) = (self.button_height(), self.space("s"));
+        let buttons = n.children.iter().filter(|c| c.component != "KeyLegend");
+        if side {
+            // A column at the end edge: its buttons one under another, as wide as it is.
+            let w = side_dock_width(self.l);
+            let rows = buttons.clone().count() as f32;
+            let h = pad + rows * (bh + pad);
+            let whole = Rect::new(0.0, 0.0, w, h);
+            let (ground, edge) = (self.role("background"), self.role("border"));
+            self.fill(whole, ground, 0.0);
+            self.fill(Rect { w: 1.0, ..whole }, edge, 0.0);
+            self.inside = self.say("", "toolbar", n.props.text_or("title", self.word("options")), whole, None, None);
+            if self.out.is_some() {
+                for (k, c) in buttons.enumerate() {
+                    self.node = c;
+                    let r = Rect::new(pad, pad + k as f32 * (bh + pad), w - 2.0 * pad, bh);
+                    let b = self.lone_button(c);
+                    self.say("", "button", &b.label, r, None, None);
+                    self.button(b, r);
+                }
+            }
+            return (w, h);
+        }
+        let (x, w) = self.content();
+        let mut h = if sheet { pad } else { self.l.dock.height as f32 };
+        let drawn = self.out.is_some();
+        if sheet {
+            let rows = buttons.clone().count() as f32;
+            h += rows * (bh + pad) + self.insets()[2];
+        }
+        let h = h.max(bh + 2.0 * pad);
+        let (ground, edge) = (self.role("background"), self.role("border"));
+        let whole = Rect::new(0.0, 0.0, self.window.width, h);
+        self.fill(whole, ground, 0.0);
+        self.fill(Rect { h: 1.0, ..whole }, edge, 0.0);
+        self.inside = self.say("", "toolbar", n.props.text_or("title", self.word("options")), whole, None, None);
+        let (mut bx, mut by) = (x, if sheet { pad } else { (h - bh) / 2.0 });
+        for c in buttons {
+            let bw = if sheet { w } else { self.natural(c, w) };
+            if drawn {
+                self.node = c;
+                let b = self.lone_button(c);
+                self.say("", "button", &b.label, Rect::new(bx, by, bw, bh), None, None);
+                self.button(b, Rect::new(bx, by, bw, bh));
+            }
+            if sheet { by += bh + pad } else { bx += bw + pad }
+        }
+        if let Some(k) = n.children.iter().find(|c| c.component == "KeyLegend").filter(|_| !sheet) {
+            self.node = k;
+            let mut end = x + w;
+            let line = self.style("caption").line;
+            let entries: Vec<_> = objects(&k.props, "entries").collect();
+            for e in entries.into_iter().rev() {
+                let wide = self.wide(e.text("label"), "caption");
+                if end - wide - line - pad < bx {
+                    break;
+                }
+                let y = (h - line) / 2.0;
+                self.text(text_of(e, "label"), "caption", "text", Rect::new(end - wide, y, wide, 0.0), 1, Align::Start);
+                self.put(
+                    Rect::new(end - wide - line - 4.0, y, line, line),
+                    When::Always,
+                    Paint::View { name: "key", library: e.text("action") },
+                );
+                end -= wide + line + 4.0 + pad * 2.0;
+            }
+        }
+        (self.window.width, h)
+    }
+}
+
+/// The icon a slot's mark is drawn with.
+fn slot_mark(flag: &str) -> Option<&'static str> {
+    Some(match flag {
+        "new" => "sparkles",
+        "live" => "live",
+        "recording" => "record",
+        "reminder" => "clock",
+        "favourite" => "star",
+        "encrypted" => "warning",
+        _ => return None,
+    })
+}
+
+fn over_picture(style: &str) -> bool {
+    matches!(style, "tile" | "plate" | "block")
+}
+
+fn aspect(w: f32, shape: &str) -> f32 {
+    crate::aspect_height(w.round() as i64, shape) as f32
+}
+
+fn joined_facts(p: &Props) -> String {
+    objects(p, "facts").map(|f| f.text("value")).collect::<Vec<_>>().join(" · ")
+}

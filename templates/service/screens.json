@@ -1,0 +1,28 @@
+{
+  "$schema": "https://schemas.wittymediaserver.com/sdui/9/module-ui.json",
+  "sdui": 9,
+  "module": "{{id}}",
+  "pages": [
+    {
+      "id": "{{id}}",
+      "kind": "custom",
+      "title": "{{name}}",
+      "icon": "star",
+      "sections": [
+        {
+          "id": "about",
+          "component": "Text",
+          "props": { "role": "body", "text": "Say hello from any device, a television too." }
+        },
+        {
+          "id": "say",
+          "component": "Button",
+          "props": { "label": "Say hello", "variant": "primary", "op": "{{id}}:hello" }
+        }
+      ]
+    }
+  ],
+  "commands": [
+    { "op": "{{id}}:hello", "label": "Say hello", "description": "Counts one more hello.", "call": "sayHello" }
+  ]
+}

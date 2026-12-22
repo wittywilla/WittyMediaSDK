@@ -1,0 +1,1415 @@
+[
+  {
+    "id": "lumen",
+    "order": 1,
+    "name": "Lumen",
+    "tagline": "Quiet cinema",
+    "description": "Top pills, a billboard spotlight and rows that peek at the next card. The default.",
+    "icon": "play",
+    "preview": {
+      "bg": "#0f1115",
+      "surface": "#1f232c",
+      "accent": "#7955ff"
+    },
+    "nav": {
+      "desktop": "topTabs",
+      "headset": "ornamentTabs",
+      "phone": "bottomTabs",
+      "tablet": "topTabs",
+      "tv": "tvTopMenu",
+      "web": "topTabs"
+    },
+    "pages": {
+      "hero": "billboard"
+    },
+    "theme": "default",
+    "tvTheme": "modern",
+    "effects": {
+      "glass": "none",
+      "gloss": "none",
+      "glow": "none",
+      "texture": "none",
+      "bevel": "none"
+    },
+    "shape": {
+      "radiusMultiple": 1.4,
+      "cardSet": "poster"
+    },
+    "type": "system",
+    "density": "comfortable",
+    "motion": {
+      "focus": "ring-lift",
+      "screen": "fade"
+    },
+    "home": {
+      "hero": "billboard",
+      "rows": "default"
+    },
+    "wire": {
+      "desktop": {
+        "nav": "top",
+        "style": "pill",
+        "home": "hero",
+        "cards": "poster",
+        "brand": "left",
+        "finish": "flat"
+      },
+      "headset": {
+        "nav": "bottom",
+        "style": "pill",
+        "home": "hero",
+        "cards": "poster",
+        "dock": true,
+        "brand": "top",
+        "finish": "flat"
+      },
+      "phone": {
+        "nav": "bottom",
+        "style": "pill",
+        "home": "hero",
+        "cards": "poster",
+        "brand": "top",
+        "finish": "flat"
+      },
+      "tablet": {
+        "nav": "top",
+        "style": "pill",
+        "home": "hero",
+        "cards": "poster",
+        "brand": "left",
+        "finish": "flat"
+      },
+      "tv": {
+        "nav": "top",
+        "style": "pill",
+        "home": "hero",
+        "cards": "poster",
+        "dock": true,
+        "brand": "left",
+        "finish": "flat"
+      },
+      "web": {
+        "nav": "top",
+        "style": "pill",
+        "home": "hero",
+        "cards": "poster",
+        "brand": "left",
+        "finish": "flat"
+      }
+    }
+  },
+  {
+    "id": "rail",
+    "order": 2,
+    "name": "Rail",
+    "tagline": "Library first",
+    "description": "An icon rail that opens into a full menu and a drawer for each library, with title-on-art cards.",
+    "icon": "library",
+    "preview": {
+      "bg": "#120e0a",
+      "surface": "#261d14",
+      "accent": "#d98a1c"
+    },
+    "nav": {
+      "desktop": "railDrawer",
+      "headset": "ornamentTabs",
+      "phone": "bottomTabs",
+      "tablet": "railDrawer",
+      "tv": "tvSideMenu",
+      "web": "railDrawer"
+    },
+    "navExpand": "drawer",
+    "pages": {
+      "hero": "banner",
+      "cardStyle": "plate"
+    },
+    "theme": "cinema",
+    "tvTheme": "classic",
+    "effects": {
+      "glass": "none",
+      "gloss": "none",
+      "glow": "none",
+      "texture": "none",
+      "bevel": "none"
+    },
+    "shape": {
+      "radiusMultiple": 1.4,
+      "cardSet": "plate"
+    },
+    "type": "system",
+    "density": "comfortable",
+    "motion": {
+      "focus": "ring-lift",
+      "screen": "slide"
+    },
+    "home": {
+      "hero": "banner",
+      "rows": "library"
+    },
+    "wire": {
+      "desktop": {
+        "nav": "rail",
+        "style": "pill",
+        "home": "banner",
+        "cards": "plate",
+        "brand": "top",
+        "finish": "flat"
+      },
+      "headset": {
+        "nav": "bottom",
+        "style": "pill",
+        "home": "banner",
+        "cards": "plate",
+        "dock": true,
+        "brand": "top",
+        "finish": "flat"
+      },
+      "phone": {
+        "nav": "bottom",
+        "style": "pill",
+        "home": "banner",
+        "cards": "plate",
+        "brand": "top",
+        "finish": "flat"
+      },
+      "tablet": {
+        "nav": "rail",
+        "style": "pill",
+        "home": "banner",
+        "cards": "plate",
+        "brand": "top",
+        "finish": "flat"
+      },
+      "tv": {
+        "nav": "side",
+        "style": "pill",
+        "home": "banner",
+        "cards": "plate",
+        "dock": true,
+        "brand": "top",
+        "finish": "flat"
+      },
+      "web": {
+        "nav": "rail",
+        "style": "pill",
+        "home": "banner",
+        "cards": "plate",
+        "brand": "top",
+        "finish": "flat"
+      }
+    }
+  },
+  {
+    "id": "stage",
+    "order": 3,
+    "name": "Stage",
+    "tagline": "Streaming",
+    "description": "A see-through menu over a full-bleed spotlight, then rows of wide cards that overlap the art.",
+    "icon": "tv",
+    "preview": {
+      "bg": "#0b1120",
+      "surface": "#18233b",
+      "accent": "#2f6fed"
+    },
+    "nav": {
+      "desktop": "topTabs",
+      "headset": "ornamentTabs",
+      "phone": "bottomTabs",
+      "tablet": "topTabs",
+      "tv": "tvTopMenu",
+      "web": "topTabs"
+    },
+    "overlay": true,
+    "pages": {
+      "hero": "billboard",
+      "cardStyle": "landscape",
+      "seeAllCard": true,
+      "density": "comfortable"
+    },
+    "theme": "midnight",
+    "tvTheme": "bigpicture",
+    "effects": {
+      "glass": "none",
+      "gloss": "none",
+      "glow": "subtle",
+      "texture": "none",
+      "bevel": "none"
+    },
+    "shape": {
+      "radiusMultiple": 1.2,
+      "cardSet": "landscape"
+    },
+    "type": "system",
+    "density": "comfortable",
+    "motion": {
+      "focus": "ring-lift",
+      "screen": "fade"
+    },
+    "home": {
+      "hero": "billboard",
+      "rows": "overlap"
+    },
+    "wire": {
+      "desktop": {
+        "nav": "top",
+        "style": "pill",
+        "home": "hero",
+        "cards": "landscape",
+        "brand": "left",
+        "finish": "flat"
+      },
+      "headset": {
+        "nav": "bottom",
+        "style": "pill",
+        "home": "hero",
+        "cards": "landscape",
+        "dock": true,
+        "brand": "top",
+        "finish": "flat"
+      },
+      "phone": {
+        "nav": "bottom",
+        "style": "pill",
+        "home": "hero",
+        "cards": "landscape",
+        "brand": "top",
+        "finish": "flat"
+      },
+      "tablet": {
+        "nav": "top",
+        "style": "pill",
+        "home": "hero",
+        "cards": "landscape",
+        "brand": "left",
+        "finish": "flat"
+      },
+      "tv": {
+        "nav": "top",
+        "style": "pill",
+        "home": "hero",
+        "cards": "landscape",
+        "dock": true,
+        "brand": "left",
+        "finish": "flat"
+      },
+      "web": {
+        "nav": "top",
+        "style": "pill",
+        "home": "hero",
+        "cards": "landscape",
+        "brand": "left",
+        "finish": "flat"
+      }
+    }
+  },
+  {
+    "id": "aero",
+    "order": 4,
+    "name": "Aero",
+    "tagline": "Glossy glass",
+    "description": "Glossy glass bars, bevelled pills, sky and leaf gradients and rounded corners. Gloss and gradients, no heavy blur.",
+    "icon": "sparkles",
+    "preview": {
+      "bg": "#bfeaff",
+      "surface": "#e7f6ff",
+      "accent": "#1e9be0"
+    },
+    "nav": {
+      "desktop": "floatingGlassBar",
+      "headset": "ornamentTabs",
+      "phone": "bottomTabs",
+      "tablet": "floatingGlassBar",
+      "tv": "tvTopMenu",
+      "web": "floatingGlassBar"
+    },
+    "pages": {
+      "hero": "billboard"
+    },
+    "theme": "aeroday",
+    "tvTheme": "modern",
+    "effects": {
+      "glass": "full",
+      "gloss": "full",
+      "glow": "subtle",
+      "texture": "none",
+      "bevel": "full"
+    },
+    "shape": {
+      "radiusMultiple": 2,
+      "cardSet": "poster"
+    },
+    "type": "rounded",
+    "density": "comfortable",
+    "motion": {
+      "focus": "glow",
+      "screen": "fade",
+      "overshoot": true
+    },
+    "home": {
+      "hero": "billboard",
+      "rows": "default"
+    },
+    "wire": {
+      "desktop": {
+        "nav": "top",
+        "style": "gloss",
+        "home": "hero",
+        "cards": "poster",
+        "brand": "left",
+        "finish": "gloss"
+      },
+      "headset": {
+        "nav": "bottom",
+        "style": "pill",
+        "home": "hero",
+        "cards": "poster",
+        "dock": true,
+        "brand": "top",
+        "finish": "gloss"
+      },
+      "phone": {
+        "nav": "bottom",
+        "style": "pill",
+        "home": "hero",
+        "cards": "poster",
+        "brand": "top",
+        "finish": "gloss"
+      },
+      "tablet": {
+        "nav": "top",
+        "style": "gloss",
+        "home": "hero",
+        "cards": "poster",
+        "brand": "left",
+        "finish": "gloss"
+      },
+      "tv": {
+        "nav": "top",
+        "style": "pill",
+        "home": "hero",
+        "cards": "poster",
+        "dock": true,
+        "brand": "left",
+        "finish": "gloss"
+      },
+      "web": {
+        "nav": "top",
+        "style": "gloss",
+        "home": "hero",
+        "cards": "poster",
+        "brand": "left",
+        "finish": "gloss"
+      }
+    }
+  },
+  {
+    "id": "classic",
+    "order": 5,
+    "name": "Classic",
+    "tagline": "Sidebar",
+    "description": "The menu down the side, a tab bar on a phone and the top menu on a television. Today's design, polished.",
+    "icon": "list",
+    "preview": {
+      "bg": "#0f1115",
+      "surface": "#1f232c",
+      "accent": "#7955ff"
+    },
+    "nav": {
+      "desktop": "sidebar",
+      "headset": "ornamentTabs",
+      "phone": "bottomTabs",
+      "tablet": "sidebar",
+      "tv": "tvTopMenu",
+      "web": "sidebar"
+    },
+    "pages": {
+      "hero": "billboard"
+    },
+    "theme": "default",
+    "tvTheme": "modern",
+    "effects": {
+      "glass": "none",
+      "gloss": "none",
+      "glow": "none",
+      "texture": "none",
+      "bevel": "none"
+    },
+    "shape": {
+      "radiusMultiple": 1,
+      "cardSet": "poster"
+    },
+    "type": "system",
+    "density": "comfortable",
+    "motion": {
+      "focus": "ring",
+      "screen": "fade"
+    },
+    "home": {
+      "hero": "billboard",
+      "rows": "default"
+    },
+    "wire": {
+      "desktop": {
+        "nav": "side",
+        "open": true,
+        "style": "pill",
+        "home": "hero",
+        "cards": "poster",
+        "brand": "top",
+        "finish": "flat"
+      },
+      "headset": {
+        "nav": "bottom",
+        "style": "pill",
+        "home": "hero",
+        "cards": "poster",
+        "dock": true,
+        "brand": "top",
+        "finish": "flat"
+      },
+      "phone": {
+        "nav": "bottom",
+        "style": "pill",
+        "home": "hero",
+        "cards": "poster",
+        "brand": "top",
+        "finish": "flat"
+      },
+      "tablet": {
+        "nav": "side",
+        "open": true,
+        "style": "pill",
+        "home": "hero",
+        "cards": "poster",
+        "brand": "top",
+        "finish": "flat"
+      },
+      "tv": {
+        "nav": "top",
+        "style": "pill",
+        "home": "hero",
+        "cards": "poster",
+        "dock": true,
+        "brand": "left",
+        "finish": "flat"
+      },
+      "web": {
+        "nav": "side",
+        "open": true,
+        "style": "pill",
+        "home": "hero",
+        "cards": "poster",
+        "brand": "top",
+        "finish": "flat"
+      }
+    }
+  },
+  {
+    "id": "classicCable",
+    "order": 6,
+    "name": "Classic Cable",
+    "tagline": "Blue guide",
+    "description": "Flat blue rows, yellow highlights and coloured band headings, like a cable guide.",
+    "icon": "guide",
+    "preview": {
+      "bg": "#08125e",
+      "surface": "#0f2bb8",
+      "accent": "#ffd84a"
+    },
+    "nav": {
+      "desktop": "cableBar",
+      "headset": "ornamentTabs",
+      "phone": "bottomTabs",
+      "tablet": "cableBar",
+      "tv": "cableBar",
+      "web": "cableBar"
+    },
+    "pages": {
+      "rowsAsLists": true,
+      "hero": "row",
+      "cardStyle": "landscape",
+      "sectionStyle": "band"
+    },
+    "theme": "cable",
+    "tvTheme": "classic",
+    "effects": {
+      "glass": "none",
+      "gloss": "none",
+      "glow": "none",
+      "texture": "none",
+      "bevel": "none"
+    },
+    "shape": {
+      "radiusMultiple": 0,
+      "cardSet": "list"
+    },
+    "type": "mono",
+    "density": "compact",
+    "motion": {
+      "focus": "fill",
+      "screen": "cut"
+    },
+    "home": {
+      "hero": "row",
+      "rows": "list"
+    },
+    "wire": {
+      "desktop": {
+        "nav": "top",
+        "style": "cable",
+        "home": "list",
+        "cards": "landscape",
+        "brand": "left",
+        "finish": "flat"
+      },
+      "headset": {
+        "nav": "bottom",
+        "style": "pill",
+        "home": "list",
+        "cards": "landscape",
+        "dock": true,
+        "brand": "top",
+        "finish": "flat"
+      },
+      "phone": {
+        "nav": "bottom",
+        "style": "pill",
+        "home": "list",
+        "cards": "landscape",
+        "brand": "top",
+        "finish": "flat"
+      },
+      "tablet": {
+        "nav": "top",
+        "style": "cable",
+        "home": "list",
+        "cards": "landscape",
+        "brand": "left",
+        "finish": "flat"
+      },
+      "tv": {
+        "nav": "top",
+        "style": "cable",
+        "home": "list",
+        "cards": "landscape",
+        "dock": true,
+        "brand": "left",
+        "finish": "flat"
+      },
+      "web": {
+        "nav": "top",
+        "style": "cable",
+        "home": "list",
+        "cards": "landscape",
+        "brand": "left",
+        "finish": "flat"
+      }
+    }
+  },
+  {
+    "id": "classicSatellite",
+    "order": 7,
+    "name": "Classic Satellite",
+    "tagline": "Silver bars",
+    "description": "Silver bevelled bars, orange highlights and logo tiles for channels.",
+    "icon": "live",
+    "preview": {
+      "bg": "#0c1418",
+      "surface": "#1f3540",
+      "accent": "#ff8a1f"
+    },
+    "nav": {
+      "desktop": "bevelBar",
+      "headset": "ornamentTabs",
+      "phone": "bottomTabs",
+      "tablet": "bevelBar",
+      "tv": "bevelBar",
+      "web": "bevelBar"
+    },
+    "pages": {
+      "hero": "billboard",
+      "sectionStyle": "underline"
+    },
+    "theme": "satellite",
+    "tvTheme": "satellite",
+    "effects": {
+      "glass": "none",
+      "gloss": "subtle",
+      "glow": "none",
+      "texture": "none",
+      "bevel": "full"
+    },
+    "shape": {
+      "radiusMultiple": 0.6,
+      "cardSet": "poster"
+    },
+    "type": "system",
+    "density": "comfortable",
+    "motion": {
+      "focus": "ring-lift",
+      "screen": "fade"
+    },
+    "home": {
+      "hero": "billboard",
+      "rows": "default"
+    },
+    "wire": {
+      "desktop": {
+        "nav": "top",
+        "style": "bevel",
+        "home": "hero",
+        "cards": "poster",
+        "brand": "left",
+        "finish": "bevel"
+      },
+      "headset": {
+        "nav": "bottom",
+        "style": "pill",
+        "home": "hero",
+        "cards": "poster",
+        "dock": true,
+        "brand": "top",
+        "finish": "bevel"
+      },
+      "phone": {
+        "nav": "bottom",
+        "style": "pill",
+        "home": "hero",
+        "cards": "poster",
+        "brand": "top",
+        "finish": "bevel"
+      },
+      "tablet": {
+        "nav": "top",
+        "style": "bevel",
+        "home": "hero",
+        "cards": "poster",
+        "brand": "left",
+        "finish": "bevel"
+      },
+      "tv": {
+        "nav": "top",
+        "style": "bevel",
+        "home": "hero",
+        "cards": "poster",
+        "dock": true,
+        "brand": "left",
+        "finish": "bevel"
+      },
+      "web": {
+        "nav": "top",
+        "style": "bevel",
+        "home": "hero",
+        "cards": "poster",
+        "brand": "left",
+        "finish": "bevel"
+      }
+    }
+  },
+  {
+    "id": "compact",
+    "order": 8,
+    "name": "Compact",
+    "tagline": "Dense lists",
+    "description": "A rail and a line per title: the most on the screen at once, for power users and long libraries.",
+    "icon": "list",
+    "preview": {
+      "bg": "#000000",
+      "surface": "#151515",
+      "accent": "#4da3ff"
+    },
+    "nav": {
+      "desktop": "rail",
+      "headset": "ornamentTabs",
+      "phone": "bottomTabs",
+      "tablet": "rail",
+      "tv": "tvSideMenu",
+      "web": "rail"
+    },
+    "pages": {
+      "rowsAsLists": true,
+      "hero": "row",
+      "density": "compact"
+    },
+    "theme": "oled",
+    "tvTheme": "compact",
+    "effects": {
+      "glass": "none",
+      "gloss": "none",
+      "glow": "none",
+      "texture": "none",
+      "bevel": "none"
+    },
+    "shape": {
+      "radiusMultiple": 0.8,
+      "cardSet": "row"
+    },
+    "type": "system",
+    "density": "compact",
+    "motion": {
+      "focus": "ring",
+      "screen": "cut"
+    },
+    "home": {
+      "hero": "row",
+      "rows": "list"
+    },
+    "wire": {
+      "desktop": {
+        "nav": "rail",
+        "style": "pill",
+        "home": "list",
+        "cards": "poster",
+        "brand": "top",
+        "finish": "flat"
+      },
+      "headset": {
+        "nav": "bottom",
+        "style": "pill",
+        "home": "list",
+        "cards": "poster",
+        "dock": true,
+        "brand": "top",
+        "finish": "flat"
+      },
+      "phone": {
+        "nav": "bottom",
+        "style": "pill",
+        "home": "list",
+        "cards": "poster",
+        "brand": "top",
+        "finish": "flat"
+      },
+      "tablet": {
+        "nav": "rail",
+        "style": "pill",
+        "home": "list",
+        "cards": "poster",
+        "brand": "top",
+        "finish": "flat"
+      },
+      "tv": {
+        "nav": "side",
+        "style": "pill",
+        "home": "list",
+        "cards": "poster",
+        "dock": true,
+        "brand": "top",
+        "finish": "flat"
+      },
+      "web": {
+        "nav": "rail",
+        "style": "pill",
+        "home": "list",
+        "cards": "poster",
+        "brand": "top",
+        "finish": "flat"
+      }
+    }
+  },
+  {
+    "id": "paper",
+    "order": 9,
+    "name": "Paper",
+    "tagline": "Editorial",
+    "description": "Top tabs, big serif type and generous space, on warm paper.",
+    "icon": "book",
+    "preview": {
+      "bg": "#f6f0e6",
+      "surface": "#e6dccb",
+      "accent": "#b4491f"
+    },
+    "nav": {
+      "desktop": "topTabs",
+      "headset": "ornamentTabs",
+      "phone": "topTabs",
+      "tablet": "topTabs",
+      "tv": "tvTopMenu",
+      "web": "topTabs"
+    },
+    "pages": {
+      "hero": "banner",
+      "sectionStyle": "underline"
+    },
+    "theme": "paper",
+    "tvTheme": "listings",
+    "effects": {
+      "glass": "none",
+      "gloss": "none",
+      "glow": "none",
+      "texture": "none",
+      "bevel": "none"
+    },
+    "shape": {
+      "radiusMultiple": 0.4,
+      "cardSet": "poster"
+    },
+    "type": "serif",
+    "density": "spacious",
+    "motion": {
+      "focus": "ring",
+      "screen": "fade"
+    },
+    "home": {
+      "hero": "banner",
+      "rows": "default"
+    },
+    "wire": {
+      "desktop": {
+        "nav": "top",
+        "style": "under",
+        "home": "banner",
+        "cards": "poster",
+        "brand": "left",
+        "finish": "flat"
+      },
+      "headset": {
+        "nav": "bottom",
+        "style": "pill",
+        "home": "banner",
+        "cards": "poster",
+        "dock": true,
+        "brand": "top",
+        "finish": "flat"
+      },
+      "phone": {
+        "nav": "top",
+        "style": "under",
+        "home": "banner",
+        "cards": "poster",
+        "brand": "left",
+        "finish": "flat"
+      },
+      "tablet": {
+        "nav": "top",
+        "style": "under",
+        "home": "banner",
+        "cards": "poster",
+        "brand": "left",
+        "finish": "flat"
+      },
+      "tv": {
+        "nav": "top",
+        "style": "under",
+        "home": "banner",
+        "cards": "poster",
+        "dock": true,
+        "brand": "left",
+        "finish": "flat"
+      },
+      "web": {
+        "nav": "top",
+        "style": "under",
+        "home": "banner",
+        "cards": "poster",
+        "brand": "left",
+        "finish": "flat"
+      }
+    }
+  },
+  {
+    "id": "marquee",
+    "order": 10,
+    "name": "Marquee",
+    "tagline": "Poster carousel",
+    "description": "One big title at a time in a centred carousel of posters.",
+    "icon": "movie",
+    "preview": {
+      "bg": "#140d0d",
+      "surface": "#2a1a1a",
+      "accent": "#e0a030"
+    },
+    "nav": {
+      "desktop": "topTabs",
+      "headset": "ornamentTabs",
+      "phone": "bottomTabs",
+      "tablet": "topTabs",
+      "tv": "tvTopMenu",
+      "web": "topTabs"
+    },
+    "pages": {
+      "hero": "carousel",
+      "cardSize": "l"
+    },
+    "theme": "cinema",
+    "tvTheme": "bigpicture",
+    "effects": {
+      "glass": "none",
+      "gloss": "none",
+      "glow": "subtle",
+      "texture": "none",
+      "bevel": "none"
+    },
+    "shape": {
+      "radiusMultiple": 1,
+      "cardSet": "carousel"
+    },
+    "type": "system",
+    "density": "comfortable",
+    "motion": {
+      "focus": "ring-lift",
+      "screen": "fade"
+    },
+    "home": {
+      "hero": "carousel",
+      "rows": "carousel"
+    },
+    "wire": {
+      "desktop": {
+        "nav": "top",
+        "style": "pill",
+        "home": "carousel",
+        "cards": "poster",
+        "brand": "left",
+        "finish": "flat"
+      },
+      "headset": {
+        "nav": "bottom",
+        "style": "pill",
+        "home": "carousel",
+        "cards": "poster",
+        "dock": true,
+        "brand": "top",
+        "finish": "flat"
+      },
+      "phone": {
+        "nav": "bottom",
+        "style": "pill",
+        "home": "carousel",
+        "cards": "poster",
+        "brand": "top",
+        "finish": "flat"
+      },
+      "tablet": {
+        "nav": "top",
+        "style": "pill",
+        "home": "carousel",
+        "cards": "poster",
+        "brand": "left",
+        "finish": "flat"
+      },
+      "tv": {
+        "nav": "top",
+        "style": "pill",
+        "home": "carousel",
+        "cards": "poster",
+        "dock": true,
+        "brand": "left",
+        "finish": "flat"
+      },
+      "web": {
+        "nav": "top",
+        "style": "pill",
+        "home": "carousel",
+        "cards": "poster",
+        "brand": "left",
+        "finish": "flat"
+      }
+    }
+  },
+  {
+    "id": "crossbar",
+    "order": 11,
+    "name": "Crossbar",
+    "tagline": "Console style",
+    "description": "A horizontal bar of categories with a vertical list under the chosen one. Games and music first.",
+    "icon": "game",
+    "preview": {
+      "bg": "#07140f",
+      "surface": "#153027",
+      "accent": "#3ddc84"
+    },
+    "nav": {
+      "desktop": "crossbar",
+      "headset": "ornamentTabs",
+      "phone": "bottomTabs",
+      "tablet": "crossbar",
+      "tv": "crossbar",
+      "web": "crossbar"
+    },
+    "pages": {
+      "hero": "row",
+      "crossbar": true
+    },
+    "theme": "evergreen",
+    "tvTheme": "satellite",
+    "effects": {
+      "glass": "none",
+      "gloss": "none",
+      "glow": "subtle",
+      "texture": "none",
+      "bevel": "none"
+    },
+    "shape": {
+      "radiusMultiple": 1.6,
+      "cardSet": "tile"
+    },
+    "type": "system",
+    "density": "comfortable",
+    "motion": {
+      "focus": "glow",
+      "screen": "slide"
+    },
+    "home": {
+      "hero": "row",
+      "rows": "crossbar"
+    },
+    "wire": {
+      "desktop": {
+        "nav": "none",
+        "style": "crossbar",
+        "home": "cross",
+        "cards": "landscape",
+        "brand": "centre",
+        "finish": "flat"
+      },
+      "headset": {
+        "nav": "bottom",
+        "style": "pill",
+        "home": "cross",
+        "cards": "landscape",
+        "dock": true,
+        "brand": "top",
+        "finish": "flat"
+      },
+      "phone": {
+        "nav": "bottom",
+        "style": "pill",
+        "home": "cross",
+        "cards": "landscape",
+        "brand": "top",
+        "finish": "flat"
+      },
+      "tablet": {
+        "nav": "none",
+        "style": "crossbar",
+        "home": "cross",
+        "cards": "landscape",
+        "brand": "centre",
+        "finish": "flat"
+      },
+      "tv": {
+        "nav": "none",
+        "style": "crossbar",
+        "home": "cross",
+        "cards": "landscape",
+        "dock": true,
+        "brand": "centre",
+        "finish": "flat"
+      },
+      "web": {
+        "nav": "none",
+        "style": "crossbar",
+        "home": "cross",
+        "cards": "landscape",
+        "brand": "centre",
+        "finish": "flat"
+      }
+    }
+  },
+  {
+    "id": "bigpicture",
+    "order": 12,
+    "name": "Big picture",
+    "tagline": "Easy to see",
+    "description": "Huge tiles, few choices and the strongest focus, with larger type and targets.",
+    "icon": "tv",
+    "preview": {
+      "bg": "#000000",
+      "surface": "#1a1a1a",
+      "accent": "#ffd84a"
+    },
+    "nav": {
+      "desktop": "topTabs",
+      "headset": "ornamentTabs",
+      "phone": "bottomTabs",
+      "tablet": "topTabs",
+      "tv": "tvTopMenu",
+      "web": "topTabs"
+    },
+    "pages": {
+      "gridsAsRows": true,
+      "hero": "billboard",
+      "cardSize": "l",
+      "cardStyle": "tile",
+      "seeAllCard": true
+    },
+    "theme": "contrast",
+    "tvTheme": "bigpicture",
+    "effects": {
+      "glass": "none",
+      "gloss": "none",
+      "glow": "none",
+      "texture": "none",
+      "bevel": "none"
+    },
+    "shape": {
+      "radiusMultiple": 2.4,
+      "cardSet": "tile"
+    },
+    "type": "system",
+    "density": "spacious",
+    "motion": {
+      "focus": "ring-lift",
+      "screen": "fade"
+    },
+    "home": {
+      "hero": "billboard",
+      "rows": "tiles"
+    },
+    "wire": {
+      "desktop": {
+        "nav": "top",
+        "style": "pill",
+        "home": "tiles",
+        "cards": "landscape",
+        "brand": "left",
+        "finish": "flat"
+      },
+      "headset": {
+        "nav": "bottom",
+        "style": "pill",
+        "home": "tiles",
+        "cards": "landscape",
+        "dock": true,
+        "brand": "top",
+        "finish": "flat"
+      },
+      "phone": {
+        "nav": "bottom",
+        "style": "pill",
+        "home": "tiles",
+        "cards": "landscape",
+        "brand": "top",
+        "finish": "flat"
+      },
+      "tablet": {
+        "nav": "top",
+        "style": "pill",
+        "home": "tiles",
+        "cards": "landscape",
+        "brand": "left",
+        "finish": "flat"
+      },
+      "tv": {
+        "nav": "top",
+        "style": "pill",
+        "home": "tiles",
+        "cards": "landscape",
+        "dock": true,
+        "brand": "left",
+        "finish": "flat"
+      },
+      "web": {
+        "nav": "top",
+        "style": "pill",
+        "home": "tiles",
+        "cards": "landscape",
+        "brand": "left",
+        "finish": "flat"
+      }
+    }
+  },
+  {
+    "id": "dashboard",
+    "order": 13,
+    "name": "Dashboard",
+    "tagline": "Widgets",
+    "description": "A tile grid of widgets: continue watching, statistics, server status, a clock. Every tile movable.",
+    "icon": "chart",
+    "preview": {
+      "bg": "#0d1117",
+      "surface": "#1b2430",
+      "accent": "#22c3b8"
+    },
+    "nav": {
+      "desktop": "rail",
+      "headset": "ornamentTabs",
+      "phone": "bottomTabs",
+      "tablet": "rail",
+      "tv": "tvSideMenu",
+      "web": "rail"
+    },
+    "pages": {
+      "hero": "row",
+      "widgets": true
+    },
+    "theme": "midnight",
+    "tvTheme": "outline",
+    "effects": {
+      "glass": "none",
+      "gloss": "none",
+      "glow": "none",
+      "texture": "none",
+      "bevel": "none"
+    },
+    "shape": {
+      "radiusMultiple": 1.4,
+      "cardSet": "tile"
+    },
+    "type": "system",
+    "density": "comfortable",
+    "motion": {
+      "focus": "ring",
+      "screen": "fade"
+    },
+    "home": {
+      "hero": "row",
+      "rows": "widgets"
+    },
+    "wire": {
+      "desktop": {
+        "nav": "rail",
+        "style": "pill",
+        "home": "widgets",
+        "cards": "landscape",
+        "brand": "top",
+        "finish": "flat"
+      },
+      "headset": {
+        "nav": "bottom",
+        "style": "pill",
+        "home": "widgets",
+        "cards": "landscape",
+        "dock": true,
+        "brand": "top",
+        "finish": "flat"
+      },
+      "phone": {
+        "nav": "bottom",
+        "style": "pill",
+        "home": "widgets",
+        "cards": "landscape",
+        "brand": "top",
+        "finish": "flat"
+      },
+      "tablet": {
+        "nav": "rail",
+        "style": "pill",
+        "home": "widgets",
+        "cards": "landscape",
+        "brand": "top",
+        "finish": "flat"
+      },
+      "tv": {
+        "nav": "side",
+        "style": "pill",
+        "home": "widgets",
+        "cards": "landscape",
+        "dock": true,
+        "brand": "top",
+        "finish": "flat"
+      },
+      "web": {
+        "nav": "rail",
+        "style": "pill",
+        "home": "widgets",
+        "cards": "landscape",
+        "brand": "top",
+        "finish": "flat"
+      }
+    }
+  },
+  {
+    "id": "retro",
+    "order": 14,
+    "name": "Retro",
+    "tagline": "Teletext",
+    "description": "Teletext and CRT: block type, eight colours and colour-coded keys. Scanlines are off until turned on.",
+    "icon": "tv",
+    "preview": {
+      "bg": "#000000",
+      "surface": "#0000a8",
+      "accent": "#ffff00"
+    },
+    "nav": {
+      "desktop": "teleKeys",
+      "headset": "ornamentTabs",
+      "phone": "bottomTabs",
+      "tablet": "teleKeys",
+      "tv": "teleKeys",
+      "web": "teleKeys"
+    },
+    "pages": {
+      "rowsAsLists": true,
+      "hero": "row",
+      "cardStyle": "block",
+      "sectionStyle": "band"
+    },
+    "theme": "teletext",
+    "tvTheme": "teletext",
+    "effects": {
+      "glass": "none",
+      "gloss": "none",
+      "glow": "subtle",
+      "texture": "full",
+      "bevel": "none"
+    },
+    "shape": {
+      "radiusMultiple": 0,
+      "cardSet": "block"
+    },
+    "type": "mono",
+    "density": "compact",
+    "motion": {
+      "focus": "fill",
+      "screen": "cut"
+    },
+    "home": {
+      "hero": "row",
+      "rows": "list"
+    },
+    "wire": {
+      "desktop": {
+        "nav": "top",
+        "style": "tele",
+        "home": "list",
+        "cards": "block",
+        "brand": "left",
+        "finish": "crt"
+      },
+      "headset": {
+        "nav": "bottom",
+        "style": "pill",
+        "home": "list",
+        "cards": "block",
+        "dock": true,
+        "brand": "top",
+        "finish": "flat"
+      },
+      "phone": {
+        "nav": "bottom",
+        "style": "pill",
+        "home": "list",
+        "cards": "block",
+        "brand": "top",
+        "finish": "flat"
+      },
+      "tablet": {
+        "nav": "top",
+        "style": "tele",
+        "home": "list",
+        "cards": "block",
+        "brand": "left",
+        "finish": "crt"
+      },
+      "tv": {
+        "nav": "top",
+        "style": "tele",
+        "home": "list",
+        "cards": "block",
+        "dock": true,
+        "brand": "left",
+        "finish": "crt"
+      },
+      "web": {
+        "nav": "top",
+        "style": "tele",
+        "home": "list",
+        "cards": "block",
+        "brand": "left",
+        "finish": "crt"
+      }
+    }
+  }
+]

@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WittyScreens</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1 id="file">WittyScreens</h1>
+  <label>Page <select id="page"></select></label>
+  <label>Data <select id="state">
+    <option value="full">Full</option><option value="empty">Empty</option><option value="error">Failing</option><option value="long">Long titles</option>
+  </select></label>
+  <label>For <select id="who">
+    <option value="adult">A grown-up</option><option value="kids">A child</option><option value="guest">A guest</option><option value="admin">An administrator</option>
+  </select></label>
+  <label>Look <select id="look"><option value="">The device's own</option></select></label>
+  <label class="check"><input type="checkbox" id="large"> Large text</label>
+  <label class="check"><input type="checkbox" id="rtl"> Right to left</label>
+  <label class="check"><input type="checkbox" id="bold"> Bold text</label>
+  <label class="check"><input type="checkbox" id="contrast"> More contrast</label>
+  <label class="check"><input type="checkbox" id="still"> Less motion</label>
+  <span class="grow"></span>
+  <button id="undo" type="button">Undo</button>
+  <button id="redo" type="button">Redo</button>
+  <button id="save" type="button" class="primary">Save</button>
+</header>
+<p id="say" role="status" aria-live="polite"></p>
+<main>
+  <section id="left" aria-labelledby="h-sections">
+    <div class="title"><h2 id="h-sections">Sections</h2><button id="add" type="button">Add</button></div>
+    <ul id="tree" role="tree" aria-labelledby="h-sections"></ul>
+    <div class="tools" role="toolbar" aria-label="The chosen section">
+      <button data-do="up" type="button">Up</button><button data-do="down" type="button">Down</button>
+      <button data-do="copy" type="button">Duplicate</button><button data-do="delete" type="button">Delete</button>
+    </div>
+  </section>
+  <section id="middle" aria-labelledby="h-previews">
+    <div class="title"><h2 id="h-previews">Previews</h2><div id="which" role="group" aria-label="Devices to show"></div></div>
+    <div id="devices"></div>
+  </section>
+  <section id="right" aria-labelledby="h-properties">
+    <div class="title"><h2 id="h-properties">Properties</h2><label class="check"><input type="checkbox" id="as-json"> As JSON</label></div>
+    <form id="form"></form>
+    <div id="json" hidden><label for="text">The whole file</label><textarea id="text" spellcheck="false"></textarea></div>
+  </section>
+</main>
+<section id="problems" aria-labelledby="h-problems"><h2 id="h-problems">Problems</h2><ul id="found"></ul></section>
+<dialog id="palette" aria-labelledby="h-palette">
+  <form method="dialog"><h2 id="h-palette">Add a section</h2>
+    <label>Find <input id="find" type="search" autocomplete="off"></label>
+    <div id="parts"></div>
+    <button value="cancel">Close</button></form>
+</dialog>
+<script type="module" src="app.js"></script>
+</body>
+</html>

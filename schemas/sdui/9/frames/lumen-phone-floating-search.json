@@ -1,0 +1,77 @@
+{
+  "id": "lumen-phone-floating-search",
+  "title": "A phone with search floating over the page",
+  "look": "lumen",
+  "formFactor": "phone",
+  "width": 390,
+  "height": 844,
+  "insets": [
+    47,
+    0,
+    34,
+    0
+  ],
+  "textScale": 1.3,
+  "server": {
+    "name": "Riverside Home",
+    "parts": [
+      {
+        "text": "River"
+      },
+      {
+        "text": "side",
+        "accent": true
+      },
+      {
+        "text": " Home"
+      }
+    ]
+  },
+  "libraries": [
+    {
+      "id": 1,
+      "name": "Films",
+      "kind": "movies",
+      "count": 240
+    },
+    {
+      "id": 2,
+      "name": "Shows",
+      "kind": "shows",
+      "count": 85
+    },
+    {
+      "id": 3,
+      "name": "Music",
+      "kind": "music",
+      "count": 1200
+    },
+    {
+      "id": 4,
+      "name": "Photos",
+      "kind": "photos",
+      "count": 3400
+    },
+    {
+      "id": 5,
+      "name": "Books",
+      "kind": "books",
+      "count": 60
+    },
+    {
+      "id": 6,
+      "name": "Games",
+      "kind": "games",
+      "count": 30
+    }
+  ],
+  "placements": {
+    "search": {
+      "position": "floating"
+    }
+  },
+  "state": {
+    "current": "home"
+  },
+  "page": "home-phone"
+}

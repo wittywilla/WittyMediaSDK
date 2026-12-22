@@ -1,0 +1,21 @@
+[package]
+name = "witty-screens-text"
+description = "Measures and breaks text with the apps' own letters, with no window and no GPU, for WittyScreens"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+include = ["src", "Cargo.toml"]
+
+[dependencies]
+witty-screens = { workspace = true, default-features = true }
+witty-screens-assets.workspace = true
+parley = "0.14"
+
+# Fontconfig is opened when the program starts, if the system has it, so building needs none and a system without it still works.
+[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies]
+fontique = { version = "0.14", default-features = false, features = ["std", "system", "fontconfig-dlopen"] }
+
+[lints]
+workspace = true

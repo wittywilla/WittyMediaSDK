@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.wittymediaserver.com/module/7/withdrawals.json",
+  "title": "withdrawals.json: the versions of a module that were taken back (module API 7)",
+  "description": "A module's signed list of withdrawn versions, kept beside the module and read by every host and store that offers it. A release can't be taken back from everyone who has seen it, so the list says which versions to stop offering: broken ones are never installed on their own, and ones withdrawn for security are refused. The list is signed by the module's publisher: the file `withdrawals.json.sig` holds one line, `ed25519:<public key> <signature of the exact bytes of this file>`, both in base64.",
+  "type": "object",
+  "required": ["format", "module", "withdrawn"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "format": "uri"
+    },
+    "format": {
+      "description": "The format of this file. A reader that doesn't know it refuses the file.",
+      "const": 1
+    },
+    "module": {
+      "description": "The module's id. It is inside what is signed, so one module's list can't be passed off as another's.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]{1,63}$"
+    },
+    "withdrawn": {
+      "description": "The versions taken back, sorted by version.",
+      "type": "array",
+      "maxItems": 1000,
+      "items": {
+        "$ref": "#/$defs/entry"
+      }
+    }
+  },
+  "$defs": {
+    "entry": {
+      "description": "One version taken back, and why.",
+      "type": "object",
+      "required": ["version", "severity", "reason", "at"],
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "$ref": "#/$defs/semver"
+        },
+        "severity": {
+          "description": "broken: warn, and never install it on its own. security: refuse it, and stop using it where it is in use.",
+          "enum": ["broken", "security"]
+        },
+        "reason": {
+          "description": "Why, for the people who read it: one line of at most 500 characters.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "pattern": "^[^\\n\\r]+$"
+        },
+        "at": {
+          "description": "When it was withdrawn, as RFC 3339.",
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "semver": {
+      "description": "Semantic version; a pre-release names the channel (alpha or beta).",
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-(alpha|beta)(\\.[0-9]+)?)?$"
+    }
+  }
+}
