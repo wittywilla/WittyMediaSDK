@@ -344,11 +344,11 @@ impl View {
         self.nodes.iter().filter(move |n| n.command.is_some() && !n.disabled && (!modal || matches!(n.area, Area::Sheet | Area::Body)))
     }
 
-    /// Where the focus starts: the chosen effect, a notice's first answer, or the first control.
+    /// Where the focus starts: a notice's "Not now", the chosen effect, or the first control.
     pub fn first(&self) -> Option<&str> {
         let all: Vec<&Node> = self.reachable().collect();
         let good = |k: &str| all.iter().find(|n| n.key == k);
-        good("accept").or_else(|| good("effects")).or_else(|| all.iter().find(|n| n.key != CLOSE)).or(all.first()).map(|n| n.key.as_str())
+        good("decline").or_else(|| good("effects")).or_else(|| all.iter().find(|n| n.key != CLOSE)).or(all.first()).map(|n| n.key.as_str())
     }
 
     fn placed(&self, n: &Node) -> Rect {
@@ -756,17 +756,19 @@ impl Builder<'_, '_> {
     }
 
     fn notice(&mut self) -> SheetBox {
-        let words = "The visualizer moves with the music, and some of its effects change brightness and move quickly. Every effect is held \
-                     back so that it can't flash fast. If flashing or fast movement bothers you, choose calm mode, which is slower and softer, \
-                     or don't show it. You can change this at any time in its settings.";
+        let words = "The visualizer fills the screen with moving light that follows the music. Flashing and fast-moving patterns can \
+                     trigger seizures in people with photosensitive epilepsy, and can make others feel unwell. Flashes are held back, \
+                     but that can't make it safe for everyone. If you, or anyone who might be watching, is sensitive to this, choose Not \
+                     now. If you feel unwell, look away and turn it off. Calm mode is slower, softer and uses only the gentle effects.";
+        // Not now comes first: a press that wasn't meant for this turns nothing on.
         self.card(
             "notice",
-            "Moving lights",
+            "Before you turn this on",
             words.into(),
             vec![
-                ("accept", "Show it", true, Command::Accept { calm: false }),
-                ("calm", "Calm mode", false, Command::Accept { calm: true }),
                 ("decline", "Not now", false, Command::Off),
+                ("calm", "Calm mode", false, Command::Accept { calm: true }),
+                ("accept", "Show it", true, Command::Accept { calm: false }),
             ],
         )
     }

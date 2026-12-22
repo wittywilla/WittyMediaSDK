@@ -203,6 +203,13 @@ pub enum Ask {
     /// Let someone choose a file, check and try it, then [`Stage::effect_added`] or
     /// [`Stage::effect_refused`].
     PickEffect,
+    /// Throw away this effect's program but keep its file: it couldn't be drawn this time.
+    DropEffect {
+        /// Its id.
+        id: String,
+        /// The place it had in [`Session::effects`]; those after it have moved down by one.
+        index: usize,
+    },
     /// Forget this effect's file and program.
     ForgetEffect {
         /// Its id.
@@ -462,6 +469,7 @@ impl Stage {
     /// (before [`Stage::draw`]) with the same clock.
     pub fn tick(&mut self, now: f64) {
         self.now = now;
+        self.leave_out(now);
         let keep = self.sheet.is_some() || self.session.phase() != Phase::Drawing;
         let stay = if self.focus.is_some() { FOCUSED_CONTROLS_FOR } else { CONTROLS_FOR };
         let showing = keep || now - self.shown_at < stay;
@@ -482,6 +490,15 @@ impl Stage {
             self.seen = seen;
             self.revision += 1;
         }
+    }
+
+    // An effect of someone's own that can't be drawn here.
+    fn leave_out(&mut self, now: f64) {
+        let Some(id) = self.session.take_failing() else { return };
+        let Some(name) = self.session.effects().iter().find(|e| e.id == id).map(|e| e.name.clone()) else { return };
+        let Some(index) = self.session.drop_effect(&id) else { return };
+        self.asks.push(Ask::DropEffect { id, index });
+        self.effect_refused(Words::new("{name} couldn't be drawn on this device, so it was left out.").with("name", name), now);
     }
 
     /// [`Session::give`], which changes nothing about the controls.
