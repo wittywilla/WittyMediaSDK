@@ -2053,6 +2053,18 @@ async fn first_call_of_a_started_process() {
             }
         });
     }
+    // The longest a plain thread was kept waiting: a busy or shared machine stands still by itself.
+    let machine = Arc::new(AtomicU64::new(0));
+    {
+        let (machine, stop) = (machine.clone(), stop.clone());
+        std::thread::spawn(move || {
+            while !stop.load(Ordering::Relaxed) {
+                let last = std::time::Instant::now();
+                std::thread::sleep(Duration::from_millis(50));
+                machine.fetch_max(last.elapsed().as_millis() as u64, Ordering::Relaxed);
+            }
+        });
+    }
     // The longest this runtime went without running a timer.
     let worst = Arc::new(AtomicU64::new(0));
     let ticker = {
@@ -2088,8 +2100,8 @@ async fn first_call_of_a_started_process() {
     }
     ticker.abort();
     stop.store(true, Ordering::Relaxed);
-    let worst = worst.load(Ordering::Relaxed);
-    assert!(worst < 3000, "the runtime stood still for {worst} ms");
+    let (worst, machine) = (worst.load(Ordering::Relaxed), machine.load(Ordering::Relaxed));
+    assert!(worst < machine + 3000, "the runtime stood still for {worst} ms, a plain thread for {machine} ms");
 }
 
 #[tokio::test(flavor = "multi_thread")]
