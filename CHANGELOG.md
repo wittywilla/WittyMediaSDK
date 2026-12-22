@@ -5,6 +5,17 @@ What changed in WittyModule, newest first. What changed before it had a reposito
 
 ## 0.10.0-alpha (not released)
 
+- **Tables, logs, progress, codes and countdowns:** `Table`, `LogView`, `Progress`, `Code` and `Countdown`, each from a source or written on the page. See [admin-screens.md](docs/screens/admin-screens.md).
+- **Live sections:** a section's `live` asks for it again every so many seconds or at an event, with a Pause button when it is `pausable`; a source's `refreshSec` does the same, and a command's answer can ask for faster rereads for a while. `meta.refreshSec`, which reread a whole page, is gone.
+- **Sections that follow a switch:** `showIf` on a section, and `keep` for a control the page holds without saving it.
+- **Groups and repeats:** a Grid puts headings above its items' groups, and a section repeats over the items of a source.
+- **A page for a module's own kind of library:** `match.libraryKind` takes the kinds in `extends.scan.libraryKinds`, and such a library opens that page.
+- **Long text in a form:** a field with `multiline` holds up to 262,144 characters, and so may a module's setting. An upload's `accept` takes types and endings.
+- **Links keep `of` and `tab`:** a page opens about a thing and at a tab, and what it links to on itself does too.
+- **`kinds` on a module's button:** it is only on titles of those kinds.
+- **The guide:** `keys` for the colour keys, Play and others on the grid and the key legend; Play plays the highlighted row; `description` and `rating` on a programme; `accent` on a channel's row; logos in one colour, on a plate or drawn from the name, with `showNames`; sets of channels above it; moves by a page or a day. The small player over it can be dragged, or moved with the arrow keys.
+- **Settings:** menu rows for general, tasks, language and formats, and `moduleSettings`, which opens a module's own settings from its pages.
+- **Motion, elevation and loading** are the catalogue's `theme`, the same in every app, and still for who asks for less motion.
 - **Modules run in a sandbox on Windows:** the new `witty-sandbox` crate puts a process in an AppContainer with only its own folders, no network but its egress proxy, and no programs unless it may start them. `witty-hostkit` starts a process in it with `Config::sandbox`, and `contained::listen` makes the pipes only that module can open. The other systems' halves aren't built yet. See [docs/SANDBOX.md](docs/SANDBOX.md).
 - **A failed section says why:** a source that fails with `SourceError::Said` has its words shown in place of "This couldn't be loaded.", in the document as the section's `emptyText`.
 - **Buttons modules add to a title:** a title's `actions` follow DetailHeader's own buttons, at most 12 of them, and may have an `icon`.
