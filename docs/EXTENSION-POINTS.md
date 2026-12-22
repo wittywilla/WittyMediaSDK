@@ -33,6 +33,8 @@ and every call a server makes.
 - [Background jobs](#background-jobs)
 - [Scans](#scans)
 - [Tasks](#tasks)
+- [Diagnose](#diagnose)
+- [Uploads](#uploads)
 - [API routes](#api-routes)
 - [Bundled native code](#bundled-native-code)
 - [Shared features](#shared-features)
@@ -318,17 +320,93 @@ capability `tasks` (low risk), and an administrator may cancel it from there.
 
 - `POST /v1/tasks` with `{title, detail?, cancellable?}` (title 1 to 80 characters, detail at most 200) is 201 with
   `{id}`. The task starts running.
-- `PATCH /v1/tasks/{id}` with `{progress?, detail?, state?, result?}` is 204. `progress` is 0 to 1, `state` is `running`,
-  `done` or `failed` (the last two end the task), and `result` is a line on how it ended, at most 200 characters. A task
-  that has ended, or that another module made, is 404 with WM4001.
+- `PATCH /v1/tasks/{id}` with `{progress?, detail?, state?, result?, report?}` is 204. `progress` is 0 to 1, `state` is
+  `running`, `done`, `failed` or `cancelled` (the last three end the task), and `result` is a line on how it ended, at
+  most 200 characters. `report` is only for a [diagnose](#diagnose). A task that has ended, or that another module
+  made, is 404 with WM4001.
 - **At most 16 open** (running) for a module: a 17th is 429 with WM4033. A task that ended makes room.
 - **Open tasks fail when the module stops**, with the result "the module stopped".
 - **Cancelling:** with `cancellable: true` the page shows a cancel button. When it is used, the host sends the module
-  the event `task.cancelled` with `{id}` (subscribe to it: it needs `tasks`). The host doesn't end the task: the module
-  stops its work and must still `PATCH` `done` or `failed`.
+  the event `task.cancelled` with `{id}` (subscribe to it: it needs `tasks` or `diagnose`). The host doesn't end the
+  task: the module stops its work and must still `PATCH` `cancelled` (or `done` or `failed`).
 - `witty-host` has `h.tasks()` (every task with its state), `h.cancel_task(id)` (sends the event, and refuses a task that
   isn't running or wasn't made `cancellable`) and `h.client_as_module(module, capabilities)` to try another module's
   tasks.
+
+## Diagnose
+
+An administrator may have a module look at a folder or file and report on it, such as a disc copied to a folder or a
+disc image, from the server's diagnostics. The manifest says what may be picked:
+
+```json
+"extends": { "diagnose": {
+  "kinds": [
+    { "name": "dvd", "title": "DVD folder", "markers": ["VIDEO_TS"] },
+    { "name": "image", "title": "Disc image", "extensions": [".iso"] }
+  ],
+  "options": "diagnose-options.json"
+} }
+```
+
+- **Kinds:** 1 to 32, each with a `name` (sent to the module) and a `title` (what the administrator reads). `markers`
+  are plain names of folders or files directly inside a picked folder (no `/` or `\`, not `.` or `..`), and
+  `extensions` endings such as `.iso` of a picked file. `witty check` says WM1073 for anything else, and WM1008 for a
+  name twice.
+- **`options`:** a JSON Schema file of the choices the administrator makes, in the form of the settings schema (an
+  object with properties). They come in `DiagnoseRequest.options`.
+- **`process`:** the one that answers, the main one when left out.
+- **Capability `diagnose`** (medium): read-only access to the path picked, for that task only. The process that
+  answers needs it among its own permissions, and the module subscribes to `task.cancelled`; `witty check` says
+  WM1072 when either is missing, or when `options` isn't an object with properties.
+
+**How it runs.** The host makes a task on its Tasks page, which can be cancelled, and sends the module API's
+`POST /v1/diagnose` with `{task, kind, path, options}`. The module answers 202 at once, and reports with the
+[task API](#tasks): `PATCH /v1/tasks/{task}` with progress and detail while it works, and last
+`{state: done, report}`, or `failed` with a result. With `diagnose` it may patch only that task. The report is a
+`DiagnoseReport`: `{summary, checks: [{id, title, status: ok|warn|fail, detail?}]}`, a line of 1 to 200 characters
+and at most 500 checks; a task that ends `done` without one, or with a report that doesn't fit, is refused with 400.
+
+- **Cancelling:** the administrator cancels from the Tasks page, and the host sends `task.cancelled` with the task's
+  id. The module stops and patches `{state: cancelled}` **within 10 seconds**; otherwise the host fails the task with
+  WM4060.
+- **Going quiet:** a running diagnose task that gets **no patch for 60 seconds** is failed by the host with WM4060,
+  and any later patch of it is 409 with WM4060. Report progress at least every minute.
+
+In Rust, `Module::diagnose(|cx, req| async { .. })` answers with the `DiagnoseReport`: the runtime answers 202, runs
+the handler after, and ends the task with the report (or failed with the problem, or a report of more than 500
+checks). `cx.task_progress(&req.task, 0.5, "Reading the titles")` reports how far it has got. On `task.cancelled`
+for a diagnose it is running, the runtime stops the handler and patches `cancelled` itself; a module that hears
+`task.cancelled` for its own tasks too still gets the event.
+
+`witty-host` has `h.diagnose(kind, path, options)`, which makes the task, sends the call and waits for the report;
+`h.start_diagnose(..)` and `h.wait_task(id, within)` to do it in steps; and `h.cancel_task(id)`. `Options::durations`
+shortens the 60 and 10 seconds for a test (`diagnose_stall`, `diagnose_cancel`). `witty test` runs
+`diagnose.report` (a temporary folder for each kind, with its markers, or a file with its first ending: done with a
+report within a minute) and `diagnose.cancel` (cancelled at once: ended `cancelled`, or `done` if it was quicker,
+within 10 seconds). It doesn't wait out the 60 seconds on a real module; witty-host's own tests try that with a
+module that stops reporting.
+
+## Uploads
+
+An app may upload a file for an action of a module's page (WittyTV's recordings, say): it sends it to the server,
+`POST /api/v2/uploads?action=<screen>/<name>`, which takes in at most the action's `maxMb`, and the server runs the
+module's command with `params.upload` set to the upload's id.
+
+- **`GET /v1/uploads/{id}`** (`readUpload`) reads it. It needs no capability: holding the id from its own command is
+  the grant. Only the module whose command got the id may read it; for any other, and for an id that is unknown or
+  has expired, it is 404 with WM4001, so a module can't learn what others were sent.
+- The body is **streamed**, with `Content-Type` (what the app said), `Content-Length` and `Accept-Ranges`, and
+  `Range` is honoured (206 with `Content-Range`, 416 for a range that can't be given). The header
+  `witty-upload-name` is the original file name, sanitised (no folders, no control characters, at most 255
+  characters) and percent-encoded as UTF-8.
+- It can be read **until 10 minutes after the command answered**, and never more than **an hour after the upload**.
+  Then the host deletes it.
+- In Rust, `cx.upload(&req)` reads the command's upload, and `client.upload(id)` or `client.upload_part(id, from, to)`
+  any upload the module was given; each gives a `witty::Upload` with its `name`, `content_type` and `length`, and
+  `next().await` for its bytes as they come.
+- `witty-host`: `h.upload(bytes, name, content_type)` keeps a file and gives its id, and `h.command` with
+  `params.upload` (or `h.upload_command(person, name, screen, id)`) gives it to the module. `Options::durations`
+  shortens the 10 minutes and the hour for a test.
 
 ## API routes
 
@@ -503,8 +581,31 @@ A module's route may stream its answer, honour `Range` and answer `206 Partial C
 (status, `Content-Range`, `Accept-Ranges`, `Content-Type`, the stream itself) on unchanged. The
 host never buffers a whole answer, so a route can serve a large file or a playlist that grows. The
 host adds only `X-Content-Type-Options: nosniff` and removes what is between it and the caller
-(cookies, `Authorization` and `Witty-*` headers). A body that is JSON is limited to 8 MB in both
-directions; a stream isn't.
+(cookies, `Authorization` and `Witty-*` headers).
+
+**Route answers are streamed and have no size cap**, in constant memory: whatever a route answers to an app or a
+view goes through as it comes, with its `Content-Type`, `Content-Length` and, for a 206, `Content-Range`, and the
+caller's `Range` goes to the module. **JSON the host reads itself is capped**: the answers it checks before it uses
+them (a page command's Answer, a source's page, a reader's info and search) at 8 MB, as a JSON body of a Host API or
+Module API call is. A request body of bytes is held to the route's `x-witty-max-body` (1 MB when it says none), or has
+no cap with `"x-witty-body": "stream"`; the module reads either piece by piece with `witty::web::BodyStream`.
+
+### The module's id, and where its routes are
+
+A process is started with `WITTY_MODULE`, the module's id, beside `WITTY_PROCESS`. In Rust, `cx.module_id()` (or
+`witty::module_id()`) gives it, and `witty::routes_base()` gives `/api/v2/modules/<id>`, where the server serves the
+module's routes: a route `/clips/{id}` of the routes document is `{routes_base()}/clips/4` to an app or a view.
+
+### Stopping a stream: `TranscodeRequest.length`
+
+`length` (seconds, more than 0) stops a stream that long after its `start` (or 0): the host ends the playlist at the
+cut with `#EXT-X-ENDLIST`, so a player sees the end there. It goes with `item`, `input` or `media` (a disc title is one
+request with `media`, `start` and `length`), and not with `live`, `playout`, `stream`, `feature`, `route` or `still`.
+witty-host honours it: its made-up playlist stops at the cut.
+
+A disc's titles are named by their ids: `disc.titles[].id` in the item's detail is the module's stable title id (DVD
+title number, Blu-ray playlist number; 0 = main), never a position in the list, and `TranscodeRequest.title` and
+`PlayoutEntry.title` name a title by it.
 
 ### Reading a file the scan asked about: `readScanFile`
 

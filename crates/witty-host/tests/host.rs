@@ -40,6 +40,20 @@ async fn child() {
             "device" => json!(cx.device()),
             "native-dir" => json!(std::env::var(witty::env::NATIVE).ok()),
             "bundled-env" => json!([std::env::var(witty::env::BUNDLED).ok(), std::env::var(witty::env::USER_LIBRARY).ok()]),
+            // upload-<id>, or upload-<id>-<from>-<to>: what the module reads of an upload.
+            w if w.starts_with("upload-") => {
+                let p: Vec<&str> = w[7..].split('~').collect();
+                let mut u = match p.as_slice() {
+                    [id, from, to] => h.upload_part(id, from.parse().unwrap(), to.parse().ok()).await?,
+                    _ => h.upload(p[0]).await?,
+                };
+                let mut bytes = vec![];
+                while let Some(piece) = u.next().await {
+                    bytes.extend_from_slice(&piece?);
+                }
+                json!({"name": u.name, "type": u.content_type, "length": u.length, "bytes": bytes})
+            }
+            "module-id" => json!([cx.module_id(), witty::module_id(), witty::routes_base(), std::env::var(witty::env::MODULE).ok()]),
             w if w.starts_with("native-verify-") => json!(h.verify_native(&NativeFile { file: hex(&w[14..]) }).await?),
             w if w.starts_with("native-remove-") => json!(h.remove_native(&hex(&w[14..])).await?),
             w if w.starts_with("ids=") => {
@@ -131,10 +145,21 @@ async fn child() {
         }
         Ok(Json(json!({"bytes": bytes, "pieces": pieces})))
     }
+    /// Counts a body of any length, read piece by piece.
+    async fn big(mut body: witty::web::BodyStream) -> Result<Json<Value>, Problem> {
+        let (mut bytes, mut pieces) = (0_u64, 0_u64);
+        while let Some(piece) = body.next().await {
+            bytes += piece?.len() as u64;
+            pieces += 1;
+        }
+        Ok(Json(json!({"bytes": bytes, "pieces": pieces})))
+    }
     let m = Module::new()
         .routes(
             Router::new()
                 .route("/upload", post(upload))
+                .route("/big", post(big))
+                .route("/export", get(export))
                 .route("/clip", get(clip))
                 .route("/ask/{what}", get(ask))
                 .route("/admin", post(|| async {}))
@@ -171,6 +196,38 @@ async fn child() {
         })
         .socket("flood", |_, s| async move { s.send(vec![7_u8; 5000]).await })
         .job("tidy", |cx, run| async move { cx.progress(&run, 0.5, "half").await })
+        .diagnose(|cx, r| async move {
+            use witty::host::{DiagnoseCheck, DiagnoseCheckStatus as S, DiagnoseReport};
+            let check = |id: &str, status| DiagnoseCheck { id: id.into(), title: id.to_uppercase(), status, detail: None };
+            match r.kind.as_str() {
+                "dvd" => {
+                    cx.task_progress(&r.task, 0.5, "Looking for VIDEO_TS").await?;
+                    let has = std::path::Path::new(&r.path).join("VIDEO_TS").is_dir();
+                    let summary = format!("{} {}", if has { "fine" } else { "no VIDEO_TS" }, serde_json::to_string(&r.options).unwrap());
+                    Ok(DiagnoseReport { summary, checks: vec![check("video-ts", if has { S::Ok } else { S::Fail })] })
+                }
+                // Says how it goes until it is stopped.
+                "slow" => loop {
+                    cx.task_progress(&r.task, 0.1, "Slow").await?;
+                    tokio::time::sleep(Duration::from_millis(100)).await;
+                },
+                // Says nothing, ever.
+                "quiet" => std::future::pending::<Result<DiagnoseReport, Problem>>().await,
+                "big" => {
+                    Ok(DiagnoseReport { summary: "Many".into(), checks: (0..501).map(|i| check(&format!("c{i}"), S::Warn)).collect() })
+                }
+                _ => Err(Problem::new(500, "WM3004", "It broke", "on purpose")),
+            }
+        })
+        .command("take", |cx, r| async move {
+            // A file a person uploaded for the page's action, read as it comes.
+            let mut u = cx.upload(&r).await?;
+            let mut n = 0;
+            while let Some(piece) = u.next().await {
+                n += piece?.len();
+            }
+            Ok(witty::Answer::message(format!("{} {} {n}", u.name, u.content_type), "success"))
+        })
         .check("up", |_| async {
             Ok(witty::module::CheckResult { ok: false, detail: Some("nothing answered".into()), fix: Some("Start it.".into()) })
         })
@@ -181,6 +238,49 @@ async fn child() {
             cx.host().put_store("removed", &Default::default(), &StorePut { value: e.data }).await.map(drop)
         });
     let _ = m.run().await;
+}
+
+/// What byte `i` of an export is: a pattern a test can check anywhere without keeping it.
+fn byte_at(i: u64) -> u8 {
+    (i % 251) as u8
+}
+
+/// The pattern from byte 0, a little over 1 MiB, so any piece of up to 1 MiB is a slice of it.
+fn pattern() -> &'static [u8] {
+    static P: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
+    P.get_or_init(|| (0..(1 << 20) + 251).map(byte_at).collect())
+}
+
+/// An export of `size` bytes, made a piece at a time as it is sent and never held whole, that
+/// answers a Range as a file does.
+async fn export(witty::web::Query(q): witty::web::Query<BTreeMap<String, u64>>, h: axum::http::HeaderMap) -> axum::response::Response {
+    use axum::http::{StatusCode, header};
+    let size = q.get("size").copied().unwrap_or(0);
+    let asked = h.get(header::RANGE).and_then(|r| r.to_str().ok()).and_then(|r| r.strip_prefix("bytes=")).and_then(|r| {
+        let (a, b) = r.split_once('-')?;
+        Some((a.parse::<u64>().ok()?, b.parse::<u64>().ok().unwrap_or(u64::MAX)))
+    });
+    let mut r =
+        axum::response::Response::builder().header(header::ACCEPT_RANGES, "bytes").header(header::CONTENT_TYPE, "application/octet-stream");
+    let (from, to) = match asked {
+        Some((a, _)) if a >= size => {
+            return r.status(416).header(header::CONTENT_RANGE, format!("bytes */{size}")).body(Body::empty()).unwrap();
+        }
+        Some((a, b)) => {
+            let b = b.min(size - 1);
+            r = r.status(StatusCode::PARTIAL_CONTENT).header(header::CONTENT_RANGE, format!("bytes {a}-{b}/{size}"));
+            (a, b + 1)
+        }
+        None => (0, size),
+    };
+    let pieces = futures_util::stream::unfold(from, move |at| async move {
+        (at < to).then(|| {
+            let n = (to - at).min(1 << 20);
+            let start = (at % 251) as usize;
+            (Ok::<_, std::io::Error>(axum::body::Bytes::copy_from_slice(&pattern()[start..start + n as usize])), at + n)
+        })
+    });
+    r.header(header::CONTENT_LENGTH, to - from).body(Body::from_stream(pieces)).unwrap()
 }
 
 fn mine(values: Value) -> PersonSettings {
@@ -198,7 +298,7 @@ fn start_with(more: Value, files: &[(&str, String)], change: impl FnOnce(&mut Op
         |id: &str, auth: &str, more: &str| format!(r#"{{"operationId":"{id}","x-witty-auth":"{auth}",{more}"responses":{{"204":{{}}}}}}"#);
     let param = r#""parameters":[{"name":"what","in":"path","required":true,"schema":{"type":"string"}}],"#;
     let routes = format!(
-        r#"{{"openapi":"3.1.0","info":{{"title":"T","version":"1"}},"paths":{{"/ask/{{what}}":{{"get":{}}},"/admin":{{"post":{}}},"/file":{{"get":{}}},"/echo":{{"get":{}}},"/room/{{id}}":{{"get":{}}},"/flood":{{"get":{}}},"/peer/{{id}}":{{"get":{}}},"/clip":{{"get":{}}},"/upload":{{"post":{}}}}}}}"#,
+        r#"{{"openapi":"3.1.0","info":{{"title":"T","version":"1"}},"paths":{{"/ask/{{what}}":{{"get":{}}},"/admin":{{"post":{}}},"/file":{{"get":{}}},"/echo":{{"get":{}}},"/room/{{id}}":{{"get":{}}},"/flood":{{"get":{}}},"/peer/{{id}}":{{"get":{}}},"/clip":{{"get":{}}},"/upload":{{"post":{}}},"/big":{{"post":{}}},"/export":{{"get":{}}}}}}}"#,
         op("ask", "user", param),
         op("admin", "admin", ""),
         op("file", "ticket", ""),
@@ -215,7 +315,13 @@ fn start_with(more: Value, files: &[(&str, String)], change: impl FnOnce(&mut Op
             "upload",
             "user",
             r#""requestBody":{"content":{"application/octet-stream":{"schema":{"type":"string","format":"binary"}}}},"x-witty-max-body":1000,"#
-        )
+        ),
+        op(
+            "big",
+            "user",
+            r#""requestBody":{"content":{"application/octet-stream":{"schema":{"type":"string","format":"binary"}}}},"x-witty-body":"stream","#
+        ),
+        op("export", "user", r#""parameters":[{"name":"size","in":"query","required":true,"schema":{"type":"integer"}}],"#)
     );
     let ask = |c: &str| json!({"capability": c, "why": "The test needs it.", "optional": c == "secrets"});
     let all =
@@ -241,6 +347,12 @@ fn start_with(more: Value, files: &[(&str, String)], change: impl FnOnce(&mut Op
         routes["paths"]["/nat"] = json!({"get": {"operationId": "nat", "x-witty-auth": "user", "x-witty-socket": true, "x-witty-process": "helper", "responses": {"204": {}}}});
     }
     let routes = routes.to_string();
+    // "+permissions" are added to the test's own; anything else replaces what is there.
+    let mut more = more.as_object().unwrap().clone();
+    if let Some(Value::Array(extra)) = more.remove("+permissions") {
+        m["permissions"].as_array_mut().unwrap().extend(extra);
+    }
+    m.as_object_mut().unwrap().extend(more);
     if native {
         m["native"] = json!("native.json");
         m["permissions"].as_array_mut().unwrap().push(ask("native.run"));
@@ -287,6 +399,8 @@ async fn the_host_api() {
     let (_d, h) = start(json!({}), |o| o.refuse = vec!["secrets".into(), "store".into()]);
     let (admin, sam) = (0, 1);
     assert_eq!(ask(&h, sam, "hello").await.1["module"], "test");
+    // The process knows its module's id, and where the server serves its routes.
+    assert_eq!(ask(&h, sam, "module-id").await.1, json!(["test", "test", "/api/v2/modules/test", "test"]));
     let (_, items) = ask(&h, sam, "items").await;
     assert_eq!((items["items"].as_array().unwrap().len(), &items["next"]), (2, &json!("2")));
     assert_eq!(ask(&h, admin, "users").await.1["users"].as_array().unwrap().len(), 3);
@@ -1434,6 +1548,196 @@ async fn a_binary_body_is_streamed_to_the_module_up_to_the_routes_limit() {
     let routes = h.routes().unwrap();
     assert_eq!(witty_hostkit::routes::max_body(routes.named("upload").unwrap()), 1000);
     assert_eq!(witty_hostkit::routes::max_body(routes.named("ask").unwrap()), 1 << 20);
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_streamed_body_has_no_cap() {
+    let (_d, h) = start(json!({}), |_| {});
+    // 3 GiB, made in 1 MiB pieces as they are sent, and never held whole, by the test or the host.
+    static PIECE: [u8; 1 << 20] = [9; 1 << 20];
+    const PIECES: u64 = 3 << 10;
+    let pieces = futures_util::stream::iter((0..PIECES).map(|_| Ok::<_, std::io::Error>(axum::body::Bytes::from_static(&PIECE))));
+    let r = Request::post("/big").header("content-type", "application/octet-stream").body(Body::from_stream(pieces)).unwrap();
+    let a = h.request(people().get(1), r).await.unwrap();
+    assert_eq!(a.status(), 200);
+    let v: Value = serde_json::from_slice(&to_bytes(a.into_body(), 1 << 16).await.unwrap()).unwrap();
+    assert_eq!(v["bytes"].as_u64(), Some(PIECES << 20), "{v}");
+    assert!(v["pieces"].as_u64().unwrap() > 1, "it came in pieces: {v}");
+    // One that says its length is never refused for it: there is no cap to refuse it by.
+    let said = Request::post("/big").header("content-length", 5_000_000_000_u64).body(Body::empty()).unwrap();
+    assert!(witty_hostkit::routes::limit(h.routes().unwrap().named("big").unwrap(), said).is_ok());
+    assert!(h.routes().unwrap().named("big").unwrap().body_stream);
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_route_answer_is_streamed_with_its_range() {
+    let (_d, h) = start(json!({}), |_| {});
+    // 64 MiB through the host, a range in the middle of it.
+    let size: u64 = 64 << 20;
+    let (from, to) = (size / 2 - 1000, size / 2 + 3_000_000);
+    let r = Request::get(format!("/export?size={size}")).header("range", format!("bytes={from}-{to}")).body(Body::empty()).unwrap();
+    let a = h.request(people().get(1), r).await.unwrap();
+    assert_eq!(a.status(), 206);
+    assert_eq!(a.headers()["content-range"], format!("bytes {from}-{to}/{size}"));
+    assert_eq!(a.headers()["content-length"], (to - from + 1).to_string());
+    assert_eq!(a.headers()["content-type"], "application/octet-stream");
+    let got = to_bytes(a.into_body(), 4 << 20).await.unwrap();
+    assert!(got.iter().enumerate().all(|(i, b)| *b == byte_at(from + i as u64)), "the bytes of the range");
+    // The whole, as it comes, with its length.
+    let r = Request::get(format!("/export?size={size}")).body(Body::empty()).unwrap();
+    let a = h.request(people().get(1), r).await.unwrap();
+    assert_eq!((a.status().as_u16(), a.headers()["content-length"].to_str().unwrap()), (200, size.to_string().as_str()));
+    assert_eq!(to_bytes(a.into_body(), usize::MAX).await.unwrap().len() as u64, size);
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_save_streams_a_route_to_disk_with_no_cap_and_resumes() {
+    use std::io::{Read, Seek, SeekFrom};
+    let (d, h) = start(json!({}), |_| {});
+    let sam = people()[1].clone();
+    let none = BTreeMap::new();
+    // 3 GiB, written as it comes.
+    let size: u64 = 3 << 30;
+    let to = d.path().join("saved.bin");
+    let query = BTreeMap::from([("size".to_owned(), size.to_string())]);
+    assert_eq!(h.save(Some(&sam), "export", &none, &query, &to).await.unwrap(), size);
+    assert_eq!(std::fs::metadata(&to).unwrap().len(), size);
+    let mut f = std::fs::File::open(&to).unwrap();
+    for at in [0, 1 << 20, size / 2 + 7, size - 3] {
+        let mut b = [0; 3];
+        f.seek(SeekFrom::Start(at)).unwrap();
+        f.read_exact(&mut b).unwrap();
+        assert_eq!(b, [byte_at(at), byte_at(at + 1), byte_at(at + 2)], "at {at}");
+    }
+    drop(f);
+    std::fs::remove_file(&to).unwrap();
+    // A save that stopped goes on where it was, with a Range.
+    let small = BTreeMap::from([("size".to_owned(), "5000000".to_owned())]);
+    let part: Vec<u8> = (0..1_234_567).map(byte_at).collect();
+    std::fs::write(&to, &part).unwrap();
+    assert_eq!(h.save(Some(&sam), "export", &none, &small, &to).await.unwrap(), 5_000_000);
+    let all = std::fs::read(&to).unwrap();
+    assert!(all.len() == 5_000_000 && all.iter().enumerate().all(|(i, b)| *b == byte_at(i as u64)));
+    // One that is whole already stays as it is.
+    assert_eq!(h.save(Some(&sam), "export", &none, &small, &to).await.unwrap(), 5_000_000);
+    // Only from a GET route, for someone who may call it.
+    assert_eq!(h.save(Some(&sam), "big", &none, &none, &to).await.unwrap_err().status, 400);
+    assert_eq!(h.save(Some(&sam), "nope", &none, &none, &to).await.unwrap_err().status, 404);
+    assert_eq!(h.save(None, "export", &none, &small, &to).await.unwrap_err().status, 401);
+    h.stop().await;
+}
+
+// ---- Diagnose
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_diagnose_reports_stops_when_cancelled_and_fails_when_it_goes_quiet() {
+    use witty::host::{DiagnoseCheckStatus, TaskPatch, TaskPatchState};
+    use witty_host::{Durations, TaskState};
+    let why = "The test needs it.";
+    let kinds: Vec<Value> = ["slow", "quiet", "bad", "big"].iter().map(|k| json!({"name": k, "title": k})).collect();
+    let mut all = vec![json!({"name": "dvd", "title": "DVD folder", "markers": ["VIDEO_TS"]})];
+    all.extend(kinds);
+    let more = json!({"+permissions": [{"capability": "diagnose", "why": why}],
+        "events": {"subscribe": ["user.deleted", "task.cancelled"], "emit": [{"type": "done", "schema": "done.json"}]},
+        "extends": {"diagnose": {"kinds": all}}});
+    let (d, h) = start(more, |o| o.durations = Durations { diagnose_stall: Duration::from_secs(2), ..Durations::default() });
+    let _running = h.process("").unwrap().acquire().await.unwrap();
+
+    // A report, with the path and options the module was given.
+    let disc = d.path().join("disc");
+    std::fs::create_dir_all(disc.join("VIDEO_TS")).unwrap();
+    let r = h.diagnose("dvd", &disc, json!({"deep": true})).await.unwrap();
+    assert_eq!(r.summary, r#"fine {"deep":true}"#);
+    assert_eq!((r.checks.len(), r.checks[0].status), (1, DiagnoseCheckStatus::Ok));
+    let t = h.tasks().into_iter().last().unwrap();
+    assert_eq!((t.state, t.diagnose, t.progress, t.title.as_str()), (TaskState::Done, true, Some(0.5), "Diagnose: DVD folder"));
+    let r = h.diagnose("dvd", d.path(), Value::Null).await.unwrap();
+    assert_eq!((r.summary.as_str(), r.checks[0].status), ("no VIDEO_TS {}", DiagnoseCheckStatus::Fail));
+    // A failure, a report with more than 500 checks, and a kind the manifest doesn't have.
+    let p = h.diagnose("bad", d.path(), Value::Null).await.unwrap_err();
+    assert!(p.status == 502 && p.detail.contains("on purpose"), "{p:?}");
+    let p = h.diagnose("big", d.path(), Value::Null).await.unwrap_err();
+    assert!(p.status == 502 && p.detail.contains("500"), "{p:?}");
+    assert_eq!(h.diagnose("nope", d.path(), Value::Null).await.unwrap_err().status, 404);
+
+    // Cancelled: the module stops, and ends the task as cancelled within 10 seconds.
+    let slow = h.start_diagnose("slow", d.path(), Value::Null).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    // A diagnose ends done only with its report.
+    let done = TaskPatch { state: Some(TaskPatchState::Done), ..Default::default() };
+    assert_eq!(h.client(None).patch_task(&slow, &done).await.unwrap_err().status, 400);
+    h.cancel_task(&slow).unwrap();
+    let t = h.wait_task(&slow, Duration::from_secs(10)).await.unwrap();
+    assert_eq!(t.state, TaskState::Cancelled, "{t:?}");
+    assert!(!t.stalled);
+
+    // Quiet for longer than the host waits: failed with WM4060, and a later patch is 409.
+    let quiet = h.start_diagnose("quiet", d.path(), Value::Null).await.unwrap();
+    let t = h.wait_task(&quiet, Duration::from_secs(10)).await.unwrap();
+    assert!(t.state == TaskState::Failed && t.stalled && t.result.as_deref().is_some_and(|r| r.contains("WM4060")), "{t:?}");
+    let late = TaskPatch { progress: Some(0.9), ..Default::default() };
+    let p = h.client(None).patch_task(&quiet, &late).await.unwrap_err();
+    assert_eq!((p.status, p.code.as_str()), (409, "WM4060"));
+    let p = h.diagnose("quiet", d.path(), Value::Null).await.unwrap_err();
+    assert_eq!((p.status, p.code.as_str()), (504, "WM4060"));
+    h.stop().await;
+}
+
+// ---- Uploads
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_upload_is_read_only_by_the_module_its_command_got_it_and_only_for_a_while() {
+    use witty_host::Durations;
+    let (_d, h) = start(json!({}), |o| {
+        o.durations = Durations { upload_after_answer: Duration::from_secs(2), upload_most: Duration::from_secs(8), ..Durations::default() }
+    });
+    let sam = 1;
+    let bytes: Vec<u8> = (0..300_000_u32).map(|i| (i % 253) as u8).collect();
+    let id = h.upload(bytes.clone(), "C:\\Users\\sam/clips/Bóat\u{7}trip.mp4", "video/mp4");
+    // Not before a command of the module got it.
+    assert_eq!(ask(&h, sam, &format!("upload-{id}")).await.1["code"], "WM4001");
+    // The command reads it as it comes, with its sanitised name and its type.
+    let a = h.upload_command(people().get(sam), "take", "clips", &id).await.unwrap();
+    assert_eq!(serde_json::to_value(&a).unwrap()["message"], "Bóattrip.mp4 video/mp4 300000");
+    // And the module may read it after the command answered: the whole, with its length,
+    let (status, v) = ask(&h, sam, &format!("upload-{id}")).await;
+    assert_eq!(
+        (status, v["name"].as_str(), v["type"].as_str(), v["length"].as_u64()),
+        (200, Some("Bóattrip.mp4"), Some("video/mp4"), Some(300_000))
+    );
+    assert_eq!(serde_json::from_value::<Vec<u8>>(v["bytes"].clone()).unwrap(), bytes);
+    // or a range of it.
+    let v = ask(&h, sam, &format!("upload-{id}~1000~1999")).await.1;
+    assert_eq!(
+        (v["length"].as_u64(), serde_json::from_value::<Vec<u8>>(v["bytes"].clone()).unwrap()),
+        (Some(1000), bytes[1000..2000].to_vec())
+    );
+    let v = ask(&h, sam, &format!("upload-{id}~299990~x")).await.1;
+    assert_eq!(serde_json::from_value::<Vec<u8>>(v["bytes"].clone()).unwrap(), bytes[299_990..].to_vec());
+    assert_eq!(ask(&h, sam, &format!("upload-{id}~400000~x")).await.0, 416);
+    // The name header, as the module gets it from the host itself.
+    let r = h.client(None).read_upload(&id, Default::default()).await.unwrap();
+    assert_eq!(r.headers()["witty-upload-name"], "B%C3%B3attrip.mp4");
+    assert_eq!(r.headers()["content-type"], "video/mp4");
+    // Another module may not, and it looks the same as one that isn't there.
+    let other = h.client_as_module("other", &[]);
+    assert_eq!(other.upload(&id).await.unwrap_err().code, "WM4001");
+    assert_eq!(other.upload(&id).await.unwrap_err().status, 404);
+    assert_eq!(h.client(None).upload("upload-nope").await.unwrap_err().code, "WM4001");
+    // A while after the command answered, it is gone.
+    tokio::time::sleep(Duration::from_millis(2500)).await;
+    assert_eq!(ask(&h, sam, &format!("upload-{id}")).await.1["code"], "WM4001");
+    // And never more than its most after it came, however lately a command answered. (The host's
+    // clock is moved on for the wait before the command.)
+    let late = h.upload(b"late".to_vec(), "late.txt", "text/plain");
+    h.advance(Duration::from_secs(7));
+    h.upload_command(people().get(sam), "take", "clips", &late).await.unwrap();
+    assert_eq!(ask(&h, sam, &format!("upload-{late}")).await.0, 200);
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    assert_eq!(ask(&h, sam, &format!("upload-{late}")).await.1["code"], "WM4001", "8 s after it came, 1.5 s after the answer");
     h.stop().await;
 }
 

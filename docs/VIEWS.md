@@ -31,15 +31,16 @@ const witty = await connect()
 
 ## Saving a file the view made
 
-A view's frame is sandboxed without downloads, so `<a download>` does nothing in it. A view that makes a file (an export, a report, an image) hands it to the host: `await witty.save({ name, type, data })` answers `{ saved }`.
+A view's frame is sandboxed without downloads, so `<a download>` does nothing in it. A view that makes a file (an export, a report, an image) hands it to the host: `await witty.save({ name, type, data })` answers `{ saved }`. A file that is too big to hand over, or that the module makes, comes from a route instead: `await witty.save({ name, type, operationId, path?, query? })` names a GET route of the module's own, and the host downloads it straight to disk.
 
 - `name` is a file name with no folder: 1 to 120 characters, none of `/ \ : * ? " < > |` or a control character, and not `.` or `..`.
 - `type` is a media type such as `text/csv; charset=utf-8` or `image/png`.
 - `data` is text, an `ArrayBuffer` (transferred, so the view no longer has it) or a `Blob`: **at most 64 MB**, and for text, 64 MB of what it is written out as (UTF-8, in the schema as the JSON string). The bridge refuses more before it sends anything, and a host refuses it too. A host that checks messages against the schema describes bytes as `{ "byteLength": n }` (the schema's `binary`), since JSON can't hold them.
 - The host puts the file where the person chooses, or downloads it under that name, and answers `{ saved: true }`. A person who says no gets `{ saved: false }`. A refused file is an error naming what is wrong.
 - The view can't read the file again, and the host never opens it.
+- **From a route** (`operationId`, with its `path` and `query`, and no `data`): the host asks the route for the person looking and writes its answer to disk as it comes, with **no size cap** and in constant memory, so a file of several GB is fine. Where the route answers `Range` (206 with `Content-Range`), a download that stopped goes on where it was. Give `data` or `operationId`, not both.
 
-WittyStudio downloads the file itself and says what it saved under the view.
+WittyStudio downloads the file itself and says what it saved under the view; a route's file is downloaded by the browser as it comes. In tests, `WittyHost::save(person, operation, path, query, to)` streams a route to a file, resuming with `Range` when the file has bytes already.
 
 ## Bytes in an answer
 
@@ -151,9 +152,9 @@ A route whose request body is bytes says so, with a limit:
   "requestBody": { "content": { "application/octet-stream": { "schema": { "type": "string", "format": "binary" } } } }, "responses": { "204": {} } } }
 ```
 
-- `x-witty-max-body` is a number of bytes from 1 to 4294967296 (4 GB); `witty check` says WM1021 for any other. A raw body needs it. A route with a JSON body that says none takes 1 MB. A body is JSON or `application/octet-stream`; nothing else is a body.
+- `x-witty-max-body` is a number of bytes from 1 to 4294967296 (4 GB); `witty check` says WM1021 for any other. A raw body needs it, or `"x-witty-body": "stream"` in its place for one with **no cap** (an upload of a whole disc, say): not both. A route with a JSON body that says none takes 1 MB. A body is JSON or `application/octet-stream`; nothing else is a body, and only bytes can be a stream.
 - The host holds the request to it: one that says (`Content-Length`) it is longer is refused at once (413, WM5011); one that goes on past it is cut off while it streams, so the module's read fails.
-- The host **streams** it to the module, never whole. In the module the handler takes `witty::web::Body` and reads `body.into_data_stream()` piece by piece, as with `axum`.
+- The host **streams** it to the module, never whole, and in constant memory however long it is. In the module the handler takes `witty::web::BodyStream` and reads `body.next().await` piece by piece (or `witty::web::Body`, as with `axum`).
 - In the view, `witty.call('putClip', { path: { id: 4 }, body: arrayBuffer })` takes an `ArrayBuffer` (transferred, so the view no longer has it) or a `Blob` as `body`.
 
 ## Pictures of the server

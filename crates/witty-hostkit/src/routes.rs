@@ -129,8 +129,12 @@ pub fn max_body(op: &Op) -> u64 {
 
 /// Holds a request's body to what the route takes. One that says it is longer is refused at
 /// once; one that goes on past it is cut off, so the module's read fails. The body is not read
-/// here: it goes on as a stream.
+/// here: it goes on as a stream. A route that says `x-witty-body: stream` takes any length, so its
+/// body goes on as it is.
 pub fn limit(op: &Op, r: Request<Body>) -> Result<Request<Body>, Problem> {
+    if op.body_stream {
+        return Ok(r);
+    }
     let max = max_body(op);
     let said = r.headers().get(header::CONTENT_LENGTH).and_then(|v| v.to_str().ok()).and_then(|v| v.parse::<u64>().ok());
     if said.is_some_and(|n| n > max) {

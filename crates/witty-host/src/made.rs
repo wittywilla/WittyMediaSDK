@@ -165,7 +165,7 @@ pub fn detail(item: &Item) -> ItemDetail {
                 main_title: Some(1),
                 chapters: Some(12),
                 encrypted: false,
-                titles: vec![DiscTitle { index: 1, duration: 6000.0 }, DiscTitle { index: 2, duration: 540.0 }],
+                titles: vec![DiscTitle { id: 1, duration: 6000.0 }, DiscTitle { id: 2, duration: 540.0 }],
             });
             d.runtime = Some(6000.0);
         }

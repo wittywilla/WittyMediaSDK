@@ -124,6 +124,14 @@ Run one of the module's declared checks.
 
 Answers 200: `CheckResult`.
 
+## diagnose
+
+`POST /v1/diagnose`
+
+Start diagnosing a folder or file an administrator picked, as one of the kinds the manifest's extends.diagnose lists.
+
+Takes `DiagnoseRequest`. Answers 202: nothing.
+
 ## scanIdentify
 
 `POST /v1/scan/identify`

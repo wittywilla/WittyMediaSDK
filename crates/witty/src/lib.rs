@@ -49,7 +49,7 @@ pub use server::{Module, boxed};
 pub use sockets::{HostSockets, Message, Sender, Socket};
 pub use witty_api::wire::{Boot, MAX_MESSAGE, Opened, env, headers};
 pub use witty_api::{
-    Problem, Timestamp,
+    Problem, Timestamp, Upload,
     host::{self, HostClient, events},
     module, rt, socket,
 };
@@ -60,15 +60,28 @@ pub use witty_screens::{Action, Answer, Node};
 
 /// What a module's routes are made of: the parts of `axum` they need.
 pub mod web {
-    pub use crate::body::{Json, Query};
+    pub use crate::body::{BodyStream, Json, Query};
     pub use axum::{
         Router,
-        body::Body,
+        body::{Body, Bytes},
         extract::{Path, State, ws},
         http::{HeaderMap, StatusCode, header},
         response::{IntoResponse, Response},
         routing::{delete, get, patch, post, put},
     };
+}
+
+/// The module's id, as its manifest says: what the host gives in `WITTY_MODULE`. Empty when the
+/// program wasn't started by a host.
+pub fn module_id() -> &'static str {
+    static ID: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    ID.get_or_init(|| std::env::var(env::MODULE).unwrap_or_default())
+}
+
+/// Where the server serves the module's own routes: `/api/v2/modules/<id>`, with no `/` at the end.
+/// A route `/hello` of the routes document is `{routes_base()}/hello` to an app or a view.
+pub fn routes_base() -> String {
+    format!("/api/v2/modules/{}", module_id())
 }
 
 /// The module's data folder, which it has with the `data` capability.

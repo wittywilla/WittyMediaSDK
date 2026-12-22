@@ -1091,12 +1091,11 @@
       "additionalProperties": false
     },
     "saveParams": {
-      "description": "Saves a file the view made, for the person looking: a view's frame can't download anything itself. The host asks the person where to put it, or downloads it under this name. The host answers {saved: true}, or {saved: false} when the person said no. data is text or bytes (an ArrayBuffer or a Blob), at most 64 MB: for text, 64 MB of what it is written out as.",
+      "description": "Saves a file for the person looking: a view's frame can't download anything itself. The host asks the person where to put it, or downloads it under this name. The host answers {saved: true}, or {saved: false} when the person said no. The file is either data the view hands over, text or bytes (an ArrayBuffer or a Blob) of at most 64 MB (for text, 64 MB of what it is written out as), or a GET route of the module's own (operationId, with path and query), which the host streams to disk with no size cap and in constant memory, resuming with Range where the route answers it. Give data or operationId, not both.",
       "type": "object",
       "required": [
         "name",
-        "type",
-        "data"
+        "type"
       ],
       "properties": {
         "name": {
@@ -1121,8 +1120,70 @@
               "$ref": "#/$defs/binary"
             }
           ]
+        },
+        "operationId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_.]{0,63}$",
+          "description": "A GET route of the module's own that answers the file's bytes, for the person looking, with no size cap. The host streams it to disk as it comes."
+        },
+        "path": {
+          "type": "object",
+          "additionalProperties": {
+            "type": [
+              "string",
+              "integer"
+            ]
+          },
+          "description": "The route's path parameters. With operationId."
+        },
+        "query": {
+          "type": "object",
+          "additionalProperties": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          },
+          "description": "Its query. With operationId."
         }
       },
+      "oneOf": [
+        {
+          "required": [
+            "data"
+          ],
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "operationId"
+                ]
+              },
+              {
+                "required": [
+                  "path"
+                ]
+              },
+              {
+                "required": [
+                  "query"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "required": [
+            "operationId"
+          ],
+          "not": {
+            "required": [
+              "data"
+            ]
+          }
+        }
+      ],
       "additionalProperties": false
     },
     "viewParams": {

@@ -38,7 +38,8 @@
         "tasks",
         "native.userLibrary",
         "files.writeBeside",
-        "media.read.direct"
+        "media.read.direct",
+        "diagnose"
       ]
     }
   },
@@ -241,6 +242,12 @@
       "name": "media.read.direct",
       "risk": "high",
       "summary": "For a helper process only: ask for the path of an item's file or folder, and open it directly, read-only, with a native library such as a disc reader. Opt-in: an administrator has to grant it.",
+      "since": "7.0"
+    },
+    {
+      "name": "diagnose",
+      "risk": "medium",
+      "summary": "Look at a folder or file an administrator picks for a diagnose, read-only and for that task only, and report what it finds on the Tasks page.",
       "since": "7.0"
     }
   ]

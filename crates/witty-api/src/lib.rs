@@ -16,6 +16,8 @@ pub mod module;
 pub mod rt;
 mod settings;
 pub mod socket;
+mod uploads;
 pub mod wire;
 
 pub use rt::{Caller, Operation, Problem, Timestamp};
+pub use uploads::{NAME_HEADER as UPLOAD_NAME_HEADER, Upload};

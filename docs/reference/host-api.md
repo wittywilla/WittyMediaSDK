@@ -861,13 +861,25 @@ Takes `TaskNew`. Answers 201: `TaskMade`.
 
 Change a task: its progress, its line of detail, or end it.
 
-Needs the capability `tasks`.
+Needs the capability `tasks` or `diagnose`.
 
 | Parameter | In | Required | |
 | --- | --- | --- | --- |
 | `id` | path | yes |  |
 
 Takes `TaskPatch`. Answers 204: nothing.
+
+## readUpload
+
+`GET /v1/uploads/{id}`
+
+Read a file a person uploaded for one of this module's page commands. Supports Range.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `id` | path | yes |  |
+
+Answers 200: a stream of bytes.
 
 ## Events
 
@@ -888,4 +900,4 @@ Takes `TaskPatch`. Answers 204: nothing.
 | `transcode.ended` | `TranscodeEnded` | A recording ended: done when the stream ended, stopped when the module ended it, or encrypted, unreachable, disk or refused. Words only, never an address or a path. |
 | `wake.due` | `WakeDue` | A wake the module set with putWake is due. The host started the process that gets this. |
 | `activity.changed` | `PlayingNow` | The server went from nobody playing to someone playing, or back. Sent only on those two crossings, so a module that rests a long job while people watch costs nothing when idle. Needs no capability: it says how many, never who or what. |
-| `task.cancelled` | `TaskCancelled` | An administrator cancelled a task of this module from the Tasks page. The module stops the work, and must still end the task with patchTask (done or failed). Needs the capability tasks to subscribe. |
+| `task.cancelled` | `TaskCancelled` | An administrator cancelled a task of this module from the Tasks page, or a diagnose the host made. The module stops the work, and must still end the task with patchTask: state cancelled (or done or failed), within 10 seconds for a diagnose. Needs the capability tasks or diagnose to subscribe. |

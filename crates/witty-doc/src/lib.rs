@@ -186,6 +186,10 @@ pub struct Op {
     /// host decides how much it takes.
     pub stream_body: bool,
     /// The status of a good answer, or the first of them.
+    /// The raw body is a stream with no cap (`x-witty-body: stream`): the host passes it on as it
+    /// comes, however long it is, and the module reads it piece by piece.
+    pub body_stream: bool,
+    /// The status of a good answer.
     pub status: u16,
     /// Every status a good answer may have. More than one only for an operation that says
     /// `x-witty-chosen-status`, whose answers all have the same shape and whose host picks one.
@@ -419,6 +423,18 @@ fn operation(o: &Value, method: &str, path: &str, names: &BTreeSet<&str>) -> Res
     if !upload.is_empty() && max_body.is_none() && !stream_body {
         return Err("a raw body needs x-witty-max-body".into());
     }
+
+    let body_stream = match o.get("x-witty-body") {
+        None => false,
+        Some(v) if v == "stream" && raw_body => true,
+        Some(_) => return Err("x-witty-body is \"stream\", for a body of bytes (application/octet-stream)".into()),
+    };
+    if body_stream && o.get("x-witty-max-body").is_some() {
+        return Err("a body is x-witty-body stream (no cap) or has x-witty-max-body, not both".into());
+    }
+    if !upload.is_empty() && max_body.is_none() && !body_stream {
+        return Err("a raw body needs x-witty-max-body, or x-witty-body: stream for one with no cap".into());
+    }
     let chosen = o["x-witty-chosen-status"] == true;
     let (mut statuses, mut answer, mut stream) = (Vec::<u16>::new(), None, false);
     let mut shapes = Vec::new();
@@ -467,7 +483,7 @@ fn operation(o: &Value, method: &str, path: &str, names: &BTreeSet<&str>) -> Res
         stream,
         raw_body,
         max_body,
-        stream_body,
+        stream_body, body_stream,
         status,
         statuses,
         ext,
@@ -585,6 +601,16 @@ mod tests {
         let mixed = put(r#""x-witty-max-body":5,"#)
             .replace(r#"{"application/octet-stream""#, r#"{"application/json":{},"application/octet-stream""#);
         assert!(Doc::load(&mixed).is_err(), "bytes and JSON together aren't supported");
+        // A stream has no cap, and says so in place of one.
+        let d = Doc::load(&put(r#""x-witty-body":"stream","#)).unwrap();
+        assert!(d.ops[0].raw_body && d.ops[0].body_stream && d.ops[0].max_body.is_none());
+        assert!(Doc::load(&put(r#""x-witty-body":"stream","x-witty-max-body":5,"#)).unwrap_err().contains("not both"));
+        assert!(Doc::load(&put(r#""x-witty-body":"buffer","#)).unwrap_err().contains("x-witty-body"));
+        let json = put(r#""x-witty-body":"stream","#).replace(
+            r#""application/octet-stream":{"schema":{"type":"string"}}"#,
+            r##""application/json":{"schema":{"$ref":"#/components/schemas/A"}}"##,
+        );
+        assert!(Doc::load(&json).unwrap_err().contains("x-witty-body"), "a JSON body is never a stream");
     }
 
     #[test]

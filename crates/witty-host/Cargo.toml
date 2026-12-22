@@ -22,7 +22,7 @@ md-5.workspace = true
 sha2.workspace = true
 sysinfo = { workspace = true, features = ["disk"] }
 tempfile.workspace = true
-tokio = { workspace = true, features = ["rt-multi-thread","macros","time","net","sync"] }
+tokio = { workspace = true, features = ["rt-multi-thread","macros","time","net","sync","fs","io-util"] }
 witty-api.workspace = true
 witty-diag.workspace = true
 witty-doc.workspace = true

@@ -2587,12 +2587,12 @@
       "patch": {
         "operationId": "patchTask",
         "summary": "Change a task: its progress, its line of detail, or end it.",
-        "description": "Only the fields given change. state done or failed ends the task, and result is the line the Tasks page keeps to show how it ended. A task that has ended, or one that isn't this module's, is 404 with WM4001, so a module can't learn another's tasks. Success is 204.",
+        "description": "Only the fields given change. state done, failed or cancelled ends the task, and result is the line the Tasks page keeps to show how it ended. A task that has ended, or one that isn't this module's, is 404 with WM4001, so a module can't learn another's tasks. A diagnose task (extends.diagnose) the host made is the module's to patch with the capability diagnose; it ends with {state: done, report}, or cancelled after task.cancelled. One that has had no patch for 60 seconds is failed by the host with WM4060, and a later patch of it is 409 with WM4060. Success is 204.",
         "x-witty-since": "7.0",
         "tags": [
           "jobs"
         ],
-        "x-witty-capability": "tasks",
+        "x-witty-capability": "tasks|diagnose",
         "parameters": [
           {
             "name": "id",
@@ -2810,6 +2810,43 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/EncoderList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/v1/uploads/{id}": {
+      "get": {
+        "operationId": "readUpload",
+        "summary": "Read a file a person uploaded for one of this module's page commands. Supports Range.",
+        "description": "An app uploads a file to the server for an action of a module's page (POST /api/v2/uploads?action=<screen>/<name>, at most the action's maxMb, which the server enforces as it takes the file in), and the server runs the module's command with params.upload set to the upload's id. Holding that id from its own command is the grant, so this needs no capability. Only the module whose command received the id may read it: for any other module, and for an id that is unknown or has expired, the answer is 404 with WM4001, so a module can't learn what others were sent. It can be read until 10 minutes after the command answered, and never more than 1 hour after the upload; then the host deletes it. The body is streamed, with Content-Type (what the app said the file is), Content-Length and Accept-Ranges: bytes. A Range of bytes=a-b, bytes=a- or bytes=-n is answered with 206 and Content-Range, and one that can't be satisfied with 416. The header witty-upload-name carries the file's original name, sanitised: no folders, no control characters, at most 255 characters, percent-encoded as UTF-8 where it isn't plain ASCII.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "media"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file, streamed, with witty-upload-name.",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "contentMediaType": "application/octet-stream"
                 }
               }
             }
@@ -3337,10 +3374,10 @@
     "task.cancelled": {
       "post": {
         "operationId": "on_task_cancelled",
-        "summary": "An administrator cancelled a task of this module from the Tasks page. The module stops the work, and must still end the task with patchTask (done or failed). Needs the capability tasks to subscribe.",
+        "summary": "An administrator cancelled a task of this module from the Tasks page, or a diagnose the host made. The module stops the work, and must still end the task with patchTask: state cancelled (or done or failed), within 10 seconds for a diagnose. Needs the capability tasks or diagnose to subscribe.",
         "x-witty-since": "7.0",
         "x-witty-event": "task.cancelled",
-        "x-witty-capability": "tasks",
+        "x-witty-capability": "tasks|diagnose",
         "requestBody": {
           "required": true,
           "content": {
@@ -3856,6 +3893,15 @@
             "type": "number",
             "description": "Seconds into the input."
           },
+          "length": {
+            "type": "number",
+            "description": "How many seconds to play from start (or from 0), more than 0: the stream stops there. With item, input or media. The host ends the playlist at the cut with #EXT-X-ENDLIST, so a player sees the end there. Not with live, playout, stream, feature, route or still."
+          },
+          "copyVideo": {
+            "type": "boolean",
+            "default": false,
+            "description": "Copy the video stream as it is and make only the audio and container anew, when the client can play the source's video codec; the host falls back to a full transcode when it can't (or the stream needs burned-in subtitles, deinterlacing, a smaller maxHeight or an angle cut that can't be copied)."
+          },
           "playout": {
             "type": "array",
             "items": {
@@ -3926,8 +3972,8 @@
           "title": {
             "type": "integer",
             "format": "int64",
-            "description": "The title of a disc item to play: its index in the item's detail, disc.titles. With item; 400 when the item has no disc detail or no such title.",
-            "minimum": 1
+            "description": "The title of a disc item to play: the id of one of disc.titles in the item's detail, the module's stable title id (DVD title number, Blu-ray playlist number; 0 = main), never a position in the list. With item; 400 when the item has no disc detail or no title with that id.",
+            "minimum": 0
           }
         },
         "additionalProperties": false,
@@ -5852,7 +5898,7 @@
           "mainTitle": {
             "type": "integer",
             "format": "int64",
-            "description": "The number of the title that is the film."
+            "description": "The id of the title that is the film (disc.titles[].id)."
           },
           "chapters": {
             "type": "integer",
@@ -5876,15 +5922,15 @@
           "format",
           "encrypted"
         ],
-        "description": "What a disc item is."
+        "description": "What a disc item is. The server fills it from the titles answer of the module providing the disc.playback feature: each title's n is its id here, and main is the main title. Modules don't report it at scan time."
       },
       "DiscTitle": {
         "type": "object",
         "properties": {
-          "index": {
+          "id": {
             "type": "integer",
             "format": "int64",
-            "description": "The title's number on the disc."
+            "description": "The module's stable title id (DVD title number, Blu-ray playlist number; 0 = main); never a position. The ids needn't be 0 to n in order. TranscodeRequest.title and PlayoutEntry.title name a title by it."
           },
           "duration": {
             "type": "number",
@@ -5893,7 +5939,7 @@
         },
         "additionalProperties": false,
         "required": [
-          "index",
+          "id",
           "duration"
         ],
         "description": "One title of a disc."
@@ -6129,8 +6175,8 @@
           "title": {
             "type": "integer",
             "format": "int64",
-            "description": "The title of a disc item to play, as in the transcode request's title.",
-            "minimum": 1
+            "description": "The title of a disc item to play: the id of one of disc.titles in the item's detail, the module's stable title id (DVD title number, Blu-ray playlist number; 0 = main), never a position in the list, as in the transcode request's title. 400 when the item has no title with that id.",
+            "minimum": 0
           }
         },
         "additionalProperties": false,
@@ -7267,14 +7313,19 @@
             "enum": [
               "running",
               "done",
-              "failed"
+              "failed",
+              "cancelled"
             ],
-            "description": "done or failed ends the task, and it can't be changed afterwards."
+            "description": "done, failed or cancelled ends the task, and it can't be changed afterwards. cancelled is the answer to task.cancelled: the module stopped the work an administrator cancelled."
           },
           "result": {
             "type": "string",
             "maxLength": 200,
             "description": "How it ended, in a line, for the Tasks page."
+          },
+          "report": {
+            "$ref": "#/components/schemas/DiagnoseReport",
+            "description": "What a diagnose found (extends.diagnose), given with state done on the task the host made for it. Only for such a task: on any other it is 400 with WM3002."
           }
         },
         "additionalProperties": false,
@@ -7364,6 +7415,67 @@
           "encoders"
         ],
         "description": "The encoders of getEncoders."
+      },
+      "DiagnoseReport": {
+        "type": "object",
+        "properties": {
+          "summary": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "What was found, in a line."
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiagnoseCheck"
+            },
+            "maxItems": 500,
+            "description": "Each thing looked at, in the order to show them. At most 500."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "summary",
+          "checks"
+        ],
+        "description": "What a diagnose of a folder or file found, for an administrator: a line, and each check with how it went."
+      },
+      "DiagnoseCheck": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9.-]{0,63}$",
+            "description": "The check's id, the same for the same check on every run."
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "description": "What was looked at."
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "warn",
+              "fail"
+            ],
+            "description": "How it went."
+          },
+          "detail": {
+            "type": "string",
+            "maxLength": 1000,
+            "description": "More about it: what is wrong and what to do."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "title",
+          "status"
+        ],
+        "description": "One check of a diagnose."
       }
     },
     "responses": {

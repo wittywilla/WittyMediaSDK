@@ -434,7 +434,7 @@ function views() {
       : el('label', {}, 'What it is given (JSON, at most 16 KB), by the page that places it', text),
     el('div', { className: 'stage' }, f),
     el('section', { id: 'closed' }),
-    el('p', { id: 'saved', className: 'quiet', role: 'status' }, saved ? `${saved.view} saved ${saved.name} (${saved.size} bytes, ${saved.type})` : ''),
+    el('p', { id: 'saved', className: 'quiet', role: 'status' }, saved ? `${saved.view} saved ${saved.name} (${typeof saved.size === 'number' ? `${saved.size} bytes` : saved.size}, ${saved.type})` : ''),
   ]
 }
 
@@ -561,6 +561,20 @@ function bridge(f, name) {
     },
     save: (p) => {
       // The same limits as witty-schemas' saveParams, which a host checks too.
+      if (p.operationId !== undefined) {
+        // A route of the module's own: the browser downloads it as it comes, with no size cap.
+        if (p.data !== undefined) throw new Failed('A host refuses this file: give data or operationId, not both')
+        if (!/^[^/\\:*?"<>|\u0000-\u001f]{1,120}$/.test(p.name) || p.name === '.' || p.name === '..') throw new Failed('A host refuses this file: the name has to be a file name with no folder, at most 120 characters')
+        const q = new URLSearchParams({ person, operation: p.operationId, path: JSON.stringify(p.path ?? {}), query: JSON.stringify(p.query ?? {}), name: p.name })
+        saved = { view: name, name: p.name, type: p.type, size: 'streamed' }
+        const a = el('a', { href: `/api/save?${q}`, download: p.name })
+        a.style.display = 'none'
+        document.body.append(a)
+        a.click()
+        a.remove()
+        toast(`It saves ${p.name} from ${p.operationId}`)
+        return { saved: true }
+      }
       const text = typeof p.data === 'string'
       const size = text ? new TextEncoder().encode(p.data).length : (p.data?.byteLength ?? p.data?.size)
       const why = !/^[^/\\:*?"<>|\u0000-\u001f]{1,120}$/.test(p.name) || p.name === '.' || p.name === '..' ? 'the name has to be a file name with no folder, at most 120 characters'

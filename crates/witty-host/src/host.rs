@@ -167,6 +167,56 @@ pub struct State {
     /// When each job that has an `after` runs next, by its id, on the host's clock.
     #[serde(skip)]
     pub job_next: BTreeMap<String, Instant>,
+    /// The files people uploaded for page commands ([`WittyHost::upload`](crate::WittyHost::upload)).
+    #[serde(skip)]
+    pub uploads: Vec<Upload>,
+    /// Counts the ids of uploads.
+    #[serde(skip)]
+    pub next_upload: u64,
+    /// How long things are kept, from [`Options::durations`](crate::Options::durations).
+    #[serde(skip)]
+    pub durations: crate::Durations,
+}
+
+/// A file a person uploaded for a page command.
+#[derive(Debug, Clone)]
+pub struct Upload {
+    /// Its id, which the command gets in `params.upload`.
+    pub id: String,
+    /// Its original name, sanitised.
+    pub name: String,
+    /// What the app said it is.
+    pub content_type: String,
+    /// What is in it.
+    pub bytes: axum::body::Bytes,
+    /// When it came, by the host's clock.
+    pub at: Instant,
+    /// The module whose command got it: the only one that may read it.
+    pub module: Option<String>,
+    /// When that command answered, by the host's clock.
+    pub answered: Option<Instant>,
+}
+
+/// An uploaded file's name as a module gets it: no folders, no control characters, at most 255
+/// characters, and never empty.
+pub fn upload_name(name: &str) -> String {
+    let last = name.rsplit(['/', '\\']).next().unwrap_or_default();
+    let clean: String = last.chars().filter(|c| !c.is_control()).take(255).collect();
+    let clean = clean.trim();
+    if clean.is_empty() || clean == "." || clean == ".." { "upload".into() } else { clean.into() }
+}
+
+/// The name as the header carries it: percent-encoded as UTF-8 where it isn't plain ASCII, and `%`.
+fn name_header(name: &str) -> String {
+    let mut out = String::new();
+    for b in name.bytes() {
+        if b.is_ascii_graphic() && b != b'%' || b == b' ' {
+            out.push(char::from(b));
+        } else {
+            out += &format!("%{b:02X}");
+        }
+    }
+    out
 }
 
 /// The most tasks a module may have open at once.
@@ -196,6 +246,8 @@ pub enum TaskState {
     Done,
     /// It ended badly, or the module stopped.
     Failed,
+    /// The module stopped it when it was cancelled.
+    Cancelled,
 }
 
 /// A task a module shows on the server's Tasks page.
@@ -219,6 +271,39 @@ pub struct Task {
     pub state: TaskState,
     /// A line on how it ended.
     pub result: Option<String>,
+    /// The host made it for a diagnose (`extends.diagnose`), for the module to end with a report.
+    pub diagnose: bool,
+    /// What the diagnose found, given with state done.
+    pub report: Option<DiagnoseReport>,
+    /// The host failed it with WM4060: it had no patch for too long, or didn't stop when cancelled.
+    pub stalled: bool,
+    /// When it was last patched (or made), by the host's clock.
+    pub last: Instant,
+    /// When it was cancelled, by the host's clock.
+    pub cancelled_at: Option<Instant>,
+}
+
+/// The most checks a diagnose report may have.
+pub const MOST_CHECKS: usize = 500;
+
+/// Checks a diagnose report against its schema's limits.
+fn report_fits(r: &DiagnoseReport) -> Result<(), Problem> {
+    let bad = |why: String| Err(Problem::mismatch(format!("report: {why}")));
+    if !(1..=200).contains(&r.summary.chars().count()) {
+        return bad("summary is 1 to 200 characters".into());
+    }
+    if r.checks.len() > MOST_CHECKS {
+        return bad(format!("{} checks, and it holds at most {MOST_CHECKS}", r.checks.len()));
+    }
+    for (i, c) in r.checks.iter().enumerate() {
+        let id = c.id.len() <= 64
+            && c.id.starts_with(|x: char| x.is_ascii_lowercase() || x.is_ascii_digit())
+            && c.id.chars().all(|x| x.is_ascii_lowercase() || x.is_ascii_digit() || x == '.' || x == '-');
+        if !id || !(1..=120).contains(&c.title.chars().count()) || c.detail.as_ref().is_some_and(|d| d.chars().count() > 1000) {
+            return bad(format!("checks[{i}]: an id of a-z, 0-9, . and -, a title of 1 to 120 characters, a detail of at most 1000"));
+        }
+    }
+    Ok(())
 }
 
 /// A picture an identified file named in `artwork`, which the host took in as its item's picture.
@@ -347,6 +432,7 @@ impl State {
         s.discs = o.discs.iter().cloned().collect();
         s.playing = o.playing;
         s.logo_consent = o.logo_consent;
+        s.durations = o.durations;
         s.identified = o.identified.iter().cloned().collect();
         s.described = o.described.iter().cloned().collect();
         s.admin_pictures = o.admin_pictures.iter().cloned().collect();
@@ -442,6 +528,46 @@ impl State {
     /// Moves the clock on.
     pub fn advance(&mut self, by: Duration) {
         self.skew += by;
+    }
+
+    /// Keeps an uploaded file, and gives its id.
+    pub fn add_upload(&mut self, bytes: Vec<u8>, name: &str, content_type: &str) -> String {
+        self.forget_old_uploads();
+        self.next_upload += 1;
+        let id = format!("upload-{}-{}", self.next_upload, &witty_hostkit::secret()[..8]);
+        let (name, content_type) = (upload_name(name), content_type.to_owned());
+        self.uploads.push(Upload { id: id.clone(), name, content_type, bytes: bytes.into(), at: self.now(), module: None, answered: None });
+        id
+    }
+
+    /// Gives an upload to a module's command: from now only that module may read it.
+    pub fn give_upload(&mut self, id: &str, module: &str) {
+        if let Some(u) = self.uploads.iter_mut().find(|u| u.id == id && u.module.as_deref().is_none_or(|m| m == module)) {
+            u.module = Some(module.to_owned());
+        }
+    }
+
+    /// Says the command an upload was given to answered: it may be read for a while longer.
+    pub fn upload_answered(&mut self, id: &str) {
+        let now = self.now();
+        if let Some(u) = self.uploads.iter_mut().find(|u| u.id == id) {
+            u.answered = Some(now);
+        }
+    }
+
+    /// Deletes the uploads whose time is over.
+    fn forget_old_uploads(&mut self) {
+        let (now, d) = (self.now(), self.durations);
+        self.uploads.retain(|u| {
+            now.saturating_duration_since(u.at) <= d.upload_most
+                && u.answered.is_none_or(|a| now.saturating_duration_since(a) <= d.upload_after_answer)
+        });
+    }
+
+    /// An upload a module may read: one its command was given, whose time isn't over.
+    pub fn upload(&mut self, id: &str, module: &str) -> Option<Upload> {
+        self.forget_old_uploads();
+        self.uploads.iter().find(|u| u.id == id && u.module.as_deref() == Some(module)).cloned()
     }
 
     /// Records a file the host sends to scanIdentify: the module may read it for ten minutes.
@@ -576,6 +702,7 @@ impl State {
         }
         self.next_task += 1;
         let id = format!("task-{}", self.next_task);
+        let last = self.now();
         self.tasks.push(Task {
             id: id.clone(),
             module: module.into(),
@@ -586,8 +713,53 @@ impl State {
             progress: None,
             state: TaskState::Running,
             result: None,
+            diagnose: false,
+            report: None,
+            stalled: false,
+            last,
+            cancelled_at: None,
         });
         Ok(id)
+    }
+
+    /// Makes the task of a diagnose, which the module may cancel and ends with a report.
+    pub fn begin_diagnose(&mut self, module: &str, process: &str, title: &str) -> Result<String, Problem> {
+        let title: String = title.chars().take(80).collect();
+        let id = self.create_task(module, process, &TaskNew { title, detail: None, cancellable: Some(true) })?;
+        if let Some(t) = self.tasks.iter_mut().find(|t| t.id == id) {
+            t.diagnose = true;
+        }
+        Ok(id)
+    }
+
+    /// Fails the diagnose tasks that went quiet (no patch within [`Durations::diagnose_stall`]) or
+    /// didn't stop when cancelled (within [`Durations::diagnose_cancel`]), with WM4060.
+    ///
+    /// [`Durations::diagnose_stall`]: crate::Durations::diagnose_stall
+    /// [`Durations::diagnose_cancel`]: crate::Durations::diagnose_cancel
+    pub fn stall(&mut self) {
+        let (now, d) = (self.now(), self.durations);
+        for t in self.tasks.iter_mut().filter(|t| t.diagnose && t.state == TaskState::Running) {
+            let quiet = now.saturating_duration_since(t.last) > d.diagnose_stall;
+            let deaf = t.cancelled_at.is_some_and(|c| now.saturating_duration_since(c) > d.diagnose_cancel);
+            if quiet || deaf {
+                t.state = TaskState::Failed;
+                t.stalled = true;
+                t.result = Some(if deaf {
+                    format!("WM4060: it didn't stop within {:?} of being cancelled", d.diagnose_cancel)
+                } else {
+                    format!("WM4060: nothing was heard of it for {:?}", d.diagnose_stall)
+                });
+            }
+        }
+    }
+
+    /// Notes that a diagnose task was cancelled: the module has a while to end it.
+    pub fn cancelling(&mut self, id: &str) {
+        let now = self.now();
+        if let Some(t) = self.tasks.iter_mut().find(|t| t.id == id && t.diagnose) {
+            t.cancelled_at = Some(now);
+        }
     }
 
     /// Changes a task of a module that is still running. One that has ended, or that another module
@@ -599,14 +771,30 @@ impl State {
         if b.detail.as_ref().is_some_and(|d| d.chars().count() > 200) || b.result.as_ref().is_some_and(|d| d.chars().count() > 200) {
             return Err(Problem::mismatch("detail and result are at most 200 characters"));
         }
+        self.stall();
+        let now = self.now();
+        if self.tasks.iter().any(|t| t.id == id && t.module == module && t.stalled) {
+            return Err(Problem::new(409, "WM4060", "A diagnose went quiet", format!("the host failed the task {id:?} already"))
+                .fix("Report progress with patchTask at least every minute, and stop within 10 seconds of task.cancelled."));
+        }
         let t = self.tasks.iter_mut().find(|t| t.id == id && t.module == module && t.state == TaskState::Running);
         let t = t.ok_or_else(|| missing("task", id))?;
+        match (&b.report, t.diagnose, b.state) {
+            (Some(_), false, _) => return Err(Problem::mismatch("report is for the task of a diagnose only")),
+            (Some(_), true, s) if s != Some(TaskPatchState::Done) => return Err(Problem::mismatch("report comes with state done")),
+            (None, true, Some(TaskPatchState::Done)) => return Err(Problem::mismatch("a diagnose ends done with its report")),
+            (Some(r), ..) => report_fits(r)?,
+            _ => {}
+        }
         t.progress = b.progress.or(t.progress);
         t.detail = b.detail.clone().or_else(|| t.detail.take());
         t.result = b.result.clone().or_else(|| t.result.take());
+        t.report = b.report.clone().or_else(|| t.report.take());
+        t.last = now;
         match b.state {
             Some(TaskPatchState::Done) => t.state = TaskState::Done,
             Some(TaskPatchState::Failed) => t.state = TaskState::Failed,
+            Some(TaskPatchState::Cancelled) => t.state = TaskState::Cancelled,
             Some(TaskPatchState::Running) | None => {}
         }
         Ok(())
@@ -1286,6 +1474,17 @@ impl HostApi for Api {
         Ok((StatusCode::PARTIAL_CONTENT, [kind, range], all[from..=last].to_vec()).into_response())
     }
 
+    async fn read_upload(&self, c: Claims, headers: HeaderMap, id: String) -> Result<Response, Problem> {
+        let h = self.0.get().ok_or_else(gone)?;
+        // Another module's, an unknown one and one whose time is over all look the same.
+        let u = h.state().upload(&id, &c.module).ok_or_else(|| missing("upload", &id))?;
+        let mut a = streamed(&headers, u.bytes, &u.content_type);
+        if let Ok(v) = header::HeaderValue::from_str(&name_header(&u.name)) {
+            a.headers_mut().insert(witty_api::UPLOAD_NAME_HEADER, v);
+        }
+        Ok(a)
+    }
+
     async fn get_picture(&self, _: Claims, _: HeaderMap, id: String) -> Result<Response, Problem> {
         let h = self.0.get().ok_or_else(gone)?;
         let (kind, bytes) = h.state().picture(&id).ok_or_else(|| missing("picture", &id))?;
@@ -1330,9 +1529,10 @@ impl HostApi for Api {
                 s.recordings.insert(id.clone(), feature);
                 Ok(TranscodeStream { session: Some(id), url: to })
             }
-            transcode::Made::Session { live, titles, hls } => {
+            transcode::Made::Session { live, titles, hls, length, copy_video } => {
                 let limits = transcode::Limits { max_height: b.max_height, max_kbps: None };
-                s.streams.insert(id.clone(), transcode::Stream { last: Instant::now(), live, titles, hls, limits, feature });
+                s.streams
+                    .insert(id.clone(), transcode::Stream { last: Instant::now(), live, titles, hls, limits, feature, length, copy_video });
                 Ok(TranscodeStream { url: format!("/api/v2/playbacks/{id}/index.m3u8"), session: Some(id) })
             }
         }
@@ -1782,6 +1982,32 @@ impl HostApi for Api {
         };
         Ok(Tools { tools: asked.iter().filter_map(|p| p.strip_prefix("tool:")).filter_map(find).collect() })
     }
+}
+
+/// Answers with a part of a file, or all of it: with its type, length and range.
+fn streamed(h: &HeaderMap, all: axum::body::Bytes, kind: &str) -> Response {
+    let len = all.len();
+    let mut r = Response::builder().header(header::ACCEPT_RANGES, "bytes").header(header::CONTENT_TYPE, kind);
+    let (from, to) = match h.get(header::RANGE).and_then(|v| v.to_str().ok()).and_then(|v| v.strip_prefix("bytes=")) {
+        None => (0, len),
+        Some(range) => {
+            let (a, b) = range.split_once('-').unwrap_or((range, ""));
+            let fits = match (a.parse::<usize>(), b.parse::<usize>()) {
+                (Ok(a), Ok(b)) if a <= b && a < len => Some((a, b.min(len - 1))),
+                (Ok(a), Err(_)) if b.is_empty() && a < len => Some((a, len - 1)),
+                (Err(_), Ok(n)) if a.is_empty() && n > 0 && len > 0 => Some((len.saturating_sub(n), len - 1)),
+                _ => None,
+            };
+            let Some((a, b)) = fits else {
+                let r = r.status(StatusCode::RANGE_NOT_SATISFIABLE).header(header::CONTENT_RANGE, format!("bytes */{len}"));
+                return r.body(axum::body::Body::empty()).unwrap_or_default();
+            };
+            r = r.status(StatusCode::PARTIAL_CONTENT).header(header::CONTENT_RANGE, format!("bytes {a}-{b}/{len}"));
+            (a, b + 1)
+        }
+    };
+    // The host keeps an upload in memory; the module gets it as a stream all the same.
+    r.header(header::CONTENT_LENGTH, to - from).body(axum::body::Body::from(all.slice(from..to))).unwrap_or_default()
 }
 
 /// Answers with a part of a file, or all of it.

@@ -19,6 +19,8 @@ pub mod env {
     pub const MODULE_SOCKET: &str = "WITTY_MODULE_SOCKET";
     /// Which of the manifest's processes it is.
     pub const PROCESS: &str = "WITTY_PROCESS";
+    /// The module's id, as its manifest says.
+    pub const MODULE: &str = "WITTY_MODULE";
     /// The module's data folder, with the `data` capability.
     pub const DATA: &str = "WITTY_DATA";
     /// The module's native folder, with the `native.run` capability: the only folder whose files

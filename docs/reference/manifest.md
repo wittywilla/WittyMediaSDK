@@ -212,6 +212,7 @@ What happens when a person picks an entry: a call to one of the module's operati
 | `jobs` | list of object | no |  |
 | `scan` | object | no |  |
 | `checks` | list of object | no | Questions an administrator's diagnostics ask the module, such as whether its sources answer. |
+| `diagnose` | object | no | Folders or files an administrator may have the module look at and report on, such as a disc copied to a folder or a disc image: the server offers it in its diagnostics for each kind, makes a task, and sends POST /v1/diagnose of the module API (Module::diagnose). The module needs the capability diagnose, which gives read-only access to the path picked for that task only, and subscribes to task.cancelled to stop when the administrator cancels. |
 | `players` | list of object | no |  |
 | `readers` | list of object | no |  |
 | `setup` | list of object | no |  |
@@ -281,6 +282,23 @@ In `checks`:
 | `id` | [localId](#localid) | yes |  |
 | `label` | [label](#label) | yes |  |
 | `process` | string | yes | The process that answers it. |
+
+In `diagnose`:
+
+| Field | Type | Required | |
+| --- | --- | --- | --- |
+| `process` | string | no | The process that answers it; the main one when left out. |
+| `kinds` | list of object | yes | What may be picked, 1 to 32 kinds, each named once. |
+| `options` | string | no | A JSON Schema file of the choices an administrator makes for a diagnose, in the form of the settings schema: an object with properties. They come in DiagnoseRequest.options. |
+
+In `kinds`:
+
+| Field | Type | Required | |
+| --- | --- | --- | --- |
+| `name` | [localId](#localid) | yes |  |
+| `title` | [label](#label) | yes |  |
+| `markers` | list of string | no | Names of folders or files, such as VIDEO_TS or BDMV, at least one of which a picked folder has directly inside it to be this kind. Plain names: no / or \, not . or .. |
+| `extensions` | list of string | no | File name endings of a picked file of this kind, such as .iso: a dot and 1 to 10 lower case letters or digits. |
 
 In `players`:
 
