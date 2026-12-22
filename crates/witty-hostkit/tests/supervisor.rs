@@ -155,6 +155,7 @@ fn run_as(how: &str, always: bool, change: impl FnOnce(&mut Policy), helper: Opt
         helper,
         sandbox: None,
         token: Arc::new(|| ("t".into(), Timestamp::now() + Duration::from_secs(900))),
+        log_topics: Arc::new(Vec::new),
         log: Arc::new(move |line| l.lock().unwrap().push(line)),
         changed: Arc::new(move |(state, _)| s.lock().unwrap().push(state)),
     };

@@ -1494,7 +1494,7 @@
           }
         },
         "logTopics": {
-          "description": "The log topics the module writes, each with the label an administrator's log filter shows. A log line, one JSON object on standard error with level and message, names its topic in topic; one that isn't listed here is a field like any other.",
+          "description": "The log topics the module writes, each with the label an administrator's log filter shows. Each is off until an administrator turns it on, and the module is told which are on (logTopics when a process starts, then setLogTopics). A log line, one JSON object on standard error with level and message, names its topic in topic; one that isn't listed here is a field like any other.",
           "type": "array",
           "maxItems": 8,
           "items": {

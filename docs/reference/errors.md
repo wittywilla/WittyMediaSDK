@@ -976,6 +976,12 @@ What to do: Write the file with putLibraryFile first, and name it by the same pa
 
 What to do: Report progress with patchTask (Cx::task_progress) at least every minute, and stop and patch {state: cancelled} within 10 seconds of task.cancelled. The witty runtime does the second by itself.
 
+## WM4061
+
+**This host doesn't offer that.** The host can't do this part of a transcode: mixing in a second sound (secondAudio), showing a second picture (secondVideo) or mapping high dynamic range (hdr). It says so, and never leaves the part out in silence.
+
+What to do: Ask again without that part, and tell the person what is missing.
+
 ## WM5001
 
 **The process didn't start.** The program ended, or didn't answer that it was ready, before its time was up.

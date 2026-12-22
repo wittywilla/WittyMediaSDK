@@ -354,6 +354,35 @@
         "description": "Sent only when data.export is true, when an administrator asks for the module's data. The module goes on as usual meanwhile. Leave out secrets, and files that can be made again."
       }
     },
+    "/v1/log/topics": {
+      "put": {
+        "operationId": "setLogTopics",
+        "summary": "An administrator turned log topics on or off.",
+        "description": "Each running process hears it, with every topic that is on. What is on when a process starts is in the first line the host writes to it (logTopics). A line with a topic is written only while the topic is on; a warning or an error always is.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "lifecycle"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LogTopics"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/v1/jobs/{id}": {
       "post": {
         "operationId": "runJob",
@@ -1720,6 +1749,23 @@
         "required": [
           "worked"
         ]
+      },
+      "LogTopics": {
+        "type": "object",
+        "properties": {
+          "on": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The ids of declares.logTopics that are on. Every other is off."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "on"
+        ],
+        "description": "Which log topics are on."
       }
     },
     "responses": {

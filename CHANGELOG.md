@@ -9,7 +9,8 @@ What changed in WittyModule, newest first. What changed before it had a reposito
 - **Collections and limits:** `collections` lists only the ones an item is in itself, and another person's private one never. On a call for a person, items over their age limit are left out, and a rating the host doesn't know counts as over it.
 - **Backup, restore, export and removal:** `lifecycleBackedUp` and `lifecycleRestoring` join the lifecycle calls, and [the order of them all](docs/EXTENSION-POINTS.md#backup-restore-export-and-removal) is written down. `WittyHost` does each one, and what fails leaves the data as it was.
 - **Why a module can't do something now:** `witty::Failure` says it is busy (WM4053, with `retryAfter`), off (WM4054), not set up (WM4055) or lacks something (WM4056). A busy job runs again after the time it says, and an event waits.
-- **Log topics:** a log line names one of `declares.logTopics` in `topic`, with `witty::log`.
+- **Log topics:** a log line names one of `declares.logTopics` in `topic`, with `witty::log`. A module is told which are on when it starts and when that changes (`setLogTopics`).
+- **Pictures and discs:** `hdr` keeps high dynamic range or maps it to normal, and `secondAudio` and `secondVideo` add a disc's commentary or picture in picture. A host that can't says so (WM4061).
 - **`copyVideo` is answered for:** `videoCopied`, and `videoNotCopied` with the reason.
 - **Playing without a page:** an `extends.players` entry with `open: true` and the call `playOpen` play an item, a station or a live address in the app's own player, with next and previous, and where the person stopped. `changeSession` changes the title, subtitle and picture while it plays. `witty.play` takes `key`, and `title`, `subtitle` and `live` for a stream. (WM1090, WM4058)
 - **Picture hosts the owner chooses:** `views.<name>.imageSettings` names the settings whose https address a view may load pictures from. (WM1091, WM4057)

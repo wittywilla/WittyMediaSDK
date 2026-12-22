@@ -342,6 +342,12 @@ pub const CODES: &[Code] = &[
         explain: "An entry given to putLibraryItems names a file that this module didn't write into that library with putLibraryFile, or that it has taken away since.",
         fix: "Write the file with putLibraryFile first, and name it by the same path.",
     },
+    Code {
+        code: "WM4061",
+        title: "This host doesn't offer that",
+        explain: "The host can't do this part of a transcode: mixing in a second sound (secondAudio), showing a second picture (secondVideo) or mapping high dynamic range (hdr). It says so, and never leaves the part out in silence.",
+        fix: "Ask again without that part, and tell the person what is missing.",
+    },
 ];
 
 /// What to run.
@@ -417,6 +423,8 @@ pub struct Options {
     pub folders: Vec<FolderLibrary>,
     /// Collections of items and shows, made by [`collection`](Self::collection).
     pub collections: Vec<Collection>,
+    /// The host refuses what not every host can do with a picture, made by [`plain_pictures`](Self::plain_pictures).
+    pub plain_pictures: bool,
     /// What `getContainerEngine` answers, made by [`container_engine`](Self::container_engine).
     /// Without it the host looks for a real one on this computer.
     pub container_engine: Option<api::ContainerEngine>,
@@ -573,6 +581,7 @@ impl Options {
             folders: vec![],
             collections: vec![],
             container_engine: None,
+            plain_pictures: false,
             rescan_after: RESCAN_AFTER,
         }
     }
@@ -583,6 +592,14 @@ impl Options {
     pub fn collection(mut self, id: &str, name: &str, person: Option<&str>, members: &[&str]) -> Self {
         let members = members.iter().map(|m| (*m).to_owned()).collect();
         self.collections.push(Collection { id: id.into(), name: name.into(), person: person.map(str::to_owned), members });
+        self
+    }
+
+    /// Has the host refuse what not every host can do with a picture: `secondAudio`, `secondVideo` and
+    /// `hdr` normal (WM4061), for a module to see that it copes.
+    #[must_use]
+    pub fn plain_pictures(mut self) -> Self {
+        self.plain_pictures = true;
         self
     }
 
@@ -865,6 +882,7 @@ impl WittyHost {
         let record = Record::of(o.manifest.declares.log_topics.iter().map(|t| t.id.clone()).collect());
         let at = socket::address(run.path(), "host");
         let has_data = o.manifest.permission("data").is_some();
+        record.turn(state.log_topics.clone());
         let mut processes = BTreeMap::new();
         let mut events = BTreeMap::new();
         // The host, for what a process's change of state does to it; set once the host is made.
@@ -951,6 +969,10 @@ impl WittyHost {
                 helper,
                 sandbox: None,
                 token: Arc::new(move || s.mint(claims.clone(), token::PROCESS)),
+                log_topics: {
+                    let record = record.clone();
+                    Arc::new(move || record.topics_on())
+                },
                 log: Arc::new(move |line| log.0.log(&log.1, &line)),
                 changed: Arc::new(move |(state, why)| {
                     changed.0.add(Kind::State, &changed.1, json!({"state": state, "why": why}));
@@ -1431,6 +1453,50 @@ impl WittyHost {
     /// entry's that has one). Nothing if there is no such session.
     pub fn session_titles(&self, session: &str) -> Option<Vec<i64>> {
         self.state().streams.get(session).map(|s| s.titles.clone())
+    }
+
+    /// What a transcode session was asked to do with high dynamic range, if anything.
+    pub fn session_hdr(&self, session: &str) -> Option<api::TranscodeRequestHdr> {
+        self.state().streams.get(session).and_then(|s| s.hdr)
+    }
+
+    /// Whether a transcode session has a second sound, and a second picture. Nothing if there is no such
+    /// session.
+    pub fn session_seconds(&self, session: &str) -> Option<(bool, bool)> {
+        self.state().streams.get(session).map(|s| s.seconds)
+    }
+
+    /// Turns the module's log topics on: these, and no other. Every process that runs hears it
+    /// (setLogTopics), and one that starts later is told as it starts. A process that doesn't take the call
+    /// is said in the log, and its lines are filtered all the same.
+    ///
+    /// # Errors
+    /// A topic isn't one the manifest declares (400), or it can't be saved.
+    pub async fn set_log_topics(&self, on: &[&str]) -> Result<(), Problem> {
+        let declared = &self.manifest().declares.log_topics;
+        if let Some(t) = on.iter().find(|t| !declared.iter().any(|d| d.id == **t)) {
+            return Err(Problem::mismatch(format!("{t:?} isn't one of the module's log topics")));
+        }
+        let on: Vec<String> = declared.iter().map(|d| d.id.clone()).filter(|d| on.contains(&d.as_str())).collect();
+        {
+            let mut s = self.state();
+            s.log_topics = on.clone();
+            s.save()?;
+        }
+        // Set before anyone is told, so a process that starts meanwhile has it too.
+        self.0.record.turn(on.clone());
+        for (name, p) in self.processes().iter().filter(|(_, p)| matches!(p.state(), State::Running | State::Starting)) {
+            let told = async {
+                let within = Duration::from_secs(10);
+                let c = p.acquire().await?.client(&self.asked(None, name, within))?;
+                module::ModuleClient(c.0.within(within)).set_log_topics(&module::LogTopics { on: on.clone() }).await
+            };
+            if let Err(e) = told.await {
+                let line = json!({"level": "warn", "message": format!("it couldn't be told which log topics are on: {e}")});
+                self.0.record.log(name, &line.to_string());
+            }
+        }
+        Ok(())
     }
 
     /// The entries of a playout session whose credits are squeezed to announce what is next

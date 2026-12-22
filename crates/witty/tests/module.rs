@@ -82,7 +82,7 @@ async fn start(m: Module, lasts: Duration) -> Running {
     tokio::spawn(axum::serve(socket::Listener::bind(&h).unwrap(), host::router(Arc::new(Host(renewals.clone())), guard)).into_future());
     let (boot, booted) = oneshot::channel();
     let (end, ended) = oneshot::channel();
-    boot.send(Boot { token: "first".into(), expires: Timestamp::now() + lasts, secret: "s3cret".into() }).unwrap();
+    boot.send(Boot { token: "first".into(), expires: Timestamp::now() + lasts, secret: "s3cret".into(), log_topics: vec![] }).unwrap();
     let to = at.clone();
     let done = tokio::spawn(async move { m.serve(&h, &to, (booted, ended)).await });
     let http = Http::new(&at);

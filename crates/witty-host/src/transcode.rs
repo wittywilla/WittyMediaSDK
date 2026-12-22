@@ -13,7 +13,10 @@ use std::{
 };
 use witty_api::{
     Problem,
-    host::{PlayoutEntry, Slate, SlateNext, TranscodeLimits, TranscodeRequest, TranscodeRequestProfile as Profile},
+    host::{
+        DiscMedia, PlayoutEntry, Slate, SlateNext, TranscodeLimits, TranscodeRequest, TranscodeRequestHdr,
+        TranscodeRequestProfile as Profile,
+    },
 };
 use witty_doc::Op;
 use witty_hostkit::token::Claims;
@@ -61,6 +64,10 @@ pub struct Stream {
     pub copy_video: bool,
     /// The entries of the playout whose credits are squeezed to announce what is next.
     pub squeezes: Vec<Squeezed>,
+    /// What was asked for high dynamic range.
+    pub hdr: Option<TranscodeRequestHdr>,
+    /// Whether it has a second sound, and a second picture.
+    pub seconds: (bool, bool),
 }
 
 /// An entry of a playout list whose picture shrinks over the credits (`PlayoutEntry.squeeze`).
@@ -84,6 +91,10 @@ pub fn not_copied(b: &TranscodeRequest) -> Option<&'static str> {
         Some("the subtitles are burned into the picture")
     } else if b.angle.is_some_and(|a| a > 1) {
         Some("the angle can't be cut out of the stream without making it anew")
+    } else if b.hdr == Some(TranscodeRequestHdr::Normal) {
+        Some("mapping to the normal range changes the picture")
+    } else if b.second_video.is_some() {
+        Some("a second picture is drawn over it")
     } else if b.playout.iter().any(|e| e.slate.is_some() || e.squeeze.is_some()) {
         Some("the playout has pictures the host draws")
     } else {
@@ -181,6 +192,8 @@ pub enum Made {
         copy_video: Option<bool>,
         /// The entries whose credits are squeezed.
         squeezes: Vec<Squeezed>,
+        /// Whether a second sound and a second picture were asked for.
+        seconds: (bool, bool),
     },
     /// One picture.
     Still,
@@ -300,39 +313,88 @@ fn disc_title(s: &State, item: &str, title: i64, what: &str) -> Result<(), Probl
     }
 }
 
+/// Checks the ranges of a disc a request reads: the first's, and those of a second sound or picture, which
+/// are held to the same item's files in the same way.
 fn disc(s: &State, b: &TranscodeRequest) -> Result<(), Problem> {
     let (Some(m), Some(item)) = (&b.media, &b.item) else { return Err(mismatch("media needs item")) };
+    ranges(s, item, m, "media")?;
+    if let Some(m) = b.second_audio.as_ref().and_then(|a| a.media.as_ref()) {
+        ranges(s, item, m, "secondAudio.media")?;
+    }
+    if let Some(m) = b.second_video.as_ref().and_then(|v| v.media.as_ref()) {
+        ranges(s, item, m, "secondVideo.media")?;
+    }
+    Ok(())
+}
+
+/// Checks a second sound and a second picture, but for the ranges they read, and whether this host
+/// does what is asked of the picture.
+fn seconds(s: &State, b: &TranscodeRequest) -> Result<(), Problem> {
+    let not_offered = |what: &str| {
+        Err(Problem::new(501, "WM4061", "This host doesn't offer that", format!("this host can't do {what}"))
+            .fix("Ask again without it, and tell the person what is missing."))
+    };
+    if b.second_audio.is_some() || b.second_video.is_some() {
+        if b.media.is_none() || b.still == Some(true) {
+            return Err(mismatch("secondAudio and secondVideo go with media, and not with still"));
+        }
+        let late = |at: Option<f64>| at.is_some_and(|t| t < 0.0 || !t.is_finite());
+        if b.second_audio.as_ref().is_some_and(|a| a.audio < 1 || late(a.at) || a.gain.is_some_and(|g| !(-60.0..=12.0).contains(&g))) {
+            return Err(mismatch("secondAudio.audio is 1 or more, at 0 or more, and gain -60 to 12"));
+        }
+        if let Some(v) = &b.second_video {
+            let within = |n: f64| (0.0..=1.0).contains(&n);
+            // Three thirds may come to a hair more than 1.
+            let fits = within(v.x) && within(v.y) && within(v.width) && v.width > 0.0 && v.x + v.width <= 1.0 + 1e-9;
+            if v.video < 1 || late(v.at) || !fits {
+                return Err(mismatch("secondVideo.video is 1 or more, at 0 or more, and x, y and width lie within the first picture"));
+            }
+            if matches!(b.profile, Profile::AudioHls | Profile::AudioFile) {
+                return Err(mismatch("secondVideo needs a profile with a picture"));
+            }
+        }
+    }
+    match () {
+        () if !s.plain => Ok(()),
+        () if b.second_audio.is_some() => not_offered("secondAudio"),
+        () if b.second_video.is_some() => not_offered("secondVideo"),
+        () if b.hdr == Some(TranscodeRequestHdr::Normal) => not_offered("hdr normal"),
+        () => Ok(()),
+    }
+}
+
+fn ranges(s: &State, item: &str, m: &DiscMedia, what: &str) -> Result<(), Problem> {
     let i = s.item(item).ok_or_else(|| gone("item", item))?;
     if m.extents.len() > MOST_RANGES {
-        return Err(mismatch(format!("media.extents has more than {MOST_RANGES} ranges")));
+        return Err(mismatch(format!("{what}.extents has more than {MOST_RANGES} ranges")));
     }
     if !m.container.as_deref().is_none_or(|c| ["", "mpeg", "mpegts"].contains(&c))
         || !m.r#type.as_deref().is_none_or(|t| ["", "clip", "none"].contains(&t))
     {
-        return Err(mismatch("media.container is mpeg or mpegts, and media.type clip or none"));
+        return Err(mismatch(format!("{what}.container is mpeg or mpegts, and {what}.type clip or none")));
     }
     if !m.aspect.as_deref().is_none_or(|a| ["", "4:3", "16:9"].contains(&a)) {
-        return Err(mismatch("media.aspect is 4:3 or 16:9"));
+        return Err(mismatch(format!("{what}.aspect is 4:3 or 16:9")));
     }
     for f in &m.files {
-        relative(f, "media.files")?;
+        relative(f, &format!("{what}.files"))?;
         if !i.files.iter().any(|x| x.path == *f) {
             return Err(gone("file in the item", f));
         }
     }
     for (n, e) in m.extents.iter().enumerate() {
-        let &[file, offset, length] = e.as_slice() else { return Err(mismatch(format!("media.extents[{n}] is [file, offset, length]"))) };
+        let &[file, offset, length] = e.as_slice() else { return Err(mismatch(format!("{what}.extents[{n}] is [file, offset, length]"))) };
         let name = usize::try_from(file)
             .ok()
             .and_then(|f| m.files.get(f))
-            .ok_or_else(|| mismatch(format!("media.extents[{n}] names a file that media.files doesn't have")))?;
+            .ok_or_else(|| mismatch(format!("{what}.extents[{n}] names a file that {what}.files doesn't have")))?;
         if length < 0 || offset < -1 {
-            return Err(mismatch(format!("media.extents[{n}] has a negative length or offset (-1 is a range the disc doesn't record)")));
+            return Err(mismatch(format!("{what}.extents[{n}] has a negative length or offset (-1 is a range the disc doesn't record)")));
         }
         let size = i.files.iter().find(|x| x.path == *name).map_or(0, |x| x.size);
         // An offset of -1 is zeros the disc doesn't record: it isn't read from the file.
         if offset >= 0 && offset.checked_add(length).is_none_or(|end| end > size) {
-            return Err(mismatch(format!("media.extents[{n}] reaches past the end of {name} ({size} bytes)")));
+            return Err(mismatch(format!("{what}.extents[{n}] reaches past the end of {name} ({size} bytes)")));
         }
     }
     Ok(())
@@ -462,6 +524,7 @@ pub fn check(s: &State, m: &Manifest, routes: Option<&[Op]>, data: &Path, c: &Cl
         (None, Some(_)) => return Err(mismatch("title is a title of a disc item: it goes with item")),
         _ => {}
     }
+    seconds(s, b)?;
     if b.media.is_some() {
         disc(s, b)?;
     }
@@ -631,6 +694,7 @@ pub fn check(s: &State, m: &Manifest, routes: Option<&[Op]>, data: &Path, c: &Cl
                 length: b.length,
                 copy_video: b.copy_video.filter(|c| *c).map(|_| not_copied(b).is_none()),
                 squeezes: squeezes(s, &b.playout),
+                seconds: (b.second_audio.is_some(), b.second_video.is_some()),
             }
         }
     })

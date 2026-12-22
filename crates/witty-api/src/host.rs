@@ -328,9 +328,12 @@ pub struct TranscodeRequest {
     /// 4:3 or 16:9. Needs media.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub aspect: Option<String>,
-    /// The tallest picture to make, in pixels.
+    /// The tallest picture to make, in pixels, whatever the source: an item, a disc's media, a playout, a stream. The width follows the shape, and a picture that isn't taller stays as it is. changeTranscode changes it while it plays.
     #[serde(rename = "maxHeight", default, skip_serializing_if = "Option::is_none")]
     pub max_height: Option<i64>,
+    /// What to do with a picture in high dynamic range. keep passes it on as it is, for a screen that shows it. normal maps it to the normal range, so the video can't be copied. A picture in the normal range stays as it is either way. Left out, the host decides by what the player shows. A host that can't do what is asked refuses it (501, WM4061).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hdr: Option<TranscodeRequestHdr>,
     /// The angle of a multi-angle title, from 1.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub angle: Option<i64>,
@@ -355,6 +358,12 @@ pub struct TranscodeRequest {
     /// The title of a disc item to play: the id of one of disc.titles in the item's detail, the module's stable title id (DVD title number, Blu-ray playlist number; 0 = main), never a position in the list. With item; 400 when the item has no disc detail or no title with that id.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<i64>,
+    /// A second sound mixed into the first, such as a disc's commentary. Needs media, and not with still.
+    #[serde(rename = "secondAudio", default, skip_serializing_if = "Option::is_none")]
+    pub second_audio: Option<SecondAudio>,
+    /// A second picture shown over the first, such as a disc's picture in picture. Needs media and a profile with a picture, and not with still. The video can't be copied then.
+    #[serde(rename = "secondVideo", default, skip_serializing_if = "Option::is_none")]
+    pub second_video: Option<SecondVideo>,
 }
 
 /// A session the host runs, or a still. A session ends when it is deleted, or when nobody has asked for a segment of it for 60 seconds.
@@ -2297,6 +2306,41 @@ pub struct UserLimitsChanged {
     pub user: String,
 }
 
+/// A sound mixed into another. A host that can't refuses the request (501, WM4061): it never plays the first alone without saying so.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct SecondAudio {
+    /// Where it is read from, when that isn't the request's own media: ranges of the same item's files, checked as the first's are, with the host's encryption guard on every pack.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub media: Option<DiscMedia>,
+    /// Its stream id or PID.
+    pub audio: i64,
+    /// Seconds into the first at which it begins; 0 without it. It ends by itself, and the first goes on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<f64>,
+    /// How much louder it is made, in decibels; negative is quieter.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gain: Option<f64>,
+}
+
+/// A picture over another. It lies within the first: x and width together are at most 1. A host that can't refuses the request (501, WM4061): it never plays the first alone without saying so.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct SecondVideo {
+    /// Where it is read from, when that isn't the request's own media: ranges of the same item's files, checked as the first's are, with the host's encryption guard on every pack.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub media: Option<DiscMedia>,
+    /// Its stream id or PID.
+    pub video: i64,
+    /// Seconds into the first at which it begins; 0 without it. It ends by itself, and the first goes on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<f64>,
+    /// Its left edge, as a share of the first picture's width.
+    pub x: f64,
+    /// Its top edge, as a share of the first picture's height.
+    pub y: f64,
+    /// Its width, as a share of the first picture's; more than 0. Its height follows its shape.
+    pub width: f64,
+}
+
 /// One of these.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TranscodeRequestProfile {
@@ -2313,6 +2357,18 @@ pub enum TranscodeRequestProfile {
     /// `audio-file`
     #[serde(rename = "audio-file")]
     AudioFile,
+}
+
+/// One of these.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum TranscodeRequestHdr {
+    /// `keep`
+    #[default]
+    #[serde(rename = "keep")]
+    Keep,
+    /// `normal`
+    #[serde(rename = "normal")]
+    Normal,
 }
 
 /// One of these.

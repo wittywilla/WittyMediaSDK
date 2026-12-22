@@ -72,7 +72,12 @@ async fn child() {
                 .route("/pictures/{id}", get(|| async { "picture" }))
                 .route("/me", get(|| async { "me" })),
         )
-        .play(|_, ask| async move { playing(&ask) })
+        .play(|_, ask| async move {
+            witty::log("info", "scan", "a line of a topic");
+            witty::log("warn", "scan", "a warning of a topic");
+            witty::log("info", "", "a line of none");
+            playing(&ask)
+        })
         .job("later", |_: Cx, _| async { Err(Failure::Busy(Duration::from_secs(600)).into()) })
         .backup(|_| async {
             told("backup");
@@ -621,4 +626,92 @@ async fn only_the_module_that_started_a_transcode_session_hears_that_it_runs() {
     assert_eq!(refused(c.get_transcode("nope").await), (404, "WM4001".into()));
     c.end_transcode(&session).await.unwrap();
     assert_eq!(refused(c.get_transcode(&session).await), (404, "WM4001".into()));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_module_is_told_which_log_topics_are_on_and_its_lines_are_filtered_by_them() {
+    let (_d, h) = start(json!({}), |o| o);
+    let alex = people()[0].clone();
+    // What the last play wrote, once its last line is there.
+    let play = || async {
+        let from = h.record().since(0).last().map_or(0, |e| e.id);
+        h.open_play(&alex, &key("station/7"), None).await.unwrap();
+        let said = || -> Vec<(Value, String)> {
+            let all = h.record().since(from).into_iter().filter(|e| e.data["text"].as_str().is_some_and(|t| t.starts_with("a ")));
+            all.map(|e| (e.data["topic"].clone(), e.data["text"].as_str().unwrap().to_owned())).collect()
+        };
+        for _ in 0..500 {
+            if said().iter().any(|(_, t)| t == "a line of none") {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        said()
+    };
+    let warning = (json!("scan"), "a warning of a topic".to_owned());
+    let line = (json!("scan"), "a line of a topic".to_owned());
+    let none = (Value::Null, "a line of none".to_owned());
+    assert_eq!(play().await, [warning.clone(), none.clone()], "off until it is turned on");
+    h.set_log_topics(&["scan"]).await.unwrap();
+    assert_eq!(play().await, [line.clone(), warning.clone(), none.clone()], "the running process heard it");
+    h.process("").unwrap().stop().await;
+    h.process("").unwrap().resume().await;
+    assert_eq!(play().await, [line, warning.clone(), none.clone()], "and one that starts is told");
+    h.set_log_topics(&[]).await.unwrap();
+    assert_eq!(play().await, [warning, none]);
+    assert_eq!(refused(h.set_log_topics(&["nope"]).await).0, 400);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_second_sound_and_picture_are_held_to_the_items_files_too() {
+    let files = || vec![("disc/a.bin".to_owned(), vec![0; 4096]), ("disc/b.bin".to_owned(), vec![0; 2048])];
+    let disc = |o: Options| o.item_files("d", "101", "movie", "A disc", files());
+    let media = |file: &str, length: i64| json!({"type": "clip", "container": "mpegts", "files": [file], "extents": [[0, 0, length]], "video": 4113, "audio": 4352});
+    let ask = |more: Value| -> TranscodeRequest {
+        let mut v = json!({"item": "d", "profile": "auto", "media": media("disc/a.bin", 4096), "maxHeight": 480});
+        v.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        serde_json::from_value(v).unwrap()
+    };
+    let (_d, h) = start(json!({}), disc);
+    let c = h.client(None);
+    let sound = |m: Value| json!({"secondAudio": {"audio": 6656, "gain": -6, "media": m}});
+    let picture = |m: Value| json!({"secondVideo": {"video": 6912, "x": 0.6, "y": 0.05, "width": 0.35, "media": m}});
+    let mut both = sound(media("disc/b.bin", 2048));
+    both.as_object_mut().unwrap().extend(picture(media("disc/b.bin", 100)).as_object().unwrap().clone());
+    both["hdr"] = json!("normal");
+    both["copyVideo"] = json!(true);
+    let t = c.transcode(&ask(both)).await.unwrap();
+    let session = t.session.unwrap();
+    assert_eq!((h.session_seconds(&session), t.video_copied), (Some((true, true)), Some(false)));
+    assert_eq!(h.session_hdr(&session), Some(witty::host::TranscodeRequestHdr::Normal));
+    assert_eq!(h.session_limits(&session).unwrap().max_height, Some(480), "maxHeight goes for a disc's media");
+    // Without media of their own they are read from the first's.
+    c.transcode(&ask(json!({"secondAudio": {"audio": 6656}}))).await.unwrap();
+
+    // Past the end of a file, a file the item doesn't have, and a path that leads out: for each of the two.
+    for make in [&sound as &dyn Fn(Value) -> Value, &picture] {
+        for bad in [media("disc/b.bin", 2049), media("disc/c.bin", 1), media("../b.bin", 1)] {
+            let (status, code) = refused(c.transcode(&ask(make(bad.clone()))).await);
+            assert!([400, 403, 404].contains(&status), "{bad}: {status} {code}");
+        }
+    }
+    for bad in [
+        json!({"secondAudio": {"audio": 0}}),
+        json!({"secondAudio": {"audio": 1, "gain": 40}}),
+        json!({"secondVideo": {"video": 1, "x": 0.8, "y": 0, "width": 0.5}}),
+        json!({"secondVideo": {"video": 1, "x": 0, "y": 0, "width": 0}}),
+        json!({"secondVideo": {"video": 1, "x": 0, "y": 0, "width": 0.5}, "profile": "audio-hls"}),
+        json!({"secondAudio": {"audio": 1}, "still": true}),
+    ] {
+        assert_eq!(refused(c.transcode(&ask(bad.clone())).await).0, 400, "{bad}");
+    }
+    // A host that can't says so, and never leaves it out in silence.
+    let (_d, h) = start(json!({}), |o| disc(o).plain_pictures());
+    let c = h.client(None);
+    for part in
+        [json!({"secondAudio": {"audio": 1}}), json!({"secondVideo": {"video": 1, "x": 0, "y": 0, "width": 0.5}}), json!({"hdr": "normal"})]
+    {
+        assert_eq!(refused(c.transcode(&ask(part.clone())).await), (501, "WM4061".into()), "{part}");
+    }
+    c.transcode(&ask(json!({"hdr": "keep"}))).await.unwrap();
 }

@@ -86,10 +86,27 @@ pub fn routes_base() -> String {
     format!("/api/v2/modules/{}", module_id())
 }
 
+/// The log topics that are on.
+static TOPICS: std::sync::RwLock<Vec<String>> = std::sync::RwLock::new(Vec::new());
+
+pub(crate) fn set_topics(on: Vec<String>) {
+    *TOPICS.write().unwrap_or_else(std::sync::PoisonError::into_inner) = on;
+}
+
+/// Whether an administrator has turned one of the manifest's `declares.logTopics` on. The host says it
+/// when the process starts and each time it changes. Ask it before work that is only for the log.
+pub fn logs(topic: &str) -> bool {
+    TOPICS.read().unwrap_or_else(std::sync::PoisonError::into_inner).iter().any(|t| t == topic)
+}
+
 /// Writes a line of the module's log, as an administrator reads it: `level` is error, warn, info or debug,
-/// and `topic` one of the manifest's `declares.logTopics`, or empty. It is one JSON object on standard
-/// error, so a program that logs in another way only has to do the same, with `topic` beside `message`.
+/// and `topic` one of the manifest's `declares.logTopics`, or empty. A line with a topic that is off isn't
+/// written, unless it is an error or a warning. It is one JSON object on standard error, so a program that
+/// logs in another way only has to do the same, with `topic` beside `message`.
 pub fn log(level: &str, topic: &str, message: impl std::fmt::Display) {
+    if !topic.is_empty() && !matches!(level, "error" | "warn") && !logs(topic) {
+        return;
+    }
     let mut line = serde_json::json!({"level": level, "message": message.to_string()});
     if !topic.is_empty() {
         line["topic"] = topic.into();

@@ -288,6 +288,7 @@ impl Module {
     /// The second of `input` ends when the process should.
     pub async fn serve(self, host: &str, at: &str, input: (oneshot::Receiver<Boot>, oneshot::Receiver<()>)) -> Result<(), Problem> {
         let boot = input.0.await.map_err(|_| Problem::unreachable("the host didn't say how to start"))?;
+        crate::set_topics(boot.log_topics.clone());
         let http = Http::new(host);
         let cx =
             Cx { module: HostToken::new(http.clone(), boot.token, boot.expires).client(), http, request: Arc::default(), delegated: None };
@@ -550,6 +551,10 @@ impl ModuleApi for Answers {
     }
     async fn lifecycle_quiesce(&self, cx: Cx) -> Result<(), Problem> {
         optional(&self.m.quiesce, cx, ()).await
+    }
+    async fn set_log_topics(&self, _: Cx, body: LogTopics) -> Result<(), Problem> {
+        crate::set_topics(body.on);
+        Ok(())
     }
     async fn lifecycle_backed_up(&self, cx: Cx, body: BackedUp) -> Result<(), Problem> {
         optional(&self.m.backed_up, cx, body).await

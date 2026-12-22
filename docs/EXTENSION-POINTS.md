@@ -489,7 +489,7 @@ A module answers any call it can't do now with a problem of one of four codes. A
 
 `Err(Failure::Busy(Duration::from_secs(60)).into())` is the whole answer, and `Problem::failure()` reads one, such as what a shared feature's provider said.
 
-**Log topics:** `declares.logTopics` lists the topics an administrator can filter the module's log by. A line names its topic in `topic`: `witty::log("info", "scan", "20 files")`, or, from any program, one JSON object a line on standard error: `{"level": "info", "topic": "scan", "message": "20 files"}`. A topic that isn't declared is a field like any other.
+**Log topics:** `declares.logTopics` lists the topics an administrator can turn on for more detail. Each is **off** until then. A process is told which are on as it starts (`logTopics` in the first line the host writes to it) and, while it runs, each time that changes (`PUT /v1/log/topics`, `setLogTopics`). A `witty` module does both by itself: `witty::log("info", "scan", "20 files")` writes nothing while `scan` is off, and `witty::logs("scan")` says whether it is on. Errors and warnings are always written. Any other program writes one JSON object a line on standard error, `{"level": "info", "topic": "scan", "message": "20 files"}`, and answers `setLogTopics`. The host filters by `topic` and `level` too, so a line of a topic that is off isn't kept. A topic that isn't declared is a field like any other. `WittyHost::set_log_topics` turns them on in a test.
 
 ## Containers
 
@@ -720,6 +720,14 @@ module's routes: a route `/clips/{id}` of the routes document is `{routes_base()
 ### Copying the video: `TranscodeRequest.copyVideo`
 
 `copyVideo` asks for the video stream as it is, and a host may not ignore it in silence: the answer has `videoCopied`, and `videoNotCopied` with the reason when the picture has to be made anew (a `maxHeight`, burned-in subtitles, deinterlacing, a slate or a squeeze in the playout, or a source the player can't take).
+
+### High dynamic range, picture height, and a disc's second streams
+
+- `maxHeight` goes for **every** source, a disc's `media` too: the tallest picture to make. `changeTranscode` changes it while the stream plays.
+- `hdr: "keep"` passes a picture in high dynamic range on as it is; `"normal"` maps it to the normal range. Without it the host decides by what the player shows.
+- `secondAudio: { audio, media?, at?, gain? }` mixes a second sound into a disc's `media`, such as a commentary. `secondVideo: { video, x, y, width, media?, at? }` shows a second picture over the first, with its place as shares of the first's size. Each is read from the request's own `media`, or from ranges of its own in the same item's files. Those are **checked as the first's are**, and the host's encryption guard is on every pack of them.
+
+A host that can't do one of these answers 501 and WM4061. It never plays the first alone without saying so. `Options::plain_pictures` makes a `WittyHost` that can't.
 
 ### Whether a stream still runs: `getTranscode`
 

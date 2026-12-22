@@ -4469,8 +4469,15 @@
           "maxHeight": {
             "type": "integer",
             "format": "int64",
-            "description": "The tallest picture to make, in pixels.",
+            "description": "The tallest picture to make, in pixels, whatever the source: an item, a disc's media, a playout, a stream. The width follows the shape, and a picture that isn't taller stays as it is. changeTranscode changes it while it plays.",
             "minimum": 1
+          },
+          "hdr": {
+            "enum": [
+              "keep",
+              "normal"
+            ],
+            "description": "What to do with a picture in high dynamic range. keep passes it on as it is, for a screen that shows it. normal maps it to the normal range, so the video can't be copied. A picture in the normal range stays as it is either way. Left out, the host decides by what the player shows. A host that can't do what is asked refuses it (501, WM4061)."
           },
           "angle": {
             "type": "integer",
@@ -4504,6 +4511,14 @@
             "format": "int64",
             "description": "The title of a disc item to play: the id of one of disc.titles in the item's detail, the module's stable title id (DVD title number, Blu-ray playlist number; 0 = main), never a position in the list. With item; 400 when the item has no disc detail or no title with that id.",
             "minimum": 0
+          },
+          "secondAudio": {
+            "$ref": "#/components/schemas/SecondAudio",
+            "description": "A second sound mixed into the first, such as a disc's commentary. Needs media, and not with still."
+          },
+          "secondVideo": {
+            "$ref": "#/components/schemas/SecondVideo",
+            "description": "A second picture shown over the first, such as a disc's picture in picture. Needs media and a profile with a picture, and not with still. The video can't be copied then."
           }
         },
         "additionalProperties": false,
@@ -8249,6 +8264,83 @@
         "required": [
           "user"
         ]
+      },
+      "SecondAudio": {
+        "type": "object",
+        "properties": {
+          "media": {
+            "$ref": "#/components/schemas/DiscMedia",
+            "description": "Where it is read from, when that isn't the request's own media: ranges of the same item's files, checked as the first's are, with the host's encryption guard on every pack."
+          },
+          "audio": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "description": "Its stream id or PID."
+          },
+          "at": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Seconds into the first at which it begins; 0 without it. It ends by itself, and the first goes on."
+          },
+          "gain": {
+            "type": "number",
+            "minimum": -60,
+            "maximum": 12,
+            "description": "How much louder it is made, in decibels; negative is quieter."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "audio"
+        ],
+        "description": "A sound mixed into another. A host that can't refuses the request (501, WM4061): it never plays the first alone without saying so."
+      },
+      "SecondVideo": {
+        "type": "object",
+        "properties": {
+          "media": {
+            "$ref": "#/components/schemas/DiscMedia",
+            "description": "Where it is read from, when that isn't the request's own media: ranges of the same item's files, checked as the first's are, with the host's encryption guard on every pack."
+          },
+          "video": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "description": "Its stream id or PID."
+          },
+          "at": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Seconds into the first at which it begins; 0 without it. It ends by itself, and the first goes on."
+          },
+          "x": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "description": "Its left edge, as a share of the first picture's width."
+          },
+          "y": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "description": "Its top edge, as a share of the first picture's height."
+          },
+          "width": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "description": "Its width, as a share of the first picture's; more than 0. Its height follows its shape."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "video",
+          "x",
+          "y",
+          "width"
+        ],
+        "description": "A picture over another. It lies within the first: x and width together are at most 1. A host that can't refuses the request (501, WM4061): it never plays the first alone without saying so."
       }
     },
     "responses": {

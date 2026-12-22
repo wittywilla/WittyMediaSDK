@@ -104,6 +104,12 @@ pub struct State {
     /// The transcode sessions that are running.
     #[serde(skip)]
     pub streams: BTreeMap<String, transcode::Stream>,
+    /// The log topics an administrator turned on.
+    pub log_topics: Vec<String>,
+    /// The host refuses what not every host can do with a picture
+    /// ([`plain_pictures`](crate::Options::plain_pictures)).
+    #[serde(skip)]
+    pub plain: bool,
     /// The module that started each transcode session and recording, by session.
     #[serde(skip)]
     pub started_by: BTreeMap<String, String>,
@@ -490,7 +496,9 @@ impl State {
             _ => Self::default(),
         };
         (s.file, s.people) = (file, module_people(&o.manifest, &o.people));
-        (s.module, s.collections) = (o.manifest.id.clone(), o.collections.clone());
+        (s.module, s.collections, s.plain) = (o.manifest.id.clone(), o.collections.clone(), o.plain_pictures);
+        // A topic a newer version no longer declares isn't on.
+        s.log_topics.retain(|t| o.manifest.declares.log_topics.iter().any(|d| d.id == *t));
         // A host with folder libraries has those, and none of the made-up ones.
         if o.folders.is_empty() {
             (s.items, s.libraries) = (made::items(), made::libraries());
@@ -1959,10 +1967,22 @@ impl HostApi for Api {
                 s.started_by.insert(id.clone(), c.module.clone());
                 Ok(TranscodeStream { session: Some(id), url: to, ..copied })
             }
-            transcode::Made::Session { live, titles, hls, length, copy_video, squeezes } => {
+            transcode::Made::Session { live, titles, hls, length, copy_video, squeezes, seconds } => {
                 let limits = transcode::Limits { max_height: b.max_height, max_kbps: None };
                 let copy_video = copy_video == Some(true);
-                let stream = transcode::Stream { last: Instant::now(), live, titles, hls, limits, feature, length, copy_video, squeezes };
+                let stream = transcode::Stream {
+                    last: Instant::now(),
+                    live,
+                    titles,
+                    hls,
+                    limits,
+                    feature,
+                    length,
+                    copy_video,
+                    squeezes,
+                    hdr: b.hdr,
+                    seconds,
+                };
                 s.streams.insert(id.clone(), stream);
                 s.started_by.insert(id.clone(), c.module.clone());
                 Ok(TranscodeStream { url: format!("/api/v2/playbacks/{id}/index.m3u8"), session: Some(id), ..copied })

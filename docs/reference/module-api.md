@@ -116,6 +116,14 @@ Stream the module's data as a zip.
 
 Answers 200: a stream of bytes.
 
+## setLogTopics
+
+`PUT /v1/log/topics`
+
+An administrator turned log topics on or off.
+
+Takes `LogTopics`. Answers 204: nothing.
+
 ## runJob
 
 `POST /v1/jobs/{id}`

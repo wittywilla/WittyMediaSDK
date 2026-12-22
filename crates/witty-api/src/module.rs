@@ -486,6 +486,13 @@ pub struct BackedUp {
     pub worked: bool,
 }
 
+/// Which log topics are on.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct LogTopics {
+    /// The ids of declares.logTopics that are on. Every other is off.
+    pub on: Vec<String>,
+}
+
 /// One of these.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum HealthStatus {
@@ -643,6 +650,7 @@ pub const OPERATIONS: &[&Operation] = &[
     &LIFECYCLE_RESTORE,
     &LIFECYCLE_UNINSTALL,
     &LIFECYCLE_EXPORT,
+    &SET_LOG_TOPICS,
     &RUN_JOB,
     &RUN_CHECK,
     &DIAGNOSE,
@@ -795,6 +803,16 @@ pub const LIFECYCLE_EXPORT: Operation = Operation {
     capability: "",
     since: "7.0",
     status: 200,
+};
+
+/// PUT /v1/log/topics
+pub const SET_LOG_TOPICS: Operation = Operation {
+    id: "setLogTopics",
+    method: "PUT",
+    path: "/v1/log/topics",
+    capability: "",
+    since: "7.0",
+    status: 204,
 };
 
 /// POST /v1/jobs/{id}
@@ -1006,6 +1024,12 @@ impl ModuleClient {
         rt_call.stream(None::<&()>).await
     }
 
+    /// An administrator turned log topics on or off.
+    pub async fn set_log_topics(&self, body: &LogTopics) -> Result<(), Problem> {
+        let rt_call = self.0.call(&SET_LOG_TOPICS, &[]);
+        rt_call.empty(Some(body)).await
+    }
+
     /// Run one of the module's declared jobs.
     pub async fn run_job(&self, id: &str, body: &JobRun) -> Result<JobResult, Problem> {
         let rt_call = self.0.call(&RUN_JOB, &[id]);
@@ -1167,6 +1191,12 @@ pub trait ModuleApi: Send + Sync + 'static {
     fn lifecycle_export(&self, ctx: Self::Ctx, headers: HeaderMap) -> impl Future<Output = Result<Response, Problem>> + Send {
         let _ = (ctx, headers,);
         async { Err(Problem::not_answered("lifecycleExport")) }
+    }
+
+    /// An administrator turned log topics on or off.
+    fn set_log_topics(&self, ctx: Self::Ctx, body: LogTopics) -> impl Future<Output = Result<(), Problem>> + Send {
+        let _ = (ctx, body,);
+        async { Err(Problem::not_answered("setLogTopics")) }
     }
 
     /// Run one of the module's declared jobs.
@@ -1341,6 +1371,14 @@ where
             let headers = rt_call.headers();
             Ok(Box::pin(async move {
                 api.lifecycle_export(ctx, headers).await
+            }))
+        }),
+        rt::on(&SET_LOG_TOPICS, &api, &guard, |api, ctx, rt_call: Call| {
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                api.set_log_topics(ctx, body).await?;
+                rt::empty(&SET_LOG_TOPICS)
             }))
         }),
         rt::on(&RUN_JOB, &api, &guard, |api, ctx, rt_call: Call| {

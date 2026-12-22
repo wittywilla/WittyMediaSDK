@@ -371,7 +371,7 @@ Facts the host reads without running anything: they replace the server's static 
 | `libraryKinds` | list of object | no |  |
 | `mediaKinds` | list of object | no |  |
 | `parental` | list of object | no | Switches a profile's limits get, each hiding this module's parts when off. |
-| `logTopics` | list of object | no | The log topics the module writes, each with the label an administrator's log filter shows. A log line, one JSON object on standard error with level and message, names its topic in topic; one that isn't listed here is a field like any other. |
+| `logTopics` | list of object | no | The log topics the module writes, each with the label an administrator's log filter shows. Each is off until an administrator turns it on, and the module is told which are on (logTopics when a process starts, then setLogTopics). A log line, one JSON object on standard error with level and message, names its topic in topic; one that isn't listed here is a field like any other. |
 | `notifyKinds` | list of object | no |  |
 | `flags` | list of [localId](#localid) | no | Capability flags apps read (GET /api/capabilities), named &lt;module>.&lt;flag>. |
 

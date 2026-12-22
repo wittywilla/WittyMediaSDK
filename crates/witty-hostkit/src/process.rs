@@ -171,6 +171,8 @@ pub struct Config {
     pub sandbox: Option<Contained>,
     /// Makes its first token.
     pub token: Arc<dyn Fn() -> (String, Timestamp) + Send + Sync>,
+    /// Says which of the module's log topics are on, as it starts.
+    pub log_topics: Arc<dyn Fn() -> Vec<String> + Send + Sync>,
     /// Gets each line it prints.
     pub log: Told<String>,
     /// Hears each change, and why.
@@ -558,7 +560,8 @@ impl Process {
         }
         let (token, expires) = (c.token)();
         let secret = crate::secret();
-        let boot = serde_json::to_string(&witty_api::wire::Boot { token, expires, secret: secret.clone() }).map_err(|e| e.to_string())?;
+        let boot = serde_json::to_string(&witty_api::wire::Boot { token, expires, secret: secret.clone(), log_topics: (c.log_topics)() })
+            .map_err(|e| e.to_string())?;
 
         let (end, ended) = watch::channel(None);
         tokio::spawn(async move {

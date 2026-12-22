@@ -63,6 +63,8 @@ pub struct Record(Arc<Shared>);
 struct Shared {
     /// The log topics the module declares.
     topics: Vec<String>,
+    /// Those of them that are on.
+    on: Mutex<Vec<String>>,
     kept: Mutex<Kept>,
     live: broadcast::Sender<Entry>,
 }
@@ -82,7 +84,16 @@ impl Default for Record {
 impl Record {
     /// A record for a module that declares these log topics (`declares.logTopics`).
     pub(crate) fn of(topics: Vec<String>) -> Self {
-        Self(Arc::new(Shared { topics, kept: Mutex::default(), live: broadcast::Sender::new(1024) }))
+        Self(Arc::new(Shared { topics, on: Mutex::default(), kept: Mutex::default(), live: broadcast::Sender::new(1024) }))
+    }
+
+    /// Says which topics are on: a line of any other is dropped, unless it is a warning or an error.
+    pub(crate) fn turn(&self, on: Vec<String>) {
+        *self.0.on.lock().expect("never held over a panic") = on;
+    }
+
+    pub(crate) fn topics_on(&self) -> Vec<String> {
+        self.0.on.lock().expect("never held over a panic").clone()
     }
 
     pub(crate) fn add(&self, kind: Kind, process: &str, data: Value) {
@@ -108,6 +119,10 @@ impl Record {
                 let topic = declared.then(|| o.remove("topic")).flatten();
                 let mut data = json!({"level": level, "text": text, "fields": o});
                 if let Some(t) = topic {
+                    let on = self.0.on.lock().expect("never held over a panic").iter().any(|o| t == o.as_str());
+                    if !on && !matches!(data["level"].as_str(), Some("error" | "warn" | "warning")) {
+                        return;
+                    }
                     data["topic"] = t;
                 }
                 data
