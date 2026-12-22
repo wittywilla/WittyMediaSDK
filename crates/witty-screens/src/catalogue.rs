@@ -450,6 +450,8 @@ pub struct Catalogue {
     pub presets: Part<Vec<Preset>>,
     /// The icons and their shapes.
     pub icons: Part<IconSet>,
+    /// The words the renderer writes itself, in every language it ships.
+    pub words: Part<crate::words::Words>,
     /// The short lists.
     #[serde(flatten)]
     pub lists: Part<Lists>,
@@ -575,6 +577,7 @@ static STOCK_PAGES_PART: LazyLock<Vec<Page>> =
 static STOCK_NAVIGATION_PART: LazyLock<Navigation> = LazyLock::new(|| part!("stockNavigation"));
 static PRESETS_PART: LazyLock<Vec<Preset>> = LazyLock::new(|| part!("presets"));
 static ICONS_PART: LazyLock<IconSet> = LazyLock::new(|| part!("icons"));
+static WORDS_PART: LazyLock<crate::words::Words> = LazyLock::new(|| part!("words"));
 static LISTS_PART: LazyLock<Lists> = LazyLock::new(|| part!("lists"));
 
 /// The catalogue: each part read when it is first used, so that a server keeps only what it
@@ -602,6 +605,7 @@ static CATALOGUE: LazyLock<Catalogue> = LazyLock::new(|| Catalogue {
     stock_navigation: Part::Packed(&STOCK_NAVIGATION_PART),
     presets: Part::Packed(&PRESETS_PART),
     icons: Part::Packed(&ICONS_PART),
+    words: Part::Packed(&WORDS_PART),
     lists: Part::Packed(&LISTS_PART),
 });
 
@@ -695,7 +699,8 @@ pub fn read_all() {
     let c = catalogue();
     let _ = (&*c.components, &*c.card_styles, &*c.sources, &*c.conditions, &*c.page_kinds, &*c.routes, &*c.commands);
     let _ = (&*c.native_screens, &*c.actions, &*c.shapes, &*c.experiences, &*c.profiles, &*c.theme, &*c.tv_themes);
-    let _ = (&*c.remote, &*c.tv_levels, &*c.settings_menu, &*c.stock_pages, &*c.stock_navigation, &*c.presets, &*c.icons, &*c.lists);
+    let _ =
+        (&*c.remote, &*c.tv_levels, &*c.settings_menu, &*c.stock_pages, &*c.stock_navigation, &*c.presets, &*c.icons, &*c.lists, &*c.words);
     stock_page_ids().for_each(|id| {
         let _ = stock_page(id);
     });

@@ -62,6 +62,10 @@ name = "scene"
 required-features = ["scene", "tools"]
 
 [[test]]
+name = "words"
+required-features = ["scene", "tools"]
+
+[[test]]
 name = "cases"
 required-features = ["tools"]
 

@@ -16,6 +16,7 @@ use crate::scene::{
     Access, Align, Colour, Family, Live, Paint, Piece, Range, Rect, Rename, Scene, Scroller, Stop, TextMeasure, TextStyle, Theme, View,
     Wanted, When, Window,
 };
+use crate::words;
 use crate::{Action, Document, Layout, Node, Props, PropsExt, profile_for};
 use serde::Deserialize;
 use serde_json::Value;
@@ -227,6 +228,12 @@ fn action_of<'d>(p: &'d Props) -> Option<Cow<'d, Action>> {
 /// Words joined by spaces, the empty ones left out: "40 kbps".
 fn join_words(words: &[&str]) -> String {
     words.iter().filter(|w| !w.is_empty()).copied().collect::<Vec<_>>().join(" ")
+}
+
+/// Whether a picture property has an address to draw: a logo with none is left out, and the title's
+/// words stand in its place.
+fn has_picture(p: &Props, key: &str) -> bool {
+    p.object(key).is_some_and(|m| !m.text("url").is_empty())
 }
 
 fn action_in<'d>(p: &'d Props, key: &str) -> Option<Cow<'d, Action>> {
@@ -557,7 +564,7 @@ impl<'d> Pen<'_, 'd> {
             all.truncate(after);
             all.push(Press {
                 part: "more",
-                label: "More".into(),
+                label: self.word("more").into(),
                 icon: "more",
                 style: if on_image { Style::OnImage } else { Style::Secondary },
                 action: None,
@@ -617,7 +624,7 @@ impl<'d> Pen<'_, 'd> {
         }
         let mut entry = None;
         if self.drawing() {
-            let e = Normaliser { l: self.l, page: &self.doc.page.title }.name(n, parent);
+            let e = Normaliser { l: self.l, page: &self.doc.page.title, lang: &self.doc.meta.language }.name(n, parent);
             // What holds cards is a list of them, named by its title.
             let role =
                 if matches!(n.component.as_str(), "Shelf" | "Grid" | "Carousel" | "NumberedRow" | "SeasonList" | "List" | "TrackList") {
@@ -709,7 +716,7 @@ impl<'d> Pen<'_, 'd> {
             label: text_of(&n.props, "label"),
             icon: n.props.text("icon"),
             style,
-            action: n.action.as_deref().map(Cow::Borrowed),
+            action: n.action.as_deref().filter(|_| !n.props.flag("disabled", false)).map(Cow::Borrowed),
         }
     }
 
@@ -737,14 +744,29 @@ impl<'d> Pen<'_, 'd> {
         h + self.space("s") + self.space("xs")
     }
 
-    /// What an empty or a failed section says.
+    /// A word the renderer writes, in the page's language.
+    fn word(&self, id: &str) -> &'static str {
+        words::word(&self.doc.meta.language, id)
+    }
+
+    /// A word with its braces filled in.
+    fn word_with(&self, id: &str, values: &[(&str, &str)]) -> String {
+        words::fill(&self.doc.meta.language, id, values)
+    }
+
+    /// What an empty or a failed section says. A failed one offers to try again: the button asks
+    /// for the section's `more.url`, as the app does for the rest of its items.
     fn message(&mut self, p: &'d Props, r: Rect, failed: bool) -> f32 {
-        let text = if failed { Cow::Borrowed("This couldn't be loaded.") } else { text_of(p, "emptyText") };
+        let text = if failed { Cow::Borrowed(self.word("couldntLoad")) } else { text_of(p, "emptyText") };
         let mut h = self.text(text, "body", "secondaryText", r, 2, Align::Start);
         h += self.text(text_of(p, "emptyHint"), "caption", "secondaryText", Rect { y: r.y + h, ..r }, 3, Align::Start);
         let press = |label, action| Press { part: "empty", label, icon: "", style: Style::Secondary, action };
         let button = match p.object("emptyAction") {
-            _ if failed => Some(press("Try again".into(), None)),
+            _ if failed => {
+                let url = p.object("more").map_or("", |m| m.text("url"));
+                let retry = Action::command("section.retry", "").with("node", self.node.id.clone()).with("url", url);
+                Some(press(self.word("tryAgain").into(), (!url.is_empty()).then_some(Cow::Owned(retry))))
+            }
             Some(a) => Some(press(text_of(a, "label"), action_of(a))),
             None => None,
         };
@@ -946,7 +968,7 @@ impl<'d> Pen<'_, 'd> {
     fn one_card(&mut self, c: &'d Node, parent: &'d Node, r: Rect, titles: bool, place: [usize; 2]) {
         let before = (self.node, self.inside);
         self.node = c;
-        let e = Normaliser { l: self.l, page: "" }.name(c, Some(parent));
+        let e = Normaliser { l: self.l, page: "", lang: &self.doc.meta.language }.name(c, Some(parent));
         // One of a list, so a reader says which of how many; what it does is its stop's.
         self.say("", "listitem", &e.label, r, Some(place), e.progress);
         if c.component == "Card" {
@@ -1157,7 +1179,7 @@ impl<'d> Pen<'_, 'd> {
             let secret = kind == "secret";
             // A stored secret is said as set; its value never is.
             let set = secret && (c.flag("hasValue", false) || !c.text("value").is_empty());
-            let label = join(&[p.text("title"), p.text("subtitle"), if set { "Set" } else { "" }, error]);
+            let label = join(&[p.text("title"), p.text("subtitle"), if set { self.word("set") } else { "" }, error]);
             if let Some(i) = self.say("control", control_role(kind), &label, r, None, None)
                 && let Some(o) = self.out.as_mut()
             {
@@ -1196,7 +1218,7 @@ impl<'d> Pen<'_, 'd> {
         self.part = before;
         let at = Rect::new(x, r.y + (r.h - side) / 2.0, side, side);
         let corner = self.theme.corner("field").min(side / 4.0);
-        if let Some(i) = self.say("tick", "checkbox", &tick_label(p), at, None, None)
+        if let Some(i) = self.say("tick", "checkbox", &tick_label(&self.doc.meta.language, p), at, None, None)
             && let Some(o) = self.out.as_mut()
         {
             o.access[i].checked = Some(on);
@@ -1254,7 +1276,7 @@ impl<'d> Pen<'_, 'd> {
             "colour" => {
                 let value = c.text("value");
                 let swatch = line * 1.2;
-                let shown = if value.is_empty() { Cow::Borrowed("None") } else { Cow::Borrowed(value) };
+                let shown = if value.is_empty() { Cow::Borrowed(self.word("none")) } else { Cow::Borrowed(value) };
                 let words = self.wide(&shown, "body");
                 let at = Rect::new(end - swatch, middle(swatch), swatch, swatch);
                 let edge = self.role("fieldOutline");
@@ -1311,7 +1333,7 @@ impl<'d> Pen<'_, 'd> {
     fn browse(&mut self, c: &'d Props, on: bool, end: f32, r: Rect) -> f32 {
         let b = Press {
             part: "browse",
-            label: "Browse".into(),
+            label: self.word("browse").into(),
             icon: "folder",
             style: Style::Secondary,
             action: action_in(c, "browse").filter(|_| on),
@@ -1375,7 +1397,7 @@ impl<'d> Pen<'_, 'd> {
             let bar = (side * 0.12).max(2.0).round();
             self.fill(Rect::new(at.x + side * 0.22, at.y + (side - bar) / 2.0, side * 0.56, bar), self.role("onAccent"), bar / 2.0);
         }
-        let label = n.props.text_or("tickAllLabel", "Select every track");
+        let label = n.props.text_or("tickAllLabel", self.word("selectEveryTrack"));
         let words = Rect { x: at.x + side + pad, w: (r.w - side - 3.0 * pad).max(0.0), ..row };
         self.text(Cow::Borrowed(label), "body", "text", Rect { y: row.y + (h - self.style("body").line) / 2.0, ..words }, 1, Align::Start);
         if let Some(i) = self.say("tickAll", "checkbox", label, row, None, None)
@@ -1568,7 +1590,7 @@ impl<'d> Pen<'_, 'd> {
         if on && let Some(f) = p.num("progress") {
             self.bar(f, Rect::new(r.x + pad, r.y + r.h - pad - 3.0, (r.w - 2.0 * pad).max(0.0), 3.0));
         }
-        let label = slot_label(p, on);
+        let label = slot_label(&self.doc.meta.language, p, on);
         self.say("", "gridcell", &label, r, None, None);
         if slot.action.is_some() {
             self.stop("", r, corner, slot.action.as_deref().map(Cow::Borrowed));
@@ -1585,7 +1607,8 @@ impl<'d> Pen<'_, 'd> {
             if t.props.int("disc", 1) != disc {
                 disc = t.props.int("disc", 1);
                 let at = Rect { y: y + self.space("s"), ..r };
-                y += self.text(format!("Disc {disc}"), "title", "secondaryText", at, 1, Align::Start) + 2.0 * self.space("s");
+                y += self.text(self.word_with("disc", &[("num", &disc.to_string())]), "title", "secondaryText", at, 1, Align::Start)
+                    + 2.0 * self.space("s");
             }
             if self.drawing() && self.near(y, h) {
                 self.one_card_row(t, n, Rect::new(r.x, y, r.w, h), [i + 1, n.children.len()]);
@@ -1611,7 +1634,7 @@ impl<'d> Pen<'_, 'd> {
         let now = self.view.slides.get(&n.id).copied().unwrap_or(0) % count;
         let (slide, box_) = (&n.children[now], Rect { h, ..full });
         let before = (self.node, self.inside);
-        let label = Normaliser { l: self.l, page: "" }.name(slide, Some(n)).label;
+        let label = Normaliser { l: self.l, page: "", lang: &self.doc.meta.language }.name(slide, Some(n)).label;
         self.inside = self.say("", "group", &label, box_, Some([now + 1, count]), None).or(self.inside);
         let p = &slide.props;
         if !self.picture(p, "image", box_, 0.0, true) {
@@ -1651,7 +1674,7 @@ impl<'d> Pen<'_, 'd> {
     fn hero_words(&mut self, p: &'d Props, r: Rect, draw: bool) -> f32 {
         let kept = if draw { None } else { self.out.take() };
         let (mut y, gap) = (r.y, self.space("s"));
-        if p.contains_key("logo") && draw | p.contains_key("logo") {
+        if has_picture(p, "logo") {
             let h = (r.w * 0.3).min(140.0);
             self.picture(p, "logo", Rect { y, h, w: r.w * 0.8, ..r }, 0.0, false);
             y += h + gap;
@@ -1709,7 +1732,7 @@ impl<'d> Pen<'_, 'd> {
                 }
             }
         }
-        if let Some(i) = images.filter(|i| i.contains_key("logo")) {
+        if let Some(i) = images.filter(|i| has_picture(i, "logo")) {
             let h = (words.w * 0.25).min(120.0);
             self.picture(i, "logo", Rect::new(words.x, y, (words.w * 0.6).min(480.0), h), 0.0, false);
             y += h + gap;
@@ -1763,7 +1786,7 @@ impl<'d> Pen<'_, 'd> {
     fn tab(&mut self, t: &'d Node, n: &'d Node, r: Rect, cross: bool, place: [usize; 2]) {
         let (before, line, on) = (self.node, self.style("title").line, t.props.flag("selected", false));
         self.node = t;
-        let label = Normaliser { l: self.l, page: "" }.name(t, Some(n)).label;
+        let label = Normaliser { l: self.l, page: "", lang: &self.doc.meta.language }.name(t, Some(n)).label;
         // Chosen is said as a state, not as words in the label.
         let label = label.strip_suffix(", selected").unwrap_or(&label).to_owned();
         if let Some(i) = self.say("", "tab", &label, r, Some(place), None)
@@ -1906,7 +1929,7 @@ impl<'d> Pen<'_, 'd> {
     fn one_card_row(&mut self, c: &'d Node, parent: &'d Node, r: Rect, place: [usize; 2]) {
         let before = (self.node, self.inside);
         self.node = c;
-        let e = Normaliser { l: self.l, page: "" }.name(c, Some(parent));
+        let e = Normaliser { l: self.l, page: "", lang: &self.doc.meta.language }.name(c, Some(parent));
         // One of a list, so a reader says which of how many; what it does is its stop's. The track
         // that is playing is the current one.
         if let Some(i) = self.say("", "listitem", &e.label, r, Some(place), e.progress)
@@ -1925,7 +1948,7 @@ impl<'d> Pen<'_, 'd> {
         if let Some(s) = p.object("sort") {
             list.push(Press {
                 part: "sort",
-                label: format!("Sort: {}", choice(s).unwrap_or("")).into(),
+                label: self.word_with("sortBy", &[("value", choice(s).unwrap_or(""))]).into(),
                 icon: "",
                 style: Style::Secondary,
                 action: None,
@@ -1980,7 +2003,13 @@ impl<'d> Pen<'_, 'd> {
             y += self.grid(n, here, "person", w, true, Rect { y, ..r }) + self.space("m");
         }
         if let Some(m) = p.object("more") {
-            let b = Press { part: "more", label: m.text_or("label", "Show all").into(), icon: "", style: Style::Secondary, action: None };
+            let b = Press {
+                part: "more",
+                label: m.text_or("label", self.word("showAll")).into(),
+                icon: "",
+                style: Style::Secondary,
+                action: None,
+            };
             y += self.buttons(vec![b], Rect { y, ..r }) + self.space("m");
         }
         y - self.space("m") - r.y
@@ -2122,7 +2151,7 @@ impl<'d> Pen<'_, 'd> {
         }
         let mut list = vec![Press {
             part: "submit",
-            label: p.text_or("submitLabel", "Save").into(),
+            label: p.text_or("submitLabel", self.word("save")).into(),
             icon: "",
             style: Style::Primary,
             action: n.action.as_deref().map(Cow::Borrowed),
@@ -2150,7 +2179,7 @@ impl<'d> Pen<'_, 'd> {
         let y = r.y + (h - line) / 2.0;
         self.icon("search", Rect::new(r.x + 12.0, y, line, line), "icon");
         let typed = p.text("query");
-        let (text, ink) = if typed.is_empty() { (p.text_or("placeholder", "Search"), "hintText") } else { (typed, "text") };
+        let (text, ink) = if typed.is_empty() { (p.text_or("placeholder", self.word("search")), "hintText") } else { (typed, "text") };
         // While it holds a search, a clear button at the far end takes it away.
         let clear = if typed.is_empty() { 0.0 } else { line + 12.0 };
         self.text(text, "body", ink, Rect::new(r.x + 20.0 + line, y, box_.w - 32.0 - line - clear, 0.0), 1, Align::Start);
@@ -2191,7 +2220,7 @@ impl<'d> Pen<'_, 'd> {
             let (ground, edge) = (self.role("background"), self.role("border"));
             self.fill(whole, ground, 0.0);
             self.fill(Rect { w: 1.0, ..whole }, edge, 0.0);
-            self.inside = self.say("", "toolbar", n.props.text_or("title", "Options"), whole, None, None);
+            self.inside = self.say("", "toolbar", n.props.text_or("title", self.word("options")), whole, None, None);
             if self.out.is_some() {
                 for (k, c) in buttons.enumerate() {
                     self.node = c;
@@ -2215,7 +2244,7 @@ impl<'d> Pen<'_, 'd> {
         let whole = Rect::new(0.0, 0.0, self.window.width, h);
         self.fill(whole, ground, 0.0);
         self.fill(Rect { h: 1.0, ..whole }, edge, 0.0);
-        self.inside = self.say("", "toolbar", n.props.text_or("title", "Options"), whole, None, None);
+        self.inside = self.say("", "toolbar", n.props.text_or("title", self.word("options")), whole, None, None);
         let (mut bx, mut by) = (x, if sheet { pad } else { (h - bh) / 2.0 });
         for c in buttons {
             let bw = if sheet { w } else { self.natural(c, w) };

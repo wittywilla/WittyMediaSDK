@@ -7,6 +7,7 @@
 
 use crate::catalogue::card_style;
 use crate::render::option_label;
+use crate::words;
 use crate::{Action, Document, Layout, Node, Props, PropsExt, Shell, profile_for};
 use regex_lite::Regex;
 use serde::Deserialize;
@@ -162,7 +163,7 @@ pub fn normalise(doc: &Document) -> Normalised {
         },
         ..Normalised::default()
     };
-    let n = Normaliser { l, page: &doc.page.title };
+    let n = Normaliser { l, page: &doc.page.title, lang: &doc.meta.language };
     n.walk(&doc.root, 0, None, &mut out.visible);
     let mut stops = Vec::new();
     collect_focus(&doc.root, &mut stops);
@@ -193,20 +194,20 @@ pub fn plain_text(s: &str) -> String {
 
 /// What a time grid's slot is read as: its title, what follows it, when it is on, its marks,
 /// and whether it is on now.
-pub(crate) fn slot_label(p: &Props, on: bool) -> String {
+pub(crate) fn slot_label(lang: &str, p: &Props, on: bool) -> String {
     let flags = p.get("flags").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(|f| match f {
-        "new" => "New",
-        "live" => "Live",
-        "recording" => "Recording",
-        "reminder" => "Reminder set",
-        "encrypted" => "Encrypted",
-        "favourite" => "Favourite",
+        "new" => words::word(lang, "slotNew"),
+        "live" => words::word(lang, "slotLive"),
+        "recording" => words::word(lang, "slotRecording"),
+        "reminder" => words::word(lang, "slotReminder"),
+        "encrypted" => words::word(lang, "slotEncrypted"),
+        "favourite" => words::word(lang, "slotFavourite"),
         _ => "",
     });
     let mut parts: Vec<&str> = vec![p.text("title"), p.text("subtitle"), p.text("time")];
     parts.extend(flags);
     if on {
-        parts.push("On now");
+        parts.push(words::word(lang, "onNow"));
     }
     join(&parts)
 }
@@ -263,22 +264,24 @@ pub(crate) fn clock(sec: i64) -> String {
 }
 
 /// What a card reads out: the parts its style shows, in the style's order.
-fn card_label(p: &Props) -> String {
+fn card_label(lang: &str, p: &Props) -> String {
     let usual = ["title".to_owned(), "subtitle".to_owned()];
     let shows = card_style(p.text("style")).map_or(&usual[..], |s| &s.shows);
-    let mut parts: Vec<String> = p.num("rank").map(|r| format!("Number {r}")).into_iter().collect();
+    let mut parts: Vec<String> = p.num("rank").map(|r| words::fill(lang, "rankNumber", &[("num", &r.to_string())])).into_iter().collect();
     if !shows.iter().any(|s| s == "title") {
         parts.push(p.text("title").into()); // a photo's name is read, though it isn't drawn
     }
     for s in shows {
         match s.as_str() {
             "title" | "subtitle" | "remaining" => parts.push(p.text(s).into()),
-            "number" if !p.text(s).is_empty() => parts.push(format!("Channel {}", p.text(s))),
+            "number" if !p.text(s).is_empty() => parts.push(words::fill(lang, "channel", &[("num", p.text(s))])),
             "now" | "next" => parts.extend(p.object(s).map(|m| format!("{s} {}", m.text("title")))),
-            "progress" if p.object("now").is_none() => parts.extend(percent(p).map(|pc| format!("{pc} percent watched"))),
-            "watched" if p.flag(s, false) => parts.push("Watched".into()),
-            "unwatched" => parts.extend(p.num(s).map(|c| format!("{c} unwatched"))),
-            "count" => parts.extend(p.num(s).map(|c| format!("{c} items"))),
+            "progress" if p.object("now").is_none() => {
+                parts.extend(percent(p).map(|pc| words::fill(lang, "percentWatched", &[("num", &pc.to_string())])))
+            }
+            "watched" if p.flag(s, false) => parts.push(words::word(lang, "watched").into()),
+            "unwatched" => parts.extend(p.num(s).map(|c| words::fill(lang, "unwatchedCount", &[("num", &c.to_string())]))),
+            "count" => parts.extend(p.num(s).map(|c| words::fill(lang, "itemCount", &[("num", &c.to_string())]))),
             "badges" => parts.extend(p.texts(s).unwrap_or_default()),
             _ => {}
         }
@@ -289,6 +292,18 @@ fn card_label(p: &Props) -> String {
 pub(crate) struct Normaliser<'d> {
     pub(crate) l: &'d Layout,
     pub(crate) page: &'d str,
+    /// The language of the page's words: [`crate::Meta::language`].
+    pub(crate) lang: &'d str,
+}
+
+impl Normaliser<'_> {
+    fn word(&self, id: &str) -> &'static str {
+        words::word(self.lang, id)
+    }
+
+    fn word_with(&self, id: &str, values: &[(&str, &str)]) -> String {
+        words::fill(self.lang, id, values)
+    }
 }
 
 /// An element being worked out. A light one is made only for what a renderer needs of it, its
@@ -401,9 +416,9 @@ impl Normaliser<'_> {
                     e.says("numbers", &n.children.iter().map(|c| c.props.text("number")).collect::<Vec<_>>().join(" "));
                 }
             }
-            "Card" => card(e, n, parent),
+            "Card" => card(self.lang, e, n, parent),
             "Hero" => {
-                e.named("region", p.text_or("title", "Featured"));
+                e.named("region", p.text_or("title", self.word("featured")));
                 e.cards = held;
                 e.size("", p.object("size"));
                 if p.flag("peek", false) {
@@ -437,16 +452,16 @@ impl Normaliser<'_> {
                 e.at_most("title", 1);
             }
             "FilterBar" => {
-                e.named("toolbar", "Filter and sort");
-                e.buttons.extend(p.object("sort").map(|s| format!("Sort: {}", option_label(s, s.text("value")))));
+                e.named("toolbar", self.word("filterAndSort"));
+                e.buttons.extend(p.object("sort").map(|s| self.word_with("sortBy", &[("value", &option_label(s, s.text("value")))])));
                 e.buttons.extend(objects(p, "fields").map(|f| {
                     let chosen = f.text("value");
-                    format!("{}: {}", f.text("label"), if chosen.is_empty() { "Any".into() } else { option_label(f, chosen) })
+                    format!("{}: {}", f.text("label"), if chosen.is_empty() { self.word("any").into() } else { option_label(f, chosen) })
                 }));
                 e.says("count", p.text("countText"));
             }
             "Dock" => {
-                e.named("toolbar", p.text_or("title", "Options"));
+                e.named("toolbar", p.text_or("title", self.word("options")));
                 e.cards = held;
                 e.buttons = n.children.iter().filter(|c| c.component == "Button").map(|c| c.props.text("label").into()).collect();
                 e.card_height = self.l.dock.height;
@@ -470,14 +485,14 @@ impl Normaliser<'_> {
                 e.image = p.object("images").map(|i| join(&[&image(i, "backdrop"), &image(i, "poster")])).unwrap_or_default();
             }
             "SeasonList" => {
-                e.named("region", "Episodes");
+                e.named("region", self.word("episodes"));
                 e.cards = held;
                 e.buttons = objects(p, "seasons").map(|s| starred(s, "title", "selected")).collect();
                 e.has_more = p.contains_key("more");
                 e.size("episode", p.object("card"));
             }
             "TrackList" => {
-                e.named("list", "Tracks");
+                e.named("list", self.word("tracks"));
                 e.cards = held;
                 // The list's own tick box: ticked when every track with one is, mixed when some are.
                 let ticks: Vec<bool> = n
@@ -490,14 +505,14 @@ impl Normaliser<'_> {
                     let all = ticks.iter().all(|t| *t);
                     e.checked = Some(all);
                     e.mixed = !all && ticks.iter().any(|t| *t);
-                    e.tick = p.text_or("tickAllLabel", "Select every track").into();
+                    e.tick = p.text_or("tickAllLabel", self.word("selectEveryTrack")).into();
                     e.toggle = describe(p.get("tickAll").and_then(|v| Action::deserialize(v).ok()).as_ref());
                 }
             }
             "Credits" => self.credits(e, n),
-            "Track" => track(e, p, parent),
+            "Track" => track(self.lang, e, p, parent),
             "TimeGrid" => {
-                e.named("grid", if title.is_empty() { "Schedule" } else { title });
+                e.named("grid", if title.is_empty() { self.word("schedule") } else { title });
                 e.cards = held;
             }
             "TimeRow" => {
@@ -505,7 +520,7 @@ impl Normaliser<'_> {
                 e.cards = held;
             }
             "TimeSlot" => {
-                e.named("gridcell", &slot_label(p, p.contains_key("progress")));
+                e.named("gridcell", &slot_label(self.lang, p, p.contains_key("progress")));
                 e.says("title", p.text("title"));
                 e.says("subtitle", p.text("subtitle"));
                 e.at_most("title", 1);
@@ -553,12 +568,12 @@ impl Normaliser<'_> {
                 }
             }
             "SearchBox" => {
-                e.named("searchbox", "Search");
+                e.named("searchbox", self.word("search"));
                 e.says("placeholder", p.text("placeholder"));
                 e.says("query", p.text("query"));
                 e.says("controls", p.text("target"));
                 if !p.text("query").is_empty() {
-                    e.buttons.push(p.text_or("clearLabel", "Clear the search").into());
+                    e.buttons.push(p.text_or("clearLabel", self.word("clearSearch")).into());
                 }
             }
             "ListItem" => {
@@ -591,7 +606,7 @@ impl Normaliser<'_> {
                 e.named("form", if title.is_empty() { self.page } else { title });
                 e.says("title", title);
                 e.cards = held;
-                e.buttons = vec![format!("*{}", p.text_or("submitLabel", "Save"))];
+                e.buttons = vec![format!("*{}", p.text_or("submitLabel", self.word("save")))];
                 e.buttons.extend(Some(p.text("cancelLabel")).filter(|s| !s.is_empty()).map(str::to_owned));
             }
             _ => {}
@@ -648,20 +663,20 @@ impl Normaliser<'_> {
         e.size("person", p.object("card"));
         if let Some(more) = p.object("more") {
             e.has_more = true;
-            e.buttons = vec![more.text_or("label", "Show all").into()];
+            e.buttons = vec![more.text_or("label", self.word("showAll")).into()];
         }
     }
 }
 
-fn track(e: &mut Draft, p: &Props, parent: Option<&Node>) {
+fn track(lang: &str, e: &mut Draft, p: &Props, parent: Option<&Node>) {
     let none = Props::new();
     let list = parent.map_or(&none, |n| &n.props);
     let mut parts = Vec::new();
     if list.int("discs", 0) > 1 {
-        parts.extend(p.num("disc").map(|d| format!("Disc {d}")));
+        parts.extend(p.num("disc").map(|d| words::fill(lang, "disc", &[("num", &d.to_string())])));
     }
     if list.flag("showNumbers", true) {
-        parts.extend(p.num("number").map(|t| format!("Track {t}")));
+        parts.extend(p.num("number").map(|t| words::fill(lang, "track", &[("num", &t.to_string())])));
     }
     parts.push(p.text("title").into());
     e.says("title", p.text("title"));
@@ -684,7 +699,7 @@ fn track(e: &mut Draft, p: &Props, parent: Option<&Node>) {
     e.rename = action("rename");
     e.checked = p.get("checked").and_then(Value::as_bool);
     if e.checked.is_some() {
-        e.tick = tick_label(p);
+        e.tick = tick_label(lang, p);
         e.toggle = action("toggle");
     }
 }
@@ -731,14 +746,14 @@ fn control(c: &Props, enabled: bool) -> String {
 }
 
 /// What a track's tick box is read as: its own `tickLabel`, else "Select track 3, Title".
-pub(crate) fn tick_label(p: &Props) -> String {
+pub(crate) fn tick_label(lang: &str, p: &Props) -> String {
     match p.text("tickLabel") {
-        "" => format!("Select track {}, {}", p.id("number"), p.text("title")),
+        "" => words::fill(lang, "selectTrack", &[("num", &p.id("number")), ("title", p.text("title"))]),
         own => own.into(),
     }
 }
 
-fn card(e: &mut Draft, n: &Node, parent: Option<&Node>) {
+fn card(lang: &str, e: &mut Draft, n: &Node, parent: Option<&Node>) {
     // A playlist without pictures draws its rows with none.
     let pictured = parent.is_none_or(|s| s.props.flag("playlistPictures", true));
     let p = &n.props;
@@ -759,7 +774,7 @@ fn card(e: &mut Draft, n: &Node, parent: Option<&Node>) {
         e.action.clear();
         return;
     }
-    e.named("button", &card_label(p));
+    e.named("button", &card_label(lang, p));
     let titles = parent.is_none_or(|n| n.props.flag("showTitles", true));
     let usual = ["title".to_owned(), "subtitle".to_owned()];
     let (shows, title_lines, subtitle_lines) =
