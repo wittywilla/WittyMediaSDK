@@ -93,6 +93,8 @@ pub struct Chrome {
     pointer: bool,
     /// The corner view that ended since it was last asked for, and how.
     ended: Option<(FrameCorner, CornerEnd)>,
+    /// The frame isn't there for now, on any page.
+    away: bool,
 }
 
 impl Chrome {
@@ -119,6 +121,7 @@ impl Chrome {
             inside: false,
             pointer: false,
             ended: None,
+            away: false,
         })
     }
 
@@ -144,7 +147,7 @@ impl Chrome {
 
     /// The window a page is laid out in: the screen, less what the frame takes. A page that has no frame has all of it.
     pub fn page_space(&self, document: &Document) -> Space {
-        if !framed(document) {
+        if self.away || !framed(document) {
             return self.base.clone();
         }
         let screens::Window { width, height, insets: [top, right, bottom, left], .. } =
@@ -157,7 +160,7 @@ impl Chrome {
     pub fn show(&mut self, document: &Document, scrolled: bool) -> bool {
         let before = (self.state.clone(), self.shown.as_ref().map(|shown| shown.regions.clone()));
         // What of the page the frame needs: its regions, and its dock, which it leaves room for.
-        self.shown = framed(document).then(|| {
+        self.shown = (!self.away && framed(document)).then(|| {
             let mut shown = Document { regions: document.regions.clone(), ..Document::default() };
             shown.root.children =
                 document.root.children.iter().filter(|node| node.component == "Dock").cloned().collect();
@@ -226,6 +229,11 @@ impl Chrome {
     /// The corner view that ended since this was last asked, and how: Close, Open, or its page coming back.
     pub fn take_corner_end(&mut self) -> Option<(FrameCorner, CornerEnd)> {
         self.ended.take()
+    }
+
+    /// Takes the frame away while something else needs its room, or puts it back. `true` when that changed.
+    pub fn make_way(&mut self, away: bool) -> bool {
+        std::mem::replace(&mut self.away, away) != away
     }
 
     /// Whether the page is under the frame as it scrolls, which then has a surface of its own.
