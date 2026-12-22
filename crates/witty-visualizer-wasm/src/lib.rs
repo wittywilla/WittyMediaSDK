@@ -297,7 +297,7 @@ impl Visualizer {
 
     // ---- a frame
 
-    /// Moves on. True when there is a new frame to draw, which the calls below then describe.
+    /// Moves on; [`Visualizer::asks`] may have something afterwards. True when there is a new frame to draw, which the calls below then describe.
     pub fn tick(&mut self, now: f64) -> bool {
         self.stage.tick(now);
         self.frame = self.stage.draw(now).map(|p| Drawing {

@@ -47,6 +47,7 @@ fn stage(settings: Settings, place: Place) -> Stage {
     let catalogue = Catalogue {
         effects: vec![effect("a", Motion::Gentle), effect("b", Motion::Lively), effect("c", Motion::Gentle)],
         transitions: 2,
+        calm_transition: 1,
         palettes: vec![],
     };
     let session = Session::new(catalogue, settings, &Start { place, seed: 7, ..Start::default() });
@@ -313,4 +314,74 @@ fn a_thumbnail_is_one_button() {
     let s = drawing(Place::Mini);
     let v = view(&s);
     assert_eq!(v.nodes.iter().filter(|n| n.command.is_some()).count(), 1);
+}
+
+fn own(id: &str) -> EffectMeta {
+    EffectMeta { own: true, ..effect(id, Motion::Gentle) }
+}
+
+#[test]
+fn an_effect_of_ones_own_is_kept_where_the_settings_page_can_take_it() {
+    let mut s = drawing(Place::Panel);
+    s.effect_added(own("mine"), true, 1.0).unwrap();
+    let kept = s.session().settings().clone();
+    assert_eq!(kept.module_setting_values().effect, "own");
+    assert_eq!(kept.player_values().own_effect.as_deref(), Some("mine"));
+    // And read back from the two parts an app keeps.
+    let mut both = serde_json::to_value(kept.module_setting_values()).unwrap();
+    for (k, v) in serde_json::to_value(kept.player_values()).unwrap().as_object().unwrap() {
+        both[k] = v.clone();
+    }
+    let read: Settings = serde_json::from_value(both.clone()).unwrap();
+    assert_eq!((read.effect.as_deref(), read.own, read.notice), (Some("mine"), true, true));
+    // One chosen on the settings page wins over the old one of their own.
+    both["effect"] = "c".into();
+    let read: Settings = serde_json::from_value(both).unwrap();
+    assert_eq!((read.effect.as_deref(), read.own), (Some("c"), false));
+    s.act(&Command::Select { id: "a".into() }, 2.0);
+    assert_eq!(s.session().settings().player_values().own_effect, None);
+    assert!(s.effect_added(own("own"), true, 3.0).is_err());
+}
+
+#[test]
+fn a_frame_drawn_again_gives_the_guard_no_time() {
+    let mut s = drawing(Place::Panel);
+    assert!(s.draw(1.0).unwrap().dt > 0.0);
+    assert_eq!(s.session().latest().unwrap().dt, 0.0);
+}
+
+#[test]
+fn calm_mode_only_fades_and_stops_a_change_that_is_under_way() {
+    let mut s = drawing(Place::Panel);
+    s.draw(1.0);
+    s.act(&Command::Next, 1.1);
+    assert_eq!(s.session().fading().unwrap().transition, 0);
+    s.act(&Command::Set { setting: Setting::Calm, value: 1.0 }, 1.2);
+    assert!(s.session().fading().is_none());
+    s.act(&Command::Next, 1.3);
+    assert_eq!(s.session().fading().unwrap().transition, 1);
+}
+
+#[test]
+fn one_of_ones_own_that_draws_far_too_slowly_is_left_out_and_not_forgotten() {
+    let mut s = drawing(Place::Panel);
+    s.effect_added(own("mine"), true, 0.5).unwrap();
+    s.take_asks();
+    let mut now = 1.0;
+    for _ in 0..40 {
+        s.tick(now);
+        s.draw(now);
+        now += 0.25;
+    }
+    let asks = s.take_asks();
+    assert!(asks.iter().any(|a| matches!(a, Ask::DropEffect { id, index: 3 } if id == "mine")), "{asks:?}");
+    assert!(!asks.iter().any(|a| matches!(a, Ask::ForgetEffect { .. })));
+    assert_eq!(s.session().effects().len(), 3);
+    assert_eq!(s.session().settings().effect.as_deref(), Some("mine"));
+}
+
+#[test]
+fn the_notice_starts_on_not_now() {
+    let s = stage(Settings::default(), Place::Panel);
+    assert_eq!(view(&s).first(), Some("decline"));
 }
