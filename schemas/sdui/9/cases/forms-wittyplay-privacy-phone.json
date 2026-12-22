@@ -1495,7 +1495,13 @@
   "expected": {
     "document": {
       "version": 9,
-      "page": {"id": "games-privacy", "kind": "custom", "title": "Games-privacy", "route": "/page/games-privacy", "params": {"item": "7"}},
+      "page": {
+        "id": "games-privacy",
+        "kind": "custom",
+        "title": "Games-privacy",
+        "route": "/page/games-privacy?item=7&name=1731.png",
+        "params": {"item": "7", "name": "1731.png"}
+      },
       "root": {
         "type": "Page",
         "id": "page",
@@ -1671,7 +1677,7 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-20411e5f134b50caee042907ef894750\"",
+        "etag": "W/\"sha256-c4cc3877070f05b2e75c0bb51a6d5bf6\"",
         "source": "builtin",
         "ttlSeconds": 300
       }

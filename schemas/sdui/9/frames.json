@@ -1,13 +1,17 @@
 {
   "aero-desktop-long-name": {
     "insets": [72, 0, 0, 0],
-    "pieces": 86,
-    "stops": 12,
-    "digest": "66da7b4ed6aa34db",
+    "pieces": 81,
+    "stops": 10,
+    "digest": "23114dfcd0284553",
     "layout": {
       "insets": [72, 0, 0, 0],
       "parts": [{"id": "nav", "rect": [16, 8, 1408, 64]}],
       "entries": [
+        {"node": "you", "group": "nav", "order": 1, "role": "link", "label": "You"},
+        {"node": "sign-out", "group": "nav", "order": 2, "role": "link", "label": "Sign out"},
+        {"node": "settings", "group": "nav", "order": 3, "role": "link", "label": "Settings"},
+        {"node": "search", "group": "nav", "order": 4, "role": "link", "label": "Search"},
         {
           "node": "frame.brand",
           "group": "brand",
@@ -16,34 +20,29 @@
           "role": "link",
           "label": "The Riverside Family Media Library and Archive of Old Recordings"
         },
-        {"node": "you", "group": "nav", "order": 1, "role": "link", "label": "You"},
-        {"node": "sign-out", "group": "nav", "order": 2, "role": "link", "label": "Sign out"},
-        {"node": "settings", "group": "nav", "order": 3, "role": "link", "label": "Settings"},
-        {"node": "search", "group": "nav", "order": 4, "role": "link", "label": "Search"},
         {"node": "home", "group": "nav", "order": 5, "role": "link", "label": "Home", "selected": true},
         {"node": "lib-1", "group": "nav", "order": 6, "role": "link", "label": "Films"},
         {"node": "lib-2", "group": "nav", "order": 7, "role": "link", "label": "Shows"},
         {"node": "lib-3", "group": "nav", "order": 8, "role": "link", "label": "Music"},
         {"node": "lib-4", "group": "nav", "order": 9, "role": "link", "label": "Photos"},
-        {"node": "lib-5", "group": "nav", "order": 10, "role": "link", "label": "Books"},
-        {"node": "frame.more", "group": "nav", "order": 11, "part": "more", "role": "button", "label": "More", "expanded": false}
+        {"node": "frame.more", "group": "nav", "order": 10, "part": "more", "role": "button", "label": "More", "expanded": false}
       ]
     }
   },
   "cable-desktop-scroll": {
     "insets": [64, 0, 0, 0],
-    "pieces": 113,
+    "pieces": 114,
     "stops": 19,
-    "digest": "f7dadb320de29fcd",
+    "digest": "95fb80ef8bd43dbc",
     "layout": {
       "insets": [64, 0, 0, 0],
       "parts": [{"id": "nav", "rect": [0, 0, 1440, 64]}],
       "entries": [
-        {"node": "frame.brand", "group": "brand", "order": 1, "part": "brand", "role": "link", "label": "Riverside Home"},
         {"node": "you", "group": "nav", "order": 1, "role": "link", "label": "You"},
         {"node": "sign-out", "group": "nav", "order": 2, "role": "link", "label": "Sign out"},
         {"node": "settings", "group": "nav", "order": 3, "role": "link", "label": "Settings"},
         {"node": "search", "group": "nav", "order": 4, "role": "link", "label": "Search"},
+        {"node": "frame.brand", "group": "brand", "order": 1, "part": "brand", "role": "link", "label": "Riverside Home"},
         {"node": "home", "group": "nav", "order": 5, "role": "link", "label": "Home"},
         {"node": "lib-1", "group": "nav", "order": 6, "role": "link", "label": "Films"},
         {"node": "lib-2", "group": "nav", "order": 7, "role": "link", "label": "Shows"},
@@ -63,9 +62,9 @@
   },
   "classic-desktop": {
     "insets": [0, 0, 0, 240],
-    "pieces": 74,
+    "pieces": 75,
     "stops": 13,
-    "digest": "b61e011cfa14ee81",
+    "digest": "98082ceb1014926f",
     "layout": {
       "insets": [0, 0, 0, 240],
       "parts": [{"id": "nav", "rect": [0, 0, 240, 900]}],
@@ -88,9 +87,9 @@
   },
   "classic-desktop-end-status": {
     "insets": [0, 240, 106, 0],
-    "pieces": 102,
+    "pieces": 104,
     "stops": 16,
-    "digest": "9a61eb54e30b6f83",
+    "digest": "edee95f5e2d49d62",
     "layout": {
       "insets": [0, 240, 106, 0],
       "parts": [{"id": "statusBar", "rect": [0, 0, 1440, 52]}, {"id": "nav", "rect": [1200, 52, 240, 848]}, {"id": "systemDock", "rect": [630, 810, 180, 74]}],
@@ -116,9 +115,9 @@
   },
   "classic-desktop-side-dock": {
     "insets": [0, 192, 0, 240],
-    "pieces": 74,
+    "pieces": 75,
     "stops": 13,
-    "digest": "f6cbafdd92ca5647",
+    "digest": "abbdc49c162facfe",
     "layout": {
       "insets": [0, 192, 0, 240],
       "parts": [{"id": "nav", "rect": [0, 0, 240, 900]}, {"id": "dock", "rect": [1248, 0, 192, 900]}],
@@ -141,9 +140,9 @@
   },
   "classic-tablet-rtl": {
     "insets": [24, 220, 20, 0],
-    "pieces": 74,
+    "pieces": 75,
     "stops": 13,
-    "digest": "162f73d8ae9d4dba",
+    "digest": "839ce93473d61701",
     "layout": {
       "insets": [24, 220, 20, 0],
       "parts": [{"id": "nav", "rect": [600, 0, 220, 1180]}],
@@ -168,7 +167,7 @@
     "insets": [0, 0, 0, 80],
     "pieces": 65,
     "stops": 13,
-    "digest": "29807d0f6f482494",
+    "digest": "63c19d750b0fdb04",
     "layout": {
       "insets": [0, 0, 0, 80],
       "parts": [{"id": "nav", "rect": [0, 0, 80, 900]}],
@@ -191,9 +190,9 @@
   },
   "crossbar-desktop": {
     "insets": [124, 0, 0, 0],
-    "pieces": 62,
+    "pieces": 64,
     "stops": 13,
-    "digest": "7fb83498cbe019ed",
+    "digest": "ab5c6d5a861a38e8",
     "layout": {
       "insets": [124, 0, 0, 0],
       "parts": [{"id": "brand", "rect": [0, 0, 1440, 52]}, {"id": "nav", "rect": [0, 52, 1440, 72]}],
@@ -216,9 +215,9 @@
   },
   "dashboard-tv-closed": {
     "insets": [60, 90, 60, 250],
-    "pieces": 36,
+    "pieces": 37,
     "stops": 7,
-    "digest": "51ed95f5428769fd",
+    "digest": "d4db40594627e0b3",
     "layout": {
       "insets": [60, 90, 60, 250],
       "parts": [{"id": "nav", "rect": [0, 0, 210, 1080]}, {"id": "legend", "rect": [960, 1031, 870, 39]}],
@@ -235,18 +234,18 @@
   },
   "lumen-desktop-grouped": {
     "insets": [64, 0, 0, 0],
-    "pieces": 82,
+    "pieces": 83,
     "stops": 15,
-    "digest": "89459b86f674aa79",
+    "digest": "e9ff005ceb2cce02",
     "layout": {
       "insets": [64, 0, 0, 0],
       "parts": [{"id": "nav", "rect": [0, 0, 1440, 64]}],
       "entries": [
-        {"node": "frame.brand", "group": "brand", "order": 1, "part": "brand", "role": "link", "label": "Riverside Home"},
         {"node": "you", "group": "nav", "order": 1, "role": "link", "label": "You"},
         {"node": "sign-out", "group": "nav", "order": 2, "role": "link", "label": "Sign out"},
         {"node": "settings", "group": "nav", "order": 3, "role": "link", "label": "Settings"},
         {"node": "search", "group": "nav", "order": 4, "role": "link", "label": "Search"},
+        {"node": "frame.brand", "group": "brand", "order": 1, "part": "brand", "role": "link", "label": "Riverside Home"},
         {"node": "Pages", "group": "nav", "order": 5, "part": "group", "role": "button", "label": "Pages", "selected": true, "expanded": true},
         {"node": "lib-1", "group": "nav", "order": 6, "role": "link", "label": "Films"},
         {"node": "lib-2", "group": "nav", "order": 7, "role": "link", "label": "Shows"},
@@ -264,16 +263,16 @@
     "insets": [64, 0, 0, 0],
     "pieces": 74,
     "stops": 13,
-    "digest": "19879eb5980ecf53",
+    "digest": "f7e3fe2761280a8f",
     "layout": {
       "insets": [64, 0, 0, 0],
       "parts": [{"id": "nav", "rect": [0, 0, 1280, 64]}],
       "entries": [
-        {"node": "frame.brand", "group": "brand", "order": 1, "part": "brand", "role": "link", "label": "בית אור TV"},
         {"node": "you", "group": "nav", "order": 1, "role": "link", "label": "You"},
         {"node": "sign-out", "group": "nav", "order": 2, "role": "link", "label": "Sign out"},
         {"node": "settings", "group": "nav", "order": 3, "role": "link", "label": "Settings"},
         {"node": "search", "group": "nav", "order": 4, "role": "link", "label": "Search"},
+        {"node": "frame.brand", "group": "brand", "order": 1, "part": "brand", "role": "link", "label": "בית אור TV"},
         {"node": "home", "group": "nav", "order": 5, "role": "link", "label": "Home", "selected": true},
         {"node": "lib-1", "group": "nav", "order": 6, "role": "link", "label": "Films"},
         {"node": "lib-2", "group": "nav", "order": 7, "role": "link", "label": "Shows"},
@@ -287,13 +286,17 @@
   },
   "lumen-desktop-long-name": {
     "insets": [64, 0, 0, 0],
-    "pieces": 80,
-    "stops": 11,
-    "digest": "0e6c3aaf2d547312",
+    "pieces": 75,
+    "stops": 9,
+    "digest": "42801dbd6c2beee2",
     "layout": {
       "insets": [64, 0, 0, 0],
       "parts": [{"id": "nav", "rect": [0, 0, 1280, 64]}],
       "entries": [
+        {"node": "you", "group": "nav", "order": 1, "role": "link", "label": "You"},
+        {"node": "sign-out", "group": "nav", "order": 2, "role": "link", "label": "Sign out"},
+        {"node": "settings", "group": "nav", "order": 3, "role": "link", "label": "Settings"},
+        {"node": "search", "group": "nav", "order": 4, "role": "link", "label": "Search"},
         {
           "node": "frame.brand",
           "group": "brand",
@@ -302,33 +305,27 @@
           "role": "link",
           "label": "The Riverside Family Media Library and Archive of Old Recordings"
         },
-        {"node": "you", "group": "nav", "order": 1, "role": "link", "label": "You"},
-        {"node": "sign-out", "group": "nav", "order": 2, "role": "link", "label": "Sign out"},
-        {"node": "settings", "group": "nav", "order": 3, "role": "link", "label": "Settings"},
-        {"node": "search", "group": "nav", "order": 4, "role": "link", "label": "Search"},
         {"node": "home", "group": "nav", "order": 5, "role": "link", "label": "Home", "selected": true},
         {"node": "lib-1", "group": "nav", "order": 6, "role": "link", "label": "Films"},
         {"node": "lib-2", "group": "nav", "order": 7, "role": "link", "label": "Shows"},
-        {"node": "lib-3", "group": "nav", "order": 8, "role": "link", "label": "Music"},
-        {"node": "lib-4", "group": "nav", "order": 9, "role": "link", "label": "Photos"},
-        {"node": "frame.more", "group": "nav", "order": 10, "part": "more", "role": "button", "label": "More", "expanded": false}
+        {"node": "frame.more", "group": "nav", "order": 8, "part": "more", "role": "button", "label": "More", "expanded": false}
       ]
     }
   },
   "lumen-desktop-more": {
     "insets": [64, 0, 0, 0],
-    "pieces": 108,
+    "pieces": 109,
     "stops": 20,
-    "digest": "3978dbea842debad",
+    "digest": "726a1c58318ace0d",
     "layout": {
       "insets": [64, 0, 0, 0],
       "parts": [{"id": "nav", "rect": [0, 0, 1440, 64]}],
       "entries": [
-        {"node": "frame.brand", "group": "brand", "order": 1, "part": "brand", "role": "link", "label": "Riverside Home"},
         {"node": "you", "group": "nav", "order": 1, "role": "link", "label": "You"},
         {"node": "sign-out", "group": "nav", "order": 2, "role": "link", "label": "Sign out"},
         {"node": "settings", "group": "nav", "order": 3, "role": "link", "label": "Settings"},
         {"node": "search", "group": "nav", "order": 4, "role": "link", "label": "Search"},
+        {"node": "frame.brand", "group": "brand", "order": 1, "part": "brand", "role": "link", "label": "Riverside Home"},
         {"node": "home", "group": "nav", "order": 5, "role": "link", "label": "Home"},
         {"node": "lib-1", "group": "nav", "order": 6, "role": "link", "label": "Films"},
         {"node": "lib-2", "group": "nav", "order": 7, "role": "link", "label": "Shows"},
@@ -358,12 +355,12 @@
   },
   "lumen-headset": {
     "insets": [100, 48, 128, 48],
-    "pieces": 49,
+    "pieces": 50,
     "stops": 8,
-    "digest": "50f8e7d294f24484",
+    "digest": "a2ede19596101815",
     "layout": {
       "insets": [100, 48, 128, 48],
-      "parts": [{"id": "brand", "rect": [0, 0, 1280, 100]}, {"id": "nav", "rect": [130, 604, 1020, 72]}],
+      "parts": [{"id": "brand", "rect": [0, 0, 1280, 100]}, {"id": "nav", "rect": [121, 604, 1038, 72]}],
       "entries": [
         {"node": "frame.brand", "group": "brand", "order": 1, "part": "brand", "role": "link", "label": "Riverside Home"},
         {"node": "home", "group": "nav", "order": 1, "role": "link", "label": "Home", "selected": true},
@@ -378,9 +375,9 @@
   },
   "lumen-phone-floating-search": {
     "insets": [107, 0, 117, 0],
-    "pieces": 33,
+    "pieces": 34,
     "stops": 5,
-    "digest": "12709ff320f42d9b",
+    "digest": "f90bc44f9d6f6815",
     "layout": {
       "insets": [107, 0, 117, 0],
       "parts": [{"id": "brand", "rect": [0, 0, 390, 107]}, {"id": "nav", "rect": [16, 735, 358, 67]}, {"id": "search", "rect": [319, 656, 55, 55]}],
@@ -395,9 +392,9 @@
   },
   "lumen-phone-more": {
     "insets": [107, 0, 106, 0],
-    "pieces": 81,
+    "pieces": 82,
     "stops": 14,
-    "digest": "904ed945c13f9a0a",
+    "digest": "0c964477b2df2f78",
     "layout": {
       "insets": [107, 0, 106, 0],
       "parts": [{"id": "brand", "rect": [0, 0, 390, 107]}, {"id": "nav", "rect": [16, 746, 358, 56]}],
@@ -430,9 +427,9 @@
   },
   "lumen-tv": {
     "insets": [148, 90, 60, 90],
-    "pieces": 33,
-    "stops": 5,
-    "digest": "601abc4d8e47d64f",
+    "pieces": 41,
+    "stops": 6,
+    "digest": "16eaff201d8eb7bc",
     "layout": {
       "insets": [148, 90, 60, 90],
       "parts": [{"id": "nav", "rect": [0, 0, 1920, 148]}, {"id": "legend", "rect": [960, 1031, 870, 39]}],
@@ -441,15 +438,16 @@
         {"node": "sign-out", "group": "nav", "order": 2, "role": "link", "label": "Sign out"},
         {"node": "settings", "group": "nav", "order": 3, "role": "link", "label": "Settings"},
         {"node": "home", "group": "nav", "order": 4, "role": "link", "label": "Home", "selected": true},
-        {"node": "frame.more", "group": "nav", "order": 5, "part": "more", "role": "button", "label": "More", "expanded": false}
+        {"node": "search", "group": "nav", "order": 5, "role": "link", "label": "Search"},
+        {"node": "frame.more", "group": "nav", "order": 6, "part": "more", "role": "button", "label": "More", "expanded": false}
       ]
     }
   },
   "lumen-tv-rtl-more": {
     "insets": [148, 90, 60, 90],
-    "pieces": 75,
-    "stops": 13,
-    "digest": "e2d936d67d9262e2",
+    "pieces": 83,
+    "stops": 14,
+    "digest": "3b39531a33040615",
     "layout": {
       "insets": [148, 90, 60, 90],
       "parts": [{"id": "nav", "rect": [0, 0, 1920, 148]}, {"id": "legend", "rect": [90, 1031, 870, 39]}],
@@ -458,7 +456,8 @@
         {"node": "sign-out", "group": "nav", "order": 2, "role": "link", "label": "Sign out"},
         {"node": "settings", "group": "nav", "order": 3, "role": "link", "label": "Settings"},
         {"node": "home", "group": "nav", "order": 4, "role": "link", "label": "Home", "selected": true},
-        {"node": "frame.more", "group": "nav", "order": 5, "part": "more", "role": "button", "label": "More", "expanded": true},
+        {"node": "search", "group": "nav", "order": 5, "role": "link", "label": "Search"},
+        {"node": "frame.more", "group": "nav", "order": 6, "part": "more", "role": "button", "label": "More", "expanded": true},
         {"node": "search", "group": "nav.more", "order": 1, "role": "link", "label": "Search"},
         {"node": "all-libraries", "group": "nav.more", "order": 2, "role": "link", "label": "Libraries"},
         {"node": "collections", "group": "nav.more", "order": 3, "role": "link", "label": "Collections"},
@@ -471,41 +470,48 @@
     }
   },
   "paper-desktop-search-top": {
-    "insets": [64, 0, 0, 0],
-    "pieces": 68,
-    "stops": 12,
-    "digest": "e8fecdc060d493f8",
+    "insets": [72, 0, 0, 0],
+    "pieces": 64,
+    "stops": 11,
+    "digest": "ed9c2ac46e3f2f56",
     "layout": {
-      "insets": [64, 0, 0, 0],
-      "parts": [{"id": "nav", "rect": [0, 0, 1440, 64]}],
+      "insets": [72, 0, 0, 0],
+      "parts": [{"id": "nav", "rect": [0, 0, 1440, 72]}],
       "entries": [
-        {"node": "frame.brand", "group": "brand", "order": 1, "part": "brand", "role": "link", "label": "Riverside Home"},
         {"node": "you", "group": "nav", "order": 1, "role": "link", "label": "You"},
         {"node": "sign-out", "group": "nav", "order": 2, "role": "link", "label": "Sign out"},
         {"node": "settings", "group": "nav", "order": 3, "role": "link", "label": "Settings"},
         {"node": "search", "group": "search", "order": 1, "role": "link", "label": "Search"},
+        {"node": "frame.brand", "group": "brand", "order": 1, "part": "brand", "role": "link", "label": "Riverside Home"},
         {"node": "home", "group": "nav", "order": 4, "role": "link", "label": "Home", "selected": true},
         {"node": "lib-1", "group": "nav", "order": 5, "role": "link", "label": "Films"},
         {"node": "lib-2", "group": "nav", "order": 6, "role": "link", "label": "Shows"},
         {"node": "lib-3", "group": "nav", "order": 7, "role": "link", "label": "Music"},
         {"node": "lib-4", "group": "nav", "order": 8, "role": "link", "label": "Photos"},
-        {"node": "lib-5", "group": "nav", "order": 9, "role": "link", "label": "Books"},
-        {"node": "frame.more", "group": "nav", "order": 10, "part": "more", "role": "button", "label": "More", "expanded": false}
+        {"node": "frame.more", "group": "nav", "order": 9, "part": "more", "role": "button", "label": "More", "expanded": false}
       ]
     }
   },
   "paper-phone": {
-    "insets": [99, 0, 34, 0],
-    "pieces": 23,
-    "stops": 3,
-    "digest": "63182d8158f59adf",
+    "insets": [105, 0, 34, 0],
+    "pieces": 18,
+    "stops": 2,
+    "digest": "217a96ace703c9f6",
     "layout": {
-      "insets": [99, 0, 34, 0],
-      "parts": [{"id": "nav", "rect": [0, 0, 390, 99]}],
+      "insets": [105, 0, 34, 0],
+      "parts": [{"id": "nav", "rect": [0, 0, 390, 105]}],
       "entries": [
         {"node": "frame.brand", "group": "brand", "order": 1, "part": "brand", "role": "link", "label": "Riverside Home"},
-        {"node": "home", "group": "nav", "order": 1, "role": "link", "label": "Home", "selected": true},
-        {"node": "frame.more", "group": "nav", "order": 2, "part": "more", "role": "button", "label": "More", "expanded": false}
+        {
+          "node": "frame.more",
+          "group": "nav",
+          "order": 1,
+          "part": "more",
+          "role": "button",
+          "label": "More: the page open is here",
+          "selected": true,
+          "expanded": false
+        }
       ]
     }
   },
@@ -513,7 +519,7 @@
     "insets": [0, 0, 0, 76],
     "pieces": 85,
     "stops": 17,
-    "digest": "5aa55752811bde6c",
+    "digest": "4581698e6a54f183",
     "layout": {
       "insets": [0, 0, 0, 76],
       "parts": [{"id": "nav", "rect": [0, 0, 76, 900]}],
@@ -540,9 +546,9 @@
   },
   "rail-desktop-drawer": {
     "insets": [0, 0, 0, 76],
-    "pieces": 109,
+    "pieces": 110,
     "stops": 17,
-    "digest": "37cdc7df4e563c85",
+    "digest": "186a24281f626354",
     "layout": {
       "insets": [0, 0, 0, 76],
       "parts": [{"id": "nav", "rect": [0, 0, 76, 900]}],
@@ -569,9 +575,9 @@
   },
   "rail-tv-open": {
     "insets": [60, 90, 60, 250],
-    "pieces": 92,
+    "pieces": 94,
     "stops": 14,
-    "digest": "daa8d8cc84e385e5",
+    "digest": "2cc80c77e7100f55",
     "layout": {
       "insets": [60, 90, 60, 250],
       "parts": [{"id": "nav", "rect": [0, 0, 210, 1080]}, {"id": "legend", "rect": [960, 1031, 870, 39]}],
@@ -595,18 +601,18 @@
   },
   "retro-desktop": {
     "insets": [48, 0, 0, 0],
-    "pieces": 70,
+    "pieces": 71,
     "stops": 13,
-    "digest": "718c76f793cd64a9",
+    "digest": "7c04867c2b1eb055",
     "layout": {
       "insets": [48, 0, 0, 0],
       "parts": [{"id": "nav", "rect": [0, 0, 1440, 48]}],
       "entries": [
-        {"node": "frame.brand", "group": "brand", "order": 1, "part": "brand", "role": "link", "label": "Riverside Home"},
         {"node": "you", "group": "nav", "order": 1, "role": "link", "label": "You"},
         {"node": "sign-out", "group": "nav", "order": 2, "role": "link", "label": "Sign out"},
         {"node": "settings", "group": "nav", "order": 3, "role": "link", "label": "Settings"},
         {"node": "search", "group": "nav", "order": 4, "role": "link", "label": "Search", "selected": true},
+        {"node": "frame.brand", "group": "brand", "order": 1, "part": "brand", "role": "link", "label": "Riverside Home"},
         {"node": "home", "group": "nav", "order": 5, "role": "link", "label": "Home"},
         {"node": "lib-1", "group": "nav", "order": 6, "role": "link", "label": "Films"},
         {"node": "lib-2", "group": "nav", "order": 7, "role": "link", "label": "Shows"},
@@ -620,18 +626,18 @@
   },
   "satellite-desktop": {
     "insets": [64, 0, 0, 0],
-    "pieces": 84,
+    "pieces": 87,
     "stops": 13,
-    "digest": "018307554bfddaf5",
+    "digest": "bc26f4711bdc1c0e",
     "layout": {
       "insets": [64, 0, 0, 0],
       "parts": [{"id": "nav", "rect": [0, 0, 1440, 64]}],
       "entries": [
-        {"node": "frame.brand", "group": "brand", "order": 1, "part": "brand", "role": "link", "label": "Hilltop Media"},
         {"node": "you", "group": "nav", "order": 1, "role": "link", "label": "You"},
         {"node": "sign-out", "group": "nav", "order": 2, "role": "link", "label": "Sign out"},
         {"node": "settings", "group": "nav", "order": 3, "role": "link", "label": "Settings"},
         {"node": "search", "group": "nav", "order": 4, "role": "link", "label": "Search"},
+        {"node": "frame.brand", "group": "brand", "order": 1, "part": "brand", "role": "link", "label": "Hilltop Media"},
         {"node": "home", "group": "nav", "order": 5, "role": "link", "label": "Home", "selected": true},
         {"node": "lib-1", "group": "nav", "order": 6, "role": "link", "label": "Films"},
         {"node": "lib-2", "group": "nav", "order": 7, "role": "link", "label": "Shows"},
@@ -647,7 +653,7 @@
     "insets": [107, 0, 106, 0],
     "pieces": 33,
     "stops": 5,
-    "digest": "07f106767ce1c708",
+    "digest": "1d6278bdf99c602b",
     "layout": {
       "insets": [107, 0, 106, 0],
       "parts": [{"id": "brand", "rect": [0, 0, 390, 107]}, {"id": "nav", "rect": [16, 746, 358, 56]}],

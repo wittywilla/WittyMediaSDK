@@ -4,6 +4,7 @@
 //! Lays out tables, logs, progress, codes and countdowns, a Grid's groups and a field of more than
 //! one line, and marks what is asked for again, what pulses and what stands above the page.
 
+use serde_json::Value;
 use super::{Pen, Press, Style, action_in, action_of, text_of};
 use crate::controls::enabled;
 use crate::live::{OPEN, PAUSED, left};
@@ -534,16 +535,72 @@ impl<'d> Pen<'_, 'd> {
     }
 
     /// The sets of channels above a guide.
-    pub(super) fn guide_sets(&mut self, p: &'d Props, r: Rect) -> f32 {
-        let one = |s: &'d Props| Press {
+    /// A guide's one header row: its title and the day in view at the start, and at the end the
+    /// moves through time and the sets to choose from. What has no room beside the words goes
+    /// under them, a row of its own that wraps.
+    pub(super) fn guide_head(&mut self, p: &'d Props, r: Rect) -> f32 {
+        let (title, day) = (p.text("title"), p.text("day"));
+        let mut list: Vec<Press<'d>> = Vec::new();
+        if let Some(shift) = action_in(p, "shift") {
+            let (start, end) = (p.int("start", 0), p.int("end", 0));
+            let moves: [(&'static str, &str, Value); 3] = [
+                ("shift.earlier", "guideEarlier", (start - (end - start)).into()),
+                ("shift.now", "guideNow", "now".into()),
+                ("shift.later", "guideLater", end.into()),
+            ];
+            for (part, word, at) in moves {
+                let action = crate::keys::given(shift.clone().into_owned(), "at", at);
+                list.push(Press { part, label: Cow::Borrowed(self.word(word)), icon: "", style: Style::Secondary, action: Some(Cow::Owned(action)) });
+            }
+        }
+        list.extend(objects(p, "sets").map(|s| Press {
             part: s.text("value"),
             label: text_of(s, "label"),
             icon: "",
             style: if s.flag("selected", false) { Style::Chosen } else { Style::Secondary },
             action: action_in(s, "action"),
-        };
-        let h = self.buttons(objects(p, "sets").map(one).collect(), r);
-        h + if h > 0.0 { self.space("m") } else { 0.0 }
+        }));
+        if title.is_empty() && day.is_empty() && list.is_empty() {
+            return 0.0;
+        }
+        let (gap, small) = (self.space("m"), self.space("s"));
+        let (line, body) = (self.style("heading").line, self.style("body").line);
+        let (tw, dw) = (self.wide(title, "heading"), self.wide(day, "body"));
+        let words = tw + dw + if tw > 0.0 && dw > 0.0 { gap } else { 0.0 };
+        let buttons = if list.is_empty() { 0.0 } else { self.buttons_width(&list) - small };
+        let bh = if list.is_empty() { 0.0 } else { self.button_height() };
+        // One row while the words and the buttons both fit it.
+        let one = words + buttons + if words > 0.0 && buttons > 0.0 { gap } else { 0.0 } <= r.w;
+        let row = if one { line.max(bh) } else { line };
+        let mut h = 0.0;
+        if words > 0.0 {
+            // The day beside the title, on the line the title's words stand on; under it with no room.
+            let beside = words <= r.w;
+            let at = Rect { y: r.y + (row - line) / 2.0, w: tw.min(r.w), ..r };
+            self.text(title, "heading", "text", at, 1, Align::Start);
+            if !title.is_empty() {
+                self.say("", "heading 2", title, Rect { h: line, ..at }, None, None);
+            }
+            h = row;
+            if !day.is_empty() {
+                let to = match beside {
+                    true => Rect { x: r.x + tw + if tw > 0.0 { gap } else { 0.0 }, y: at.y + (line - body) * 0.7, w: dw, ..r },
+                    false => Rect { y: r.y + row, ..r },
+                };
+                self.text(day, "body", "secondaryText", to, 1, Align::Start);
+                h += if beside { 0.0 } else { body };
+            }
+        }
+        if !list.is_empty() {
+            if one {
+                let to = Rect { x: r.x + r.w - buttons, y: r.y + (row - bh) / 2.0, w: buttons + 1.0, ..r };
+                self.buttons(list, to);
+            } else {
+                h += if h > 0.0 { small } else { 0.0 };
+                h += self.buttons(list, Rect { y: r.y + h, ..r });
+            }
+        }
+        h + gap
     }
 }
 

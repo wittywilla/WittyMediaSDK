@@ -183,6 +183,8 @@ pub struct Window {
     pub high_contrast: bool,
     /// The person asked for bold text: every weight one step heavier, measured as drawn.
     pub bold_text: bool,
+    /// The person asked for less transparency: no wash of colour behind a header.
+    pub reduce_transparency: bool,
 }
 
 impl Window {
@@ -197,6 +199,7 @@ impl Window {
             reduce_motion: false,
             high_contrast: false,
             bold_text: false,
+            reduce_transparency: false,
         }
     }
 }

@@ -996,6 +996,7 @@ impl<'a> Renderer<'a> {
             "CrossBar" | "Tabs" => self.tabs(n, at, depth)?,
             "WidgetGrid" => {
                 n.props.insert("columns".into(), p.int("columns", 4).into());
+                copy(&mut n.props, p, &["flow"]);
                 self.children(n, at, depth)?
             }
             "Widget" => self.widget(n, at)?,
@@ -1851,6 +1852,7 @@ impl<'a> Renderer<'a> {
         }
         n.props.insert("start".into(), start.into());
         n.props.insert("end".into(), end.into());
+        n.props.insert("day".into(), self.day_of(start).into());
         n.props.insert("now".into(), now.into());
         let ticks: Vec<Value> = (0..)
             .map(|i| start - start.rem_euclid(1800) + i * 1800)
@@ -1971,6 +1973,12 @@ impl<'a> Renderer<'a> {
 
     /// A moment as the person's clock says it: "8:30 PM" where clocks have twelve hours, "20:30"
     /// elsewhere, in the time zone of the page.
+    /// The day a moment is on, in the person's time zone: its weekday, day and month.
+    fn day_of(&self, at: i64) -> String {
+        let Ok(t) = jiff::Timestamp::from_second(at) else { return String::new() };
+        t.to_zoned_datetime(self.ctx.now.time_zone().clone()).strftime("%A %-d %B").to_string()
+    }
+
     fn time_of_day(&self, at: i64) -> String {
         let Ok(t) = jiff::Timestamp::from_second(at) else { return String::new() };
         let z = t.to_zoned_datetime(self.ctx.now.time_zone().clone());
@@ -2023,6 +2031,7 @@ impl<'a> Renderer<'a> {
                 image = src.into(); // never a poster stretched to 16/9
             }
             n.props.insert("itemId".into(), it.id.clone().into());
+            ambient(&mut n.props, p, &it.accent);
             if n.action.is_none() {
                 let play = p.text("action") == "play" && it.playable() && it.can.iter().any(|c| c == "play");
                 n.action =
@@ -2086,6 +2095,7 @@ impl<'a> Renderer<'a> {
         if !images.is_empty() {
             n.props.insert("images".into(), images.into());
         }
+        ambient(&mut n.props, p, &it.accent);
         let mut buttons = header_buttons(&self.ctx.locale, &it, &list_or_default("DetailHeader", p, "actions"));
         // A module's button may be for some kinds of title only.
         let fits = |a: &&crate::ItemAction| a.kinds.is_empty() || a.kinds.iter().any(|k| *k == it.kind || it.kinds.contains(k));
@@ -2533,6 +2543,16 @@ fn more_query(all: BTreeMap<String, String>) -> String {
         named.insert("query".into(), pairs(&rest));
     }
     pairs(&named)
+}
+
+/// A header's wash, when its page asks for one: that it has one, and the item's own colour for it.
+fn ambient(to: &mut Props, p: &Props, accent: &str) {
+    if p.flag("ambient", false) {
+        to.insert("ambient".into(), true.into());
+        if is_hex(accent) {
+            to.insert("accent".into(), accent.into());
+        }
+    }
 }
 
 /// The buttons a DetailHeader offers: those asked for that the item can do, in that order.

@@ -1760,6 +1760,13 @@
         "default": 4,
         "min": 1,
         "max": 12
+      },
+      {
+        "name": "flow",
+        "type": "bool",
+        "label": "Tiles flow",
+        "help": "The cells follow each other in their order and each row's cells fill it, at every width: a cell with nothing to show leaves no hole. Their Column and Row are not used.",
+        "default": false
       }
     ],
     "renders": {
@@ -2761,6 +2768,13 @@
         "type": "bool",
         "label": "Show the tagline",
         "default": true
+      },
+      {
+        "name": "ambient",
+        "type": "bool",
+        "label": "Ambient colour",
+        "help": "A faint wash of the title's own colour behind it, where no picture is behind the words. Left out by a look of flat bands, and for a person who asked for more contrast or less transparency.",
+        "default": false
       }
     ],
     "rendered": [
@@ -2811,6 +2825,18 @@
         "name": "title",
         "type": "string",
         "label": "Title"
+      },
+      {
+        "name": "ambient",
+        "type": "bool",
+        "label": "Ambient colour",
+        "help": "A faint wash of the cover's main colour is behind it, where no picture is behind the words: at most 16% of that colour over the page's ground at the top, gone by the foot, and less wherever the words on it would lose their contrast. Not drawn for a person who asked for more contrast or less transparency. It never moves."
+      },
+      {
+        "name": "accent",
+        "type": "string",
+        "label": "Its own colour",
+        "help": "The cover's main colour, `#rrggbb`, when its source gave one: what the wash is made of. Without it an app takes the colour from the cover itself, or draws no wash."
       }
     ],
     "renders": {
@@ -3867,6 +3893,12 @@
         "help": "In seconds since 1970."
       },
       {
+        "name": "day",
+        "type": "string",
+        "label": "The day in view",
+        "help": "The day its left edge is on, written out in the person's time zone: what the guide's header says beside its title."
+      },
+      {
         "name": "now",
         "type": "time",
         "label": "Now",
@@ -4351,6 +4383,13 @@
             "label": "A module's own settings"
           }
         ]
+      },
+      {
+        "name": "ambient",
+        "type": "bool",
+        "label": "Ambient colour",
+        "help": "A faint wash of the title's own colour behind it, where no picture is behind the words. Left out by a look of flat bands, and for a person who asked for more contrast or less transparency.",
+        "default": false
       }
     ],
     "rendered": [
@@ -4364,6 +4403,18 @@
         "type": "object",
         "label": "Picture",
         "shape": "Picture"
+      },
+      {
+        "name": "ambient",
+        "type": "bool",
+        "label": "Ambient colour",
+        "help": "A faint wash of the cover's main colour is behind it, where no picture is behind the words: at most 16% of that colour over the page's ground at the top, gone by the foot, and less wherever the words on it would lose their contrast. Not drawn for a person who asked for more contrast or less transparency. It never moves."
+      },
+      {
+        "name": "accent",
+        "type": "string",
+        "label": "Its own colour",
+        "help": "The cover's main colour, `#rrggbb`, when its source gave one: what the wash is made of. Without it an app takes the colour from the cover itself, or draws no wash."
       }
     ],
     "renders": {

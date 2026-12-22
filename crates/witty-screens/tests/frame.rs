@@ -388,7 +388,9 @@ fn a_short_name_is_never_cut_short() {
 #[test]
 fn a_long_name_is_cut_within_its_room() {
     use witty_screens::scene::Paint;
-    let (case, _) = cases().into_iter().find(|(c, _)| c.id == "aero-desktop-long-name").unwrap();
+    let (mut case, _) = cases().into_iter().find(|(c, _)| c.id == "aero-desktop-long-name").unwrap();
+    // The name comes before the tabs, so a bar has to be this narrow before it can't be whole.
+    case.width = 480.0;
     let (menu, shell, window, theme) = (case.menu(), case.shell(), case.window(), Theme::sample());
     let frame = Frame::new(&menu, &shell, &window, &theme, &case.server, &mut RoughMeasure);
     let scene = frame.scene(&case.state, None, &mut RoughMeasure);

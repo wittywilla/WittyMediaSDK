@@ -50,6 +50,7 @@ struct WindowIn {
     reduce_motion: bool,
     high_contrast: bool,
     bold_text: bool,
+    reduce_transparency: bool,
 }
 
 /// How far things are scrolled and where focus was, as [`View`].
@@ -108,6 +109,7 @@ impl Frame {
             reduce_motion: w.reduce_motion,
             high_contrast: w.high_contrast,
             bold_text: w.bold_text,
+            reduce_transparency: w.reduce_transparency,
             ..Window::new(w.width, w.height)
         };
         let theme = Theme::from_json(theme).map_err(|e| JsError::new(&format!("the theme: {e}")))?;
