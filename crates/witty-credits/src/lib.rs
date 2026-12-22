@@ -28,8 +28,6 @@
 //!
 //! Its only dependencies are serde and serde_json, so anything may link it.
 
-#[cfg(feature = "app")]
-pub mod app;
 mod expr;
 mod texts;
 

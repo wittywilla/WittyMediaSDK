@@ -4,20 +4,13 @@ description = "Credits for what a program includes: the Rust crates it links, fr
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
-# What an app shows (src/app) came from WittyMediaClient, under its licence; the rest is under this repository's.
-license = "AGPL-3.0-or-later AND GPL-3.0-only"
+license.workspace = true
 repository.workspace = true
 include = ["src/**", "texts/*.txt", "texts/README.md", "Cargo.toml"]
 
 [lints]
 workspace = true
 
-[features]
-# An app's own credits: made from `cargo about` and `native.toml`, embedded compressed, and unpacked for its screen.
-app = ["dep:miniz_oxide", "dep:toml"]
-
 [dependencies]
 serde.workspace = true
 serde_json.workspace = true
-miniz_oxide = { version = "0.9", optional = true }
-toml = { version = "1", default-features = false, features = ["parse", "serde", "std"], optional = true }

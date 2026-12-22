@@ -105,7 +105,12 @@ fn rows_go_to_their_end_in_both_reading_directions() {
                 && here.is_some_and(|here| walk.scene.scrollers[here].id == row.id)
                 && here != Some(0)
         }) {
-            assert!(walk.go(Direction::Down), "no row scrolls");
+            assert!(
+                walk.go(Direction::Down),
+                "no row scrolls, at {:?}: {:?}",
+                walk.scene.node(walk.at).and_then(|node| node.scroller),
+                walk.scene.scrollers.iter().map(|row| (row.content, row.viewport.w)).collect::<Vec<_>>()
+            );
         }
         let mut seen = BTreeSet::from([walk.at]);
         while walk.go(on) {
