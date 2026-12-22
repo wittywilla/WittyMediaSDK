@@ -2820,6 +2820,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "witty-credits"
+version = "0.10.0-alpha"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "witty-diag"
 version = "0.10.0-alpha"
 dependencies = [
@@ -2852,12 +2860,14 @@ dependencies = [
  "tokio",
  "toml",
  "witty-api",
+ "witty-credits",
  "witty-diag",
  "witty-doc",
  "witty-host",
  "witty-hostkit",
  "witty-manifest",
  "witty-schemas",
+ "witty-screens",
  "witty-screens-kit",
  "zip",
 ]
@@ -2878,8 +2888,10 @@ dependencies = [
  "axum",
  "crc32fast",
  "futures-util",
+ "http-body-util",
  "jiff",
  "md-5",
+ "notify",
  "serde",
  "serde_json",
  "sha1",
@@ -2942,6 +2954,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+ "witty-credits",
  "witty-diag",
  "witty-doc",
  "witty-schemas",
@@ -3046,6 +3059,24 @@ dependencies = [
  "witty-manifest",
  "witty-schemas",
  "witty-screens-kit",
+ "witty-viewhost",
+]
+
+[[package]]
+name = "witty-viewhost"
+version = "0.10.0-alpha"
+dependencies = [
+ "axum",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tower",
+ "witty-api",
+ "witty-diag",
+ "witty-host",
+ "witty-manifest",
+ "witty-schemas",
 ]
 
 [[package]]

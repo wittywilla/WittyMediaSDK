@@ -181,8 +181,14 @@ pub struct Op {
     pub raw_body: bool,
     /// The most bytes a raw body may be (`x-witty-max-body`).
     pub max_body: Option<u64>,
-    /// The status of a good answer.
+    /// The raw body is a stream with no cap (`x-witty-body: stream`): it is never read whole. The
+    /// code that serves it is given it as it arrives, and the client sends it from a stream.
+    pub stream_body: bool,
+    /// The status of a good answer, or the first of them.
     pub status: u16,
+    /// Every status a good answer may have. More than one only for an operation that says
+    /// `x-witty-chosen-status`, whose answers all have the same shape and whose host picks one.
+    pub statuses: Vec<u16>,
     /// Its `x-` fields, such as a module route's `x-witty-auth`.
     pub ext: BTreeMap<String, Value>,
     /// Every keyword it has, in the document's order.
@@ -405,30 +411,50 @@ fn operation(o: &Value, method: &str, path: &str, names: &BTreeSet<&str>) -> Res
         _ => None,
     };
     let max_body = o["x-witty-max-body"].as_u64();
-    if !upload.is_empty() && max_body.is_none() {
-        return Err("a raw body needs x-witty-max-body".into());
+    let stream_body = match o.get("x-witty-body") {
+        None => false,
+        Some(v) if v == "stream" && raw_body => true,
+        Some(_) => return Err("x-witty-body is \"stream\", for a body of bytes (application/octet-stream)".into()),
+    };
+    if stream_body && o.get("x-witty-max-body").is_some() {
+        return Err("a body is x-witty-body stream (no cap) or has x-witty-max-body, not both".into());
     }
-    let (mut status, mut answer, mut stream) = (0, None, false);
+    if !upload.is_empty() && max_body.is_none() && !stream_body {
+        return Err("a raw body needs x-witty-max-body, or x-witty-body: stream for one with no cap".into());
+    }
+    let chosen = o["x-witty-chosen-status"] == true;
+    let (mut statuses, mut answer, mut stream) = (Vec::<u16>::new(), None, false);
+    let mut shapes = Vec::new();
     for (code, a) in o["responses"].as_object().ok_or("needs responses")? {
         // The good answer is a 2xx, or 101 for an operation that upgrades to a WebSocket.
         if !code.starts_with('2') && code != "101" {
             continue; // every error is a problem
         }
-        if status != 0 {
+        if !statuses.is_empty() && !chosen {
             return Err("has more than one good answer".into());
         }
-        status = code.parse().map_err(|_| format!("responses/{code}: name the status itself"))?;
+        statuses.push(code.parse().map_err(|_| format!("responses/{code}: name the status itself"))?);
+        let (mut this_answer, mut this_stream) = (None, false);
         match a.get("content") {
             None => {}
             // A route that says its answer is raw may send any content, and none is read as a schema.
-            Some(_) if o["x-witty-raw"] == true => stream = true,
-            Some(c) if c.get("application/json").is_none() => stream = true,
-            Some(c) => answer = Some(json(c, &format!("responses/{code}"))?),
+            Some(_) if o["x-witty-raw"] == true => this_stream = true,
+            Some(c) if c.get("application/json").is_none() => this_stream = true,
+            Some(c) => this_answer = Some(json(c, &format!("responses/{code}"))?),
         }
+        shapes.push((this_answer.clone(), this_stream));
+        (answer, stream) = (this_answer, this_stream);
     }
-    if status == 0 {
+    if statuses.is_empty() {
         return Err("needs a good answer (2xx)".into());
     }
+    if shapes.windows(2).any(|w| w[0] != w[1]) {
+        return Err("has more than one good answer, and they aren't of one shape".into());
+    }
+    if statuses.len() > 1 && answer.is_none() {
+        return Err("x-witty-chosen-status is for an operation whose good answers are JSON".into());
+    }
+    let status = statuses[0];
     let ext = o.as_object().into_iter().flatten().filter(|(k, _)| k.starts_with("x-")).map(|(k, v)| (k.clone(), v.clone())).collect();
     Ok(Op {
         id,
@@ -444,7 +470,9 @@ fn operation(o: &Value, method: &str, path: &str, names: &BTreeSet<&str>) -> Res
         stream,
         raw_body,
         max_body,
+        stream_body,
         status,
+        statuses,
         ext,
         keys: keys(o),
         tags: o["tags"].as_array().into_iter().flatten().map(|t| t.as_str().unwrap_or_default().trim().to_owned()).collect(),
@@ -560,6 +588,47 @@ mod tests {
         let mixed = put(r#""x-witty-max-body":5,"#)
             .replace(r#"{"application/octet-stream""#, r#"{"application/json":{},"application/octet-stream""#);
         assert!(Doc::load(&mixed).is_err(), "bytes and JSON together aren't supported");
+        // A stream has no cap, and says so in place of one.
+        let d = Doc::load(&put(r#""x-witty-body":"stream","#)).unwrap();
+        assert!(d.ops[0].raw_body && d.ops[0].stream_body && d.ops[0].max_body.is_none());
+        assert!(Doc::load(&put(r#""x-witty-body":"stream","x-witty-max-body":5,"#)).unwrap_err().contains("not both"));
+        assert!(Doc::load(&put(r#""x-witty-body":"buffer","#)).unwrap_err().contains("x-witty-body"));
+        let json = put(r#""x-witty-body":"stream","#).replace(
+            r#""application/octet-stream":{"schema":{"type":"string"}}"#,
+            r##""application/json":{"schema":{"$ref":"#/components/schemas/A"}}"##,
+        );
+        assert!(Doc::load(&json).unwrap_err().contains("x-witty-body"), "a JSON body is never a stream");
+    }
+
+    #[test]
+    fn a_body_of_bytes_may_be_streamed_and_an_answer_may_have_a_chosen_status() {
+        let put = |extra: &str, responses: &str| {
+            doc(&format!(
+                r#""operationId":"a",{ID},"requestBody":{{"content":{{"application/octet-stream":{{"schema":{{"type":"string"}}}}}}}},{extra}"responses":{{{responses}}}"#
+            ))
+        };
+        let both = r##""201":{"content":{"application/json":{"schema":{"$ref":"#/components/schemas/A"}}}},"202":{"content":{"application/json":{"schema":{"$ref":"#/components/schemas/A"}}}}"##;
+        let d = Doc::load(&put(r#""x-witty-body":"stream","x-witty-chosen-status":true,"#, both)).unwrap();
+        let o = &d.ops[0];
+        assert!(o.raw_body && o.stream_body && o.max_body.is_none() && o.body.is_none());
+        assert_eq!((o.status, o.statuses.as_slice(), o.answer.as_deref()), (201, &[201, 202][..], Some("A")));
+        for (given, want) in [
+            (put(r#""x-witty-body":"stream","#, both), "more than one good answer"),
+            (put(r#""x-witty-chosen-status":true,"#, both), "x-witty-max-body"),
+            (put(r#""x-witty-body":"stream","x-witty-max-body":5,"#, r#""204":{}"#), "not both"),
+            (
+                put(
+                    r#""x-witty-chosen-status":true,"x-witty-max-body":5,"#,
+                    r##""201":{"content":{"application/json":{"schema":{"$ref":"#/components/schemas/A"}}}},"202":{}"##,
+                ),
+                "one shape",
+            ),
+        ] {
+            let e = Doc::load(&given).unwrap_err();
+            assert!(e.contains(want), "{given}\ngave {e:?}, want {want:?}");
+        }
+        let one = Doc::load(&put(r#""x-witty-max-body":9,"#, r#""204":{}"#)).unwrap();
+        assert!(!one.ops[0].stream_body && one.ops[0].statuses == [204]);
     }
 
     #[test]

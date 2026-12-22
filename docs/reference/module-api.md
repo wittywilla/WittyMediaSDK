@@ -124,6 +124,14 @@ Run one of the module's declared checks.
 
 Answers 200: `CheckResult`.
 
+## diagnose
+
+`POST /v1/diagnose`
+
+Start diagnosing a folder or file an administrator picked, as one of the kinds the manifest's extends.diagnose lists.
+
+Takes `DiagnoseRequest`. Answers 202: nothing.
+
 ## scanIdentify
 
 `POST /v1/scan/identify`
@@ -192,3 +200,11 @@ Takes `FeatureCall`. Answers 200: `FeatureAnswer`.
 An event the module subscribes to. At least once: dedupe by id.
 
 Takes `Event`. Answers 204: nothing.
+
+## doctor
+
+`GET /v1/doctor`
+
+What the module finds when it looks at itself and its surroundings.
+
+Answers 200: `DoctorAnswer`.

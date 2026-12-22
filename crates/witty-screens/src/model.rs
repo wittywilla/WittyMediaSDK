@@ -214,6 +214,8 @@ wire! {
         feature: String,
         /// This module is installed and on.
         module: String,
+        /// The server can start this program: ffmpeg, djvulibre.
+        tool: String,
         /// The profile may use this.
         can: String,
         /// The profile can open a library of this kind.

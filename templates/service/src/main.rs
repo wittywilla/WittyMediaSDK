@@ -15,12 +15,12 @@ struct Greeting {
 }
 
 /// Where a person's count is kept.
-fn key(person: i64) -> String {
+fn key(person: &str) -> String {
     format!("hello/{person}")
 }
 
-fn me(cx: &Cx) -> Result<i64, Problem> {
-    cx.person().map(|p| p.id).ok_or_else(|| Problem::new(401, "HELLO1", "Sign in first", ""))
+fn me(cx: &Cx) -> Result<&str, Problem> {
+    cx.person().map(|p| p.id.as_str()).ok_or_else(|| Problem::new(401, "HELLO1", "Sign in first", ""))
 }
 
 async fn times(cx: &Cx) -> Result<i64, Problem> {
@@ -71,7 +71,7 @@ async fn tidy(cx: Cx, run: JobRun) -> Result<(), Problem> {
 
 /// An account was deleted, so everything kept about it goes too.
 async fn forget(cx: Cx, event: Event) -> Result<(), Problem> {
-    let person = event.data["user"].as_i64().ok_or_else(|| Problem::missing("user"))?;
+    let person = event.data["user"].as_str().ok_or_else(|| Problem::missing("user"))?;
     cx.host().delete_store(&key(person)).await
 }
 

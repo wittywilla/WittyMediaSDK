@@ -19,6 +19,7 @@ all = { level = "warn", priority = -1 }
 [workspace.dependencies]
 unicode-bidi = { version = "0.3", default-features = false, features = ["hardcoded-data"] }
 witty-diag = { path = "crates/witty-diag", version = "0.10.0-alpha" }
+witty-credits = { path = "crates/witty-credits", version = "0.10.0-alpha" }
 witty-schemas = { path = "crates/witty-schemas", version = "0.10.0-alpha" }
 witty-doc = { path = "crates/witty-doc", version = "0.10.0-alpha" }
 witty-gen = { path = "crates/witty-gen", version = "0.10.0-alpha" }
@@ -33,6 +34,7 @@ witty-hostkit = { path = "crates/witty-hostkit", version = "0.10.0-alpha" }
 witty-engine = { path = "crates/witty-engine", version = "0.10.0-alpha" }
 witty-studio = { path = "crates/witty-studio", version = "0.10.0-alpha" }
 witty-host = { path = "crates/witty-host", version = "0.10.0-alpha" }
+witty-viewhost = { path = "crates/witty-viewhost", version = "0.10.0-alpha" }
 
 serde = { version = "1", default-features = false, features = ["derive", "std"] }
 serde_json = { version = "1", features = ["preserve_order"] }

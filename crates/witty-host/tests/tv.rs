@@ -16,9 +16,9 @@ use std::{
 use witty::{
     Cx, Module, Problem,
     host::{
-        AllowedRequest, AuditEntry, GetItemParams, HistoryPut, LibraryEntry, LibraryNew, LibraryRename, ListAuditParams, ListItemsParams,
-        PlayChange, PlayStart, ReadItemFileParams, ReadScanFileParams, SettingsPut, StorePut, TaskNew, TaskPatch, TaskPatchState,
-        TicketRequest, TranscodeRequest,
+        AllowedRequest, AuditEntry, Encoder, EncoderApi, GetItemParams, HistoryPut, ItemPage, ItemReaction, LibraryEntry, LibraryNew,
+        LibraryRename, ListAuditParams, ListItemsParams, PlayChange, PlayStart, ReadItemFileParams, ReadScanFileParams, SettingsPut,
+        StorePut, TaskNew, TaskPatch, TaskPatchState, TicketRequest, TranscodeRequest,
     },
     web::{HeaderMap, IntoResponse, Response, Router, StatusCode, get, header},
 };
@@ -89,6 +89,32 @@ async fn child() {
             }
             Ok(witty::module::IdentifiedBatch { results })
         })
+        .doctor(|cx: Cx| async move {
+            use witty::module::{DoctorAnswer, DoctorCheck, DoctorCheckStatus as S};
+            let mode = cx.host().get_store("doctor").await.ok().and_then(|v| v.value.as_str().map(str::to_owned)).unwrap_or_default();
+            let check = |i: usize, status| DoctorCheck { id: format!("c{i}"), title: format!("Check {i}"), status, ..Default::default() };
+            match mode.as_str() {
+                "slow" => {
+                    tokio::time::sleep(Duration::from_secs(60)).await;
+                    Ok(DoctorAnswer::default())
+                }
+                "many" => Ok(DoctorAnswer { checks: (0..33).map(|i| check(i, S::Pass)).collect() }),
+                "most" => Ok(DoctorAnswer { checks: (0..32).map(|i| check(i, S::Pass)).collect() }),
+                "broken" => Err(Problem::new(500, "WM3004", "Something went wrong", "the disc reader isn't there")),
+                _ => Ok(DoctorAnswer {
+                    checks: vec![
+                        check(1, S::Pass),
+                        DoctorCheck {
+                            id: "keys".into(),
+                            title: "The key database".into(),
+                            status: S::Warn,
+                            detail: Some("It is a year old.".into()),
+                            fix: Some("Update it.".into()),
+                        },
+                    ],
+                }),
+            }
+        })
         .event("session.stopped", |cx: Cx, e| async move {
             cx.host().put_store("stopped", &Default::default(), &StorePut { value: e.data }).await.map(drop)
         })
@@ -110,6 +136,7 @@ async fn child() {
             let key = format!("activity-{}", e.data["playing"]);
             cx.host().put_store(&key, &Default::default(), &StorePut { value: e.data }).await.map(drop)
         })
+        .event("item.reaction.changed", |_, _| async { Ok(()) })
         .event("library.scan.started", |_, _| async { Ok(()) })
         .event("library.scan.progress", |_, _| async { Ok(()) })
         .event("library.scan.finished", |_, _| async { Ok(()) })
@@ -236,7 +263,7 @@ async fn items_carry_details_and_what_a_person_watched() {
     assert_eq!(d.providers["sample-db"], "2");
     assert_eq!((d.brand.as_deref(), d.studio.as_deref()), (Some("Sample Brand"), Some("Sample Studio")));
     assert!(d.genres.len() == 1 && d.runtime.is_some() && d.markers.is_some_and(|m| m.intro.is_some() && m.credits.is_some()));
-    assert_eq!((film.watched[0].person, film.watched[0].done, film.watched[0].position), (2, false, Some(1200.0)));
+    assert_eq!((film.watched[0].person.as_str(), film.watched[0].done, film.watched[0].position), ("2", false, Some(1200.0)));
     let done = c.get_item("1", &GetItemParams { detail: None, watched_by: Some("2".into()) }).await.unwrap();
     assert_eq!(done.watched.iter().map(|w| w.done).collect::<Vec<_>>(), [true]);
     let disc = c.get_item("7", &GetItemParams { detail: Some(true), watched_by: None }).await.unwrap();
@@ -244,7 +271,7 @@ async fn items_carry_details_and_what_a_person_watched() {
     assert_eq!(d.source, Some(witty::host::ItemDetailSource::DiscFolder));
     let disc = d.disc.unwrap();
     assert_eq!((disc.main_title, disc.chapters, disc.encrypted, disc.titles.len()), (Some(1), Some(12), false, 2));
-    assert_eq!(disc.titles[0].index, 1);
+    assert_eq!(disc.titles[0].id, 1);
     let ep = c.get_item("12", &GetItemParams { detail: Some(true), watched_by: None }).await.unwrap();
     assert!(ep.updated_at.is_some());
     let d = ep.detail.unwrap();
@@ -256,7 +283,7 @@ async fn items_carry_details_and_what_a_person_watched() {
     );
     // Many people at once, in the order asked, each once.
     let two = c.get_item("1", &GetItemParams { detail: None, watched_by: Some("3,2,3".into()) }).await.unwrap();
-    assert_eq!(two.watched.iter().map(|w| (w.person, w.done)).collect::<Vec<_>>(), [(3, false), (2, true)]);
+    assert_eq!(two.watched.iter().map(|w| (w.person.as_str(), w.done)).collect::<Vec<_>>(), [("3", false), ("2", true)]);
     let many = (1..=51).map(|n| n.to_string()).collect::<Vec<_>>().join(",");
     assert_eq!(refused(c.get_item("1", &GetItemParams { detail: None, watched_by: Some(many) }).await).0, 400);
     assert_eq!(refused(c.get_item("1", &GetItemParams { detail: None, watched_by: Some("2,99".into()) }).await).0, 404);
@@ -293,7 +320,7 @@ async fn a_disc_item_lists_its_files_by_path() {
     assert!(c.get_item("1", &GetItemParams::default()).await.unwrap().files[0].path.ends_with(".bin"), "a single file's path is its name");
     let read = |path: Option<&str>, index: i64| {
         let c = c.clone();
-        let q = ReadItemFileParams { path: path.map(Into::into) };
+        let q = ReadItemFileParams { path: path.map(Into::into), ..Default::default() };
         async move { c.read_item_file("7", index, &q, HeaderMap::new()).await }
     };
     assert_eq!(read(None, 1).await.unwrap().status(), 200);
@@ -318,8 +345,43 @@ async fn a_disc_item_lists_its_files_by_path() {
     }
     let mut range = HeaderMap::new();
     range.insert(header::RANGE, "bytes=0-9".parse().unwrap());
-    let part = c.read_item_file("7", 0, &ReadItemFileParams { path: Some("BDMV/index.bdmv".into()) }, range).await.unwrap();
+    let part =
+        c.read_item_file("7", 0, &ReadItemFileParams { path: Some("BDMV/index.bdmv".into()), ..Default::default() }, range).await.unwrap();
     assert_eq!(part.status(), 206);
+    h.stop().await;
+}
+
+/// readItemFile with and without Range, and the most it gives in one call.
+#[tokio::test(flavor = "multi_thread")]
+async fn item_files_read_in_ranges_of_at_most_four_mib() {
+    let big: Vec<u8> = (0..=250u8).cycle().take(5 << 20).collect();
+    let (_d, h) = start(&everything(), json!({}), |o| {
+        *o = o.clone().item_files("22", "105", "book", "Sample book", vec![("big.bin".into(), big.clone())]);
+    });
+    let c = h.client(None);
+    let get = |range: Option<&str>| {
+        let c = c.clone();
+        let q = ReadItemFileParams { range: range.map(Into::into), ..Default::default() };
+        async move { c.read_item_file("22", 0, &q, HeaderMap::new()).await }
+    };
+    let body = |r: witty::web::Response| async move { to_bytes(r.into_body(), 8 << 20).await.unwrap().to_vec() };
+    // A ranged read: 206, Content-Range and the right bytes.
+    let r = get(Some("bytes=100-199")).await.unwrap();
+    assert_eq!((r.status().as_u16(), r.headers()[header::CONTENT_RANGE].to_str().unwrap()), (206, "bytes 100-199/5242880"));
+    assert_eq!(body(r).await, big[100..200]);
+    // Past the end is 416.
+    assert_eq!(refused(get(Some("bytes=5242880-")).await).0, 416);
+    assert_eq!(refused(get(Some("bytes=9999999-10000000")).await).0, 416);
+    // A 5 MiB range is cut to 4 MiB, and Content-Range says what was given.
+    let r = get(Some("bytes=0-")).await.unwrap();
+    assert_eq!((r.status().as_u16(), r.headers()[header::CONTENT_RANGE].to_str().unwrap()), (206, "bytes 0-4194303/5242880"));
+    assert_eq!(body(r).await.len(), 4 << 20);
+    let r = get(Some("bytes=1000-5242879")).await.unwrap();
+    assert_eq!(r.headers()[header::CONTENT_RANGE], "bytes 1000-4195303/5242880");
+    // No Range: 200, the whole file.
+    let r = get(None).await.unwrap();
+    assert_eq!(r.status(), 200);
+    assert_eq!(body(r).await, big);
     h.stop().await;
 }
 
@@ -415,12 +477,12 @@ async fn item_files_serve_the_bytes_a_test_gives() {
     // By index, and by path, which wins.
     let r = c.read_item_file("21", 3, &ReadItemFileParams::default(), HeaderMap::new()).await.unwrap();
     assert_eq!(body(r).await, b"keys");
-    let q = ReadItemFileParams { path: Some("BDMV/PLAYLIST/00001.mpls".into()) };
+    let q = ReadItemFileParams { path: Some("BDMV/PLAYLIST/00001.mpls".into()), ..Default::default() };
     let r = c.read_item_file("21", 3, &q, HeaderMap::new()).await.unwrap();
     assert_eq!(body(r).await, b"MPLS0200 playlist");
     let mut range = HeaderMap::new();
     range.insert(header::RANGE, "bytes=250-259".parse().unwrap());
-    let q = ReadItemFileParams { path: Some("BDMV/STREAM/00001.m2ts".into()) };
+    let q = ReadItemFileParams { path: Some("BDMV/STREAM/00001.m2ts".into()), ..Default::default() };
     let r = c.read_item_file("21", 0, &q, range).await.unwrap();
     assert_eq!(r.status(), 206);
     assert_eq!(r.headers()[header::CONTENT_RANGE], "bytes 250-259/3000");
@@ -439,7 +501,7 @@ async fn transcode_checks_what_it_is_given() {
     let (_d, h) = start(&everything(), json!({}), |_| {});
     let c = h.client(None);
     std::fs::write(h.data().join("slate.png"), b"png").unwrap();
-    let lib = c.create_library(&LibraryNew { name: "Channels".into(), kind: "channels".into() }).await.unwrap();
+    let lib = c.create_library(&LibraryNew { name: "Channels".into(), kind: "channels".into(), ..Default::default() }).await.unwrap();
     let held = c.put_library_items(&lib.id, &vec![entry("tv://slate", "Slate")]).await.unwrap();
     let shown = c.put_item_picture(&held[0].id, "poster", "image/png", png(10)).await.unwrap().id;
 
@@ -589,6 +651,65 @@ async fn a_network_stream_is_one_the_module_may_reach() {
     assert!(c2.transcode(&by("http://192.168.1.2/a")).await.is_ok());
     h.stop().await;
     h2.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn copy_video_is_carried_on_the_session() {
+    // The schema: a boolean, false when left out; not a string.
+    let doc: Value = serde_json::from_str(witty_schemas::HOST_API).unwrap();
+    let p = &doc["components"]["schemas"]["TranscodeRequest"]["properties"]["copyVideo"];
+    assert_eq!((&p["type"], &p["default"]), (&json!("boolean"), &json!(false)));
+    let typed = |v: Value| serde_json::from_value::<TranscodeRequest>(json!({"item": "1", "profile": "auto", "copyVideo": v}));
+    assert_eq!(typed(json!(true)).unwrap().copy_video, Some(true));
+    assert!(typed(json!("yes")).is_err(), "a string isn't a boolean");
+    assert_eq!(tr(json!({"item": "1"})).copy_video, None);
+
+    let (_d, h) = start(&everything(), json!({}), |_| {});
+    let c = h.client(None);
+    let asked = c.transcode(&tr(json!({"item": "1", "copyVideo": true}))).await.unwrap().session.unwrap();
+    assert_eq!(h.session_copies_video(&asked), Some(true));
+    let plain = c.transcode(&tr(json!({"item": "1"}))).await.unwrap().session.unwrap();
+    assert_eq!(h.session_copies_video(&plain), Some(false));
+    assert_eq!(h.session_copies_video("nope"), None);
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn length_stops_a_stream_where_it_says() {
+    let (_d, h) = start(&everything(), json!({}), |_| {});
+    let c = h.client(None);
+    // From item, input or media: the playlist stops at the cut and ends there.
+    let media = json!({"type": "clip", "container": "mpeg", "files": ["BDMV/STREAM/00001.m2ts"], "extents": [[0, 0, 100]],
+        "segments": [{"bytes": 100, "startSec": 0, "durationSec": 1}], "durationSec": 1});
+    for ask in [
+        json!({"item": "1", "start": 5, "length": 1.5}),
+        json!({"input": "a.wav", "length": 1.5}),
+        json!({"item": "7", "media": media, "start": 0, "length": 1.5}),
+    ] {
+        let s = c.transcode(&tr(ask.clone())).await.unwrap().session.unwrap();
+        let list = h.playlist(&s).unwrap();
+        let lines: Vec<&str> = list.lines().collect();
+        assert_eq!(lines.last(), Some(&"#EXT-X-ENDLIST"), "{ask}");
+        assert!(list.contains("#EXTINF:1.000,") && list.contains("#EXTINF:0.500,") && list.contains("segment-1.ts"), "{list}");
+        assert!(!list.contains("segment-2.ts"), "nothing after the cut: {list}");
+        assert!(h.segment(&s, 1).is_ok());
+        assert_eq!(h.segment(&s, 2).unwrap_err().status, 404, "{ask}");
+    }
+    // Without length the whole of it plays.
+    let whole = c.transcode(&tr(json!({"item": "1"}))).await.unwrap().session.unwrap();
+    assert!(h.playlist(&whole).unwrap().contains("segment-2.ts"));
+    // More than 0, and only with item, input or media.
+    for bad in [
+        json!({"item": "1", "length": 0}),
+        json!({"item": "1", "length": -3}),
+        json!({"item": "1", "length": 5, "live": {"window": 60}}),
+        json!({"item": "1", "length": 5, "still": true}),
+        json!({"playout": [{"item": "1"}], "length": 5}),
+        json!({"stream": {"url": "https://tv.example.com/a.m3u8"}, "length": 5}),
+    ] {
+        assert_eq!(refused(c.transcode(&tr(bad.clone())).await), (400, "WM3002".into()), "{bad}");
+    }
+    h.stop().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -812,14 +933,19 @@ async fn a_ticket_acts_for_the_person_the_call_acts_for() {
     // A call for a person makes a ticket for that person.
     let mine = h.client(Some(&sam)).create_ticket(&TicketRequest { path: "/hls".into(), ttl: 60, person: None }).await.unwrap();
     assert_eq!(who(&mine.query).await, "Sam");
-    let named = h.client(Some(&sam)).create_ticket(&TicketRequest { path: "/hls".into(), ttl: 60, person: Some(2) }).await.unwrap();
+    let named =
+        h.client(Some(&sam)).create_ticket(&TicketRequest { path: "/hls".into(), ttl: 60, person: Some("2".into()) }).await.unwrap();
     assert_eq!(who(&named.query).await, "Sam");
     // It can't name someone else, and a call for nobody can name a known person.
-    let r = h.client(Some(&sam)).create_ticket(&TicketRequest { path: "/hls".into(), ttl: 60, person: Some(3) }).await;
+    let r = h.client(Some(&sam)).create_ticket(&TicketRequest { path: "/hls".into(), ttl: 60, person: Some("3".into()) }).await;
     assert_eq!(refused(r), (403, "WM2003".into()));
-    let given = h.client(None).create_ticket(&TicketRequest { path: "/hls".into(), ttl: 60, person: Some(robin.id) }).await.unwrap();
+    let given =
+        h.client(None).create_ticket(&TicketRequest { path: "/hls".into(), ttl: 60, person: Some(robin.id.clone()) }).await.unwrap();
     assert_eq!(who(&given.query).await, "Robin");
-    assert_eq!(refused(h.client(None).create_ticket(&TicketRequest { path: "/hls".into(), ttl: 60, person: Some(99) }).await).0, 404);
+    assert_eq!(
+        refused(h.client(None).create_ticket(&TicketRequest { path: "/hls".into(), ttl: 60, person: Some("99".into()) }).await).0,
+        404
+    );
     h.stop().await;
 }
 
@@ -841,24 +967,47 @@ async fn a_persons_limits_decide_which_items_are_allowed() {
     let (_d, h) = start(&everything(), json!({}), |_| {});
     let c = h.client(None);
     let ids: Vec<String> = ["1", "2", "3", "nope", "4"].map(Into::into).into();
-    let allowed = |person| {
+    let allowed = |person: String| {
         let (c, items) = (c.clone(), ids.clone());
         async move { c.items_allowed(&AllowedRequest { person, items }).await.unwrap().allowed }
     };
-    assert_eq!(allowed(1).await, [true, true, true, false, true], "an administrator has no ceiling");
-    assert_eq!(allowed(2).await, [true, true, false, false, true], "Sam is under 13: item 2 is from 12, item 3 from 16");
-    assert_eq!(allowed(3).await, [true, true, false, false, true], "Robin is under 16");
-    let many = |n: usize| AllowedRequest { person: 2, items: vec!["1".into(); n] };
+    assert_eq!(allowed("1".into()).await, [true, true, true, false, true], "an administrator has no ceiling");
+    assert_eq!(allowed("2".into()).await, [true, true, false, false, true], "Sam is under 13: item 2 is from 12, item 3 from 16");
+    assert_eq!(allowed("3".into()).await, [true, true, false, false, true], "Robin is under 16");
+    let many = |n: usize| AllowedRequest { person: "2".into(), items: vec!["1".into(); n] };
     assert_eq!(c.items_allowed(&many(500)).await.unwrap().allowed.len(), 500);
     assert_eq!(refused(c.items_allowed(&many(501)).await), (400, "WM3002".into()));
     assert!(c.items_allowed(&many(0)).await.unwrap().allowed.is_empty());
-    assert_eq!(refused(c.items_allowed(&AllowedRequest { person: 99, items: vec![] }).await).0, 404);
+    assert_eq!(refused(c.items_allowed(&AllowedRequest { person: "99".into(), items: vec![] }).await).0, 404);
     assert_eq!(refused(h.client_with(None, &caps(&["transcode"])).items_allowed(&many(1)).await), (403, "WM2003".into()));
     h.stop().await;
 }
 
 fn entry(path: &str, title: &str) -> LibraryEntry {
     LibraryEntry { path: path.into(), kind: "channel".into(), title: title.into(), ..Default::default() }
+}
+
+/// Pictures of items the scan hook identified, and what an administrator set by hand.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_identified_item_takes_a_picture_and_an_administrators_stays() {
+    let (_d, h) = start(&everything(), json!({}), |o| *o = o.clone().identified(&["7", "8"]).admin_picture("8", "poster"));
+    let c = h.client(None);
+    // An identified item takes a poster, shows it, and gives it up.
+    let poster = c.put_item_picture("7", "poster", "image/png", png(10)).await.unwrap().id;
+    let shown = c.get_item("7", &GetItemParams::default()).await.unwrap().pictures.unwrap();
+    assert_eq!(shown.poster.as_deref(), Some(poster.as_str()));
+    assert_eq!(c.get_picture(&poster, HeaderMap::new()).await.unwrap().status(), 200);
+    c.delete_item_picture("7", "poster").await.unwrap();
+    assert!(c.get_item("7", &GetItemParams::default()).await.unwrap().pictures.is_none());
+    // An item that is neither held nor identified is 403, and one that isn't there is 404.
+    assert_eq!(refused(c.put_item_picture("1", "poster", "image/png", png(10)).await), (403, "WM4009".into()));
+    assert_eq!(refused(c.delete_item_picture("1", "poster").await), (403, "WM4009".into()));
+    assert_eq!(refused(c.put_item_picture("nope", "poster", "image/png", png(10)).await).0, 404);
+    // A picture an administrator set by hand stays: only that kind.
+    assert_eq!(refused(c.put_item_picture("8", "poster", "image/png", png(10)).await), (409, "WM4025".into()));
+    assert_eq!(refused(c.delete_item_picture("8", "poster").await), (409, "WM4025".into()));
+    c.put_item_picture("8", "backdrop", "image/png", png(10)).await.unwrap();
+    h.stop().await;
 }
 
 fn png(extra: usize) -> Vec<u8> {
@@ -871,15 +1020,15 @@ fn png(extra: usize) -> Vec<u8> {
 async fn a_module_holds_the_libraries_it_makes_and_only_those() {
     let (_d, h) = start(&everything(), json!({}), |_| {});
     let c = h.client(None);
-    let lib = c.create_library(&LibraryNew { name: "Channels".into(), kind: "channels".into() }).await.unwrap();
+    let lib = c.create_library(&LibraryNew { name: "Channels".into(), kind: "channels".into(), ..Default::default() }).await.unwrap();
     assert_eq!((lib.name.as_str(), lib.kind.as_str()), ("Channels", "channels"));
     assert!(c.list_libraries().await.unwrap().libraries.contains(&lib));
-    let ads = c.create_library(&LibraryNew { name: "Ads".into(), kind: "commercials".into() }).await.unwrap();
+    let ads = c.create_library(&LibraryNew { name: "Ads".into(), kind: "commercials".into(), ..Default::default() }).await.unwrap();
     assert_eq!(ads.kind, "commercials");
     for bad in
         [("", "movies"), ("  ", "movies"), ("A", "Movies"), ("A", ""), ("A", "-x"), ("A", &"k".repeat(33)), (&"n".repeat(101), "movies")]
     {
-        let r = c.create_library(&LibraryNew { name: bad.0.into(), kind: bad.1.into() }).await;
+        let r = c.create_library(&LibraryNew { name: bad.0.into(), kind: bad.1.into(), ..Default::default() }).await;
         assert_eq!(refused(r), (400, "WM3002".into()), "{bad:?}");
     }
 
@@ -1008,12 +1157,17 @@ async fn a_module_holds_the_libraries_it_makes_and_only_those() {
 
     // It takes library.write, which a person who isn't an administrator doesn't have through the module.
     let reader = h.client_with(None, &caps(&["library.read"]));
-    assert_eq!(refused(reader.create_library(&LibraryNew { name: "A".into(), kind: "a".into() }).await), (403, "WM2003".into()));
     assert_eq!(
-        refused(h.client(Some(&sam())).create_library(&LibraryNew { name: "A".into(), kind: "a".into() }).await),
+        refused(reader.create_library(&LibraryNew { name: "A".into(), kind: "a".into(), ..Default::default() }).await),
         (403, "WM2003".into())
     );
-    assert!(h.client(Some(&people()[0])).create_library(&LibraryNew { name: "A".into(), kind: "a".into() }).await.is_ok());
+    assert_eq!(
+        refused(h.client(Some(&sam())).create_library(&LibraryNew { name: "A".into(), kind: "a".into(), ..Default::default() }).await),
+        (403, "WM2003".into())
+    );
+    assert!(
+        h.client(Some(&people()[0])).create_library(&LibraryNew { name: "A".into(), kind: "a".into(), ..Default::default() }).await.is_ok()
+    );
     h.stop().await;
 }
 
@@ -1023,7 +1177,7 @@ async fn held_libraries_are_there_next_time() {
     let k = keep.path().to_owned();
     let (_d, h) = start(&everything(), json!({}), |o| o.keep = Some(k.clone()));
     let c = h.client(None);
-    let lib = c.create_library(&LibraryNew { name: "Channels".into(), kind: "channels".into() }).await.unwrap();
+    let lib = c.create_library(&LibraryNew { name: "Channels".into(), kind: "channels".into(), ..Default::default() }).await.unwrap();
     let ids = c.put_library_items(&lib.id, &vec![entry("tv://one", "One")]).await.unwrap();
     h.stop().await;
     drop(h);
@@ -1035,7 +1189,7 @@ async fn held_libraries_are_there_next_time() {
     assert_eq!(c.get_item(&ids[0].id, &GetItemParams::default()).await.unwrap().title, "One");
     let again = c.put_library_items(&lib.id, &vec![entry("tv://one", "One")]).await.unwrap();
     assert_eq!(again[0].id, ids[0].id);
-    let next = c.create_library(&LibraryNew { name: "More".into(), kind: "channels".into() }).await.unwrap();
+    let next = c.create_library(&LibraryNew { name: "More".into(), kind: "channels".into(), ..Default::default() }).await.unwrap();
     assert_ne!(next.id, lib.id, "ids don't repeat");
     h.stop().await;
 }
@@ -1046,7 +1200,7 @@ async fn pictures_a_module_set_are_there_next_time() {
     let k = keep.path().to_owned();
     let (_d, h) = start(&everything(), json!({}), |o| o.keep = Some(k.clone()));
     let c = h.client(None);
-    let lib = c.create_library(&LibraryNew { name: "Channels".into(), kind: "channels".into() }).await.unwrap();
+    let lib = c.create_library(&LibraryNew { name: "Channels".into(), kind: "channels".into(), ..Default::default() }).await.unwrap();
     let ids = c.put_library_items(&lib.id, &vec![entry("tv://one", "One"), entry("tv://two", "Two")]).await.unwrap();
     let poster = c.put_item_picture(&ids[0].id, "poster", "image/png", png(10)).await.unwrap().id;
     let gone = c.put_item_picture(&ids[1].id, "logo", "image/png", png(4)).await.unwrap().id;
@@ -1078,7 +1232,7 @@ async fn wait(h: &WittyHost, key: &str) {
     panic!("it never came: {:?}", h.record().since(0));
 }
 
-fn start_play(kind: &str, person: i64) -> PlayStart {
+fn start_play(kind: &str, person: &str) -> PlayStart {
     serde_json::from_value(json!({"kind": kind, "title": "Something", "person": person})).unwrap()
 }
 
@@ -1087,7 +1241,7 @@ async fn the_server_refuses_and_stops_play_that_isnt_allowed() {
     let (_d, h) = start(&everything(), json!({}), |_| {});
     h.process("").unwrap().acquire().await.unwrap();
     let c = h.client(None);
-    let s = c.start_session(&PlayStart { item: Some("1".into()), ..start_play("video", 2) }).await.unwrap();
+    let s = c.start_session(&PlayStart { item: Some("1".into()), ..start_play("video", "2") }).await.unwrap();
     assert!(!s.session.is_empty());
     c.change_session(&s.session, &PlayChange { position: Some(30.5), state: None }).await.unwrap();
     c.change_session(&s.session, &serde_json::from_value(json!({"state": "paused"})).unwrap()).await.unwrap();
@@ -1097,38 +1251,41 @@ async fn the_server_refuses_and_stops_play_that_isnt_allowed() {
     c.end_session(&s.session).await.unwrap();
     assert_eq!(refused(c.end_session(&s.session).await).0, 404);
     assert_eq!(refused(c.change_session(&s.session, &PlayChange::default()).await).0, 404);
-    assert_eq!(refused(c.start_session(&PlayStart { item: Some("nope".into()), ..start_play("video", 2) }).await).0, 404);
-    assert_eq!(refused(c.start_session(&PlayStart { title: " ".into(), ..start_play("video", 2) }).await).0, 400);
-    assert_eq!(refused(c.start_session(&start_play("video", 99)).await).0, 404);
+    assert_eq!(refused(c.start_session(&PlayStart { item: Some("nope".into()), ..start_play("video", "2") }).await).0, 404);
+    assert_eq!(refused(c.start_session(&PlayStart { title: " ".into(), ..start_play("video", "2") }).await).0, 400);
+    assert_eq!(refused(c.start_session(&start_play("video", "99")).await).0, 404);
     for kind in ["music", "read", "game"] {
-        assert!(c.start_session(&start_play(kind, 2)).await.is_ok(), "{kind}");
+        assert!(c.start_session(&start_play(kind, "2")).await.is_ok(), "{kind}");
     }
     assert_eq!(h.plays().len(), 3);
 
     // A person acts for themselves.
-    let r = h.client(Some(&sam())).start_session(&start_play("video", 3)).await;
+    let r = h.client(Some(&sam())).start_session(&start_play("video", "3")).await;
     assert_eq!(refused(r), (403, "WM2003".into()));
-    assert!(h.client(Some(&sam())).start_session(&start_play("video", 2)).await.is_ok());
+    assert!(h.client(Some(&sam())).start_session(&start_play("video", "2")).await.is_ok());
 
     // Robin: no games, and an hour of screen time.
-    assert_eq!(refused(c.start_session(&start_play("game", 3)).await), (403, "WM4013".into()));
-    let robin = c.start_session(&start_play("video", 3)).await.unwrap();
-    h.spend_screen_time(3, 1800.0);
+    assert_eq!(refused(c.start_session(&start_play("game", "3")).await), (403, "WM4013".into()));
+    let robin = c.start_session(&start_play("video", "3")).await.unwrap();
+    h.spend_screen_time("3", 1800.0);
     assert!(h.plays().iter().any(|p| p.0 == robin.session), "half the time is left");
-    h.spend_screen_time(3, 1800.0);
+    h.spend_screen_time("3", 1800.0);
     wait(&h, "stopped").await;
     assert!(!h.plays().iter().any(|p| p.0 == robin.session), "the server ended it");
     let heard = delivered(&h, "session.stopped", 1).await;
     assert_eq!(heard[0], json!({"session": robin.session, "reason": "screen-time"}));
-    assert_eq!(refused(c.start_session(&start_play("music", 3)).await), (403, "WM4012".into()));
-    assert!(c.start_session(&start_play("music", 2)).await.is_ok(), "others are fine");
+    assert_eq!(refused(c.start_session(&start_play("music", "3")).await), (403, "WM4012".into()));
+    assert!(c.start_session(&start_play("music", "2")).await.is_ok(), "others are fine");
 
     // Signed out.
     let before = h.plays().len();
-    h.sign_out(2);
-    assert!(h.plays().len() < before && h.plays().iter().all(|p| p.1 != 2));
-    assert_eq!(refused(c.start_session(&start_play("video", 2)).await), (403, "WM4014".into()));
-    assert_eq!(refused(h.client_with(None, &caps(&["library.read"])).start_session(&start_play("video", 1)).await), (403, "WM2003".into()));
+    h.sign_out("2");
+    assert!(h.plays().len() < before && h.plays().iter().all(|p| p.1 != "2"));
+    assert_eq!(refused(c.start_session(&start_play("video", "2")).await), (403, "WM4014".into()));
+    assert_eq!(
+        refused(h.client_with(None, &caps(&["library.read"])).start_session(&start_play("video", "1")).await),
+        (403, "WM2003".into())
+    );
     h.stop().await;
 }
 
@@ -1136,12 +1293,17 @@ async fn the_server_refuses_and_stops_play_that_isnt_allowed() {
 async fn the_audit_trail_holds_the_modules_own_rows() {
     let (_d, h) = start(&everything(), json!({}), |_| {});
     let c = h.client(None);
-    let add = |action: &str, target: Option<&str>, detail: Option<&str>, person: Option<i64>| {
-        let b = AuditEntry { action: action.into(), target: target.map(Into::into), detail: detail.map(Into::into), person };
+    let add = |action: &str, target: Option<&str>, detail: Option<&str>, person: Option<&str>| {
+        let b = AuditEntry {
+            action: action.into(),
+            target: target.map(Into::into),
+            detail: detail.map(Into::into),
+            person: person.map(Into::into),
+        };
         let c = c.clone();
         async move { c.add_audit(&b).await }
     };
-    add("channel.record", Some("channel-4"), Some("Started a recording"), Some(2)).await.unwrap();
+    add("channel.record", Some("channel-4"), Some("Started a recording"), Some("2")).await.unwrap();
     add("tuner.lock", None, None, None).await.unwrap();
     add("a", None, None, None).await.unwrap();
     add(&format!("a.{}", "b".repeat(62)), None, None, None).await.unwrap();
@@ -1157,7 +1319,7 @@ async fn the_audit_trail_holds_the_modules_own_rows() {
         ("65 characters", add(&format!("a.{}", "b".repeat(63)), None, None, None).await),
         ("a long detail", add("x", None, Some(&"d".repeat(2049)), None).await),
         ("a long target", add("x", Some(&"t".repeat(257)), None, None).await),
-        ("an unknown person", add("x", None, None, Some(99)).await),
+        ("an unknown person", add("x", None, None, Some("99")).await),
     ] {
         assert!(r.is_err(), "{what}");
     }
@@ -1167,11 +1329,11 @@ async fn the_audit_trail_holds_the_modules_own_rows() {
     let rest = c.list_audit(&ListAuditParams { limit: Some(10), cursor: page.next.clone() }).await.unwrap();
     assert_eq!((rest.rows.len(), rest.next), (3, None));
     assert_eq!(rest.rows[2].action, "channel.record");
-    assert_eq!((rest.rows[2].target.as_deref(), rest.rows[2].person), (Some("channel-4"), Some(2)));
+    assert_eq!((rest.rows[2].target.as_deref(), rest.rows[2].person.as_deref()), (Some("channel-4"), Some("2")));
     // A person's call is written with the person.
     h.client(Some(&sam())).add_audit(&AuditEntry { action: "who".into(), ..Default::default() }).await.unwrap();
-    assert_eq!(c.list_audit(&ListAuditParams::default()).await.unwrap().rows[0].person, Some(2));
-    let r = h.client(Some(&sam())).add_audit(&AuditEntry { action: "who".into(), person: Some(3), ..Default::default() }).await;
+    assert_eq!(c.list_audit(&ListAuditParams::default()).await.unwrap().rows[0].person.as_deref(), Some("2"));
+    let r = h.client(Some(&sam())).add_audit(&AuditEntry { action: "who".into(), person: Some("3".into()), ..Default::default() }).await;
     assert_eq!(refused(r), (403, "WM2003".into()));
     assert_eq!(
         refused(h.client_with(None, &caps(&["library.read"])).add_audit(&AuditEntry { action: "a".into(), ..Default::default() }).await),
@@ -1301,7 +1463,7 @@ async fn a_play_route_is_the_modules_own_on_its_own_items() {
     c.set_play_route("7", &route("")).await.unwrap();
     assert_eq!(shown("7").await, None, "an empty route clears it");
     // A held item.
-    let lib = c.create_library(&LibraryNew { name: "Channels".into(), kind: "channels".into() }).await.unwrap();
+    let lib = c.create_library(&LibraryNew { name: "Channels".into(), kind: "channels".into(), ..Default::default() }).await.unwrap();
     c.put_library_items(&lib.id, &vec![entry("tv://one", "One")]).await.unwrap();
     let held = c.list_items(&ListItemsParams { library: Some(lib.id.clone()), ..Default::default() }).await.unwrap().items[0].id.clone();
     c.set_play_route(&held, &route("/play/channel/test/one")).await.unwrap();
@@ -1333,31 +1495,31 @@ async fn a_play_route_is_the_modules_own_on_its_own_items() {
 async fn history_is_recorded_for_a_person_and_shows_as_watched() {
     let (_d, h) = start(&everything(), json!({}), |_| {});
     let c = h.client(None);
-    let put = |person: i64, position: Option<f64>, done: Option<bool>| HistoryPut { person, position, done };
+    let put = |person: &str, position: Option<f64>, done: Option<bool>| HistoryPut { person: person.into(), position, done };
     let watched = |item: &'static str, who: &'static str| {
         let c = h.client(None);
         async move {
             let i = c.get_item(item, &GetItemParams { detail: None, watched_by: Some(who.into()) }).await.unwrap();
-            i.watched.iter().map(|w| (w.person, w.done, w.position)).collect::<Vec<_>>()
+            i.watched.iter().map(|w| (w.person.parse::<i64>().unwrap(), w.done, w.position)).collect::<Vec<_>>()
         }
     };
     assert_eq!(watched("3", "2,3").await, [(2, false, None), (3, false, None)]);
-    c.put_history("3", &put(2, Some(90.5), None)).await.unwrap();
+    c.put_history("3", &put("2", Some(90.5), None)).await.unwrap();
     assert_eq!(watched("3", "2,3").await, [(2, false, Some(90.5)), (3, false, None)], "only that person's");
     // What is left out stays: done is set and the position is kept.
-    c.put_history("3", &put(2, None, Some(true))).await.unwrap();
+    c.put_history("3", &put("2", None, Some(true))).await.unwrap();
     assert_eq!(watched("3", "2").await, [(2, true, Some(90.5))]);
     // It writes over what was made up.
-    c.put_history("1", &put(2, None, Some(false))).await.unwrap();
+    c.put_history("1", &put("2", None, Some(false))).await.unwrap();
     assert_eq!(watched("1", "2").await, [(2, false, None)]);
 
-    assert_eq!(refused(c.put_history("3", &put(2, None, None)).await).0, 400);
-    assert_eq!(refused(c.put_history("3", &put(2, Some(-1.0), None)).await).0, 400);
-    assert_eq!(refused(c.put_history("no-such-item", &put(2, Some(1.0), None)).await).0, 404);
-    assert_eq!(refused(c.put_history("3", &put(99, Some(1.0), None)).await).0, 404);
+    assert_eq!(refused(c.put_history("3", &put("2", None, None)).await).0, 400);
+    assert_eq!(refused(c.put_history("3", &put("2", Some(-1.0), None)).await).0, 400);
+    assert_eq!(refused(c.put_history("no-such-item", &put("2", Some(1.0), None)).await).0, 404);
+    assert_eq!(refused(c.put_history("3", &put("99", Some(1.0), None)).await).0, 404);
     // A module that may only read history can't write it.
     let reads = h.client_with(None, &caps(&["history.read", "library.read"]));
-    assert_eq!(refused(reads.put_history("3", &put(2, Some(5.0), None)).await), (403, "WM2003".into()));
+    assert_eq!(refused(reads.put_history("3", &put("2", Some(5.0), None)).await), (403, "WM2003".into()));
     assert_eq!(watched("3", "2").await, [(2, true, Some(90.5))]);
     h.stop().await;
 }
@@ -1697,7 +1859,7 @@ async fn a_disc_given_to_an_item_checks_its_titles() {
     };
     let d = detail("21").await;
     assert_eq!(
-        (d.encrypted, d.main_title, d.titles.iter().map(|t| (t.index, t.duration)).collect::<Vec<_>>()),
+        (d.encrypted, d.main_title, d.titles.iter().map(|t| (t.id, t.duration)).collect::<Vec<_>>()),
         (true, Some(1), vec![(1, 5400.0), (3, 600.0)])
     );
     assert_eq!(detail("1").await.titles.len(), 1);
@@ -1707,6 +1869,25 @@ async fn a_disc_given_to_an_item_checks_its_titles() {
     assert_eq!(h.session_titles(list.session.as_ref().unwrap()), Some(vec![1, 2]));
     assert_eq!(refused(c.transcode(&tr(json!({"item": "21", "title": 2}))).await).0, 400, "the disc has no title 2");
     assert_eq!(refused(c.transcode(&tr(json!({"item": "2", "title": 1}))).await).0, 400, "a film has no disc detail");
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_playout_title_is_a_title_id_not_a_position() {
+    // Ids as a disc module gives them: not 0 to n, and not in order.
+    let (_d, h) = start(&everything(), json!({}), |o| *o = o.clone().disc("1", &[(7, 5400.0), (3, 600.0), (0, 30.0)], false));
+    let c = h.client(None);
+    let list = |title: i64| tr(json!({"playout": [{"item": "1", "title": title}]}));
+    for id in [7, 3, 0] {
+        let s = c.transcode(&list(id)).await.unwrap();
+        assert_eq!(h.session_titles(s.session.as_ref().unwrap()), Some(vec![id]), "title {id}");
+    }
+    // 1 and 2 would be positions in the list; neither is an id the disc has.
+    for missing in [1, 2, 5] {
+        assert_eq!(refused(c.transcode(&list(missing)).await), (400, "WM3002".into()), "title {missing}");
+    }
+    assert_eq!(refused(c.transcode(&tr(json!({"item": "1", "title": 2}))).await).0, 400, "the request's title is an id too");
+    assert!(c.transcode(&tr(json!({"item": "1", "title": 7}))).await.is_ok());
     h.stop().await;
 }
 
@@ -1828,7 +2009,7 @@ async fn a_persons_limits_decide_which_ratings_are_allowed() {
     let rating = |system: &str, value: &str| witty::host::RatingValue { system: system.into(), value: value.into() };
     let ask = |person: i64, ratings: Vec<witty::host::RatingValue>| {
         let c = c.clone();
-        async move { c.ratings_allowed(&witty::host::RatingsAllowedRequest { person, ratings }).await.map(|a| a.allowed) }
+        async move { c.ratings_allowed(&witty::host::RatingsAllowedRequest { person: person.to_string(), ratings }).await.map(|a| a.allowed) }
     };
     let all = vec![
         rating("us-tv", "TV-Y"),
@@ -1876,7 +2057,7 @@ async fn a_persons_limits_decide_which_ratings_are_allowed() {
     assert_eq!(
         refused(
             h.client_with(None, &caps(&["library.read"]))
-                .ratings_allowed(&witty::host::RatingsAllowedRequest { person: 2, ratings: many(1) })
+                .ratings_allowed(&witty::host::RatingsAllowedRequest { person: "2".into(), ratings: many(1) })
                 .await
         ),
         (403, "WM2003".into())
@@ -2239,7 +2420,7 @@ async fn a_module_cancels_the_scan_of_a_library_it_holds_and_no_other() {
     let (_d, h) = start(&with_scans(), hears_scans(), |_| {});
     let _running = h.process("").unwrap().acquire().await.unwrap();
     let c = h.client(None);
-    let mine = c.create_library(&LibraryNew { name: "Mine".into(), kind: "channels".into() }).await.unwrap();
+    let mine = c.create_library(&LibraryNew { name: "Mine".into(), kind: "channels".into(), ..Default::default() }).await.unwrap();
     let scan = h.scan_started(&mine.id).unwrap();
     h.scan_started("101").unwrap();
     // Not for a library of the server's own, which goes on; not for one that isn't there.
@@ -2449,5 +2630,296 @@ async fn a_cancel_from_the_tasks_page_tells_the_module_which_still_ends_the_task
     h.processes()["main"].stop().await;
     let t = h.tasks().into_iter().find(|t| t.id == fixed).unwrap();
     assert_eq!((t.state, t.result.as_deref()), (TaskState::Failed, Some("the module stopped")));
+    h.stop().await;
+}
+
+/// The test module offers a feature, which needs this capability.
+fn with_provide(mut p: Vec<Value>) -> Vec<Value> {
+    p.push(permission("features.provide"));
+    p
+}
+
+fn beside_permission(list: &[&str]) -> Value {
+    json!({"capability": "files.writeBeside", "why": "The test needs it.", "beside": list})
+}
+
+async fn beside_bytes(c: &witty::host::HostClient, id: &str, name: &str) -> Result<Vec<u8>, Problem> {
+    let r = c.read_beside(id, name, HeaderMap::new()).await?;
+    Ok(to_bytes(r.into_body(), usize::MAX).await.unwrap().to_vec())
+}
+
+async fn put_beside(c: &witty::host::HostClient, id: &str, name: &str, bytes: &[u8]) -> Result<(), Problem> {
+    c.write_beside(id, name, "application/octet-stream", bytes.to_vec()).await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_module_writes_beside_an_item_only_under_names_it_lists() {
+    let (_d, h) = start(&with_provide(vec![beside_permission(&["*.nfo", "cover.jpg"])]), json!({}), |_| {});
+    let c = h.client(None);
+    let folder = h.item_folder("2").unwrap();
+    // It is written in the item's folder, read back, and replaced by the module's next write.
+    put_beside(&c, "2", "movie.nfo", b"<one/>").await.unwrap();
+    assert_eq!(std::fs::read(folder.join("movie.nfo")).unwrap(), b"<one/>");
+    assert_eq!(beside_bytes(&c, "2", "movie.nfo").await.unwrap(), b"<one/>");
+    put_beside(&c, "2", "movie.nfo", b"<two/>").await.unwrap();
+    assert_eq!(beside_bytes(&c, "2", "movie.nfo").await.unwrap(), b"<two/>");
+    put_beside(&c, "2", "cover.jpg", b"jpeg").await.unwrap();
+    put_beside(&c, "2", "a.b.nfo", b"").await.unwrap();
+    assert_eq!(beside_bytes(&c, "2", "a.b.nfo").await.unwrap(), b"");
+    // Another item has its own folder.
+    put_beside(&c, "1", "movie.nfo", b"<other/>").await.unwrap();
+    assert_eq!(beside_bytes(&c, "2", "movie.nfo").await.unwrap(), b"<two/>");
+    assert_eq!(std::fs::read(h.item_folder("1").unwrap().join("movie.nfo")).unwrap(), b"<other/>");
+    // A name the list doesn't give is 403, for a write and for a delete.
+    for name in ["movie.txt", "cover.jpeg", "xcover.jpg", ".nfo", "movie.nfo.exe", "poster.png"] {
+        assert_eq!(refused(put_beside(&c, "2", name, b"x").await), (403, "WM2010".into()), "{name}");
+        assert_eq!(refused(c.delete_beside("2", name).await), (403, "WM2010".into()), "{name}");
+        assert!(!folder.join(name).exists(), "{name}");
+    }
+    // A name that isn't a plain file name is 400: a path, a dot, a stream, a control character, too long.
+    let long = format!("{}.nfo", "a".repeat(252));
+    for name in ["a/b.nfo", "../x.nfo", "a\\b.nfo", "..", ".", "movie.nfo:stream", "a\u{1}.nfo", long.as_str()] {
+        assert_eq!(refused(put_beside(&c, "2", name, b"x").await), (400, "WM4034".into()), "{name:?}");
+        assert_eq!(refused(c.delete_beside("2", name).await), (400, "WM4034".into()), "{name:?}");
+        assert_eq!(refused(beside_bytes(&c, "2", name).await), (400, "WM4034".into()), "{name:?}");
+    }
+    let most = format!("{}.nfo", "a".repeat(251));
+    put_beside(&c, "2", &most, b"255 bytes").await.unwrap();
+    // An item that isn't there.
+    assert_eq!(refused(put_beside(&c, "nope", "a.nfo", b"x").await), (404, "WM4001".into()));
+    assert_eq!(refused(beside_bytes(&c, "nope", "a.nfo").await), (404, "WM4001".into()));
+    // Without the capability nothing is possible.
+    let none = h.client_with(None, &caps(&["library.read"]));
+    assert_eq!(refused(put_beside(&none, "2", "movie.nfo", b"x").await), (403, "WM2003".into()));
+    assert_eq!(refused(beside_bytes(&none, "2", "movie.nfo").await), (403, "WM2003".into()));
+    assert_eq!(refused(none.delete_beside("2", "movie.nfo").await), (403, "WM2003".into()));
+    assert_eq!(beside_bytes(&c, "2", "movie.nfo").await.unwrap(), b"<two/>");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_module_changes_only_the_files_it_wrote() {
+    let (_d, h) = start(&with_provide(vec![beside_permission(&["*.nfo", "cover.jpg"])]), json!({}), |_| {});
+    let c = h.client(None);
+    let folder = h.item_folder("2").unwrap();
+    // A file a person has there is neither overwritten, deleted nor read.
+    std::fs::write(folder.join("theirs.nfo"), b"mine").unwrap();
+    assert_eq!(refused(put_beside(&c, "2", "theirs.nfo", b"x").await), (409, "WM4035".into()));
+    assert_eq!(refused(c.delete_beside("2", "theirs.nfo").await), (409, "WM4035".into()));
+    assert_eq!(refused(beside_bytes(&c, "2", "theirs.nfo").await), (404, "WM4001".into()));
+    assert_eq!(std::fs::read(folder.join("theirs.nfo")).unwrap(), b"mine");
+    // Nor is a folder of that name, or a file the module wrote for another item.
+    std::fs::create_dir(folder.join("dir.nfo")).unwrap();
+    assert_eq!(refused(put_beside(&c, "2", "dir.nfo", b"x").await), (409, "WM4035".into()));
+    assert_eq!(refused(c.delete_beside("2", "dir.nfo").await), (409, "WM4035".into()));
+    put_beside(&c, "1", "cover.jpg", b"one").await.unwrap();
+    std::fs::write(folder.join("cover.jpg"), b"theirs").unwrap();
+    assert_eq!(refused(put_beside(&c, "2", "cover.jpg", b"x").await), (409, "WM4035".into()));
+    assert_eq!(std::fs::read(folder.join("cover.jpg")).unwrap(), b"theirs");
+    // Only a file it wrote is read; a name nothing is at is 404.
+    assert_eq!(refused(beside_bytes(&c, "2", "cover.jpg").await), (404, "WM4001".into()));
+    assert_eq!(refused(beside_bytes(&c, "2", "none.nfo").await), (404, "WM4001".into()));
+    assert_eq!(refused(c.delete_beside("2", "none.nfo").await), (404, "WM4001".into()));
+    // Its own it deletes, once; the file is gone and the record with it.
+    put_beside(&c, "2", "mine.nfo", b"x").await.unwrap();
+    c.delete_beside("2", "mine.nfo").await.unwrap();
+    assert!(!folder.join("mine.nfo").exists());
+    assert_eq!(refused(beside_bytes(&c, "2", "mine.nfo").await), (404, "WM4001".into()));
+    assert_eq!(refused(c.delete_beside("2", "mine.nfo").await), (404, "WM4001".into()));
+    // A file taken away behind its back is made again by the next write.
+    put_beside(&c, "2", "mine.nfo", b"x").await.unwrap();
+    std::fs::remove_file(folder.join("mine.nfo")).unwrap();
+    assert_eq!(refused(beside_bytes(&c, "2", "mine.nfo").await), (404, "WM4001".into()));
+    put_beside(&c, "2", "mine.nfo", b"again").await.unwrap();
+    assert_eq!(beside_bytes(&c, "2", "mine.nfo").await.unwrap(), b"again");
+    // Where a person's file was taken away, and the module hadn't written it, a write makes it.
+    std::fs::remove_file(folder.join("theirs.nfo")).unwrap();
+    put_beside(&c, "2", "theirs.nfo", b"now the module's").await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_file_beside_an_item_is_at_most_8_mib() {
+    let (_d, h) = start(&with_provide(vec![beside_permission(&["*.nfo"])]), json!({}), |_| {});
+    let c = h.client(None);
+    let most = 8usize << 20;
+    put_beside(&c, "2", "big.nfo", &vec![7; most]).await.unwrap();
+    assert_eq!(beside_bytes(&c, "2", "big.nfo").await.unwrap().len(), most);
+    let over = refused(put_beside(&c, "2", "bigger.nfo", &vec![7; most + 1]).await);
+    assert_eq!(over.0, 413, "more than 8 MiB");
+    assert!(!h.item_folder("2").unwrap().join("bigger.nfo").exists());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_host_lists_the_encoders_it_can_open() {
+    let (_d, h) = start(&with_provide(vec![permission("transcode")]), json!({}), |_| {});
+    let one = Encoder { name: "libx264".into(), codec: "h264".into(), api: EncoderApi::Software, hardware: false };
+    assert_eq!(h.client(None).get_encoders().await.unwrap().encoders, vec![one.clone()], "software h264 by default");
+    assert_eq!(refused(h.client_with(None, &caps(&["library.read"])).get_encoders().await), (403, "WM2003".into()));
+    let nvenc = Encoder { name: "h264_nvenc".into(), codec: "h264".into(), api: EncoderApi::Nvenc, hardware: true };
+    let hevc = Encoder { name: "hevc_videotoolbox".into(), codec: "hevc".into(), api: EncoderApi::Videotoolbox, hardware: true };
+    let made = vec![nvenc.clone(), hevc.clone(), one];
+    let given = made.clone();
+    let (_d, h) = start(&with_provide(vec![permission("transcode")]), json!({}), move |o| *o = o.clone().encoders(given));
+    assert_eq!(h.client(None).get_encoders().await.unwrap().encoders, made);
+    let (_d, h) = start(&with_provide(vec![permission("transcode")]), json!({}), |o| o.encoders = vec![]);
+    assert_eq!(h.client(None).get_encoders().await.unwrap().encoders, vec![], "none is an answer too");
+    let v = serde_json::to_value(&nvenc).unwrap();
+    assert_eq!(v, json!({"name": "h264_nvenc", "codec": "h264", "api": "nvenc", "hardware": true}));
+    for (api, name) in [
+        (EncoderApi::Qsv, "qsv"),
+        (EncoderApi::Vaapi, "vaapi"),
+        (EncoderApi::Amf, "amf"),
+        (EncoderApi::V4l2m2m, "v4l2m2m"),
+        (EncoderApi::Software, "software"),
+    ] {
+        assert_eq!(serde_json::to_value(api).unwrap(), json!(name));
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_helper_with_direct_reads_asks_where_an_item_is() {
+    let (_d, h) = start(&with_provide(vec![permission("media.read.direct"), beside_permission(&["*.nfo"])]), json!({}), |_| {});
+    let c = h.client(None);
+    let at = c.get_item_location("2").await.unwrap().path;
+    let path = std::path::Path::new(&at);
+    assert!(path.is_absolute() && path.is_dir(), "{at}");
+    assert_eq!(path, h.item_folder("2").unwrap());
+    assert_ne!(at, c.get_item_location("1").await.unwrap().path, "each item has its own");
+    // What the module writes beside the item is at that path.
+    put_beside(&c, "2", "movie.nfo", b"here").await.unwrap();
+    assert_eq!(std::fs::read(path.join("movie.nfo")).unwrap(), b"here");
+    assert_eq!(refused(c.get_item_location("nope").await), (404, "WM4001".into()));
+    // Only with the capability: another doesn't do.
+    for have in [caps(&[]), caps(&["media.read", "library.read", "files.writeBeside"])] {
+        assert_eq!(refused(h.client_with(None, &have).get_item_location("2").await), (403, "WM2003".into()), "{have:?}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_doctor_asks_the_module_for_its_checks() {
+    use witty::module::DoctorCheckStatus as S;
+    let (_d, h) =
+        start(&with_provide(vec![permission("store")]), json!({"extends": {"doctor": true}}), |o| o.doctor_within = Duration::from_secs(4));
+    let a = h.doctor().await.unwrap();
+    assert_eq!(a.checks.len(), 2);
+    assert_eq!((a.checks[0].id.as_str(), a.checks[0].status), ("c1", S::Pass));
+    assert_eq!(
+        (a.checks[1].status, a.checks[1].detail.as_deref(), a.checks[1].fix.as_deref()),
+        (S::Warn, Some("It is a year old."), Some("Update it."))
+    );
+    let put = |v: &str| {
+        let c = h.client(None);
+        let v = json!(v);
+        async move { c.put_store("doctor", &Default::default(), &StorePut { value: v }).await.unwrap() }
+    };
+    // 32 checks are the most.
+    put("most").await;
+    assert_eq!(h.doctor().await.unwrap().checks.len(), 32);
+    // More than that, a problem, and a module that doesn't answer in time are each one failed check.
+    for (mode, says) in [("many", "33 checks"), ("broken", "the disc reader isn't there"), ("slow", "within 4 seconds")] {
+        put(mode).await;
+        let a = h.doctor().await.unwrap();
+        assert_eq!(a.checks.len(), 1, "{mode}");
+        assert_eq!((a.checks[0].id.as_str(), a.checks[0].status), ("doctor", S::Fail), "{mode}");
+        assert!(a.checks[0].detail.as_deref().is_some_and(|d| d.contains(says)), "{mode}: {:?}", a.checks[0].detail);
+        assert!(a.checks[0].fix.is_some(), "{mode}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_module_without_extends_doctor_has_no_doctor() {
+    let (_d, h) = start(&with_provide(vec![permission("store")]), json!({}), |_| {});
+    assert_eq!(refused(h.doctor().await), (404, "WM3007".into()));
+}
+
+fn with_reactions() -> Vec<Value> {
+    let mut all = everything();
+    all.extend([permission("reactions.read"), permission("reactions.write")]);
+    all
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_person_likes_and_dislikes_items_and_a_module_that_reads_them_hears_it() {
+    let (_d, h) = start(&with_reactions(), json!({"events": {"subscribe": ["item.reaction.changed"]}}), |_| {});
+    let _running = h.process("").unwrap().acquire().await.unwrap();
+    let (sam, robin) = (people()[1].clone(), people()[2].clone());
+    let (me, nobody) = (h.client(Some(&sam)), h.client(None));
+    let reaction = |c: &witty::host::HostClient, id: &'static str| {
+        let c = c.clone();
+        async move { c.get_item(id, &GetItemParams::default()).await.unwrap().reaction }
+    };
+    let ids = |p: ItemPage| p.items.into_iter().map(|i| i.id).collect::<Vec<_>>();
+    let liked = |v: i64| ListItemsParams { reaction: Some(v), ..Default::default() };
+
+    // Nothing at first: 0 for a person, and nothing at all for a call that acts for nobody.
+    assert_eq!(reaction(&me, "1").await, Some(0));
+    assert_eq!(reaction(&nobody, "1").await, None);
+    me.put_item_reaction("1", &ItemReaction { value: 1 }).await.unwrap();
+    me.put_item_reaction("2", &ItemReaction { value: -1 }).await.unwrap();
+    me.put_item_reaction("2", &ItemReaction { value: -1 }).await.unwrap(); // the same again changes nothing
+    assert_eq!((reaction(&me, "1").await, reaction(&me, "2").await, reaction(&me, "3").await), (Some(1), Some(-1), Some(0)));
+    assert_eq!(reaction(&h.client(Some(&robin)), "1").await, Some(0), "it is Sam's, not Robin's");
+    assert_eq!(reaction(&nobody, "1").await, None);
+
+    // Listing by it: the person's own.
+    assert_eq!(ids(me.list_items(&liked(1)).await.unwrap()), ["1"]);
+    assert_eq!(ids(me.list_items(&liked(-1)).await.unwrap()), ["2"]);
+    assert!(ids(h.client(Some(&robin)).list_items(&liked(1)).await.unwrap()).is_empty());
+    let shown = me.list_items(&ListItemsParams { ids: Some("2,1".into()), ..Default::default() }).await.unwrap();
+    assert_eq!(shown.items.iter().map(|i| i.reaction).collect::<Vec<_>>(), [Some(-1), Some(1)]);
+
+    // It is taken away with 0, and what is refused changes nothing.
+    me.put_item_reaction("1", &ItemReaction { value: 0 }).await.unwrap();
+    assert_eq!(reaction(&me, "1").await, Some(0));
+    assert_eq!(refused(nobody.put_item_reaction("1", &ItemReaction { value: 1 }).await), (400, "WM4050".into()));
+    assert_eq!(refused(nobody.list_items(&liked(1)).await), (400, "WM4050".into()));
+    assert_eq!(refused(me.put_item_reaction("1", &ItemReaction { value: 2 }).await), (400, "WM4051".into()));
+    assert_eq!(refused(me.put_item_reaction("1", &ItemReaction { value: -2 }).await), (400, "WM4051".into()));
+    assert_eq!(refused(me.list_items(&liked(0)).await), (400, "WM4051".into()));
+    assert_eq!(refused(me.put_item_reaction("nope", &ItemReaction { value: 1 }).await), (404, "WM4001".into()));
+    assert_eq!(reaction(&me, "1").await, Some(0));
+
+    // The capabilities: reading shows it and filters by it, writing sets it.
+    let reads = h.client_with(Some(&sam), &caps(&["library.read", "reactions.read"]));
+    let writes = h.client_with(Some(&sam), &caps(&["library.read", "reactions.write"]));
+    assert_eq!(reaction(&reads, "2").await, Some(-1));
+    assert_eq!(reaction(&writes, "2").await, None, "without reactions.read the item doesn't say");
+    assert_eq!(refused(reads.put_item_reaction("1", &ItemReaction { value: 1 }).await), (403, "WM2003".into()));
+    assert_eq!(refused(writes.list_items(&liked(-1)).await), (403, "WM2003".into()));
+    writes.put_item_reaction("3", &ItemReaction { value: 1 }).await.unwrap();
+    assert_eq!(reaction(&me, "3").await, Some(1));
+
+    // The host's own react does what the person's call does; an unknown item, person or value is refused.
+    h.react("3", "3", -1).unwrap();
+    assert_eq!(reaction(&h.client(Some(&robin)), "3").await, Some(-1));
+    assert_eq!(h.react("nope", "3", 1).unwrap_err().code, "WM4001");
+    assert_eq!(h.react("3", "99", 1).unwrap_err().code, "WM4001");
+    assert_eq!(h.react("3", "3", 7).unwrap_err().code, "WM4051");
+
+    // The module hears each change, once, with who and what.
+    let told = delivered(&h, "item.reaction.changed", 5).await;
+    let want = [
+        json!({"item": "1", "person": "2", "value": 1}),
+        json!({"item": "2", "person": "2", "value": -1}),
+        json!({"item": "1", "person": "2", "value": 0}),
+        json!({"item": "3", "person": "2", "value": 1}),
+        json!({"item": "3", "person": "3", "value": -1}),
+    ];
+    assert_eq!(told.len(), want.len(), "{told:?}");
+    for w in &want {
+        assert!(told.contains(w), "{w} in {told:?}");
+    }
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_reaction_is_kept_with_the_host_for_the_next_time() {
+    let keep = tempfile::tempdir().unwrap();
+    let k = keep.path().to_owned();
+    let (_d, h) = start(&with_reactions(), json!({}), |o| o.keep = Some(k.clone()));
+    h.react("1", "2", 1).unwrap();
+    h.stop().await;
+    let (_d, h) = start(&with_reactions(), json!({}), |o| o.keep = Some(k));
+    let sam = people()[1].clone();
+    assert_eq!(h.client(Some(&sam)).get_item("1", &GetItemParams::default()).await.unwrap().reaction, Some(1));
     h.stop().await;
 }

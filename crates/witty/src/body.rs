@@ -58,6 +58,42 @@ impl<T: DeserializeOwned, S: Send + Sync> FromRequest<S> for Json<T> {
     }
 }
 
+/// A request body of bytes, read piece by piece as it comes: for a route that says
+/// `x-witty-body: stream`, whose body has no cap and may be far larger than memory, or one with
+/// `x-witty-max-body` that is better not held whole. The host stops a capped body at its cap as it
+/// reads, and the read then fails.
+///
+/// ```no_run
+/// # use witty::{Problem, web::{BodyStream, Json}};
+/// async fn put_clip(mut body: BodyStream) -> Result<Json<u64>, Problem> {
+///     let mut bytes = 0;
+///     while let Some(piece) = body.next().await {
+///         bytes += piece?.len() as u64;
+///     }
+///     Ok(Json(bytes))
+/// }
+/// ```
+#[derive(Debug)]
+pub struct BodyStream(axum::body::BodyDataStream);
+
+impl BodyStream {
+    /// The next piece, or `None` at the end. A piece that can't be read, such as one past the
+    /// route's cap or of a request the caller gave up on, is a [`Problem`].
+    pub async fn next(&mut self) -> Option<Result<Bytes, Problem>> {
+        use futures_util::StreamExt;
+        let piece = self.0.next().await?;
+        Some(piece.map_err(|e| Problem::mismatch(format!("the body couldn't be read: {e}"))))
+    }
+}
+
+impl<S: Send + Sync> FromRequest<S> for BodyStream {
+    type Rejection = Problem;
+
+    async fn from_request(req: Request, _: &S) -> Result<Self, Problem> {
+        Ok(Self(req.into_body().into_data_stream()))
+    }
+}
+
 /// The query of the address, read into `T`.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Query<T>(pub T);
@@ -99,6 +135,30 @@ mod tests {
         let status = res.status().as_u16();
         let b = axum::body::to_bytes(res.into_body(), 1 << 16).await.unwrap();
         (status, String::from_utf8(b.to_vec()).unwrap())
+    }
+
+    async fn count(mut b: BodyStream) -> Result<Json<(u64, u32)>, Problem> {
+        let (mut bytes, mut pieces) = (0, 0);
+        while let Some(p) = b.next().await {
+            bytes += p?.len() as u64;
+            pieces += 1;
+        }
+        Ok(Json((bytes, pieces)))
+    }
+
+    #[tokio::test]
+    async fn a_body_comes_piece_by_piece() {
+        use futures_util::stream;
+        let app = Router::new().route("/", post(count));
+        // 64 MiB in 1 MiB pieces, made as they are read and never held whole.
+        static PIECE: [u8; 1 << 20] = [7; 1 << 20];
+        let pieces = stream::iter((0..64).map(|_| Ok::<_, std::io::Error>(Bytes::from_static(&PIECE))));
+        let r = Request::builder().method("POST").uri("/").body(Body::from_stream(pieces)).unwrap();
+        let res = app.oneshot(r).await.unwrap();
+        let b = axum::body::to_bytes(res.into_body(), 1 << 16).await.unwrap();
+        let (bytes, pieces): (u64, u32) = serde_json::from_slice(&b).unwrap();
+        assert_eq!(bytes, 64 << 20);
+        assert!(pieces >= 64, "{pieces}");
     }
 
     #[tokio::test]

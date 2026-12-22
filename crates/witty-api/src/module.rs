@@ -151,6 +151,8 @@ pub struct Describe {
     pub library: String,
     /// kind
     pub kind: String,
+    /// Where the item is, relative to the library's folder, with / between names: its file, or the folder of an item made of several files.
+    pub path: String,
 }
 
 /// Described
@@ -254,6 +256,18 @@ pub struct RequestContext {
     /// device
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub device: Option<Device>,
+    /// What kind of profile asks. Left out without a person.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<RequestContextKind>,
+    /// The person gave their password with this request, and it was right: a route that says x-witty-confirm.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub confirmed: Option<bool>,
+    /// The request came from outside the server's own network.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub away: Option<bool>,
+    /// A name for the sign-in the request came with, the same until the person signs out. It isn't the session's token and opens nothing.
+    #[serde(rename = "signIn", default, skip_serializing_if = "Option::is_none")]
+    pub sign_in: Option<String>,
 }
 
 /// The calling app's device. Absent when no app session is behind the call (jobs, events, the host's own calls).
@@ -268,8 +282,8 @@ pub struct Device {
 /// Person
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Person {
-    /// id
-    pub id: i64,
+    /// The profile's id: a string the server keeps for the profile for as long as it exists.
+    pub id: String,
     /// name
     pub name: String,
     /// admin
@@ -282,6 +296,12 @@ pub struct Person {
     pub limits: Vec<String>,
     /// The profile has an age ceiling, or any kind (game, video, music, read) or parental switch turned off. A module that only needs to know whether to hide adult content can look at this.
     pub limited: bool,
+    /// The profile's age ceiling in years: the oldest rating it may see. Left out when the profile has none.
+    #[serde(rename = "maxAge", default, skip_serializing_if = "Option::is_none")]
+    pub max_age: Option<i64>,
+    /// The kinds of media (game, video, music, read) this profile may not use. Empty when none is off.
+    #[serde(rename = "kindsOff")]
+    pub kinds_off: Vec<PersonKindsOff>,
 }
 
 /// Hashes of the whole file, in lower case hex: only the ones the manifest's extends.scan.hashes asks for, and only for a file sent to this module. The host caches them by the file's path, size and modified time, so a file that hasn't changed is read once for all scans.
@@ -335,6 +355,44 @@ pub struct IdentifiedBatch {
     pub results: Vec<Identified>,
 }
 
+/// One thing the module looked at.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct DoctorCheck {
+    /// A name that stays the same, for what a person reports.
+    pub id: String,
+    /// What was looked at, in a few words.
+    pub title: String,
+    /// status
+    pub status: DoctorCheckStatus,
+    /// What was found.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+    /// What to do about it, for warn and fail.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fix: Option<String>,
+}
+
+/// What the module found, at most 32 checks.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct DoctorAnswer {
+    /// checks
+    pub checks: Vec<DoctorCheck>,
+}
+
+/// A diagnose to start.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct DiagnoseRequest {
+    /// The id of the task the host made for it, to patch with patchTask.
+    pub task: String,
+    /// The name of one of extends.diagnose.kinds.
+    pub kind: String,
+    /// The absolute path of the folder or file the administrator picked, which the module may read for this task only.
+    pub path: String,
+    /// What the administrator chose, as extends.diagnose.options describes it. Empty when it has none.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub options: BTreeMap<String, Value>,
+}
+
 /// One of these.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum HealthStatus {
@@ -363,6 +421,21 @@ pub enum JobRunWhy {
     /// `hand`
     #[serde(rename = "hand")]
     Hand,
+}
+
+/// One of these.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum RequestContextKind {
+    /// `adult`
+    #[default]
+    #[serde(rename = "adult")]
+    Adult,
+    /// `kids`
+    #[serde(rename = "kids")]
+    Kids,
+    /// `guest`
+    #[serde(rename = "guest")]
+    Guest,
 }
 
 /// One of these.
@@ -416,6 +489,39 @@ pub enum DevicePlatform {
     Web,
 }
 
+/// One of these.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PersonKindsOff {
+    /// `game`
+    #[default]
+    #[serde(rename = "game")]
+    Game,
+    /// `video`
+    #[serde(rename = "video")]
+    Video,
+    /// `music`
+    #[serde(rename = "music")]
+    Music,
+    /// `read`
+    #[serde(rename = "read")]
+    Read,
+}
+
+/// One of these.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum DoctorCheckStatus {
+    /// `pass`
+    #[default]
+    #[serde(rename = "pass")]
+    Pass,
+    /// `warn`
+    #[serde(rename = "warn")]
+    Warn,
+    /// `fail`
+    #[serde(rename = "fail")]
+    Fail,
+}
+
 /// Every operation of this API.
 pub const OPERATIONS: &[&Operation] = &[
     &READY,
@@ -432,6 +538,7 @@ pub const OPERATIONS: &[&Operation] = &[
     &LIFECYCLE_EXPORT,
     &RUN_JOB,
     &RUN_CHECK,
+    &DIAGNOSE,
     &SCAN_IDENTIFY,
     &SCAN_IDENTIFY_BATCH,
     &SCAN_DESCRIBE,
@@ -439,6 +546,7 @@ pub const OPERATIONS: &[&Operation] = &[
     &UI_COMMAND,
     &ANSWER_FEATURE,
     &DELIVER_EVENT,
+    &DOCTOR,
 ];
 
 /// GET /.well-known/witty/ready
@@ -581,6 +689,16 @@ pub const RUN_CHECK: Operation = Operation {
     status: 200,
 };
 
+/// POST /v1/diagnose
+pub const DIAGNOSE: Operation = Operation {
+    id: "diagnose",
+    method: "POST",
+    path: "/v1/diagnose",
+    capability: "",
+    since: "7.0",
+    status: 202,
+};
+
 /// POST /v1/scan/identify
 pub const SCAN_IDENTIFY: Operation = Operation {
     id: "scanIdentify",
@@ -649,6 +767,16 @@ pub const DELIVER_EVENT: Operation = Operation {
     capability: "",
     since: "7.0",
     status: 204,
+};
+
+/// GET /v1/doctor
+pub const DOCTOR: Operation = Operation {
+    id: "doctor",
+    method: "GET",
+    path: "/v1/doctor",
+    capability: "",
+    since: "7.0",
+    status: 200,
 };
 
 /// Calls the WittyMediaServer Module API.
@@ -740,6 +868,12 @@ impl ModuleClient {
         rt_call.json(None::<&()>).await
     }
 
+    /// Start diagnosing a folder or file an administrator picked, as one of the kinds the manifest's extends.diagnose lists.
+    pub async fn diagnose(&self, body: &DiagnoseRequest) -> Result<(), Problem> {
+        let rt_call = self.0.call(&DIAGNOSE, &[]);
+        rt_call.empty(Some(body)).await
+    }
+
     /// Say whether a file belongs to the module, and what it is.
     pub async fn scan_identify(&self, body: &Identify) -> Result<Identified, Problem> {
         let rt_call = self.0.call(&SCAN_IDENTIFY, &[]);
@@ -780,6 +914,12 @@ impl ModuleClient {
     pub async fn deliver_event(&self, body: &Event) -> Result<(), Problem> {
         let rt_call = self.0.call(&DELIVER_EVENT, &[]);
         rt_call.empty(Some(body)).await
+    }
+
+    /// What the module finds when it looks at itself and its surroundings.
+    pub async fn doctor(&self) -> Result<DoctorAnswer, Problem> {
+        let rt_call = self.0.call(&DOCTOR, &[]);
+        rt_call.json(None::<&()>).await
     }
 
 }
@@ -873,6 +1013,12 @@ pub trait ModuleApi: Send + Sync + 'static {
         async { Err(Problem::not_answered("runCheck")) }
     }
 
+    /// Start diagnosing a folder or file an administrator picked, as one of the kinds the manifest's extends.diagnose lists.
+    fn diagnose(&self, ctx: Self::Ctx, body: DiagnoseRequest) -> impl Future<Output = Result<(), Problem>> + Send {
+        let _ = (ctx, body,);
+        async { Err(Problem::not_answered("diagnose")) }
+    }
+
     /// Say whether a file belongs to the module, and what it is.
     fn scan_identify(&self, ctx: Self::Ctx, body: Identify) -> impl Future<Output = Result<Identified, Problem>> + Send {
         let _ = (ctx, body,);
@@ -913,6 +1059,12 @@ pub trait ModuleApi: Send + Sync + 'static {
     fn deliver_event(&self, ctx: Self::Ctx, body: Event) -> impl Future<Output = Result<(), Problem>> + Send {
         let _ = (ctx, body,);
         async { Err(Problem::not_answered("deliverEvent")) }
+    }
+
+    /// What the module finds when it looks at itself and its surroundings.
+    fn doctor(&self, ctx: Self::Ctx) -> impl Future<Output = Result<DoctorAnswer, Problem>> + Send {
+        let _ = (ctx,);
+        async { Err(Problem::not_answered("doctor")) }
     }
 
 }
@@ -1017,6 +1169,14 @@ where
                 rt::json(&RUN_CHECK, &api.run_check(ctx, check).await?)
             }))
         }),
+        rt::on(&DIAGNOSE, &api, &guard, |api, ctx, rt_call: Call| {
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                api.diagnose(ctx, body).await?;
+                rt::empty(&DIAGNOSE)
+            }))
+        }),
         rt::on(&SCAN_IDENTIFY, &api, &guard, |api, ctx, rt_call: Call| {
             let rt_body = rt_call.bytes();
             Ok(Box::pin(async move {
@@ -1069,6 +1229,11 @@ where
                 let body = rt::decode(&rt_body.await?)?;
                 api.deliver_event(ctx, body).await?;
                 rt::empty(&DELIVER_EVENT)
+            }))
+        }),
+        rt::on(&DOCTOR, &api, &guard, |api, ctx, _: Call| {
+            Ok(Box::pin(async move {
+                rt::json(&DOCTOR, &api.doctor(ctx).await?)
             }))
         }),
     ])

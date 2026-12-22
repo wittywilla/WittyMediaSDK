@@ -33,7 +33,10 @@ and every call a server makes.
 - [Background jobs](#background-jobs)
 - [Scans](#scans)
 - [Tasks](#tasks)
+- [Diagnose](#diagnose)
+- [Uploads](#uploads)
 - [API routes](#api-routes)
+- [Bundled native code](#bundled-native-code)
 - [Shared features](#shared-features)
 - [How every app draws them](#how-every-app-draws-them)
 - [Rules every extension point follows](#rules-every-extension-point-follows)
@@ -220,6 +223,7 @@ replaced Home with their own page doesn't get it (`docs/SDUI-MODULES.md`, Insert
 | `id`, `label` | yes | The label is shown in Tasks, at most 60 characters |
 | `every` | no | How often it runs, from `1m` to `168h`. Left out, it runs only at start or when an administrator runs it from Tasks |
 | `atStart` | no | Run once soon after the server starts or the module is turned on |
+| `after` | no | Wait this long after the module starts, then run: `1ms` to `24h`. With `every`, it goes on at that interval from then; without, it runs once |
 | `time` | no | The longest a run may take before the server stops it: `1s` to `24h`, `1h` when left out |
 
 The server's job runner owns the schedule:
@@ -309,6 +313,42 @@ library. It is false until they do.
 - `h.scan_identify` sends the files with the manifest's `batch` and `hashes`, refuses an answer of the wrong length, and
   records the pictures a result names: `h.artwork()`.
 
+## People
+
+Every call that acts for a person carries them in `Witty-Context` (`Cx::person()`):
+
+- **`id`** is a string of 1 to 128 characters: the server's profile id, the same as `hello.person.id` of a view. Every
+  place that names a person (`person` and `watchedBy` of the Host API, `AuditEntry.person`, the `user` of
+  `user.deleted` and `playback.*`, the `userId` of the statistics) takes and gives that string.
+- **`maxAge`** (optional) is the profile's age ceiling in years: the oldest rating it may see. It is left out when the
+  profile has none.
+- **`kindsOff`** (always there, may be empty) lists the kinds `game`, `video`, `music` and `read` the profile may not
+  use. `limited` is true when `maxAge` is there, `kindsOff` isn't empty, or a parental feature is off.
+
+`getSettings` says which keys were really set: `set` lists the keys an administrator set, and `personSet` (only with a
+person on the call) the keys that person set themselves. A key in neither only has its default (`Settings::is_set(key)`
+asks). `witty-host` keeps these: a key is in `set` once `putSettings` or `h.set_settings` changed it, and in
+`personSet` once `putMySettings` did and until the person puts the default back with null.
+
+`witty test` runs a module as three people, `admin`, `adult` and `kid` (see `features.answer` below); `witty-host`
+gives the same to a test with `Options::people(...)`, and its made-up people are Alex `"1"` (administrator), Sam `"2"`
+(`maxAge` 12) and Robin `"3"` (`maxAge` 15, games off).
+
+## Reactions
+
+A module that likes and dislikes items (favourites, a thumbs up) uses two capabilities, each of medium risk:
+`reactions.read` and `reactions.write`.
+
+- **`Item.reaction`** is -1 (disliked), 0 or 1 (liked) for the person the call acts for. It is there only with
+  `reactions.read` and a person on the call.
+- **`PUT /v1/items/{id}/reaction`** with `{value: -1|0|1}` (`reactions.write`) sets it for the call's person, and 0 takes
+  it away. A call without a person is 400 with WM4050, another value 400 with WM4051, an unknown item 404.
+- **`listItems?reaction=1`** (or `-1`) lists only the items the person liked (or disliked). It needs `reactions.read` (403
+  with WM2003 without), a person (WM4050) and a value of 1 or -1 (WM4051).
+- **`item.reaction.changed`** `{item, person, value}` tells a module with `reactions.read` (subscribing to it needs the
+  capability, as for `scans.read`: WM2002) that a reaction changed, whoever changed it.
+- `witty-host` has `h.react(item, person, value)`, which does what the person's own call does and sends the event.
+
 ## Tasks
 
 A module that does something long (an import, a download, a rebuild) shows it on the server's Tasks page with the
@@ -316,17 +356,93 @@ capability `tasks` (low risk), and an administrator may cancel it from there.
 
 - `POST /v1/tasks` with `{title, detail?, cancellable?}` (title 1 to 80 characters, detail at most 200) is 201 with
   `{id}`. The task starts running.
-- `PATCH /v1/tasks/{id}` with `{progress?, detail?, state?, result?}` is 204. `progress` is 0 to 1, `state` is `running`,
-  `done` or `failed` (the last two end the task), and `result` is a line on how it ended, at most 200 characters. A task
-  that has ended, or that another module made, is 404 with WM4001.
+- `PATCH /v1/tasks/{id}` with `{progress?, detail?, state?, result?, report?}` is 204. `progress` is 0 to 1, `state` is
+  `running`, `done`, `failed` or `cancelled` (the last three end the task), and `result` is a line on how it ended, at
+  most 200 characters. `report` is only for a [diagnose](#diagnose). A task that has ended, or that another module
+  made, is 404 with WM4001.
 - **At most 16 open** (running) for a module: a 17th is 429 with WM4033. A task that ended makes room.
 - **Open tasks fail when the module stops**, with the result "the module stopped".
 - **Cancelling:** with `cancellable: true` the page shows a cancel button. When it is used, the host sends the module
-  the event `task.cancelled` with `{id}` (subscribe to it: it needs `tasks`). The host doesn't end the task: the module
-  stops its work and must still `PATCH` `done` or `failed`.
+  the event `task.cancelled` with `{id}` (subscribe to it: it needs `tasks` or `diagnose`). The host doesn't end the
+  task: the module stops its work and must still `PATCH` `cancelled` (or `done` or `failed`).
 - `witty-host` has `h.tasks()` (every task with its state), `h.cancel_task(id)` (sends the event, and refuses a task that
   isn't running or wasn't made `cancellable`) and `h.client_as_module(module, capabilities)` to try another module's
   tasks.
+
+## Diagnose
+
+An administrator may have a module look at a folder or file and report on it, such as a disc copied to a folder or a
+disc image, from the server's diagnostics. The manifest says what may be picked:
+
+```json
+"extends": { "diagnose": {
+  "kinds": [
+    { "name": "dvd", "title": "DVD folder", "markers": ["VIDEO_TS"] },
+    { "name": "image", "title": "Disc image", "extensions": [".iso"] }
+  ],
+  "options": "diagnose-options.json"
+} }
+```
+
+- **Kinds:** 1 to 32, each with a `name` (sent to the module) and a `title` (what the administrator reads). `markers`
+  are plain names of folders or files directly inside a picked folder (no `/` or `\`, not `.` or `..`), and
+  `extensions` endings such as `.iso` of a picked file. `witty check` says WM1073 for anything else, and WM1008 for a
+  name twice.
+- **`options`:** a JSON Schema file of the choices the administrator makes, in the form of the settings schema (an
+  object with properties). They come in `DiagnoseRequest.options`.
+- **`process`:** the one that answers, the main one when left out.
+- **Capability `diagnose`** (medium): read-only access to the path picked, for that task only. The process that
+  answers needs it among its own permissions, and the module subscribes to `task.cancelled`; `witty check` says
+  WM1072 when either is missing, or when `options` isn't an object with properties.
+
+**How it runs.** The host makes a task on its Tasks page, which can be cancelled, and sends the module API's
+`POST /v1/diagnose` with `{task, kind, path, options}`. The module answers 202 at once, and reports with the
+[task API](#tasks): `PATCH /v1/tasks/{task}` with progress and detail while it works, and last
+`{state: done, report}`, or `failed` with a result. With `diagnose` it may patch only that task. The report is a
+`DiagnoseReport`: `{summary, checks: [{id, title, status: ok|warn|fail, detail?}]}`, a line of 1 to 200 characters
+and at most 500 checks; a task that ends `done` without one, or with a report that doesn't fit, is refused with 400.
+
+- **Cancelling:** the administrator cancels from the Tasks page, and the host sends `task.cancelled` with the task's
+  id. The module stops and patches `{state: cancelled}` **within 10 seconds**; otherwise the host fails the task with
+  WM4060.
+- **Going quiet:** a running diagnose task that gets **no patch for 60 seconds** is failed by the host with WM4060,
+  and any later patch of it is 409 with WM4060. Report progress at least every minute.
+
+In Rust, `Module::diagnose(|cx, req| async { .. })` answers with the `DiagnoseReport`: the runtime answers 202, runs
+the handler after, and ends the task with the report (or failed with the problem, or a report of more than 500
+checks). `cx.task_progress(&req.task, 0.5, "Reading the titles")` reports how far it has got. On `task.cancelled`
+for a diagnose it is running, the runtime stops the handler and patches `cancelled` itself; a module that hears
+`task.cancelled` for its own tasks too still gets the event.
+
+`witty-host` has `h.diagnose(kind, path, options)`, which makes the task, sends the call and waits for the report;
+`h.start_diagnose(..)` and `h.wait_task(id, within)` to do it in steps; and `h.cancel_task(id)`. `Options::durations`
+shortens the 60 and 10 seconds for a test (`diagnose_stall`, `diagnose_cancel`). `witty test` runs
+`diagnose.report` (a temporary folder for each kind, with its markers, or a file with its first ending: done with a
+report within a minute) and `diagnose.cancel` (cancelled at once: ended `cancelled`, or `done` if it was quicker,
+within 10 seconds). It doesn't wait out the 60 seconds on a real module; witty-host's own tests try that with a
+module that stops reporting.
+
+## Uploads
+
+An app may upload a file for an action of a module's page (WittyTV's recordings, say): it sends it to the server,
+`POST /api/v2/uploads?action=<screen>/<name>`, which takes in at most the action's `maxMb`, and the server runs the
+module's command with `params.upload` set to the upload's id.
+
+- **`GET /v1/uploads/{id}`** (`readUpload`) reads it. It needs no capability: holding the id from its own command is
+  the grant. Only the module whose command got the id may read it; for any other, and for an id that is unknown or
+  has expired, it is 404 with WM4001, so a module can't learn what others were sent.
+- The body is **streamed**, with `Content-Type` (what the app said), `Content-Length` and `Accept-Ranges`, and
+  `Range` is honoured (206 with `Content-Range`, 416 for a range that can't be given). The header
+  `witty-upload-name` is the original file name, sanitised (no folders, no control characters, at most 255
+  characters) and percent-encoded as UTF-8.
+- It can be read **until 10 minutes after the command answered**, and never more than **an hour after the upload**.
+  Then the host deletes it.
+- In Rust, `cx.upload(&req)` reads the command's upload, and `client.upload(id)` or `client.upload_part(id, from, to)`
+  any upload the module was given; each gives a `witty::Upload` with its `name`, `content_type` and `length`, and
+  `next().await` for its bytes as they come.
+- `witty-host`: `h.upload(bytes, name, content_type)` keeps a file and gives its id, and `h.command` with
+  `params.upload` (or `h.upload_command(person, name, screen, id)`) gives it to the module. `Options::durations`
+  shortens the 10 minutes and the hour for a test.
 
 ## API routes
 
@@ -470,6 +586,10 @@ An `extends.players` entry opens a view for media kinds. Add `stream: "<operatio
 - While the view is open it is the player's screen (it may show controls, lyrics or a queue). `witty.play(item)` in a view **hands the item over** to the app's player, which plays from that route. A player with no `stream` is only its view, and playback stops when the view closes.
 - WittyHost and WittyStudio show which route each player would use (Studio's Players section).
 
+### Readers that take books apart
+
+An `extends.readers` entry opens a view for file formats. Add `book: true` and the module also takes the books apart: for an item whose format the entry lists, the host asks the module's `x-witty-auth: "host"` routes `readerInfo` (`GET /reader/{item}/info`), `readerPage` (`GET /reader/{item}/pages/{n}`, image bytes), `readerChapter` (`GET /reader/{item}/chapter?path=`, sanitised HTML) and `readerSearch` (`GET /reader/{item}/search?q=`) for what the view's `witty.reader.*` calls need. The host keeps the file, annotations, progress, settings and definitions. A missing or wrong route is WM1033. The contracts of the four are in [VIEWS.md](VIEWS.md) ("Readers"). The module reads the book with `readItemFile` and `Range`, at most 4 MiB a call.
+
 ### Tickets, for players that can't sign in
 
 A player fetching an HLS playlist and its segments carries no sign-in. The module marks the
@@ -497,8 +617,37 @@ A module's route may stream its answer, honour `Range` and answer `206 Partial C
 (status, `Content-Range`, `Accept-Ranges`, `Content-Type`, the stream itself) on unchanged. The
 host never buffers a whole answer, so a route can serve a large file or a playlist that grows. The
 host adds only `X-Content-Type-Options: nosniff` and removes what is between it and the caller
-(cookies, `Authorization` and `Witty-*` headers). A body that is JSON is limited to 8 MB in both
-directions; a stream isn't.
+(cookies, `Authorization` and `Witty-*` headers).
+
+**Route answers are streamed and have no size cap**, in constant memory: whatever a route answers to an app or a
+view goes through as it comes, with its `Content-Type`, `Content-Length` and, for a 206, `Content-Range`, and the
+caller's `Range` goes to the module. **JSON the host reads itself is capped**: the answers it checks before it uses
+them (a page command's Answer, a source's page, a reader's info and search) at 8 MB, as a JSON body of a Host API or
+Module API call is. A request body of bytes is held to the route's `x-witty-max-body` (1 MB when it says none), or has
+no cap with `"x-witty-body": "stream"`; the module reads either piece by piece with `witty::web::BodyStream`.
+
+A route may also say what it is held to. `x-witty-timeout` (such as `45s`) is the longest it may take, and
+`x-witty-max-answer` (such as `4MB`) the most it may answer; the host ends one that goes past. A ticket route
+with `"x-witty-csp": "sandboxed-page"` is served as a sandboxed page. A user or admin route with
+`"x-witty-confirm": true` is for an action the person confirms with their password: the host checks it and the
+module sees only `cx.confirmed()`.
+
+### The module's id, and where its routes are
+
+A process is started with `WITTY_MODULE`, the module's id, beside `WITTY_PROCESS`. In Rust, `cx.module_id()` (or
+`witty::module_id()`) gives it, and `witty::routes_base()` gives `/api/v2/modules/<id>`, where the server serves the
+module's routes: a route `/clips/{id}` of the routes document is `{routes_base()}/clips/4` to an app or a view.
+
+### Stopping a stream: `TranscodeRequest.length`
+
+`length` (seconds, more than 0) stops a stream that long after its `start` (or 0): the host ends the playlist at the
+cut with `#EXT-X-ENDLIST`, so a player sees the end there. It goes with `item`, `input` or `media` (a disc title is one
+request with `media`, `start` and `length`), and not with `live`, `playout`, `stream`, `feature`, `route` or `still`.
+witty-host honours it: its made-up playlist stops at the cut.
+
+A disc's titles are named by their ids: `disc.titles[].id` in the item's detail is the module's stable title id (DVD
+title number, Blu-ray playlist number; 0 = main), never a position in the list, and `TranscodeRequest.title` and
+`PlayoutEntry.title` name a title by it.
 
 ### Reading a file the scan asked about: `readScanFile`
 
@@ -524,6 +673,221 @@ the response: its body is the bytes, and its `Content-Range` says which were giv
   server does and lets it read those files, `h.scan_folder_file(library, path, bytes)`, which puts a file beside them
   without sending it, and `h.advance(duration)`, which moves the clock on to try
   the 10 minutes.
+
+### Writing files into a library: `library.files.write`
+
+A module that makes files (a recorder, a ripper, a downloader) puts them in a library, and the library's
+own scan makes the items. The capability `library.files.write` (high risk) lets it write into
+
+- a **held library** it made with `createLibrary` and `"folder": true`, which gets a folder of its own, and
+- a library an administrator picked in a setting `{ "type": "string", "format": "library", "x-witty-access": "write" }`
+  (WM1050 for a setting that says `format: library` any other way).
+
+`PUT /v1/libraries/{id}/files/{path}` (`putLibraryFile`; Rust: `witty::files::write`, `write_from` for a file on disk,
+`write_body` for a stream). Write the `/` of `path` as `%2F` (the clients do). The body is streamed, never held
+whole, and `Content-Length` is required (411, WM4047). The most a file may be is `libraryFiles.maxBytes` in the
+manifest: 4 GiB when left out, 64 GiB at most (413, WM4046, decided from the length, before a byte is read).
+
+- A path is relative, of 1 to 8 names; a name is plain (not `.` or `..`, none of `\`, `:` or NUL, at most 255 bytes).
+  Anything else is 400 with WM4010. Nothing is followed that is a link, and the file stays inside the library's folder. Folders on the way are made.
+- A file is never replaced: one already there is 409 with WM4043. A library that is read-only or has no folder is 409 with WM4044;
+  a library the module neither holds nor was given is 403 with WM4048; a full disk is 507 with WM4045.
+- The answer is 201 with `{ item }`, or 202 with `{ pending: true }` when the scan takes over 30 seconds: `library.item.added` follows.
+- `DELETE` of the same route takes away a file **this module wrote**, and its item. Anything else is 404 with WM4001.
+
+### The internet only: `network.internet`
+
+`network.internet` (high risk, no `hosts`) is a way out to any name on the public internet and to nothing else.
+The module's egress refuses private, loopback, link-local, CGNAT, unique-local, multicast and unspecified
+addresses, after the name is resolved and again at every redirect. `network` with `any: true` still includes the local network.
+
+### A rating on an entry
+
+`LibraryEntry.rating` is `{ system, value }`, the rating value used everywhere else. The server holds the item to each
+person's age limit by it, as for any item with a rating.
+### How `witty test` tries a route
+
+`routes.answer` calls each route with the examples in its document: `examples` or `default` of each required parameter, and the `example` of the request body. For a body of bytes that example is text, or a file as `data:image/png;base64,…`. A route without them is skipped, and the test says which.
+
+A route may have nothing to give until another was called: a person's picture, before they set one. It lists the error it answers then, and names the operation that sets it up:
+
+```json
+"get": { "operationId": "getPicture", "x-witty-auth": "user", "x-witty-test-setup": "putPicture",
+  "responses": { "200": { "…": "…" }, "404": { "$ref": "#/components/responses/Problem" } } }
+```
+
+`witty test` calls `getPicture` and expects the 404 with a problem as its body, then calls `putPicture` with its example, then expects the 200. WM1075 is for a setup that isn't an operation, is a GET, or is for a route that lists no 4xx.
+
+## Bundled native code
+
+A module's users install nothing: a native library the module needs comes in its package, and
+every part of it is credited, GPL parts above all.
+
+**The helper.** A module program is a static musl program on Linux, which can't load a shared
+library. Native code therefore runs in a **helper**: one of the module's `processes` that says
+`"helper": true`. `witty pack` builds a helper dynamically linked, with the system's C library on
+Linux (`x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu`) and for the normal target on
+Windows and macOS, and puts its program under `bundled/<os>-<arch>/` in place of `bin/`. A helper
+whose build entry is a command gets `WITTY_HELPER=1` and `WITTY_TARGET`. A helper with no build
+entry and no `Cargo.toml` is the program the module already has at
+`bundled/<os>-<arch>/<name>`. The host starts a helper like any process (on demand or always,
+with the same memory cap and sandbox), and the module reaches it only over a socket between its
+processes (`x-witty-process` with `x-witty-socket`, opened with `GET /v1/sockets/{operationId}`).
+The module's other programs never load native code.
+
+```json
+"processes": {
+  "main": { "limits": { "memory": "64MB", "cpu": 0.5 } },
+  "decoder": { "helper": true, "limits": { "memory": "256MB", "cpu": 1 } }
+}
+```
+
+**What a helper is given**, and no other process:
+
+- `WITTY_BUNDLED`: the package's `bundled/<os>-<arch>/`. In Rust, `witty::bundled::path("libexample.so.2")`
+  gives the absolute path of a file there, and refuses a name with a path in it, `.` and `..`.
+- On Linux, `LD_LIBRARY_PATH` set to that folder alone. The host never adds a system library
+  folder. Bundled libraries find each other by rpath `$ORIGIN` (Linux), `@loader_path` (macOS),
+  or the same folder (Windows: `LoadLibraryEx` with `LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR`).
+- `WITTY_USER_LIBRARY`: the one library file an administrator supplied, read in Rust with
+  `witty::bundled::user_library()`. It comes from the one settings property that says
+  `"x-witty-user-library": true` (a string the server sets), and needs the high-risk, opt-in
+  capability `native.userLibrary`, asked for as optional; consent says "A library you supply, at
+  your own risk". The host gives it only to a helper granted that capability, and only when the
+  path is absolute and names a regular file that is there; otherwise the helper gets nothing, and
+  the module's log says why. That file is outside the package, so WM1041 doesn't apply to it.
+
+**`bundled` entries** credit every native part, in `witty.json`:
+
+```json
+"bundled": [{
+  "name": "libexample",
+  "version": "2.1.0",
+  "license": "LGPL-2.1-or-later",
+  "source": "https://example.org/releases/libexample-2.1.0.tar.xz",
+  "text": "licenses/libexample.txt",
+  "files": {
+    "linux-x64": ["bundled/linux-x64/libexample.so.2"],
+    "windows-x64": ["bundled/windows-x64/example-2.dll"]
+  }
+}]
+```
+
+`license` is an SPDX expression, `source` an https address of this very version's source,
+`text` the licence's full text in the module, `offer` (optional) a written offer of the source
+in the module. `files` lists, per platform (`linux-x64`, `linux-arm64`, `macos-x64`,
+`macos-arm64`, `windows-x64`, `windows-arm64`), the files under `bundled/<platform>/`. An entry
+without `files` credits a part linked statically into a program, or code the module downloads
+at run time (the `native.json` list of `native.run` names what may run; its parts are credited
+here).
+
+**Folders.** An entry of `files` that ends in `/` lists a whole folder tree under
+`bundled/<platform>/`: every file under it counts as listed (WM1036), and the folder has to be
+there and hold at least one file. `text` and `offer` may point inside a listed tree. Links and
+files whose names start with `.` are never packed, so they don't count either.
+
+**A helper's program and arguments.** A helper's `entry` may be a path under
+`bundled/<os>-<arch>/` with folders in it (`jre/bin/java`), never absolute, never with `..` or an
+empty part. A helper's `args` is a list of at most 64 strings of 1 to 1024 characters. The host
+replaces each exact token `$WITTY_BUNDLED` (the helper's bundled folder) and `$WITTY_DATA` (the
+module's data folder, for a process with the `data` capability) in an argument, and expands
+nothing else. The host runs the helper's program directly, so no `programs` capability is needed.
+A helper's program is exempt from WM1036, like any helper's. Anything else wrong with `entry` or
+`args` is WM1040.
+
+Worked example: a Java runtime tree (generic OpenJDK) the module bundles for `linux-x64`, run by
+one helper. The tree is `bundled/linux-x64/jre/` (`bin/java`, `lib/`, `legal/`…), with one
+credits entry for all of it:
+
+```json
+"bundled": [{
+  "name": "OpenJDK runtime",
+  "version": "21.0.5",
+  "license": "GPL-2.0-only WITH Classpath-exception-2.0",
+  "source": "https://example.org/openjdk-21.0.5-src.tar.xz",
+  "text": "bundled/linux-x64/jre/legal/java.base/LICENSE",
+  "files": { "linux-x64": ["bundled/linux-x64/jre/"] }
+}],
+"processes": {
+  "main": { "limits": { "memory": "64MB", "cpu": 0.5 } },
+  "jvm": {
+    "helper": true,
+    "entry": "jre/bin/java",
+    "args": ["-Xmx128m", "-Djava.home=$WITTY_BUNDLED/jre", "-jar", "$WITTY_BUNDLED/app.jar"],
+    "limits": { "memory": "256MB", "cpu": 1 }
+  }
+}
+```
+
+(`app.jar` is another file of the module, listed in the same way.)
+
+**Limits and modes.** A package holds at most 20,000 files and 4 GiB unpacked. In a package,
+`bin/` files are `0755`. A file under `bundled/` is `0755` only when it is a program: it starts
+with ELF (`\x7fELF`), Mach-O (`feedface`, `feedfacf`, `cafebabe` or their reversed forms), PE
+(`MZ`) or `#!`; every other file is `0644`. The install keeps the modes.
+
+**Linux.** A part linked into a static musl module program is linked at build time (its
+`build.rs`); a shared library is loaded only by a helper. An LGPL part linked statically into an
+AGPL module is fine, as the whole is AGPL. A module under another licence keeps LGPL parts in
+shared libraries a helper loads, or offers what is needed to relink.
+
+**Credits.** `witty pack` writes `credits.json` and `CREDITS.md` at the root of every package:
+each `bundled` entry, then every crate each program built with cargo links for its target
+(found with `cargo metadata`, without dev- and build-dependencies and procedural macros), each
+with its licence and full licence text: the crate's own `LICENSE*`, `LICENCE*`, `COPYING*`,
+`NOTICE*` or `UNLICENSE` files, or the standard SPDX text for its licence. `credits.json` is
+`{"credits": 1, "entries": [{name, version, license, source, kind, text, offer?}]}`, with `kind`
+`native` or `crate`; the server's module page reads it. The crate `witty-credits` does all of
+this, and an app can use it from a build script or an xtask.
+
+**`witty pack`** puts `bundled/<platform>/` only into that platform's package, never another's,
+and the signature covers it as any file.
+
+**Windows.** `witty pack` builds every Windows program, module programs and helpers alike, with
+the C runtime linked in (`-C target-feature=+crt-static`, added to the `RUSTFLAGS` or
+`CARGO_ENCODED_RUSTFLAGS` already set, for that build only), so it starts on a computer without
+the Visual C++ Redistributable. A `.exe` or `.dll` in the package that still imports
+`vcruntime*.dll`, `msvcp*.dll`, `ucrtbase.dll` or `api-ms-win-crt-*.dll` is refused (WM1042),
+a bundled third-party DLL too: rebuild it with the static runtime (`/MT`).
+
+**What `witty check` and `witty pack` refuse:**
+
+| Code | What |
+| --- | --- |
+| WM1036 | A `.dll`, `.so`, `.so.N` or `.dylib` anywhere in the package, or a file under `bundled/`, that no entry lists (a helper's own program aside); or an entry that lists a file or folder that isn't there (or holds no file) or isn't under its platform's folder |
+| WM1037 | An entry without `name`, `version`, `license`, `source` or `text`, a licence that isn't SPDX, or a `text` or `offer` that isn't there |
+| WM1038 | A GPL, LGPL or AGPL part with neither an https `source` nor an `offer` |
+| WM1039 | A linked crate with no licence text either way |
+| WM1040 | A helper with no program for a platform being packed, a bad `entry` path, bad `args` (more than 64, one empty or over 1024 characters, or on a process that isn't a helper), or an `x-witty-user-library` setting without `native.userLibrary`, without a helper, not a server string, or twice |
+| WM1041 | A file whose path names `dvdcss`, `aacs` or `bdplus`, in any case: never packed, and it can't be waived |
+| WM1042 | A Windows `.exe` or `.dll` that imports the Visual C++ runtime (`vcruntime*`, `msvcp*`, `ucrtbase`, `api-ms-win-crt-*`) |
+### Writing a file beside an item: `files.writeBeside`
+
+A module that makes a sheet, a description or a small picture for an item (a `.nfo`, a `cover.jpg`) keeps it next to the item's own files, where a person's other programs find it. It says which names it writes, and the administrator sees them at install:
+
+```json
+"permissions": [
+  { "capability": "files.writeBeside", "why": "Keeps a description file next to each film.", "beside": ["*.nfo", "cover.jpg"] }
+]
+```
+
+- **`beside`** has at most 16 entries: an exact file name with no separator (`cover.jpg`), or `*.` and 1 to 16 letters or digits (`*.nfo`). Names are matched without regard to ASCII case. `witty check` says WM1043 for `files.writeBeside` with no `beside`, or `beside` on another capability, and WM1044 for an entry that isn't one (`*`, `*.*`, a path, `..`, a name with `:`) or a list that is too long or names a pattern twice. The capability is medium risk.
+- **`PUT /v1/items/{id}/beside/{name}`** (`writeBeside`) writes the file in the item's folder: the body is at most 8 MiB (more is 413). In Rust, `cx.host().write_beside(id, name, "application/octet-stream", bytes)`. `GET` (`readBeside`, `read_beside(id, name, HeaderMap::new())`) reads it back, with `Range`, and `DELETE` (`deleteBeside`) removes it. All three need `files.writeBeside`.
+- **The name must match a pattern**, else 403 with WM2010. It must be a plain file name, else 400 with WM4034: not empty, not `.` or `..`, at most 255 bytes, no `/`, `\` or `:` and no control character.
+- **A module changes only what it wrote.** It makes a file, and overwrites or deletes only a file it wrote itself, which the host records. A file of that name that it didn't write (a person's own) is 409 with WM4035, and stays as it is. `GET` reads only a file the module wrote: any other name is 404 with WM4001, whether or not a file is there, so a module learns nothing about what else the folder holds. A file that was taken away since is 404, and the next write makes it again.
+- `witty-host` writes into the item's folder in its own test library, `h.item_folder(id)`, so a test sees the file and may put a file of its own there to try the 409.
+
+### The encoders the host can open: `getEncoders`
+
+`GET /v1/system/encoders` (capability `transcode`; `cx.host().get_encoders()`) answers `{ "encoders": [ { name, codec, api, hardware } ] }`: what the host's FFmpeg can really open, probed once, so an encoder that is built in but has no hardware is left out. `api` is `nvenc`, `qsv`, `vaapi`, `videotoolbox`, `amf`, `v4l2m2m` or `software`, and `hardware` is false only for `software`. A module that only wants a stream asks `transcode` for a profile and lets the host choose; this is for one that shows the choice, or builds its own command. `witty-host` answers `Options::encoders(vec![...])`, which is one software H.264 encoder (`libx264`) by default.
+
+### Checks of its own: `extends.doctor`
+
+A module that can say what is wrong with it or its surroundings (a missing disc reader, an old key database) sets `"extends": { "doctor": true }` and answers the Module API's `GET /v1/doctor` (`doctor`) with `{ "checks": [ { id, title, status, detail?, fix? } ] }`: at most 32 checks, `status` being `pass`, `warn` or `fail`, and `fix` what to do about a `warn` or `fail`. The administrator's diagnostics show them under the module. In Rust, `Module::new().doctor(|cx| async { Ok(DoctorAnswer { checks }) })`; the generated `ModuleClient::doctor()` asks. The host waits 5 seconds, and a module that can't answer in time, or answers with a problem or with more than 32 checks, shows as one failed check with the id `doctor`. `witty check` can't tell what the module will answer, so it checks only that `doctor` is a boolean and that a process is there to answer it. `witty-host`'s `h.doctor()` asks the module the same way (`Options::doctor_within` shortens the wait), and is 404 for a module that doesn't say `extends.doctor`.
+
+### Opening an item directly: `media.read.direct`
+
+A helper process that links a native library which opens a disc by its folder (a Blu-ray or DVD reader) can't take its bytes by `Range`. With the high-risk capability `media.read.direct`, only for a process that says `helper: true`, it asks `GET /v1/items/{id}/location` (`getItemLocation`, `cx.host().get_item_location(id)`) and gets `{ "path" }`: the absolute path of the item's file, or of its folder for a disc, to hand to the library. Any other process or module is refused with 403 and WM2003. The sandbox gives that process read-only access to the library folders when it starts ([the sandbox](SANDBOX.md#reading-an-item-directly-mediareaddirect)), so it reads what the path leads to and lists nothing outside the library folders. An administrator has to accept it, and it isn't on unless they do. Until the `helper` flag is in the manifest, `witty check` treats the capability like any other. `witty-host` answers with the item's folder in its test library.
 
 ## Shared features
 
@@ -595,7 +959,13 @@ copy it; a small one for tests is [`schemas/7/features/example.echo.json`](../sc
   (WM3010).
 - **`witty test`** (`features.answer`) calls the module with every example's request and checks the
   answer against the call's response schema, so a module that provides a feature must answer every
-  call.
+  call. An example with no `as` runs with no person on the call. An example may say
+  `"as": "admin"`, `"as": "adult"` or `"as": "kid"`, and then runs as that one of the three people
+  `witty test` has: `admin` (an administrator), `adult` (nothing limited) and `kid` (`maxAge` 12,
+  games and music in `kindsOff`, the module's parental features off), each with settings and
+  storage of their own. An example with `as` whose expected answer is a success is also run with
+  no person, and the module has to refuse that with 401 or 403, so the allowed and the refused way
+  are both tried. An example that expects a `problem` runs only as the person it names.
 - **WittyHost** checks `callFeature` against it: a call the contract doesn't have is 404, a request
   that doesn't fit is 400, and an answer that doesn't fit is 502 (WM3006).
 

@@ -18,17 +18,23 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-# The crates a server links, and the one a module links. A module made by `witty new` depends on
-# `witty` alone, so its tree is `witty`'s.
+# The crates a server links, the one a module links, and those an app may link. A module made by
+# `witty new` depends on `witty` alone, so its tree is `witty`'s. An app (a player, say) may link
+# `witty-credits` from a build script or an xtask, so it stays at serde and serde_json.
 server_crates=(witty-hostkit witty-host witty-manifest witty-schemas witty-api witty-doc)
+# The crates a server links (and an app that embeds a module: witty-host and witty-viewhost), and
+# the one a module links. A module made by `witty new` depends on `witty` alone, so its tree is
+# `witty`'s.
+server_crates=(witty-hostkit witty-host witty-viewhost witty-manifest witty-schemas witty-api witty-doc)
 module_crates=(witty)
 layering='^(witty-gen) '
 heavy='^(h2|serde_path_to_error|tracing-subscriber|zopfli|bumpalo|libz-rs-sys|zlib-rs|pkcs8|pem-rfc7468) '
+app_crates=(witty-credits)
 # The server links `witty-api` for the wire, never `witty` (the module runtime) or its tower-http.
 server_only_banned='^(witty|tower-http) '
 
 fail=0
-for c in "${server_crates[@]}" "${module_crates[@]}"; do
+for c in "${server_crates[@]}" "${module_crates[@]}" "${app_crates[@]}"; do
   tree="$(cargo tree --locked -e normal -p "$c" --prefix none --no-dedupe 2>&1)" || { echo "$tree"; exit 1; }
   found="$(printf '%s\n' "$tree" | sed 's/ (\*)$//' | sort -u | grep -E "$layering" || true)"
   if [ -n "$found" ]; then
@@ -43,8 +49,18 @@ for c in "${server_crates[@]}" "${module_crates[@]}"; do
   fi
 done
 
+# An app's crates link no other crate of the SDK: witty-credits stays at serde and serde_json.
+for c in "${app_crates[@]}"; do
+  found="$(cargo tree --locked -e normal -p "$c" --prefix none | sed 's/ (\*)$//' | sort -u | awk '{print $1}' | grep -E '^witty' | grep -vx "$c" || true)"
+  if [ -n "$found" ]; then
+    echo "::error::$c links a crate of the SDK:"
+    printf '%s\n' "$found"
+    fail=1
+  fi
+done
+
 # The server must not link the module's runtime, nor what only it needs.
-for c in witty-hostkit witty-host; do
+for c in witty-hostkit witty-host witty-viewhost; do
   found="$(cargo tree --locked -e normal -p "$c" --prefix none | sed 's/ (\*)$//' | sort -u | grep -E "$server_only_banned" || true)"
   if [ -n "$found" ]; then
     echo "::error::$c links a module's runtime:"

@@ -166,14 +166,14 @@ try {
   assert.equal(await run('witty.pickImage({ kind: "logo", query: "sample" }).then((r) => JSON.stringify(r))', view), '{"ref":"logo-1"}', 'the chooser answers a logo')
   assert.equal(await run('witty.pickImage({ kind: "poster" }).then(() => "answered", () => "refused")', view), 'refused', 'only a logo is chosen for now')
   // A picture of the server loads in the view, from the address the bridge gives, and another address doesn't.
-  const picture = await run("fetch('/api/image', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ person: 2, item: '1', kind: 'thumbnail', width: 120 }) }).then((r) => r.json()).then((j) => j.url)")
+  const picture = await run("fetch('/api/image', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ person: '2', item: '1', kind: 'thumbnail', width: 120 }) }).then((r) => r.json()).then((j) => j.url)")
   const loads = (src) =>
     run(`new Promise((ok) => { const i = new Image(); i.onload = () => ok(i.naturalWidth); i.onerror = () => ok(0); i.src = ${JSON.stringify(src)} })`, view)
   assert.equal(await loads(picture), 120, 'a view shows its item picture')
   assert.equal(await loads(picture.replace('/1/', '/2/')), 0, 'and not one for another item')
   assert.equal(await loads('http://localhost:9/other.png'), 0, 'nor one from another host')
   // A motion clip loads in a <video> of the view, from its address, and not from another item.
-  const ask = (item) => run(`fetch('/api/image', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ person: 2, item: ${JSON.stringify(item)}, kind: 'motion' }) }).then((r) => r.json())`)
+  const ask = (item) => run(`fetch('/api/image', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ person: '2', item: ${JSON.stringify(item)}, kind: 'motion' }) }).then((r) => r.json())`)
   const clip = (await ask('5')).url
   assert.match(clip, /\/api\/items\/5\/motion\?ticket=/, 'a photo has a motion address')
   assert.equal((await ask('1')).code, 'WM4008', 'an item with no clip gets the error')
@@ -232,6 +232,13 @@ try {
       assert.match(said, /A host refuses this file/, `${name} ${type}`)
     }
     assert.match(await run("witty.save({ name: 'big.csv', type: 'text/csv', data: 'x'.repeat(64 * 1024 * 1024 + 1) }).then(() => 'taken', (e) => e.message)", pick), /64 MB/, 'the bridge itself refuses a file over 8 MB')
+    // Copying and opening a link: refused unless they are what the bridge allows.
+    for (const bad of ["witty.copy({ text: 'x'.repeat(1024 * 1024 + 1) })", "witty.copy({})", "witty.open({ url: 'javascript:alert(1)' })", "witty.open({ url: 'ftp://example.com/a' })", "witty.open({ url: 'https://example.com/' + 'a'.repeat(2048) })"]) {
+      assert.match(await run(`${bad}.then(() => 'taken', (e) => e.message)`, pick), /refuse|is a string|address of at most|more than 1 MiB/i, bad.slice(0, 40))
+    }
+    assert.equal(typeof (await run("witty.copy({ text: 'hello' })", pick)).copied, 'boolean', 'copy answers copied')
+    await run("window.open = () => null", undefined).catch(() => {})
+    assert.deepEqual(await run("witty.open({ url: 'mailto:someone@example.com' })", pick), { opened: true })
     assert.match(await run("witty.close().then(() => 'closed')", pick), /closed/)
     assert.match(await text(), /closed without giving anything/)
     // A text that isn't an object is not given.
@@ -282,7 +289,7 @@ try {
     // Not opened for a book: the calls are refused.
     const plain = await inView(/No book/)
     assert.equal(await run("witty.reader.info().then(() => 'answered', (e) => e.problem?.code)", plain), 'WM4015', 'a reader view that no book was opened for has no reader calls')
-    assert.equal(await run("witty.reader.settings.get().then(() => 'answered', (e) => e.problem?.code)", plain), 'WM4015')
+    assert.equal(await run("witty.reader.file().then(() => 'answered', (e) => e.problem?.code)", plain), 'WM4015')
     const bookOptions = await run("[...document.querySelectorAll('#book option')].map((o) => o.textContent)")
     assert.deepEqual(bookOptions, ['No book (a plain view)', 'Sample comic (cbz)', 'Sample paper (pdf)', 'Sample novel (epub)'])
 
@@ -315,11 +322,10 @@ try {
     // The address as a frame's own source isn't allowed by the view's rules, which is why the text is fetched.
     assert.equal(await run(`(async () => { const f = document.createElement('iframe'); f.src = ${JSON.stringify(url)}; await new Promise((ok) => { f.onload = ok; f.onerror = ok; document.body.append(f); setTimeout(ok, 1500) }); try { return f.contentDocument?.body?.textContent?.includes('long way') ? 'read' : 'empty' } catch { return 'blocked' } })()`, epub).then((v) => v !== 'read'), true, 'a frame can\'t load the chapter by address')
     assert.equal(await run("fetch('http://localhost:9/x').then(() => 'reached', () => 'refused')", epub), 'refused', 'fetch reaches the readers\' addresses only')
-    const picture = await run("fetch('/api/image', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ person: 2, item: '1' }) }).then((r) => r.json()).then((j) => j.url)")
+    const picture = await run("fetch('/api/image', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ person: '2', item: '1' }) }).then((r) => r.json()).then((j) => j.url)")
     assert.equal(await run(`fetch(${JSON.stringify(picture)}).then(() => 'reached', () => 'refused')`, epub), 'refused', 'not the server\'s other addresses')
     assert.equal(await run("host.epub.search('fog').then((h) => h.length)", epub), 2)
-    assert.equal(await run("host.define('fog').then((d) => d[0].word)", epub), 'fog')
-    await run("host.report('warn', 'a chapter could not be loaded', { page: '2' }); host.saveProgress(1.5, 2); host.settings.save('x', { theme: 'sepia' })", epub)
+    await run("host.report('warn', 'a chapter could not be loaded', { page: '2' }); host.saveProgress(1.5, 2)", epub)
 
     // A comic: pages load as pictures, and only the page the address was made for.
     await choose('Open as a reader for', '9')
@@ -331,7 +337,6 @@ try {
     assert.equal(await loads2(page2.replace('/page/2', '/page/3')), 0, 'not another page')
     assert.equal(await loads2(page2.replace('/9/', '/10/')), 0, 'nor another book')
     assert.equal(await run("host.comic.pageUrl(9).then(() => 'answered', (e) => e.problem?.code)", comic), 'WM4001')
-    assert.equal(await run("host.settings.get('x').theme", comic), 'sepia', 'the reader settings follow the person to another reader')
 
     // A PDF: its file is read in parts, and the view may read how long it is.
     await choose('Open as a reader for', '10')

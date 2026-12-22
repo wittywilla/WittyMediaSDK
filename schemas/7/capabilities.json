@@ -8,6 +8,7 @@
       "enum": [
         "library.read",
         "library.write",
+        "library.files.write",
         "media.read",
         "transcode",
         "notify",
@@ -20,9 +21,9 @@
         "features.use",
         "events.emit",
         "network",
+        "network.internet",
         "network.listen.lan",
         "programs",
-        "libraries",
         "devices",
         "files.read",
         "files.write",
@@ -34,7 +35,13 @@
         "audit",
         "native.run",
         "scans.read",
-        "tasks"
+        "reactions.read",
+        "reactions.write",
+        "tasks",
+        "native.userLibrary",
+        "files.writeBeside",
+        "media.read.direct",
+        "diagnose"
       ]
     }
   },
@@ -49,6 +56,12 @@
       "name": "library.write",
       "risk": "medium",
       "summary": "Change items and posters, keep held libraries, and start rescans.",
+      "since": "7.0"
+    },
+    {
+      "name": "library.files.write",
+      "risk": "high",
+      "summary": "Write new files into the folder of a library it holds, or of one an administrator picks for it, and have the host scan them. It never replaces or reads a file, and takes away only files it wrote.",
       "since": "7.0"
     },
     {
@@ -124,6 +137,12 @@
       "since": "7.0"
     },
     {
+      "name": "network.internet",
+      "risk": "high",
+      "summary": "Make outbound connections to any host on the internet, and to nothing on this computer or the home network: the host refuses private, loopback, link-local, shared, unique-local, multicast and unspecified addresses, after looking a name up and at every redirect.",
+      "since": "7.0"
+    },
+    {
       "name": "network.listen.lan",
       "risk": "high",
       "summary": "Listen for connections from this network, for casting or discovery.",
@@ -133,12 +152,6 @@
       "name": "programs",
       "risk": "high",
       "summary": "Start the programs it lists, from the host's tools or its own package.",
-      "since": "7.0"
-    },
-    {
-      "name": "libraries",
-      "risk": "high",
-      "summary": "Load the shared libraries it lists that are installed on this machine, such as a disc library.",
       "since": "7.0"
     },
     {
@@ -208,9 +221,47 @@
       "since": "7.0"
     },
     {
+      "name": "reactions.read",
+      "risk": "medium",
+      "summary": "See which items a person liked or disliked, and hear when they change one.",
+      "since": "7.0"
+    },
+    {
+      "name": "reactions.write",
+      "risk": "medium",
+      "summary": "Record that a person liked or disliked an item, or take that back.",
+      "since": "7.0"
+    },
+    {
       "name": "tasks",
       "risk": "low",
       "summary": "Show a task on the server's Tasks page with its progress and result, and be told when an administrator cancels it.",
+      "since": "7.0"
+    },
+    {
+      "name": "native.userLibrary",
+      "risk": "high",
+      "summary": "Load one library file an administrator supplies, chosen in the module's settings, in its helper processes.",
+      "since": "7.0",
+      "optIn": true,
+      "consent": "A library you supply, at your own risk."
+    },
+    {
+      "name": "files.writeBeside",
+      "risk": "medium",
+      "summary": "Write, read and delete small files beside an item, such as a sheet or a description, only under the names the module lists in beside. It changes only files it wrote itself.",
+      "since": "7.0"
+    },
+    {
+      "name": "media.read.direct",
+      "risk": "high",
+      "summary": "For a helper process only: ask for the path of an item's file or folder, and open it directly, read-only, with a native library such as a disc reader. Opt-in: an administrator has to grant it.",
+      "since": "7.0"
+    },
+    {
+      "name": "diagnose",
+      "risk": "medium",
+      "summary": "Look at a folder or file an administrator picks for a diagnose, read-only and for that task only, and report what it finds on the Tasks page.",
       "since": "7.0"
     }
   ]

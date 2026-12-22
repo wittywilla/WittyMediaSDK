@@ -65,7 +65,9 @@ pub fn rust(d: &Doc, api: &str, client: &str, source: &str) -> Result<String, St
     put!(out, "// SPDX-License-Identifier: AGPL-3.0-or-later\n// Copyright (C) 2026 WittyWilla and contributors\n");
     put!(out, "//! The {}, version {}.\n", d.title, d.version);
     put!(out, "use crate::rt::{{self, Call, Caller, Operation, Problem, Timestamp}};");
-    put!(out, "use axum::{{Router, http::{{HeaderMap, request::Parts}}, response::Response}};");
+    // Only a document with a streamed body uses it, and an import nothing uses is a warning.
+    let body = if d.ops.iter().any(|o| o.stream_body) { "body::Body, " } else { "" };
+    put!(out, "use axum::{{Router, {body}http::{{HeaderMap, request::Parts}}, response::Response}};");
     put!(out, "use serde::{{Deserialize, Serialize}};\nuse serde_json::Value;");
     put!(out, "use std::{{collections::BTreeMap, future::Future, sync::Arc}};\n");
     put!(out, "/// The version of the API document.\npub const VERSION: &str = {:?};\n", d.version);
@@ -197,7 +199,9 @@ fn calls(out: &mut String, d: &Doc, client: &str) {
         if let Some(b) = &op.body {
             write!(args, ", body: &{b}").expect("a String");
         }
-        if op.raw_body {
+        if op.stream_body {
+            args += ", length: u64, data: Body";
+        } else if op.raw_body {
             args += ", content_type: &str, data: Vec<u8>";
         }
         if op.stream {
@@ -231,7 +235,9 @@ fn calls(out: &mut String, d: &Doc, client: &str) {
                 );
             }
         }
-        if op.raw_body {
+        if op.stream_body {
+            put!(out, "        rt_call = rt_call.upload(length, data);");
+        } else if op.raw_body {
             put!(out, "        rt_call = rt_call.raw(content_type, data);");
         }
         let body = if op.body.is_some() { "Some(body)" } else { "None::<&()>" };
@@ -265,10 +271,19 @@ fn answers(out: &mut String, d: &Doc, api: &str) {
         if let Some(b) = &op.body {
             args.push(("body".into(), b.clone()));
         }
-        if op.raw_body {
+        if op.stream_body {
+            args.push(("data".into(), "Body".into()));
+        } else if op.raw_body {
             args.push(("data".into(), "Vec<u8>".into()));
         }
-        let answer = if op.stream || op.websocket() { "Response" } else { op.answer.as_deref().unwrap_or("()") };
+        let answer = if op.stream || op.websocket() {
+            "Response".to_owned()
+        } else if op.statuses.len() > 1 {
+            // The code that answers chooses the status, from the ones the operation lists.
+            format!("(u16, {})", op.answer.as_deref().unwrap_or("()"))
+        } else {
+            op.answer.as_deref().unwrap_or("()").to_owned()
+        };
         let typed: Vec<String> = args.iter().map(|(n, t)| format!("{n}: {t}")).collect();
         let names: Vec<&str> = args.iter().map(|(n, _)| n.as_str()).collect();
         put!(out, "    fn {}(&self, {}) -> impl Future<Output = Result<{answer}, Problem>> + Send {{", ident(&op.id), typed.join(", "));
@@ -322,7 +337,10 @@ fn answers(out: &mut String, d: &Doc, api: &str) {
             put!(wait, "                let body = rt::decode(&rt_body.await?)?;");
             given.push("body".into());
         }
-        if op.raw_body {
+        if op.stream_body {
+            put!(read, "            let (headers, data) = rt_call.upload();");
+            given.push("data".into());
+        } else if op.raw_body {
             put!(read, "            let rt_raw = rt_call.raw({});", op.max_body.unwrap_or_default());
             put!(wait, "                let (headers, data) = rt_raw.await?;");
             given.push("data".into());
@@ -340,6 +358,12 @@ fn answers(out: &mut String, d: &Doc, api: &str) {
         out.push_str(&wait);
         if op.stream || op.websocket() {
             put!(out, "                {run}");
+        } else if op.answer.is_some() && op.statuses.len() > 1 {
+            put!(
+                out,
+                "                let (rt_status, rt_answer) = {run}?;\n                rt::json_at(&{}, rt_status, &rt_answer)",
+                konst(op)
+            );
         } else if op.answer.is_some() {
             put!(out, "                rt::json(&{}, &{run}?)", konst(op));
         } else {

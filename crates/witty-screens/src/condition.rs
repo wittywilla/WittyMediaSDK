@@ -34,6 +34,7 @@ pub fn evaluate(c: &Condition, ctx: &RenderContext<'_>) -> bool {
         && c.admin.is_none_or(|a| a == ctx.admin)
         && has(&ctx.features, &c.feature)
         && has(&ctx.modules, &c.module)
+        && has(&ctx.tools, &c.tool)
         && (c.can.is_empty() || !ctx.cannot.contains(&c.can))
         && has(&ctx.library_kinds, &c.has_library)
         && (c.library_kind.is_empty() || ctx.var("libraryKind") == c.library_kind)

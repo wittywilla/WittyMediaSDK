@@ -206,7 +206,7 @@ impl Sockets {
         module: &str,
         ticket: &str,
         operation: &str,
-        from: Option<i64>,
+        from: Option<&str>,
     ) -> Result<(Person, Wanted), Problem> {
         self.open("socket", signer, module, ticket, operation, from)
     }
@@ -218,7 +218,7 @@ impl Sockets {
         module: &str,
         ticket: &str,
         operation: &str,
-        from: Option<i64>,
+        from: Option<&str>,
     ) -> Result<(Person, Wanted), Problem> {
         self.open("media", signer, module, ticket, operation, from)
     }
@@ -230,7 +230,7 @@ impl Sockets {
         module: &str,
         ticket: &str,
         operation: &str,
-        from: Option<i64>,
+        from: Option<&str>,
     ) -> Result<(Person, Wanted), Problem> {
         let c = signer.verify(ticket).map_err(|p| refused(&p.detail))?;
         if c.module != module {

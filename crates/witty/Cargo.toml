@@ -20,7 +20,7 @@ serde_json.workspace = true
 serde_urlencoded.workspace = true
 subtle.workspace = true
 tokio-tungstenite.workspace = true
-tokio = { workspace = true, features = ["rt-multi-thread","macros","time","net","sync","signal"] }
+tokio = { workspace = true, features = ["rt-multi-thread","macros","time","net","sync","signal","fs","io-util"] }
 tower-http.workspace = true
 witty-api.workspace = true
 witty-screens = { workspace = true, default-features = false }

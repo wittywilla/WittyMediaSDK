@@ -5,7 +5,7 @@
 //! The WittyMediaServer Host API, version 7.0.0.
 
 use crate::rt::{self, Call, Caller, Operation, Problem, Timestamp};
-use axum::{Router, http::{HeaderMap, request::Parts}, response::Response};
+use axum::{Router, body::Body, http::{HeaderMap, request::Parts}, response::Response};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{collections::BTreeMap, future::Future, sync::Arc};
@@ -52,9 +52,6 @@ pub struct Grant {
     /// programs
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub programs: Vec<String>,
-    /// libraries
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub libraries: Vec<String>,
     /// devices
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub devices: Vec<String>,
@@ -152,6 +149,9 @@ pub struct Item {
     /// The route the item plays with, when a module set one (setPlayRoute). The server adds t=\<resume seconds>.
     #[serde(rename = "playRoute", default, skip_serializing_if = "Option::is_none")]
     pub play_route: Option<String>,
+    /// The reaction of the person the call acts for: 1 liked, -1 disliked, 0 none. Only there with the capability reactions.read and a person on the call.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reaction: Option<i64>,
 }
 
 /// Picture ids. An app draws one at /api/v2/pictures/\<id> (the server's getPicture); a module reads it with getPicture. One that is left out doesn't exist.
@@ -185,6 +185,9 @@ pub struct ItemFile {
     /// mime
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mime: Option<String>,
+    /// When the file was last changed, as its disk says. With size it tells whether the file is still the one a module looked at.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub modified: Option<Timestamp>,
 }
 
 /// ItemPage
@@ -256,6 +259,12 @@ pub struct TranscodeRequest {
     /// Seconds into the input.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub start: Option<f64>,
+    /// How many seconds to play from start (or from 0), more than 0: the stream stops there. With item, input or media. The host ends the playlist at the cut with #EXT-X-ENDLIST, so a player sees the end there. Not with live, playout, stream, feature, route or still.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub length: Option<f64>,
+    /// Copy the video stream as it is and make only the audio and container anew, when the client can play the source's video codec; the host falls back to a full transcode when it can't (or the stream needs burned-in subtitles, deinterlacing, a smaller maxHeight or an angle cut that can't be copied).
+    #[serde(rename = "copyVideo", default, skip_serializing_if = "Option::is_none")]
+    pub copy_video: Option<bool>,
     /// Entries played one after another, at most 2000.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub playout: Vec<PlayoutEntry>,
@@ -304,7 +313,7 @@ pub struct TranscodeRequest {
     /// output
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub output: Option<TranscodeOutput>,
-    /// The title of a disc item to play: its index in the item's detail, disc.titles. With item; 400 when the item has no disc detail or no such title.
+    /// The title of a disc item to play: the id of one of disc.titles in the item's detail, the module's stable title id (DVD title number, Blu-ray playlist number; 0 = main), never a position in the list. With item; 400 when the item has no disc detail or no title with that id.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<i64>,
 }
@@ -327,6 +336,11 @@ pub struct Settings {
     /// What the person the call acts for has set, with the defaults of person-scoped properties filled in. Only there when the call carries a person.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub person: BTreeMap<String, Value>,
+    /// The keys an administrator really set: not the ones whose value is only the default.
+    pub set: Vec<String>,
+    /// The keys the person the call acts for really set themselves: not the ones whose value is only the default. Only there when the call carries a person.
+    #[serde(rename = "personSet", default, skip_serializing_if = "Vec::is_empty")]
+    pub person_set: Vec<String>,
 }
 
 /// Settings of one person: only properties with x-witty-scope person.
@@ -415,7 +429,7 @@ pub struct Progress {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct User {
     /// id
-    pub id: i64,
+    pub id: String,
     /// name
     pub name: String,
     /// admin
@@ -476,12 +490,12 @@ pub struct EmitEvent {
 /// Tool
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Tool {
-    /// name
+    /// The name the manifest's programs lists it by, without tool:.
     pub name: String,
     /// version
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub version: Option<String>,
-    /// path
+    /// The program's absolute path, to start it by.
     pub path: String,
 }
 
@@ -490,13 +504,6 @@ pub struct Tool {
 pub struct Tools {
     /// tools
     pub tools: Vec<Tool>,
-}
-
-/// FoundLibrary
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-pub struct FoundLibrary {
-    /// The absolute path of the installed runtime file.
-    pub path: String,
 }
 
 /// ScanFinished
@@ -534,7 +541,7 @@ pub struct ItemChange {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct UserDeleted {
     /// user
-    pub user: i64,
+    pub user: String,
 }
 
 /// PlaybackChange
@@ -543,7 +550,7 @@ pub struct PlaybackChange {
     /// item
     pub item: String,
     /// user
-    pub user: i64,
+    pub user: String,
     /// position
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub position: Option<f64>,
@@ -917,7 +924,7 @@ pub struct StatsStream {
     pub id: String,
     /// userId
     #[serde(rename = "userId")]
-    pub user_id: i64,
+    pub user_id: String,
     /// user
     pub user: String,
     /// device
@@ -962,7 +969,7 @@ pub struct StatsGame {
     pub id: String,
     /// userId
     #[serde(rename = "userId")]
-    pub user_id: i64,
+    pub user_id: String,
     /// user
     pub user: String,
     /// title
@@ -1254,7 +1261,7 @@ pub struct StatsReportWatched {
 pub struct StatsReportBandwidth {
     /// userId
     #[serde(rename = "userId")]
-    pub user_id: i64,
+    pub user_id: String,
     /// user
     pub user: String,
     /// bytes
@@ -1342,12 +1349,12 @@ pub struct ItemMarkers {
     pub credits: Option<MarkerFrom>,
 }
 
-/// What a disc item is.
+/// What a disc item is. The server fills it from the titles answer of the module providing the disc.playback feature: each title's n is its id here, and main is the main title. Modules don't report it at scan time.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct ItemDisc {
     /// format
     pub format: ItemDiscFormat,
-    /// The number of the title that is the film.
+    /// The id of the title that is the film (disc.titles\[].id).
     #[serde(rename = "mainTitle", default, skip_serializing_if = "Option::is_none")]
     pub main_title: Option<i64>,
     /// How many chapters the main title has.
@@ -1363,8 +1370,8 @@ pub struct ItemDisc {
 /// One title of a disc.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct DiscTitle {
-    /// The title's number on the disc.
-    pub index: i64,
+    /// The module's stable title id (DVD title number, Blu-ray playlist number; 0 = main); never a position. The ids needn't be 0 to n in order. TranscodeRequest.title and PlayoutEntry.title name a title by it.
+    pub id: i64,
     /// Seconds.
     pub duration: f64,
 }
@@ -1480,7 +1487,7 @@ pub struct ItemDetail {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct ItemWatched {
     /// The person's id.
-    pub person: i64,
+    pub person: String,
     /// Watched to the end.
     pub done: bool,
     /// Seconds into the item the person got to.
@@ -1512,7 +1519,7 @@ pub struct PlayoutEntry {
     /// How long the slate is shown, more than 0 and at most 3600.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seconds: Option<f64>,
-    /// The title of a disc item to play, as in the transcode request's title.
+    /// The title of a disc item to play: the id of one of disc.titles in the item's detail, the module's stable title id (DVD title number, Blu-ray playlist number; 0 = main), never a position in the list, as in the transcode request's title. 400 when the item has no title with that id.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<i64>,
 }
@@ -1630,7 +1637,7 @@ pub struct TicketRequest {
     pub ttl: i64,
     /// The person the module's route then acts for. Only the person the call itself acts for, when it acts for one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub person: Option<i64>,
+    pub person: Option<String>,
 }
 
 /// A signed ticket.
@@ -1646,7 +1653,7 @@ pub struct RouteTicket {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct AllowedRequest {
     /// The person's id.
-    pub person: i64,
+    pub person: String,
     /// Item ids, at most 500.
     pub items: Vec<String>,
 }
@@ -1665,6 +1672,9 @@ pub struct LibraryNew {
     pub name: String,
     /// The library's kind, such as movies or commercials: any kind a module or the server declares.
     pub kind: String,
+    /// Give the library a folder, in the server's library storage, for putLibraryFile to write into. An administrator may move it. Without it the library has none, and no file can be written into it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder: Option<bool>,
 }
 
 /// A held library's new name.
@@ -1689,6 +1699,9 @@ pub struct LibraryEntry {
     /// Module-specific fields, namespaced \<module>.\<name>.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub fields: BTreeMap<String, Value>,
+    /// The item's rating, such as {system: us-tv, value: TV-14}: the same value ratingsAllowed takes, so apps hold the item to each person's age limit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rating: Option<RatingValue>,
 }
 
 /// The whole set of a held library's items, at most 20000.
@@ -1706,6 +1719,17 @@ pub struct LibraryItemId {
 /// Each entry's path, with its id.
 pub type LibraryItemIds = Vec<LibraryItemId>;
 
+/// What putLibraryFile made: the item when the scan was quick (201), or pending (202).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct LibraryFileWritten {
+    /// item
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item: Option<Item>,
+    /// True when the scan hasn't finished: the item comes with the event library.item.added.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pending: Option<bool>,
+}
+
 /// Someone starts playing, so the server counts it as theirs.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct PlayStart {
@@ -1717,7 +1741,7 @@ pub struct PlayStart {
     /// title
     pub title: String,
     /// Who plays.
-    pub person: i64,
+    pub person: String,
 }
 
 /// A play session.
@@ -1760,7 +1784,7 @@ pub struct AuditEntry {
     pub detail: Option<String>,
     /// Who did it, when it isn't the person the call acts for.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub person: Option<i64>,
+    pub person: Option<String>,
 }
 
 /// One row of the module's audit trail.
@@ -1778,7 +1802,7 @@ pub struct AuditRow {
     pub detail: Option<String>,
     /// person
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub person: Option<i64>,
+    pub person: Option<String>,
 }
 
 /// A page of audit rows.
@@ -1865,7 +1889,7 @@ pub struct TranscodeEnded {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct HistoryPut {
     /// The person's id.
-    pub person: i64,
+    pub person: String,
     /// Seconds into the item the person got to.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub position: Option<f64>,
@@ -1963,7 +1987,7 @@ pub struct SlateNext {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct RatingsAllowedRequest {
     /// The person's id.
-    pub person: i64,
+    pub person: String,
     /// The ratings to check, 1 to 200.
     pub ratings: Vec<RatingValue>,
 }
@@ -2063,12 +2087,15 @@ pub struct TaskPatch {
     /// detail
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detail: Option<String>,
-    /// done or failed ends the task, and it can't be changed afterwards.
+    /// done, failed or cancelled ends the task, and it can't be changed afterwards. cancelled is the answer to task.cancelled: the module stopped the work an administrator cancelled.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub state: Option<TaskPatchState>,
     /// How it ended, in a line, for the Tasks page.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub result: Option<String>,
+    /// What a diagnose found (extends.diagnose), given with state done on the task the host made for it. Only for such a task: on any other it is 400 with WM3002.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub report: Option<DiagnoseReport>,
 }
 
 /// TaskCancelled
@@ -2076,6 +2103,89 @@ pub struct TaskPatch {
 pub struct TaskCancelled {
     /// The task's id, as createTask gave it.
     pub id: String,
+}
+
+/// Where an item's file or folder is.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ItemLocation {
+    /// An absolute path on the server's computer, with the system's own separators.
+    pub path: String,
+}
+
+/// A video encoder the host can open.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Encoder {
+    /// The encoder's name in FFmpeg, such as h264_nvenc or libx264.
+    pub name: String,
+    /// The codec it makes, such as h264, hevc or av1.
+    pub codec: String,
+    /// What does the work: a hardware interface, or software on the processor.
+    pub api: EncoderApi,
+    /// Whether a hardware encoder does the work: false only for software.
+    pub hardware: bool,
+}
+
+/// The encoders of getEncoders.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct EncoderList {
+    /// encoders
+    pub encoders: Vec<Encoder>,
+}
+
+/// What a diagnose of a folder or file found, for an administrator: a line, and each check with how it went.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct DiagnoseReport {
+    /// What was found, in a line.
+    pub summary: String,
+    /// Each thing looked at, in the order to show them. At most 500.
+    pub checks: Vec<DiagnoseCheck>,
+}
+
+/// One check of a diagnose.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct DiagnoseCheck {
+    /// The check's id, the same for the same check on every run.
+    pub id: String,
+    /// What was looked at.
+    pub title: String,
+    /// How it went.
+    pub status: DiagnoseCheckStatus,
+    /// More about it: what is wrong and what to do.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+}
+
+/// The reaction of the person the call acts for to an item.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ItemReaction {
+    /// 1 likes the item, -1 dislikes it, 0 takes the reaction away.
+    pub value: i64,
+}
+
+/// A person's reaction to an item changed.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ItemReactionChanged {
+    /// The item's id.
+    pub item: String,
+    /// The person's id.
+    pub person: String,
+    /// The reaction now: 1, -1 or 0 (none).
+    pub value: i64,
+}
+
+/// ItemsChange
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ItemsChange {
+    /// library
+    pub library: String,
+    /// The kind of all these items.
+    pub kind: String,
+    /// The ids of the items that are new.
+    pub added: Vec<String>,
+    /// The ids of the items that changed, and aren't new.
+    pub changed: Vec<String>,
+    /// The ids of the items that went.
+    pub removed: Vec<String>,
 }
 
 /// One of these.
@@ -2235,6 +2345,54 @@ pub enum TaskPatchState {
     /// `failed`
     #[serde(rename = "failed")]
     Failed,
+    /// `cancelled`
+    #[serde(rename = "cancelled")]
+    Cancelled,
+}
+
+/// One of these.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum EncoderApi {
+    /// `nvenc`
+    #[default]
+    #[serde(rename = "nvenc")]
+    Nvenc,
+    /// `qsv`
+    #[serde(rename = "qsv")]
+    Qsv,
+    /// `vaapi`
+    #[serde(rename = "vaapi")]
+    Vaapi,
+    /// `videotoolbox`
+    #[serde(rename = "videotoolbox")]
+    Videotoolbox,
+    /// `amf`
+    #[serde(rename = "amf")]
+    Amf,
+    /// `v4l2m2m`
+    #[serde(rename = "v4l2m2m")]
+    V4l2m2m,
+    /// `software`
+    #[serde(rename = "software")]
+    Software,
+}
+
+/// One of these.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum DiagnoseCheckStatus {
+    /// `ok`
+    #[default]
+    #[serde(rename = "ok")]
+    Ok,
+    /// `info`
+    #[serde(rename = "info")]
+    Info,
+    /// `warn`
+    #[serde(rename = "warn")]
+    Warn,
+    /// `fail`
+    #[serde(rename = "fail")]
+    Fail,
 }
 
 /// What a call of `listItems` may say beyond its path.
@@ -2254,8 +2412,10 @@ pub struct ListItemsParams {
     pub cursor: Option<String>,
     /// true adds the typed detail object to each item.
     pub detail: Option<bool>,
-    /// People's ids separated by commas, at most 50 (more is refused with 400): adds watched, what each of them has watched of the item, in the order asked. An unknown person is 404. Needs the capability history.read as well as library.read; without it the call is refused with 403 and WM2003.
+    /// People's ids (strings) separated by commas, at most 50 (more is refused with 400): adds watched, what each of them has watched of the item, in the order asked. An unknown person is 404. Needs the capability history.read as well as library.read; without it the call is refused with 403 and WM2003.
     pub watched_by: Option<String>,
+    /// 1 or -1: only the items the person the call acts for liked, or disliked (0 is refused with 400 and WM4051). Needs the capability reactions.read and a person: without the capability the call is refused with 403 and WM2003, without a person with 400 and WM4050.
+    pub reaction: Option<i64>,
 }
 
 /// What a call of `getItem` may say beyond its path.
@@ -2263,7 +2423,7 @@ pub struct ListItemsParams {
 pub struct GetItemParams {
     /// true adds the typed detail object to each item.
     pub detail: Option<bool>,
-    /// People's ids separated by commas, at most 50 (more is refused with 400): adds watched, what each of them has watched of the item, in the order asked. An unknown person is 404. Needs the capability history.read as well as library.read; without it the call is refused with 403 and WM2003.
+    /// People's ids (strings) separated by commas, at most 50 (more is refused with 400): adds watched, what each of them has watched of the item, in the order asked. An unknown person is 404. Needs the capability history.read as well as library.read; without it the call is refused with 403 and WM2003.
     pub watched_by: Option<String>,
 }
 
@@ -2272,6 +2432,8 @@ pub struct GetItemParams {
 pub struct ReadItemFileParams {
     /// The file by its relative path (see ItemFile.path), in place of index, which is then ignored (give 0). A path that leaves the item, with .. or a leading / or a drive, is refused with 400 and WM4010.
     pub path: Option<String>,
+    /// The bytes wanted: bytes=a-b, bytes=a- or bytes=-n. Without it the whole file is answered.
+    pub range: Option<String>,
 }
 
 /// What a call of `readScanFile` may say beyond its path.
@@ -2356,11 +2518,14 @@ pub const OPERATIONS: &[&Operation] = &[
     &GET_LIBRARY_SCAN,
     &RESCAN_LIBRARY,
     &CANCEL_LIBRARY_SCAN,
+    &PUT_LIBRARY_FILE,
+    &DELETE_LIBRARY_FILE,
     &LIST_ITEMS,
     &GET_ITEM,
     &UPDATE_ITEM,
     &DELETE_ITEM,
     &SET_PLAY_ROUTE,
+    &PUT_ITEM_REACTION,
     &READ_ITEM_FILE,
     &READ_SCAN_FILE,
     &GET_PICTURE,
@@ -2380,7 +2545,6 @@ pub const OPERATIONS: &[&Operation] = &[
     &CALL_FEATURE,
     &EMIT_EVENT,
     &LIST_TOOLS,
-    &FIND_LIBRARY,
     &LIST_PLACES,
     &LIST_FOLDER,
     &GET_STATS_CATALOG,
@@ -2416,6 +2580,12 @@ pub const OPERATIONS: &[&Operation] = &[
     &OPEN_SOCKET,
     &CREATE_TASK,
     &PATCH_TASK,
+    &WRITE_BESIDE,
+    &READ_BESIDE,
+    &DELETE_BESIDE,
+    &GET_ITEM_LOCATION,
+    &GET_ENCODERS,
+    &READ_UPLOAD,
 ];
 
 /// GET /v1/hello
@@ -2498,6 +2668,26 @@ pub const CANCEL_LIBRARY_SCAN: Operation = Operation {
     status: 204,
 };
 
+/// PUT /v1/libraries/{id}/files/{path}
+pub const PUT_LIBRARY_FILE: Operation = Operation {
+    id: "putLibraryFile",
+    method: "PUT",
+    path: "/v1/libraries/{id}/files/{path}",
+    capability: "library.files.write",
+    since: "7.0",
+    status: 201,
+};
+
+/// DELETE /v1/libraries/{id}/files/{path}
+pub const DELETE_LIBRARY_FILE: Operation = Operation {
+    id: "deleteLibraryFile",
+    method: "DELETE",
+    path: "/v1/libraries/{id}/files/{path}",
+    capability: "library.files.write",
+    since: "7.0",
+    status: 204,
+};
+
 /// GET /v1/items
 pub const LIST_ITEMS: Operation = Operation {
     id: "listItems",
@@ -2544,6 +2734,16 @@ pub const SET_PLAY_ROUTE: Operation = Operation {
     method: "PUT",
     path: "/v1/items/{id}/play-route",
     capability: "library.write",
+    since: "7.0",
+    status: 204,
+};
+
+/// PUT /v1/items/{id}/reaction
+pub const PUT_ITEM_REACTION: Operation = Operation {
+    id: "putItemReaction",
+    method: "PUT",
+    path: "/v1/items/{id}/reaction",
+    capability: "reactions.write",
     since: "7.0",
     status: 204,
 };
@@ -2734,16 +2934,6 @@ pub const LIST_TOOLS: Operation = Operation {
     method: "GET",
     path: "/v1/tools",
     capability: "programs",
-    since: "7.0",
-    status: 200,
-};
-
-/// GET /v1/system-libraries/{name}
-pub const FIND_LIBRARY: Operation = Operation {
-    id: "findLibrary",
-    method: "GET",
-    path: "/v1/system-libraries/{name}",
-    capability: "libraries",
     since: "7.0",
     status: 200,
 };
@@ -3093,9 +3283,69 @@ pub const PATCH_TASK: Operation = Operation {
     id: "patchTask",
     method: "PATCH",
     path: "/v1/tasks/{id}",
-    capability: "tasks",
+    capability: "tasks|diagnose",
     since: "7.0",
     status: 204,
+};
+
+/// PUT /v1/items/{id}/beside/{name}
+pub const WRITE_BESIDE: Operation = Operation {
+    id: "writeBeside",
+    method: "PUT",
+    path: "/v1/items/{id}/beside/{name}",
+    capability: "files.writeBeside",
+    since: "7.0",
+    status: 204,
+};
+
+/// GET /v1/items/{id}/beside/{name}
+pub const READ_BESIDE: Operation = Operation {
+    id: "readBeside",
+    method: "GET",
+    path: "/v1/items/{id}/beside/{name}",
+    capability: "files.writeBeside",
+    since: "7.0",
+    status: 200,
+};
+
+/// DELETE /v1/items/{id}/beside/{name}
+pub const DELETE_BESIDE: Operation = Operation {
+    id: "deleteBeside",
+    method: "DELETE",
+    path: "/v1/items/{id}/beside/{name}",
+    capability: "files.writeBeside",
+    since: "7.0",
+    status: 204,
+};
+
+/// GET /v1/items/{id}/location
+pub const GET_ITEM_LOCATION: Operation = Operation {
+    id: "getItemLocation",
+    method: "GET",
+    path: "/v1/items/{id}/location",
+    capability: "media.read.direct",
+    since: "7.0",
+    status: 200,
+};
+
+/// GET /v1/system/encoders
+pub const GET_ENCODERS: Operation = Operation {
+    id: "getEncoders",
+    method: "GET",
+    path: "/v1/system/encoders",
+    capability: "transcode",
+    since: "7.0",
+    status: 200,
+};
+
+/// GET /v1/uploads/{id}
+pub const READ_UPLOAD: Operation = Operation {
+    id: "readUpload",
+    method: "GET",
+    path: "/v1/uploads/{id}",
+    capability: "",
+    since: "7.0",
+    status: 200,
 };
 
 /// The events a host sends to the modules that subscribe to them.
@@ -3112,6 +3362,10 @@ pub mod events {
     pub const LIBRARY_ITEM_CHANGED: &str = "library.item.changed";
     /// An item was removed. Its data is a [`ItemChange`](super::ItemChange).
     pub const LIBRARY_ITEM_REMOVED: &str = "library.item.removed";
+    /// Items of one kind in a library were added, changed or removed, gathered into one event: at most one each 5 seconds for a library and kind, with at most 500 ids in each list (more come in the next). Subscribe to this one in place of library.item.added, changed and removed unless each item matters at once: a scan of a large library sends those thousands of times. Its data is a [`ItemsChange`](super::ItemsChange).
+    pub const LIBRARY_ITEMS_CHANGED: &str = "library.items.changed";
+    /// A person liked, disliked or cleared an item (putItemReaction, or an app). Needs the capability reactions.read to subscribe. Its data is a [`ItemReactionChanged`](super::ItemReactionChanged).
+    pub const ITEM_REACTION_CHANGED: &str = "item.reaction.changed";
     /// An administrator removed a library. Its data is a [`LibraryRemoved`](super::LibraryRemoved).
     pub const LIBRARY_REMOVED: &str = "library.removed";
     /// An account was deleted: remove everything kept about it. Its data is a [`UserDeleted`](super::UserDeleted).
@@ -3130,7 +3384,7 @@ pub mod events {
     pub const WAKE_DUE: &str = "wake.due";
     /// The server went from nobody playing to someone playing, or back. Sent only on those two crossings, so a module that rests a long job while people watch costs nothing when idle. Needs no capability: it says how many, never who or what. Its data is a [`PlayingNow`](super::PlayingNow).
     pub const ACTIVITY_CHANGED: &str = "activity.changed";
-    /// An administrator cancelled a task of this module from the Tasks page. The module stops the work, and must still end the task with patchTask (done or failed). Needs the capability tasks to subscribe. Its data is a [`TaskCancelled`](super::TaskCancelled).
+    /// An administrator cancelled a task of this module from the Tasks page, or a diagnose the host made. The module stops the work, and must still end the task with patchTask: state cancelled (or done or failed), within 10 seconds for a diagnose. Needs the capability tasks or diagnose to subscribe. Its data is a [`TaskCancelled`](super::TaskCancelled).
     pub const TASK_CANCELLED: &str = "task.cancelled";
     /// All of them.
     pub const ALL: &[&str] = &[
@@ -3140,6 +3394,8 @@ pub mod events {
         LIBRARY_ITEM_ADDED,
         LIBRARY_ITEM_CHANGED,
         LIBRARY_ITEM_REMOVED,
+        LIBRARY_ITEMS_CHANGED,
+        ITEM_REACTION_CHANGED,
         LIBRARY_REMOVED,
         USER_DELETED,
         PLAYBACK_STARTED,
@@ -3216,6 +3472,23 @@ impl HostClient {
         rt_call.empty(None::<&()>).await
     }
 
+    /// Write a new file into a library's folder, and have the host scan it.
+    ///
+    /// Needs the capability `library.files.write`.
+    pub async fn put_library_file(&self, id: &str, path: &str, length: u64, data: Body) -> Result<LibraryFileWritten, Problem> {
+        let mut rt_call = self.0.call(&PUT_LIBRARY_FILE, &[id, path]);
+        rt_call = rt_call.upload(length, data);
+        rt_call.json(None::<&()>).await
+    }
+
+    /// Take away a file this module wrote with putLibraryFile, and its item.
+    ///
+    /// Needs the capability `library.files.write`.
+    pub async fn delete_library_file(&self, id: &str, path: &str) -> Result<(), Problem> {
+        let rt_call = self.0.call(&DELETE_LIBRARY_FILE, &[id, path]);
+        rt_call.empty(None::<&()>).await
+    }
+
     /// Items, a page at a time.
     ///
     /// Needs the capability `library.read`.
@@ -3244,6 +3517,9 @@ impl HostClient {
         }
         if let Some(v) = &q.watched_by {
             rt_call = rt_call.query("watchedBy", &v.to_string());
+        }
+        if let Some(v) = &q.reaction {
+            rt_call = rt_call.query("reaction", &v.to_string());
         }
         rt_call.json(None::<&()>).await
     }
@@ -3286,13 +3562,24 @@ impl HostClient {
         rt_call.empty(Some(body)).await
     }
 
-    /// Read one of an item's files, by its index or its relative path. Supports Range.
+    /// Set the reaction of the person this call acts for to an item.
+    ///
+    /// Needs the capability `reactions.write`.
+    pub async fn put_item_reaction(&self, id: &str, body: &ItemReaction) -> Result<(), Problem> {
+        let rt_call = self.0.call(&PUT_ITEM_REACTION, &[id]);
+        rt_call.empty(Some(body)).await
+    }
+
+    /// Read one of an item's files, by its index or its relative path. Supports Range, at most 4 MiB a call.
     ///
     /// Needs the capability `media.read`.
     pub async fn read_item_file(&self, id: &str, index: i64, q: &ReadItemFileParams, headers: HeaderMap) -> Result<Response, Problem> {
         let mut rt_call = self.0.call(&READ_ITEM_FILE, &[id, &index.to_string()]).headers(headers);
         if let Some(v) = &q.path {
             rt_call = rt_call.query("path", &v.to_string());
+        }
+        if let Some(v) = &q.range {
+            rt_call = rt_call.header("Range", &v.to_string());
         }
         rt_call.stream(None::<&()>).await
     }
@@ -3444,14 +3731,6 @@ impl HostClient {
     /// Needs the capability `programs`.
     pub async fn list_tools(&self) -> Result<Tools, Problem> {
         let rt_call = self.0.call(&LIST_TOOLS, &[]);
-        rt_call.json(None::<&()>).await
-    }
-
-    /// Where a shared library the module listed in its libraries permission is installed on this machine.
-    ///
-    /// Needs the capability `libraries`.
-    pub async fn find_library(&self, name: &str) -> Result<FoundLibrary, Problem> {
-        let rt_call = self.0.call(&FIND_LIBRARY, &[name]);
         rt_call.json(None::<&()>).await
     }
 
@@ -3739,10 +4018,57 @@ impl HostClient {
 
     /// Change a task: its progress, its line of detail, or end it.
     ///
-    /// Needs the capability `tasks`.
+    /// Needs the capability `tasks` or `diagnose`.
     pub async fn patch_task(&self, id: &str, body: &TaskPatch) -> Result<(), Problem> {
         let rt_call = self.0.call(&PATCH_TASK, &[id]);
         rt_call.empty(Some(body)).await
+    }
+
+    /// Write a small file beside an item, under a name the module's beside list allows.
+    ///
+    /// Needs the capability `files.writeBeside`.
+    pub async fn write_beside(&self, id: &str, name: &str, content_type: &str, data: Vec<u8>) -> Result<(), Problem> {
+        let mut rt_call = self.0.call(&WRITE_BESIDE, &[id, name]);
+        rt_call = rt_call.raw(content_type, data);
+        rt_call.empty(None::<&()>).await
+    }
+
+    /// Read a file the module wrote beside an item.
+    ///
+    /// Needs the capability `files.writeBeside`.
+    pub async fn read_beside(&self, id: &str, name: &str, headers: HeaderMap) -> Result<Response, Problem> {
+        let rt_call = self.0.call(&READ_BESIDE, &[id, name]).headers(headers);
+        rt_call.stream(None::<&()>).await
+    }
+
+    /// Delete a file the module wrote beside an item.
+    ///
+    /// Needs the capability `files.writeBeside`.
+    pub async fn delete_beside(&self, id: &str, name: &str) -> Result<(), Problem> {
+        let rt_call = self.0.call(&DELETE_BESIDE, &[id, name]);
+        rt_call.empty(None::<&()>).await
+    }
+
+    /// The absolute path of an item's file or folder, for a helper process that opens it directly.
+    ///
+    /// Needs the capability `media.read.direct`.
+    pub async fn get_item_location(&self, id: &str) -> Result<ItemLocation, Problem> {
+        let rt_call = self.0.call(&GET_ITEM_LOCATION, &[id]);
+        rt_call.json(None::<&()>).await
+    }
+
+    /// The video encoders the host's FFmpeg can really open.
+    ///
+    /// Needs the capability `transcode`.
+    pub async fn get_encoders(&self) -> Result<EncoderList, Problem> {
+        let rt_call = self.0.call(&GET_ENCODERS, &[]);
+        rt_call.json(None::<&()>).await
+    }
+
+    /// Read a file a person uploaded for one of this module's page commands. Supports Range.
+    pub async fn read_upload(&self, id: &str, headers: HeaderMap) -> Result<Response, Problem> {
+        let rt_call = self.0.call(&READ_UPLOAD, &[id]).headers(headers);
+        rt_call.stream(None::<&()>).await
     }
 
 }
@@ -3810,6 +4136,22 @@ pub trait HostApi: Send + Sync + 'static {
         async { Err(Problem::not_answered("cancelLibraryScan")) }
     }
 
+    /// Write a new file into a library's folder, and have the host scan it.
+    ///
+    /// Needs the capability `library.files.write`.
+    fn put_library_file(&self, ctx: Self::Ctx, headers: HeaderMap, id: String, path: String, data: Body) -> impl Future<Output = Result<(u16, LibraryFileWritten), Problem>> + Send {
+        let _ = (ctx, headers, id, path, data,);
+        async { Err(Problem::not_answered("putLibraryFile")) }
+    }
+
+    /// Take away a file this module wrote with putLibraryFile, and its item.
+    ///
+    /// Needs the capability `library.files.write`.
+    fn delete_library_file(&self, ctx: Self::Ctx, id: String, path: String) -> impl Future<Output = Result<(), Problem>> + Send {
+        let _ = (ctx, id, path,);
+        async { Err(Problem::not_answered("deleteLibraryFile")) }
+    }
+
     /// Items, a page at a time.
     ///
     /// Needs the capability `library.read`.
@@ -3850,7 +4192,15 @@ pub trait HostApi: Send + Sync + 'static {
         async { Err(Problem::not_answered("setPlayRoute")) }
     }
 
-    /// Read one of an item's files, by its index or its relative path. Supports Range.
+    /// Set the reaction of the person this call acts for to an item.
+    ///
+    /// Needs the capability `reactions.write`.
+    fn put_item_reaction(&self, ctx: Self::Ctx, id: String, body: ItemReaction) -> impl Future<Output = Result<(), Problem>> + Send {
+        let _ = (ctx, id, body,);
+        async { Err(Problem::not_answered("putItemReaction")) }
+    }
+
+    /// Read one of an item's files, by its index or its relative path. Supports Range, at most 4 MiB a call.
     ///
     /// Needs the capability `media.read`.
     fn read_item_file(&self, ctx: Self::Ctx, headers: HeaderMap, id: String, index: i64, q: ReadItemFileParams) -> impl Future<Output = Result<Response, Problem>> + Send {
@@ -3994,14 +4344,6 @@ pub trait HostApi: Send + Sync + 'static {
     fn list_tools(&self, ctx: Self::Ctx) -> impl Future<Output = Result<Tools, Problem>> + Send {
         let _ = (ctx,);
         async { Err(Problem::not_answered("listTools")) }
-    }
-
-    /// Where a shared library the module listed in its libraries permission is installed on this machine.
-    ///
-    /// Needs the capability `libraries`.
-    fn find_library(&self, ctx: Self::Ctx, name: String) -> impl Future<Output = Result<FoundLibrary, Problem>> + Send {
-        let _ = (ctx, name,);
-        async { Err(Problem::not_answered("findLibrary")) }
     }
 
     /// The drives and usual folders of the server's computer, to start browsing from. Only for an administrator's call: anyone else gets 403 (WM4004).
@@ -4270,10 +4612,56 @@ pub trait HostApi: Send + Sync + 'static {
 
     /// Change a task: its progress, its line of detail, or end it.
     ///
-    /// Needs the capability `tasks`.
+    /// Needs the capability `tasks` or `diagnose`.
     fn patch_task(&self, ctx: Self::Ctx, id: String, body: TaskPatch) -> impl Future<Output = Result<(), Problem>> + Send {
         let _ = (ctx, id, body,);
         async { Err(Problem::not_answered("patchTask")) }
+    }
+
+    /// Write a small file beside an item, under a name the module's beside list allows.
+    ///
+    /// Needs the capability `files.writeBeside`.
+    fn write_beside(&self, ctx: Self::Ctx, headers: HeaderMap, id: String, name: String, data: Vec<u8>) -> impl Future<Output = Result<(), Problem>> + Send {
+        let _ = (ctx, headers, id, name, data,);
+        async { Err(Problem::not_answered("writeBeside")) }
+    }
+
+    /// Read a file the module wrote beside an item.
+    ///
+    /// Needs the capability `files.writeBeside`.
+    fn read_beside(&self, ctx: Self::Ctx, headers: HeaderMap, id: String, name: String) -> impl Future<Output = Result<Response, Problem>> + Send {
+        let _ = (ctx, headers, id, name,);
+        async { Err(Problem::not_answered("readBeside")) }
+    }
+
+    /// Delete a file the module wrote beside an item.
+    ///
+    /// Needs the capability `files.writeBeside`.
+    fn delete_beside(&self, ctx: Self::Ctx, id: String, name: String) -> impl Future<Output = Result<(), Problem>> + Send {
+        let _ = (ctx, id, name,);
+        async { Err(Problem::not_answered("deleteBeside")) }
+    }
+
+    /// The absolute path of an item's file or folder, for a helper process that opens it directly.
+    ///
+    /// Needs the capability `media.read.direct`.
+    fn get_item_location(&self, ctx: Self::Ctx, id: String) -> impl Future<Output = Result<ItemLocation, Problem>> + Send {
+        let _ = (ctx, id,);
+        async { Err(Problem::not_answered("getItemLocation")) }
+    }
+
+    /// The video encoders the host's FFmpeg can really open.
+    ///
+    /// Needs the capability `transcode`.
+    fn get_encoders(&self, ctx: Self::Ctx) -> impl Future<Output = Result<EncoderList, Problem>> + Send {
+        let _ = (ctx,);
+        async { Err(Problem::not_answered("getEncoders")) }
+    }
+
+    /// Read a file a person uploaded for one of this module's page commands. Supports Range.
+    fn read_upload(&self, ctx: Self::Ctx, headers: HeaderMap, id: String) -> impl Future<Output = Result<Response, Problem>> + Send {
+        let _ = (ctx, headers, id,);
+        async { Err(Problem::not_answered("readUpload")) }
     }
 
 }
@@ -4333,6 +4721,23 @@ where
                 rt::empty(&CANCEL_LIBRARY_SCAN)
             }))
         }),
+        rt::on(&PUT_LIBRARY_FILE, &api, &guard, |api, ctx, rt_call: Call| {
+            let id = rt_call.path(0, "id")?;
+            let path = rt_call.path(1, "path")?;
+            let (headers, data) = rt_call.upload();
+            Ok(Box::pin(async move {
+                let (rt_status, rt_answer) = api.put_library_file(ctx, headers, id, path, data).await?;
+                rt::json_at(&PUT_LIBRARY_FILE, rt_status, &rt_answer)
+            }))
+        }),
+        rt::on(&DELETE_LIBRARY_FILE, &api, &guard, |api, ctx, rt_call: Call| {
+            let id = rt_call.path(0, "id")?;
+            let path = rt_call.path(1, "path")?;
+            Ok(Box::pin(async move {
+                api.delete_library_file(ctx, id, path).await?;
+                rt::empty(&DELETE_LIBRARY_FILE)
+            }))
+        }),
         rt::on(&LIST_ITEMS, &api, &guard, |api, ctx, rt_call: Call| {
             let q = ListItemsParams {
                 library: rt_call.query("library")?,
@@ -4343,6 +4748,7 @@ where
                 cursor: rt_call.query("cursor")?,
                 detail: rt_call.query("detail")?,
                 watched_by: rt_call.query("watchedBy")?,
+                reaction: rt_call.query("reaction")?,
             };
             Ok(Box::pin(async move {
                 rt::json(&LIST_ITEMS, &api.list_items(ctx, q).await?)
@@ -4382,11 +4788,21 @@ where
                 rt::empty(&SET_PLAY_ROUTE)
             }))
         }),
+        rt::on(&PUT_ITEM_REACTION, &api, &guard, |api, ctx, rt_call: Call| {
+            let id = rt_call.path(0, "id")?;
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                api.put_item_reaction(ctx, id, body).await?;
+                rt::empty(&PUT_ITEM_REACTION)
+            }))
+        }),
         rt::on(&READ_ITEM_FILE, &api, &guard, |api, ctx, rt_call: Call| {
             let id = rt_call.path(0, "id")?;
             let index = rt_call.path(1, "index")?;
             let q = ReadItemFileParams {
                 path: rt_call.query("path")?,
+                range: rt_call.header("Range")?,
             };
             let headers = rt_call.headers();
             Ok(Box::pin(async move {
@@ -4525,12 +4941,6 @@ where
         rt::on(&LIST_TOOLS, &api, &guard, |api, ctx, _: Call| {
             Ok(Box::pin(async move {
                 rt::json(&LIST_TOOLS, &api.list_tools(ctx).await?)
-            }))
-        }),
-        rt::on(&FIND_LIBRARY, &api, &guard, |api, ctx, rt_call: Call| {
-            let name = rt_call.path(0, "name")?;
-            Ok(Box::pin(async move {
-                rt::json(&FIND_LIBRARY, &api.find_library(ctx, name).await?)
             }))
         }),
         rt::on(&LIST_PLACES, &api, &guard, |api, ctx, _: Call| {
@@ -4794,6 +5204,50 @@ where
                 let body = rt::decode(&rt_body.await?)?;
                 api.patch_task(ctx, id, body).await?;
                 rt::empty(&PATCH_TASK)
+            }))
+        }),
+        rt::on(&WRITE_BESIDE, &api, &guard, |api, ctx, rt_call: Call| {
+            let id = rt_call.path(0, "id")?;
+            let name = rt_call.path(1, "name")?;
+            let rt_raw = rt_call.raw(8388608);
+            Ok(Box::pin(async move {
+                let (headers, data) = rt_raw.await?;
+                api.write_beside(ctx, headers, id, name, data).await?;
+                rt::empty(&WRITE_BESIDE)
+            }))
+        }),
+        rt::on(&READ_BESIDE, &api, &guard, |api, ctx, rt_call: Call| {
+            let id = rt_call.path(0, "id")?;
+            let name = rt_call.path(1, "name")?;
+            let headers = rt_call.headers();
+            Ok(Box::pin(async move {
+                api.read_beside(ctx, headers, id, name).await
+            }))
+        }),
+        rt::on(&DELETE_BESIDE, &api, &guard, |api, ctx, rt_call: Call| {
+            let id = rt_call.path(0, "id")?;
+            let name = rt_call.path(1, "name")?;
+            Ok(Box::pin(async move {
+                api.delete_beside(ctx, id, name).await?;
+                rt::empty(&DELETE_BESIDE)
+            }))
+        }),
+        rt::on(&GET_ITEM_LOCATION, &api, &guard, |api, ctx, rt_call: Call| {
+            let id = rt_call.path(0, "id")?;
+            Ok(Box::pin(async move {
+                rt::json(&GET_ITEM_LOCATION, &api.get_item_location(ctx, id).await?)
+            }))
+        }),
+        rt::on(&GET_ENCODERS, &api, &guard, |api, ctx, _: Call| {
+            Ok(Box::pin(async move {
+                rt::json(&GET_ENCODERS, &api.get_encoders(ctx).await?)
+            }))
+        }),
+        rt::on(&READ_UPLOAD, &api, &guard, |api, ctx, rt_call: Call| {
+            let id = rt_call.path(0, "id")?;
+            let headers = rt_call.headers();
+            Ok(Box::pin(async move {
+                api.read_upload(ctx, headers, id).await
             }))
         }),
     ])

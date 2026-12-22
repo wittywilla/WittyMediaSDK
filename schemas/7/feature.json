@@ -56,7 +56,7 @@
         "request": { "$ref": "#/$defs/schema" },
         "response": { "$ref": "#/$defs/schema" },
         "examples": {
-          "description": "At least one request with the answer the module gives to it. witty test calls the module with each, and checks the answer against the response schema. An example with problem expects that problem instead, such as a 404 for a channel witty test's harness doesn't have.",
+          "description": "At least one request with the answer the module gives to it. witty test calls the module with each, and checks the answer against the response schema. An example with problem expects that problem instead, such as a 404 for a channel witty test's harness doesn't have. An example runs for nobody (no person on the call) unless it says as: then it runs as that one of witty test's three people, admin, adult or kid, each with settings and storage of their own. An example with as that is answered is also tried for nobody, and the module has to refuse that with 401 or 403, so both the allowed and the refused way are tried.",
           "type": "array",
           "minItems": 1,
           "maxItems": 16,
@@ -66,6 +66,10 @@
             "additionalProperties": false,
             "not": { "required": ["response", "problem"] },
             "properties": {
+              "as": {
+                "description": "The person witty test runs the example as: admin (an administrator), adult (nothing limited) or kid (maxAge 12, some kinds off). Left out, it runs with no person. With as and a response, it is also run with no person, and that has to be refused with 401 or 403.",
+                "enum": ["admin", "adult", "kid"]
+              },
               "request": {},
               "response": {},
               "problem": {

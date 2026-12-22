@@ -14,6 +14,10 @@ pub const SUMMARY_PAGES: usize = 32;
 pub const SUMMARY_NAVIGATION: usize = 16;
 /// The most presets a summary lists.
 pub const SUMMARY_PRESETS: usize = 32;
+/// The most data sources a summary counts.
+pub const SUMMARY_SOURCES: usize = 64;
+/// The most inserts a summary counts.
+pub const SUMMARY_INSERTS: usize = 32;
 /// The most characters of a page's title.
 pub const SUMMARY_TITLE: usize = 120;
 /// The most characters of a menu entry's or a preset's label.
@@ -53,6 +57,20 @@ wire! {
         title: String,
         ;
     }
+}
+
+/// One summary of a module's several screens files.
+pub fn summary_of(uis: impl IntoIterator<Item = ModuleUi>) -> Summary {
+    let mut all = ModuleUi::default();
+    for ui in uis {
+        all.pages.extend(ui.pages);
+        all.navigation.extend(ui.navigation);
+        all.presets.extend(ui.presets);
+        all.settings.extend(ui.settings);
+        all.sources.extend(ui.sources);
+        all.inserts.extend(ui.inserts);
+    }
+    summary(&all)
 }
 
 /// Sums up a module's screens file, within the limits.
@@ -99,8 +117,8 @@ pub fn summary(ui: &ModuleUi) -> Summary {
         library_kinds: library_kinds.into_iter().take(SUMMARY_NAVIGATION).collect(),
         media_kinds: media_kinds.into_iter().take(SUMMARY_NAVIGATION).collect(),
         settings: !ui.settings.is_empty(),
-        sources: ui.sources.len(),
-        inserts: ui.inserts.len(),
+        sources: ui.sources.len().min(SUMMARY_SOURCES),
+        inserts: ui.inserts.len().min(SUMMARY_INSERTS),
     }
 }
 
@@ -135,6 +153,11 @@ mod tests {
         assert_eq!(s.presets, ["Recently played"]);
         assert_eq!((s.library_kinds, s.media_kinds), (vec!["games".to_owned()], vec!["game".to_owned()]));
         assert!(!s.settings && s.sources == 0);
+        let many = serde_json::json!({"sdui": crate::VERSION, "module": "made.up",
+            "inserts": vec![serde_json::json!({"page": "home", "section": {"id": "r", "component": "Shelf"}}); SUMMARY_INSERTS + 1]});
+        let many: ModuleUi = serde_json::from_value(many).unwrap();
+        let both = summary_of([ui.clone(), many]);
+        assert_eq!((both.pages.len(), both.inserts), (3, SUMMARY_INSERTS));
         let wire = serde_json::to_string(&summary(&ModuleUi::default())).unwrap();
         assert_eq!(wire, "{}", "an empty summary costs the catalogue nothing");
     }

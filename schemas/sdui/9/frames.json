@@ -143,7 +143,7 @@
     "insets": [24, 220, 20, 0],
     "pieces": 74,
     "stops": 13,
-    "digest": "2ed5e73e4e2f1b5d",
+    "digest": "162f73d8ae9d4dba",
     "layout": {
       "insets": [24, 220, 20, 0],
       "parts": [{"id": "nav", "rect": [600, 0, 220, 1180]}],
@@ -257,6 +257,31 @@
         {"node": "home", "group": "nav.group", "order": 1, "role": "link", "label": "Home"},
         {"node": "search", "group": "nav.group", "order": 2, "role": "link", "label": "Search"},
         {"node": "collections", "group": "nav.group", "order": 3, "role": "link", "label": "Collections", "selected": true}
+      ]
+    }
+  },
+  "lumen-desktop-hebrew-name": {
+    "insets": [64, 0, 0, 0],
+    "pieces": 74,
+    "stops": 13,
+    "digest": "19879eb5980ecf53",
+    "layout": {
+      "insets": [64, 0, 0, 0],
+      "parts": [{"id": "nav", "rect": [0, 0, 1280, 64]}],
+      "entries": [
+        {"node": "frame.brand", "group": "brand", "order": 1, "part": "brand", "role": "link", "label": "בית אור TV"},
+        {"node": "you", "group": "nav", "order": 1, "role": "link", "label": "You"},
+        {"node": "sign-out", "group": "nav", "order": 2, "role": "link", "label": "Sign out"},
+        {"node": "settings", "group": "nav", "order": 3, "role": "link", "label": "Settings"},
+        {"node": "search", "group": "nav", "order": 4, "role": "link", "label": "Search"},
+        {"node": "home", "group": "nav", "order": 5, "role": "link", "label": "Home", "selected": true},
+        {"node": "lib-1", "group": "nav", "order": 6, "role": "link", "label": "Films"},
+        {"node": "lib-2", "group": "nav", "order": 7, "role": "link", "label": "Shows"},
+        {"node": "lib-3", "group": "nav", "order": 8, "role": "link", "label": "Music"},
+        {"node": "lib-4", "group": "nav", "order": 9, "role": "link", "label": "Photos"},
+        {"node": "lib-5", "group": "nav", "order": 10, "role": "link", "label": "Books"},
+        {"node": "lib-6", "group": "nav", "order": 11, "role": "link", "label": "Games"},
+        {"node": "collections", "group": "nav", "order": 12, "role": "link", "label": "Collections"}
       ]
     }
   },
@@ -424,7 +449,7 @@
     "insets": [148, 90, 60, 90],
     "pieces": 75,
     "stops": 13,
-    "digest": "48c6003bda1f848f",
+    "digest": "e2d936d67d9262e2",
     "layout": {
       "insets": [148, 90, 60, 90],
       "parts": [{"id": "nav", "rect": [0, 0, 1920, 148]}, {"id": "legend", "rect": [90, 1031, 870, 39]}],
