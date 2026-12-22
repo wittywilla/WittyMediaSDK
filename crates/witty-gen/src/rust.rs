@@ -32,6 +32,11 @@ fn docs(out: &mut String, indent: &str, text: &str) {
 }
 
 fn ty(s: &Schema, owner: &str, enums: &mut Vec<(String, Vec<String>)>) -> String {
+    let t = of_kind(s, owner, enums);
+    if s.nullable { format!("Option<{t}>") } else { t }
+}
+
+fn of_kind(s: &Schema, owner: &str, enums: &mut Vec<(String, Vec<String>)>) -> String {
     match &s.kind {
         Kind::Any => "Value".into(),
         Kind::Ref(n) => n.clone(),
@@ -99,6 +104,8 @@ pub fn rust(d: &Doc, api: &str, client: &str, source: &str) -> Result<String, St
             if !p.required {
                 attrs.push("default".into());
                 match p.schema.kind {
+                    // It is one already: null and left out are the same here.
+                    _ if p.schema.nullable => attrs.push("skip_serializing_if = \"Option::is_none\"".into()),
                     Kind::Array(_) => attrs.push("skip_serializing_if = \"Vec::is_empty\"".into()),
                     Kind::Map(_) => attrs.push("skip_serializing_if = \"BTreeMap::is_empty\"".into()),
                     _ => {

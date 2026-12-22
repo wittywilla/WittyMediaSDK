@@ -31,7 +31,7 @@ pub use transcode::Limits as SessionLimits;
 pub use hooks::BackedUp;
 pub use host::{Activity, Play, Recorded, ScanArtwork, Task, TaskState, Wake};
 pub use play::Opened;
-pub use reader::{Asset, BOOKS, Book, Readers, Report, Stopped};
+pub use reader::{Asset, BOOKS, Book, FILE_LASTS, Readers, Report, Stopped};
 pub use record::{Entry, Kind, Record};
 pub use stats::Viewers;
 pub use transcode::{FeatureRead, IDLE as SESSION_IDLE, Squeezed, relative, sibling_files};

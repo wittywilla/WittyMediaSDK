@@ -2928,11 +2928,11 @@ mod tests {
     #[test]
     fn a_settings_schema_with_a_keyword_the_checker_lacks_is_refused_by_name() {
         let d = module(json!({"settings":"settings.json"}));
-        let schema = json!({"type":"object","properties":{"a":{"type":"string"}},"dependentRequired":{"a":["b"]}});
+        let schema = json!({"type":"object","properties":{"a":{"type":"string"}},"dependentSchemas":{"a":true}});
         std::fs::write(d.path().join("settings.json"), schema.to_string()).unwrap();
         let found = check(d.path(), None).found;
         assert_eq!(found[0].code, "WM1002");
-        assert!(found[0].message.contains("dependentRequired"), "{}", found[0].message);
+        assert!(found[0].message.contains("dependentSchemas"), "{}", found[0].message);
     }
 
     #[test]

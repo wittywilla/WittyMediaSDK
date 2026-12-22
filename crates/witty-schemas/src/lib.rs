@@ -359,7 +359,7 @@ fn ours(doc: &str) -> Validator {
 }
 
 /// Compiles a JSON Schema of a module's own, which can't refer to other documents. A keyword the
-/// checker doesn't know, such as `dependentRequired`, is an error that names it.
+/// checker doesn't know, such as `dependentSchemas`, is an error that names it.
 pub fn compile(schema: &Value) -> Result<Validator, String> {
     Validator::new(schema, &[])
 }
@@ -1247,9 +1247,17 @@ mod tests {
     }
 
     #[test]
+    fn a_name_may_need_others() {
+        let v = compile(&json!({"dependentRequired":{"a":["b"]}})).unwrap();
+        for (given, good) in [(json!({}), true), (json!({"b":1}), true), (json!({"a":1,"b":1}), true), (json!({"a":1}), false)] {
+            assert_eq!(mismatches(&v, &given).is_empty(), good, "{given}");
+        }
+    }
+
+    #[test]
     fn a_keyword_outside_the_subset_is_refused_by_name() {
         for (schema, word) in [
-            (json!({"dependentRequired":{"a":["b"]}}), "dependentRequired"),
+            (json!({"dependentSchemas":{"a":true}}), "dependentSchemas"),
             (json!({"properties":{"a":{"minContains":2}}}), "minContains"),
             (json!({"$ref":"#/$defs/x","$defs":{"x":{"$dynamicRef":"#a"}}}), "$dynamicRef"),
             (json!({"typo":1}), "typo"),

@@ -347,8 +347,8 @@ impl App {
         });
     }
 
-    /// What an address in a page gives: a picture (`/api/app/picture/…`) or what the module serves itself
-    /// (`/api/v2/modules/…`), read as the person. `headers` may ask for a range. Addresses of the web
+    /// What an address in a page gives: a picture (`/api/app/picture/…`), a page or a picture of a
+    /// [`Book`](crate::Book), or what the module serves itself (`/api/v2/modules/…`), read as the person. `headers` may ask for a range. Addresses of the web
     /// aren't the app's: get those yourself.
     pub async fn get(&self, address: &str, headers: &HeaderMap) -> Result<Response<Body>, Problem> {
         self.0.get(address, headers).await
@@ -679,6 +679,11 @@ impl Core {
             let made = self.host.image_url("", &self.me, &item, kind, width)?;
             let ticket = crate::visit::split(&made).1.remove("ticket").ok_or_else(gone)?;
             let (kind, bytes) = self.host.picture(&item, &ticket)?;
+            let r = Response::builder().header(header::CONTENT_TYPE, kind).body(Body::from(bytes));
+            return r.map_err(|e| Problem::mismatch(e.to_string()));
+        }
+        if path.starts_with("/api/reader/") || address.starts_with("data:image/") {
+            let (kind, bytes) = crate::book::picture(self, address).await?;
             let r = Response::builder().header(header::CONTENT_TYPE, kind).body(Body::from(bytes));
             return r.map_err(|e| Problem::mismatch(e.to_string()));
         }

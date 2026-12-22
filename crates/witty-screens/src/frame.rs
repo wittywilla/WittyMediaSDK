@@ -454,6 +454,7 @@ fn style(l: &Layout, theme: &Theme, window: &Window, role: &str, bold: bool) -> 
         line: (size * if heading { 1.2 } else { 1.35 }).round(),
         weight: theme.weights.get(weight).copied().unwrap_or(if bold { 600 } else { 400 }),
         family: if heading { Family::Display } else { Family::Body },
+        italic: false,
     }
 }
 
