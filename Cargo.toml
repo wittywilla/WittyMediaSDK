@@ -78,7 +78,7 @@ roxmltree = "0.21"
 imagesize = { version = "0.15", default-features = false, features = ["png", "jpeg", "webp"] }
 toml = { version = "0.9", default-features = false, features = ["parse", "serde"] }
 tokio-stream = { version = "0.1", features = ["sync"] }
-tokio-tungstenite = { version = "0.29", default-features = false, features = ["handshake"] }
+tokio-tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 
 # The browser's frame (witty-screens-wasm): built for speed; its size is measured and reported.
