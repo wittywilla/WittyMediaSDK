@@ -45,6 +45,16 @@ Opens an http(s) address outside the app.
 | `url` (required) | url | Address |
 | `confirm` | string | A question asked before it is carried out |
 
+## launch
+
+Opens an app installed on the device, on Android and Android TV; everywhere else it is left out, and so is a button or row that only did that. params.android is {package, activity?, extras?}: the package is one the module's witty.json lists in launches, extras are at most 16 texts (1 KB each, never a file: or content: address), numbers or yes or no. url, https only, is the store's page, opened when the app isn't installed. The app says which app opens before it leaves. Desktop apps can't be started: there is no params.desktop.
+
+| Name | Type | What it does |
+|---|---|---|
+| `params` (required) | object | The app: android {package, activity, extras} |
+| `url` | url | Its page in the store (https) |
+| `confirm` | string | A question asked before it is carried out |
+
 ## back
 
 Goes back, as the platform's own back does.

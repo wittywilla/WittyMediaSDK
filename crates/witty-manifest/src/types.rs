@@ -50,6 +50,7 @@ object! {
         views: BTreeMap<String, View>,
         extends: Extends,
         declares: Declares,
+        launches: Vec<Launch>,
         provides: Vec<Provide>,
         uses: Vec<Use>,
         events: Events,
@@ -83,6 +84,8 @@ object! {
     }
     /// A range of ports on the home network.
     Port { protocol: String, from: u32, to: u32, why: String, }
+    /// An installed app a `launch` action of the module may open.
+    Launch { android: String, why: String, }
     /// A native part the package bundles or the module links, with its credit.
     Bundled {
         name: String,

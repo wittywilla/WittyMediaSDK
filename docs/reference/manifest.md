@@ -32,6 +32,7 @@ The one manifest of a module package. Everything a host needs to know before it 
 | `views` | names to [view](#view) | no | Custom views: static web apps run in an isolated frame. |
 | `extends` | [extends](#extends) | no |  |
 | `declares` | [declares](#declares) | no |  |
+| `launches` | list of object | no | The installed apps a launch action of the module may open. An administrator is shown each with its why. A launch of any other package is taken out before an app sees it. |
 | `provides` | list of [provide](#provide) | no |  |
 | `uses` | list of [use](#use) | no |  |
 | `events` | [events](#events) | no |  |
@@ -49,6 +50,13 @@ In `ui`:
 | Field | Type | Required | |
 | --- | --- | --- | --- |
 | `documents` | list of [glob](#glob) | no | SDUI documents (glob patterns), checked against https://schemas.wittymediaserver.com/sdui/9/module-ui.json. |
+
+In `launches`:
+
+| Field | Type | Required | |
+| --- | --- | --- | --- |
+| `android` | string | yes | The app's package on Android and Android TV. |
+| `why` | string | yes | What the module opens it for, as an administrator reads it. |
 
 In `settingsPages`:
 

@@ -28,8 +28,8 @@ export interface Document {
 
 /** What an app does when a node is activated. */
 export interface Action {
-  /** navigate, play, native, external, back, command, upload, download, copy, overview or pause. */
-  type: 'navigate' | 'play' | 'native' | 'external' | 'back' | 'command' | 'upload' | 'download' | 'copy' | 'overview' | 'pause';
+  /** navigate, play, native, external, back, command, upload, download, copy, overview, pause or launch. */
+  type: 'navigate' | 'play' | 'native' | 'external' | 'launch' | 'back' | 'command' | 'upload' | 'download' | 'copy' | 'overview' | 'pause';
   /** The route (navigate), the app's own screen (native) or the node it is about (overview, pause). */
   to?: string;
   /** The title to play, or to act on. */
@@ -38,7 +38,7 @@ export interface Action {
   url?: string;
   /** The command. */
   op?: string;
-  /** More values, by kind: {"resume": true} for play, or the rest of its `crate::Stream`; {"text"} for copy; {"filename"} for download; {"name", "accept", "maxMb"} for upload, whose `name` is its name on its screen (the app sends the file to the server's uploads route with `action=<screen>/<name>`). */
+  /** More values, by kind: {"resume": true} for play, or the rest of its `crate::Stream`; {"text"} for copy; {"filename"} for download; {"android": {"package", "activity", "extras"}} for launch (see `crate::launch`), with the store's page as url; {"name", "accept", "maxMb"} for upload, whose `name` is its name on its screen (the app sends the file to the server's uploads route with `action=<screen>/<name>`). */
   params?: Record<string, unknown>;
   /** "layer" shows the place over the screen. */
   as?: string;

@@ -103,6 +103,29 @@
     ]
   },
   {
+    "type": "launch",
+    "label": "Open an app",
+    "description": "Opens an app installed on the device, on Android and Android TV; everywhere else it is left out, and so is a button or row that only did that. params.android is {package, activity?, extras?}: the package is one the module's witty.json lists in launches, extras are at most 16 texts (1 KB each, never a file: or content: address), numbers or yes or no. url, https only, is the store's page, opened when the app isn't installed. The app says which app opens before it leaves. Desktop apps can't be started: there is no params.desktop.",
+    "fields": [
+      {
+        "name": "params",
+        "type": "object",
+        "label": "The app: android {package, activity, extras}",
+        "required": true
+      },
+      {
+        "name": "url",
+        "type": "url",
+        "label": "Its page in the store (https)"
+      },
+      {
+        "name": "confirm",
+        "type": "string",
+        "label": "A question asked before it is carried out"
+      }
+    ]
+  },
+  {
     "type": "back",
     "label": "Back",
     "description": "Goes back, as the platform's own back does.",

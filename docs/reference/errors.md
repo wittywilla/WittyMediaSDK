@@ -616,6 +616,12 @@ What to do: Put parental on what the switch is for, or take the switch out. A sw
 
 What to do: Give the source or command parental, or the route x-witty-parental, with the same switch.
 
+## WM1098
+
+**An app the module doesn't list.** A launch action in a screens file opens a package that launches doesn't list, so a host takes it out and nobody sees it.
+
+What to do: List the package in launches, with why the module opens it.
+
 ## WM2001
 
 **Not signed in to the host.** A call came without a token this host made, or with one that has run out or was taken back. Nothing is answered without one.

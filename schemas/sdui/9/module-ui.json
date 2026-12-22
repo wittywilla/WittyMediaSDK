@@ -55,9 +55,9 @@
       "type": "object",
       "properties": {
         "type": {
-          "description": "navigate, play, native, external, back, command, upload, download, copy, overview or pause.",
+          "description": "navigate, play, native, external, back, command, upload, download, copy, overview, pause or launch.",
           "type": "string",
-          "enum": ["navigate", "play", "native", "external", "back", "command", "upload", "download", "copy", "overview", "pause"]
+          "enum": ["navigate", "play", "native", "external", "launch", "back", "command", "upload", "download", "copy", "overview", "pause"]
         },
         "to": {
           "description": "The route (navigate), the app's own screen (native) or the node it is about (overview, pause).",
@@ -67,7 +67,7 @@
         "url": {"description": "The web address (external), or the stream's address on this server (play).", "type": "string"},
         "op": {"description": "The command.", "type": "string"},
         "params": {
-          "description": "More values, by kind: {\"resume\": true} for play, or the rest of its `crate::Stream`; {\"text\"} for copy; {\"filename\"} for download; {\"name\", \"accept\", \"maxMb\"} for upload, whose `name` is its name on its screen (the app sends the file to the server's uploads route with `action=<screen>/<name>`).",
+          "description": "More values, by kind: {\"resume\": true} for play, or the rest of its `crate::Stream`; {\"text\"} for copy; {\"filename\"} for download; {\"android\": {\"package\", \"activity\", \"extras\"}} for launch (see `crate::launch`), with the store's page as url; {\"name\", \"accept\", \"maxMb\"} for upload, whose `name` is its name on its screen (the app sends the file to the server's uploads route with `action=<screen>/<name>`).",
           "type": "object",
           "additionalProperties": true
         },
