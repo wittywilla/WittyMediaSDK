@@ -155,7 +155,7 @@ colours of everything else. `Place::book()` gives a `Book`, or nothing when the 
   module it runs. Pages that are pictures only get an edge when the margins are wide.
 - `reads_aloud()` says whether it has words to read. `sentence()` gives the one to begin with (what is selected, else the first of the
   page), `beside(sentence, after)` the next or the one before, and `say(sentence)` marks it, turns to it and keeps the place. The app has
-  the voice: these make no sound. `Sentence::language` is what the chapter says. A PDF has no words here, as no call gives them.
+  the voice: these make no sound. `Sentence::language` and `Book::language()` are what the chapter says. A PDF has no words here, as no call gives them.
 
 ### Books of a server
 

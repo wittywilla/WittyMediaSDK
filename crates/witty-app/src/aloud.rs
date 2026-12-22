@@ -29,6 +29,11 @@ impl Book {
         matches!(self.0.parts, Parts::Chapters(_))
     }
 
+    /// The language the open chapter says it is in, as BCP 47 names it: for a voice, or a dictionary.
+    pub fn language(&self) -> Option<String> {
+        locked(&self.0.now).chapter.language.clone()
+    }
+
     /// The sentence to begin with: the one that is selected, else the first that begins on the page that
     /// shows. It goes on to a later chapter when this one has no more. None: there is nothing left to say.
     pub async fn sentence(&self) -> Result<Option<Sentence>, Problem> {
