@@ -41,7 +41,7 @@ Tell the page what it can't know: `Page::changed(topic)` when the server says so
 Building needs the development packages of the system's web view and of udev. On Debian and Ubuntu:
 
 ```bash
-sudo apt-get install libwebkit2gtk-4.1-dev libudev-dev
+sudo apt-get install pkg-config libwebkit2gtk-4.1-dev libudev-dev
 ```
 
 On Fedora:

@@ -67,6 +67,12 @@ A module depends on the `witty` crate, which `witty new` sets up.
 
 Rust 1.100 or newer. Node.js for the view and Studio page tests.
 
+On Linux, building the whole workspace also needs the development packages of the system's web view (GTK 3 and WebKitGTK 4.1) and of udev, for the [app building blocks](docs/app/README.md#linux-and-freebsd). The window, the graphics card and the fonts are opened when an app starts, so they need none. A module, the `witty` tool and the screens need none of it.
+
+```bash
+sudo apt-get install pkg-config libwebkit2gtk-4.1-dev libudev-dev
+```
+
 ## Building and testing
 
 ```bash

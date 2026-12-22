@@ -87,7 +87,7 @@ fn with_gpu(
         assert!(frame < 50, "the pictures never all arrive");
         let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
         let more = gpu
-            .render(scene, 1.0, marks(scene), text, pictures, device, queue, &mut encoder, &view, video, &views)
+            .render(scene, 1.0, marks(scene), text, pictures, device, queue, &mut encoder, &view, video, &views, 1.0)
             .unwrap();
         queue.submit([encoder.finish()]);
         if !more {

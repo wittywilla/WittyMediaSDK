@@ -76,6 +76,7 @@ impl<D: Eq + Hash> KeyPads<D> {
     }
 
     /// Changes what is known of each controller: its name, its battery.
+    #[cfg(target_os = "android")]
     pub fn each(&mut self, mut tell: impl FnMut(&D, &mut Held)) {
         self.0.iter_mut().for_each(|(device, held)| tell(device, held));
     }

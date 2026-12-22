@@ -297,7 +297,7 @@ fn every_look_draws_every_page_at_every_size() {
                     let shot = pixels(&drawn, size.3, &mut text);
                     let name =
                         format!("{page}-{}{}", size.0, if *run == "plain" { String::new() } else { format!("-{run}") });
-                    let copy = Pixmap::from_parts(shot.data().to_vec(), shot.width(), shot.height());
+                    let copy = shot.clone();
                     write(&folder.join(look), &name, shot);
                     shots.push(copy);
                 }
@@ -343,7 +343,7 @@ fn every_theme_draws_in_two_looks() {
                     let drawn = draw(look, theme, page, size, (false, 1.0), &mut text)
                         .unwrap_or_else(|| panic!("{look} in {theme}"));
                     let shot = pixels(&drawn, size.3, &mut text);
-                    let copy = Pixmap::from_parts(shot.data().to_vec(), shot.width(), shot.height());
+                    let copy = shot.clone();
                     write(&folder.join("themes"), &format!("{look}-{theme}-{page}-{}", size.0), shot);
                     shots.push(copy);
                 }
