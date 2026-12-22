@@ -1,6 +1,6 @@
 # Made by witty new, and kept the same by witty workflows. Run it from the Actions tab to make a
 # testing or nightly build: packages for every system, with a date for a version, as artifacts of the
-# run. Nothing is signed or published, and it needs no key. See docs/RELEASING.md in WittyModule.
+# run. Nothing is signed or published, and it needs no key. See docs/RELEASING.md in https://github.com/{{sdkRepo}}.
 name: build
 on:
   workflow_dispatch:
@@ -21,7 +21,7 @@ jobs:
   build:
     permissions:
       contents: read
-    uses: wittywilla/WittyModule/.github/workflows/module-build.yml@testing
+    uses: {{sdkRepo}}/.github/workflows/module-build.yml@testing
     with:
       channel: ${{ inputs.channel }}
       build: ${{ fromJSON(inputs.build) }}

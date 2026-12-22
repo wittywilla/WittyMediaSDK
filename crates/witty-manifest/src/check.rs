@@ -1518,7 +1518,7 @@ mod tests {
         assert_eq!(found, [(".github/workflows/old.yml".to_owned(), 4), (".github/workflows/pack.yaml".to_owned(), 1)]);
     }
 
-    const GOOD_WORKFLOW: &str = "jobs:\n  ci:\n    uses: wittywilla/WittyModule/.github/workflows/module-ci.yml@testing\n";
+    const GOOD_WORKFLOW: &str = "jobs:\n  ci:\n    uses: wittywilla/WittyMediaSDK/.github/workflows/module-ci.yml@testing\n";
 
     fn codes(d: &Path) -> Vec<String> {
         check(d, None).found.into_iter().map(|d| format!("{} {}", d.code, d.pointer)).collect()

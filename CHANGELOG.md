@@ -1,10 +1,11 @@
 # Changelog
 
-What changed in WittyModule, newest first. What changed before it had a repository of its own is in the
+What changed in WittyMediaSDK (WittyModule before), newest first. What changed before it had a repository of its own is in the
 [WittyMediaServer changelog](https://github.com/wittywilla/WittyMediaServer/blob/master/CHANGELOG.md).
 
 ## 0.10.0-alpha (not released)
 
+- **The SDKs live in WittyMediaSDK.** The address is said once, in the workspace's Cargo.toml; templates and `witty new` take it from there.
 - **Packing:** `witty pack` takes the file `extends.diagnose.options` names.
 - **Tables, logs, progress, codes and countdowns:** `Table`, `LogView`, `Progress`, `Code` and `Countdown`, each from a source or written on the page. See [admin-screens.md](docs/screens/admin-screens.md).
 - **Live sections:** a section's `live` asks for it again every so many seconds or at an event, with a Pause button when it is `pausable`; a source's `refreshSec` does the same, and a command's answer can ask for faster rereads for a while. `meta.refreshSec`, which reread a whole page, is gone.

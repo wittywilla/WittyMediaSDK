@@ -118,7 +118,7 @@ jobs:
           if [ -f package-lock.json ]; then npm ci --ignore-scripts --no-audit --no-fund; else npm install --ignore-scripts --no-audit --no-fund; fi
           npm test
       # witty check --strict, witty test, and a package that isn't signed.
-      - uses: wittywilla/WittyModule@testing
+      - uses: wittywilla/WittyMediaSDK@testing
         with:
           dir: ${{ inputs.dir }}
           strict: "true"
@@ -175,7 +175,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
           fetch-tags: true
-      - uses: wittywilla/WittyModule@testing
+      - uses: wittywilla/WittyMediaSDK@testing
         with:
           install-only: "true"
       - run: witty -C "$DIR" needs-bump

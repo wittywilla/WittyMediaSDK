@@ -1,6 +1,6 @@
 # Third-party notices
 
-WittyModule (AGPL-3.0-or-later, see LICENSE and NOTICE) includes the following third-party work.
+WittyMediaSDK (AGPL-3.0-or-later, see LICENSE and NOTICE) includes the following third-party work.
 
 | Component | Licence | Notes |
 |---|---|---|

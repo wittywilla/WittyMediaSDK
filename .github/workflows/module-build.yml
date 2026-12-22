@@ -117,7 +117,7 @@ jobs:
             if [ -f package-lock.json ]; then npm ci --ignore-scripts --no-audit --no-fund; else npm install --ignore-scripts --no-audit --no-fund; fi
             npm run build
           fi
-      - uses: wittywilla/WittyModule@testing
+      - uses: wittywilla/WittyMediaSDK@testing
         with:
           dir: ${{ inputs.dir }}
           strict: "true"

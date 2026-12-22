@@ -61,7 +61,7 @@ enum Command {
         /// Replace a workflow that differs from the standard one
         #[arg(long)]
         force: bool,
-        /// The version of WittyModule the workflows call, such as v0.10.0
+        /// The version of WittyMediaSDK the workflows call, such as v0.10.0
         #[arg(long)]
         tool: Option<String>,
     },

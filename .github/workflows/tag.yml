@@ -1,4 +1,4 @@
-# The same in every repository that releases. WittyModule's templates/workflows hold the copy modules get.
+# The same in every repository that releases. WittyMediaSDK's templates/workflows hold the copy modules get.
 #
 # The only way a version tag is made. The repository's rules refuse a v* tag pushed from anywhere
 # else, and refuse moving or deleting one for everyone; only this workflow's deploy key may create

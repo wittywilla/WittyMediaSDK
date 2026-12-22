@@ -57,6 +57,16 @@ const README: &str = include_str!("../../../templates/workflows/readme.md");
 /// What the workflows call until `--tool` names a version.
 const TOOL: &str = "@testing";
 
+/// Where the SDK is, as `owner/name`: from the workspace's Cargo.toml, the one place that says it.
+pub fn sdk_repo() -> &'static str {
+    env!("CARGO_PKG_REPOSITORY").trim_start_matches("https://github.com/")
+}
+
+/// A template's text, with the SDK's address in place of `{{sdkRepo}}`.
+fn here(text: &str) -> String {
+    text.replace("{{sdkRepo}}", sdk_repo())
+}
+
 /// The view bridge, which a view's page loads.
 pub const BRIDGE: &str = include_str!("../../../sdk/ts/bridge.js");
 
@@ -103,7 +113,7 @@ pub fn new(n: &New) -> Result<Vec<String>, Diagnostic> {
             let p = p.join("crates/witty").canonicalize().map_err(|e| io(e, p))?;
             format!("{{ path = {:?} }}", p.to_string_lossy())
         }
-        None => format!("{{ git = \"https://github.com/wittywilla/WittyModule\", tag = \"v{}\" }}", env!("CARGO_PKG_VERSION")),
+        None => format!("{{ git = \"{}\", tag = \"v{}\" }}", env!("CARGO_PKG_REPOSITORY"), env!("CARGO_PKG_VERSION")),
     };
     // In JSON and TOML strings, so a quote in a name can't end one.
     let quoted = serde_json::to_string(&name).expect("a string is JSON");
@@ -122,7 +132,7 @@ pub fn new(n: &New) -> Result<Vec<String>, Diagnostic> {
             "Cargo.toml.txt" => "Cargo.toml",
             f => f,
         };
-        let text = text.replace("{{id}}", &id).replace("{{sdk}}", &sdk).replace("{{publisher}}", &n.publisher);
+        let text = here(text).replace("{{id}}", &id).replace("{{sdk}}", &sdk).replace("{{publisher}}", &n.publisher);
         let text = text.replace("{{name}}", if file.ends_with(".json") { quoted } else { &name });
         let path = n.dir.join(file);
         std::fs::create_dir_all(path.parent().unwrap_or(&n.dir)).and_then(|()| std::fs::write(&path, text)).map_err(|e| io(e, &path))?;
@@ -130,7 +140,7 @@ pub fn new(n: &New) -> Result<Vec<String>, Diagnostic> {
     }
     for (file, text) in WORKFLOWS.into_iter().chain([DEPENDABOT]) {
         let path = n.dir.join(file);
-        std::fs::create_dir_all(path.parent().unwrap_or(&n.dir)).and_then(|()| std::fs::write(&path, text)).map_err(|e| io(e, &path))?;
+        std::fs::create_dir_all(path.parent().unwrap_or(&n.dir)).and_then(|()| std::fs::write(&path, here(text))).map_err(|e| io(e, &path))?;
         wrote.push(file.to_owned());
     }
     let readme = n.dir.join("README.md");
@@ -152,8 +162,8 @@ fn with_section(readme: String) -> String {
     }
     let legal = if readme.starts_with("## Legal") { Some(0) } else { readme.find("\n## Legal").map(|i| i + 1) };
     match legal {
-        Some(i) => format!("{}{README}\n{}", &readme[..i], &readme[i..]),
-        None => format!("{}\n\n{README}", readme.trim_end()),
+        Some(i) => format!("{}{}\n{}", &readme[..i], here(README), &readme[i..]),
+        None => format!("{}\n\n{}", readme.trim_end(), here(README)),
     }
 }
 
@@ -161,13 +171,13 @@ fn with_section(readme: String) -> String {
 /// README about releases, and Dependabot's settings and a `.gitignore` if it has none. A view's
 /// copy of the view bridge is brought up to date. Nothing else is touched. A workflow that is there
 /// and differs is left alone, and refused, unless `force` says to replace it; nothing is written
-/// when any is refused. `tool` is the version of WittyModule the workflows call, such as
+/// when any is refused. `tool` is the version of WittyMediaSDK the workflows call, such as
 /// `v0.10.0`. Gives the files written: not those that were already as they should be.
 pub fn workflows(dir: &Path, force: bool, tool: Option<&str>) -> Result<Vec<String>, Diagnostic> {
     let io = |e: std::io::Error, p: &Path| Diagnostic::new(&WM6008, format!("{}: {e}", p.display()));
     let call = match tool {
         Some(t) if t.strip_prefix('v').is_some_and(|v| semver::Version::parse(v).is_ok()) => format!("@{t}"),
-        Some(t) => return Err(Diagnostic::new(&WM6008, format!("{t:?} isn't a version of WittyModule, such as v0.10.0"))),
+        Some(t) => return Err(Diagnostic::new(&WM6008, format!("{t:?} isn't a version of WittyMediaSDK, such as v0.10.0"))),
         None => TOOL.to_owned(),
     };
     let gitignore = TEMPLATES[0].files.iter().find(|(f, _)| *f == "gitignore").map_or("", |(_, t)| t);
@@ -175,7 +185,7 @@ pub fn workflows(dir: &Path, force: bool, tool: Option<&str>) -> Result<Vec<Stri
     let mut differs = Vec::new();
     for (file, text) in WORKFLOWS.into_iter().chain([(".gitignore", gitignore), DEPENDABOT]) {
         let own = [".gitignore", DEPENDABOT.0].contains(&file);
-        let text = if own { text.to_owned() } else { text.replace(TOOL, &call) };
+        let text = if own { text.to_owned() } else { here(text).replace(TOOL, &call) };
         let path = dir.join(file);
         match std::fs::read_to_string(&path) {
             Ok(have) if have == text => {}
@@ -241,7 +251,7 @@ mod tests {
         assert!(["/target", "/.witty", "/dist", "*.key"].iter().all(|l| ignore.lines().any(|i| i == *l)), "{ignore}");
         // They call the reusable workflows, and are not the workflows.
         let ci = std::fs::read_to_string(m.join(".github/workflows/ci.yml")).unwrap();
-        assert!(ci.contains("wittywilla/WittyModule/.github/workflows/module-ci.yml@"));
+        assert!(ci.contains(&format!("{}/.github/workflows/module-ci.yml@", sdk_repo())));
         let release = std::fs::read_to_string(m.join(".github/workflows/release.yml")).unwrap();
         assert!(release.contains("/module-release.yml@") && release.contains("permissions: {}"));
         let withdraw = std::fs::read_to_string(m.join(".github/workflows/withdraw.yml")).unwrap();
@@ -330,7 +340,7 @@ mod tests {
                 let Some(used) = line.trim_start_matches("- ").strip_prefix("uses: ") else { continue };
                 let (action, pin) = used.split_once('@').unwrap_or((used, ""));
                 let pin = pin.split_whitespace().next().unwrap_or_default();
-                let ours = action.starts_with("./") || action.starts_with("wittywilla/WittyModule");
+                let ours = action.starts_with("./") || action.starts_with("{{sdkRepo}}") || action.starts_with(sdk_repo());
                 assert!(ours || (pin.len() == 40 && pin.bytes().all(|b| b.is_ascii_hexdigit())), "{name}: {used}");
             }
         }

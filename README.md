@@ -1,6 +1,13 @@
-# WittyModule
+# WittyMediaSDK
 
-Everything for making a [WittyMediaServer](https://github.com/wittywilla/WittyMediaServer) module, in Rust: the `witty` crate a module is built on, the `witty` tool that makes, checks, tests, packs, signs and releases one, WittyStudio to see it running, and the schemas of module API 7 that a server and every module share. WittyMediaServer's site is https://wittymediaserver.com.
+The SDKs of [WittyMediaServer](https://github.com/wittywilla/WittyMediaServer), in Rust: one repository, one Cargo workspace. Each SDK builds on its own, and none depends on the server, on an app or on a module.
+
+| SDK | What it is for | Where |
+|---|---|---|
+| **Modules** | Making a module: the `witty` crate, the `witty` tool, WittyStudio, the test host and the schemas of module API 7 | `crates/witty*`, [`schemas/7`](schemas/7), [docs/SPEC.md](docs/SPEC.md) |
+| **Screens** | Pages described once and drawn the same by every app (SDUI 9) | `crates/witty-screens*`, [`schemas/sdui`](schemas/sdui), [docs/screens](docs/screens) |
+
+WittyMediaServer's site is https://wittymediaserver.com.
 
 <!-- pictures -->
 
@@ -14,7 +21,7 @@ Everything for making a [WittyMediaServer](https://github.com/wittywilla/WittyMe
 
 <!-- /pictures -->
 
-## How it fits
+## The module SDK
 
 WittyMediaServer 0.10 takes module API 7. A module is a project of its own: `witty.json` says what it is and what it asks for, a program answers the server's calls, and its pages are screens every app draws the same way. The server reaches a module only through the contract in [`schemas/7`](schemas/7), and a module reaches the server only through the host API.
 
@@ -23,7 +30,7 @@ WittyMediaServer 0.10 takes module API 7. A module is a project of its own: `wit
 - **What a module may do:** [docs/SANDBOX.md](docs/SANDBOX.md).
 - **Releasing:** [docs/RELEASING.md](docs/RELEASING.md): CI, signed packages, withdrawing a version, catalogues.
 
-## What it has
+### What it has
 
 | Crate | What it is |
 |---|---|
@@ -54,10 +61,10 @@ The `witty` tool:
 | `witty screens` | Checks, lints, edits, draws and tests screens |
 | `witty build`, `witty verify`, `witty doctor`, `witty explain`, `witty schema` | Builds the programs, checks a signed package, checks the machine, explains an error code, prints a schema |
 
-## How to get it
+### How to get it
 
 ```bash
-cargo install --locked --git https://github.com/wittywilla/WittyModule witty-cli
+cargo install --locked --git https://github.com/wittywilla/WittyMediaSDK witty-cli
 ```
 
 ```bash
@@ -90,7 +97,7 @@ GNU Affero General Public License v3.0 (or later): see [LICENSE](LICENSE) and [N
 
 ## Legal
 
-WittyModule is an independent open-source project. It isn't associated with, sponsored by or
+WittyMediaSDK is an independent open-source project. It isn't associated with, sponsored by or
 endorsed by any publisher, rights holder, service or other media software project. A module built
 with it comes from whoever published that module. Any third-party names here only describe what it
 works with, and belong to their owners. It's provided “as is”, with no warranty; see

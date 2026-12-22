@@ -7,7 +7,7 @@ version = "0.10.0-alpha"
 edition = "2024"
 rust-version = "1.96"
 license = "AGPL-3.0-or-later"
-repository = "https://github.com/wittywilla/WittyModule"
+repository = "https://github.com/wittywilla/WittyMediaSDK"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

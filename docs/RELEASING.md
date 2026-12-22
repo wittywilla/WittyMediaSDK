@@ -28,8 +28,8 @@ in the module's `ci.yml` (`with: { linux-packages: "libudev-dev" }`); `witty wor
 changed, so keep that one line when you run it with `--force`.
 
 **Which version of the workflows.** For now both callers name the branch `testing`, as in
-`wittywilla/WittyModule/.github/workflows/module-ci.yml@testing`, and the workflows install `witty` from that
-same branch with `uses: wittywilla/WittyModule@testing`. When 0.10.0 is tagged, replace the ref with the tag
+`wittywilla/WittyMediaSDK/.github/workflows/module-ci.yml@testing`, and the workflows install `witty` from that
+same branch with `uses: wittywilla/WittyMediaSDK@testing`. When 0.10.0 is tagged, replace the ref with the tag
 everywhere (`testing` appears in four files of the module, and in `module-ci.yml`, `module-release.yml`,
 `module-withdraw.yml` and `module-build.yml` here; a check in `sdk.yml` makes sure it is one ref). A branch moves, so until then a module's CI can change without
 a change in the module.
@@ -40,7 +40,7 @@ On every push to `main` and every pull request, on Linux, macOS and Windows:
 
 1. `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace`.
 2. The module's web tests, when `package.json` has a `test` script.
-3. `witty check --strict`, `witty test` and `witty pack` (unsigned) from the `wittywilla/WittyModule` action.
+3. `witty check --strict`, `witty test` and `witty pack` (unsigned) from the `wittywilla/WittyMediaSDK` action.
 4. On a pull request only, `witty needs-bump`: it fails when the module's code changed since the tag `v<version>` and
    `witty.json` still says that version. A tag never moves, so what changed would never reach anyone. `*.md`, `docs/`
    and `.github/` don't count. Raise the version with `witty bump`.
