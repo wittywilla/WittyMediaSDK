@@ -457,7 +457,7 @@ impl WittyHost {
     async fn describe(&self, i: &mut Item) {
         let scan = self.scan_settings();
         let name = if scan.process.is_empty() { self.0.o.manifest.main().unwrap_or("main").to_owned() } else { scan.process.clone() };
-        let asked = module::Describe { item: i.id.clone(), library: i.library.clone(), kind: i.kind.clone() };
+        let asked = module::Describe { item: i.id.clone(), library: i.library.clone(), kind: i.kind.clone(), path: place(&i.files) };
         let answer = async {
             let l = self.process(&name)?.acquire().await?;
             l.client(&self.asked(None, &name, Duration::from_secs(30)))?.scan_describe(&asked).await
@@ -486,7 +486,7 @@ impl WittyHost {
             [only] => only.id.clone(),
             _ => scan.library_kinds.first().cloned().unwrap_or_default(),
         };
-        let size: BTreeMap<&str, u64> = all.iter().map(|f| (f.path.as_str(), f.size)).collect();
+        let found: BTreeMap<&str, &Found> = all.iter().map(|f| (f.path.as_str(), f)).collect();
         let folder_of = |p: &str| p.rsplit_once('/').map_or(String::new(), |(f, _)| f.to_owned());
         // A file another claim lists is that item's, never one of its own.
         let listed = |f: &ScanFile, a: &module::Identified| -> Vec<String> {
@@ -521,14 +521,44 @@ impl WittyHost {
             for p in paths {
                 if !i.files.iter().any(|x| x.path == p) {
                     let name = p.rsplit('/').next().unwrap_or(&p).to_owned();
-                    let size = size.get(p.as_str()).copied().unwrap_or_default();
+                    let (size, modified) = found.get(p.as_str()).map_or((0, None), |f| (f.size, f.modified));
                     let index = i.files.len() as i64;
-                    i.files.push(ItemFile { index, name, path: p, size: size as i64, mime: Some("application/octet-stream".into()) });
+                    i.files.push(ItemFile {
+                        index,
+                        name,
+                        path: p,
+                        size: size as i64,
+                        mime: Some("application/octet-stream".into()),
+                        modified,
+                    });
                 }
             }
         }
         items
     }
+}
+
+/// Where an item is in its library: its one file, or the folder its files are all in.
+fn place(files: &[ItemFile]) -> String {
+    let [first, rest @ ..] = files else { return String::new() };
+    if rest.is_empty() {
+        return first.path.clone();
+    }
+    let mut folder = first.path.rsplit_once('/').map_or("", |(f, _)| f);
+    while !folder.is_empty() && !rest.iter().all(|f| f.path.strip_prefix(folder).is_some_and(|r| r.starts_with('/'))) {
+        folder = folder.rsplit_once('/').map_or("", |(f, _)| f);
+    }
+    folder.to_owned()
+}
+
+#[cfg(test)]
+#[test]
+fn an_item_is_at_its_file_or_the_folder_of_its_files() {
+    let at = |paths: &[&str]| place(&paths.iter().map(|p| ItemFile { path: (*p).into(), ..Default::default() }).collect::<Vec<_>>());
+    assert_eq!(at(&["a/b.cbz"]), "a/b.cbz");
+    assert_eq!(at(&["a/b/1.bin", "a/b/2.bin"]), "a/b");
+    assert_eq!(at(&["a/b/1.bin", "a/bc/2.bin"]), "a");
+    assert_eq!(at(&["a/1.bin", "2.bin"]), "");
 }
 
 /// The file a claim names as belonging to one in `folder`: a name, or a path in that folder,
