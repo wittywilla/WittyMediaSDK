@@ -128,8 +128,22 @@ impl screens::TextMeasure for Measure<'_> {
     fn measure(&mut self, text: &str, style: &screens::TextStyle, width: f32, lines: u32) -> screens::TextSize {
         let style = text_style(style, screens::Colour::default(), lines, Align::Start);
         let size = self.0.measure(text, &style, width);
-        screens::TextSize { width: size.width, lines: size.lines }
+        // One line is as wide as it is drawn up to where the next thing begins: its last spaces too.
+        let spaces = if lines <= 1 { end_spaces(&mut *self.0, text, &style) } else { 0.0 };
+        screens::TextSize { width: size.width + spaces, lines: size.lines }
     }
+}
+
+/// The room the spaces at the end of a line take. A measure leaves them out, as nothing is drawn there; but the
+/// server's name is drawn part by part, each where the one before it ends, and "Lantern " measured without its space
+/// put "House" right against it. Measured between two bars, the spaces are in the middle of a line and so are counted.
+fn end_spaces(measure: &mut dyn witty_scene::TextMeasure, text: &str, style: &TextStyle) -> f32 {
+    let spaces = &text[text.trim_end_matches(' ').len()..];
+    if spaces.is_empty() {
+        return 0.0;
+    }
+    let mut fenced = |inside: &str| measure.measure(&format!("|{inside}|"), style, f32::INFINITY).width;
+    (fenced(spaces) - fenced("")).max(0.0)
 }
 
 /// Reads a page. The words of an error are for a log.
@@ -1588,6 +1602,32 @@ pub fn still(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Measures as the app's letters do: ten wide each, and the spaces a line ends in aren't counted.
+    struct Trimming;
+
+    impl witty_scene::TextMeasure for Trimming {
+        fn measure(&mut self, text: &str, _: &TextStyle, _: f32) -> witty_scene::TextSize {
+            witty_scene::TextSize { width: text.trim_end_matches(' ').chars().count() as f32 * 10.0, height: 20.0, lines: 1 }
+        }
+    }
+
+    #[test]
+    fn a_part_of_the_servers_name_keeps_the_space_it_ends_in() {
+        use screens::TextMeasure as _;
+        let style = screens::TextStyle { size: 20.0, line: 26.0, weight: 700, family: screens::Family::Display, italic: false };
+        let wide = |text: &str| Measure(&mut Trimming).measure(text, &style, f32::INFINITY, 1).width;
+        // The parts of a coloured name, measured one by one, are as wide together as the name is whole: the second
+        // word begins a space after the first.
+        assert_eq!(wide("Lantern "), 80.0);
+        assert_eq!(wide("Lantern ") + wide("House"), wide("Lantern House"));
+        assert_eq!(wide("Lantern") + wide(" ") + wide("House"), wide("Lantern House"));
+        assert_eq!(wide("Lantern  "), 90.0);
+        // Nothing else changes: no space at the end, nothing added; and text of several lines is left alone.
+        assert_eq!(wide("Lantern"), 70.0);
+        assert_eq!(wide(""), 0.0);
+        assert_eq!(Measure(&mut Trimming).measure("Lantern ", &style, 200.0, 2).width, 70.0);
+    }
 
     #[test]
     fn a_photos_card_opens_the_photo() {
