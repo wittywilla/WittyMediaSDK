@@ -514,6 +514,36 @@ What to do: Take kinds out, or subscribe to library.items.changed, library.item.
 
 What to do: Write {"enum": ["single", "double"], "x-witty-enum-labels": {"single": "One page", "double": "Two pages"}}.
 
+## WM1078
+
+**A route limit that can't be kept.** A route may say x-witty-timeout (such as 45s or 10m), x-witty-max-answer (such as 4MB), x-witty-csp: sandboxed-page (a ticket route only) and x-witty-confirm: true (a route for a person or an administrator only, which the server asks the person's password for).
+
+What to do: Write a time such as 45s, a size such as 4MB, or take the line out.
+
+## WM1079
+
+**A setup step that saves nothing there.** extends.setup[].saves names properties of the module's settings schema, the only things the step may change.
+
+What to do: Name a property of the settings, or take it out of saves.
+
+## WM1080
+
+**A hidden section with nothing in its place.** A settings page with hidden: true takes the server's own section with that id out of the menu, so it has to say in launch which page of the module opens instead.
+
+What to do: Add launch, or take hidden out.
+
+## WM1081
+
+**A description that is too long.** The Markdown file description names is what a store shows about a module, and what a release changes and what stays with it go there too. It may have at most 8000 characters.
+
+What to do: Shorten it, and link to the rest.
+
+## WM1082
+
+**An unfinished version.** status says experimental or incomplete. A server says so and installs it only when an administrator agrees. This is a note, and never fails a check.
+
+What to do: Set status to stable or beta when the version is finished.
+
 ## WM2001
 
 **Not signed in to the host.** A call came without a token this host made, or with one that has run out or was taken back. Nothing is answered without one.
@@ -573,6 +603,12 @@ What to do: Ask the bridge for a new address with socket(), and connect at once.
 **Not a name the module may write.** writeBeside and deleteBeside take a file name that matches one of the patterns in the beside list of the module's files.writeBeside permission: an exact name, or *. and an extension, matched without regard to ASCII case. This name matches none, so the module may not write it or delete it.
 
 What to do: Write a name the list allows, or list the name in the permission's beside in witty.json (the administrator sees the list at install).
+
+## WM2011
+
+**That password isn't right.** A route that says x-witty-confirm asks for the person's password with the request, and the one given is wrong. The module isn't called.
+
+What to do: Give the password of the account that is signed in.
 
 ## WM3000
 
@@ -921,6 +957,18 @@ What to do: Send less, or in pieces. A module that needs bigger bodies raises x-
 **A program is over its memory budget.** A run of a program the module starts, with everything it started, held more memory than its programLimits in witty.json allow. The host ended that run alone: the process that started it goes on, and sees the program end.
 
 What to do: Raise the program's memory in programLimits with a reason, or start it with less to do. The process that started it should say what happened, and offer to try again.
+
+## WM5013
+
+**A route took longer than it may.** The route says x-witty-timeout, and the module didn't answer, or didn't finish its answer, within it.
+
+What to do: Do long work in a job and answer at once, or raise x-witty-timeout on the route.
+
+## WM5014
+
+**A route answered more than it may.** The route says x-witty-max-answer, and the answer is larger.
+
+What to do: Page the answer, or raise x-witty-max-answer on the route.
 
 ## WM6001
 

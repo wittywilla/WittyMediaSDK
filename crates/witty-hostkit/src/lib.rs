@@ -51,6 +51,12 @@ pub const CODES: &[Code] = &[
         fix: "Ask the bridge for a new address with socket(), and connect at once.",
     },
     Code {
+        code: "WM2011",
+        title: "That password isn't right",
+        explain: "A route that says x-witty-confirm asks for the person's password with the request, and the one given is wrong. The module isn't called.",
+        fix: "Give the password of the account that is signed in.",
+    },
+    Code {
         code: "WM5001",
         title: "The process didn't start",
         explain: "The program ended, or didn't answer that it was ready, before its time was up.",
@@ -115,6 +121,18 @@ pub const CODES: &[Code] = &[
         title: "A program is over its memory budget",
         explain: "A run of a program the module starts, with everything it started, held more memory than its programLimits in witty.json allow. The host ended that run alone: the process that started it goes on, and sees the program end.",
         fix: "Raise the program's memory in programLimits with a reason, or start it with less to do. The process that started it should say what happened, and offer to try again.",
+    },
+    Code {
+        code: "WM5013",
+        title: "A route took longer than it may",
+        explain: "The route says x-witty-timeout, and the module didn't answer, or didn't finish its answer, within it.",
+        fix: "Do long work in a job and answer at once, or raise x-witty-timeout on the route.",
+    },
+    Code {
+        code: "WM5014",
+        title: "A route answered more than it may",
+        explain: "The route says x-witty-max-answer, and the answer is larger.",
+        fix: "Page the answer, or raise x-witty-max-answer on the route.",
     },
     Code {
         code: "WM6005",

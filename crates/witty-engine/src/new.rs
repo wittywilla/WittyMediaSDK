@@ -47,6 +47,15 @@ pub const WORKFLOWS: [(&str, &str); 3] = [
     (".github/workflows/withdraw.yml", include_str!("../../../templates/workflows/withdraw.yml")),
 ];
 
+/// Dependabot's settings, which a module keeps as it likes.
+const DEPENDABOT: (&str, &str) = (".github/dependabot.yml", include_str!("../../../templates/workflows/dependabot.yml"));
+
+/// The section of a module's README that says how it is released.
+const README: &str = include_str!("../../../templates/workflows/readme.md");
+
+/// What the workflows call until `--tool` names a version.
+const TOOL: &str = "@sdk/witty-0.10";
+
 /// The view bridge, which a view's page loads.
 pub const BRIDGE: &str = include_str!("../../../sdk/ts/bridge.js");
 
@@ -118,33 +127,62 @@ pub fn new(n: &New) -> Result<Vec<String>, Diagnostic> {
         std::fs::create_dir_all(path.parent().unwrap_or(&n.dir)).and_then(|()| std::fs::write(&path, text)).map_err(|e| io(e, &path))?;
         wrote.push(file.to_owned());
     }
-    for (file, text) in WORKFLOWS {
+    for (file, text) in WORKFLOWS.into_iter().chain([DEPENDABOT]) {
         let path = n.dir.join(file);
         std::fs::create_dir_all(path.parent().unwrap_or(&n.dir)).and_then(|()| std::fs::write(&path, text)).map_err(|e| io(e, &path))?;
         wrote.push(file.to_owned());
     }
+    let readme = n.dir.join("README.md");
+    let had = std::fs::read_to_string(&readme).ok();
+    if had.is_none() {
+        wrote.push("README.md".into());
+    }
+    let text = with_section(had.unwrap_or_else(|| format!("# {name}\n")));
+    std::fs::write(&readme, text).map_err(|e| io(e, &readme))?;
     wrote.sort();
     Ok(wrote)
 }
 
-/// Writes the CI and release workflows into a module that is there already, and its `.gitignore`
-/// if it has none. Nothing else is touched. A workflow that is there and differs is left alone,
-/// and refused, unless `force` says to replace it; nothing is written when any is refused. Gives
-/// the files written: not those that were already as they should be.
-pub fn workflows(dir: &Path, force: bool) -> Result<Vec<String>, Diagnostic> {
+/// A README with the section about releases, where it has none: before its Legal section, or at
+/// the end.
+fn with_section(readme: String) -> String {
+    if readme.contains("<!-- witty -->") {
+        return readme;
+    }
+    let legal = if readme.starts_with("## Legal") { Some(0) } else { readme.find("\n## Legal").map(|i| i + 1) };
+    match legal {
+        Some(i) => format!("{}{README}\n{}", &readme[..i], &readme[i..]),
+        None => format!("{}\n\n{README}", readme.trim_end()),
+    }
+}
+
+/// Writes the CI and release workflows into a module that is there already, with a section of its
+/// README about releases, and Dependabot's settings and a `.gitignore` if it has none. A view's
+/// copy of the view bridge is brought up to date. Nothing else is touched. A workflow that is there
+/// and differs is left alone, and refused, unless `force` says to replace it; nothing is written
+/// when any is refused. `tool` is the version of WittyModule the workflows call, such as
+/// `v0.10.0`. Gives the files written: not those that were already as they should be.
+pub fn workflows(dir: &Path, force: bool, tool: Option<&str>) -> Result<Vec<String>, Diagnostic> {
     let io = |e: std::io::Error, p: &Path| Diagnostic::new(&WM6008, format!("{}: {e}", p.display()));
+    let call = match tool {
+        Some(t) if t.strip_prefix('v').is_some_and(|v| semver::Version::parse(v).is_ok()) => format!("@{t}"),
+        Some(t) => return Err(Diagnostic::new(&WM6008, format!("{t:?} isn't a version of WittyModule, such as v0.10.0"))),
+        None => TOOL.to_owned(),
+    };
     let gitignore = TEMPLATES[0].files.iter().find(|(f, _)| *f == "gitignore").map_or("", |(_, t)| t);
-    let mut todo = Vec::new();
+    let mut todo: Vec<(String, String)> = Vec::new();
     let mut differs = Vec::new();
-    for (file, text) in WORKFLOWS.into_iter().chain([(".gitignore", gitignore)]) {
+    for (file, text) in WORKFLOWS.into_iter().chain([(".gitignore", gitignore), DEPENDABOT]) {
+        let own = [".gitignore", DEPENDABOT.0].contains(&file);
+        let text = if own { text.to_owned() } else { text.replace(TOOL, &call) };
         let path = dir.join(file);
         match std::fs::read_to_string(&path) {
             Ok(have) if have == text => {}
-            // A module's own .gitignore is its own.
-            Ok(_) if file == ".gitignore" => {}
+            // A module's own .gitignore and Dependabot settings are its own.
+            Ok(_) if own => {}
             Ok(_) if !force => differs.push(file),
-            Ok(_) => todo.push((file, text)),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => todo.push((file, text)),
+            Ok(_) => todo.push((file.into(), text)),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => todo.push((file.into(), text)),
             Err(e) => return Err(io(e, &path)),
         }
     }
@@ -159,11 +197,24 @@ pub fn workflows(dir: &Path, force: bool) -> Result<Vec<String>, Diagnostic> {
         )
         .fix("Look at the difference, then run witty workflows --force to replace them."));
     }
+    let readme = std::fs::read_to_string(dir.join("README.md")).unwrap_or_else(|_| "# Module\n".into());
+    let with = with_section(readme.clone());
+    if with != readme || !dir.join("README.md").is_file() {
+        todo.push(("README.md".into(), with));
+    }
+    // The bridge is a copy the SDK makes, so a newer one replaces it.
+    let manifest = std::fs::read_to_string(dir.join(witty_manifest::FILE)).ok().and_then(|t| witty_manifest::parse(&t).ok());
+    for view in manifest.iter().flat_map(|m| m.views.values()) {
+        let file = format!("{}/witty.js", view.root.trim_end_matches('/'));
+        if std::fs::read_to_string(dir.join(&file)).is_ok_and(|have| have != BRIDGE) {
+            todo.push((file, BRIDGE.into()));
+        }
+    }
     let mut wrote = Vec::new();
     for (file, text) in todo {
-        let path = dir.join(file);
+        let path = dir.join(&file);
         std::fs::create_dir_all(path.parent().unwrap_or(dir)).and_then(|()| std::fs::write(&path, text)).map_err(|e| io(e, &path))?;
-        wrote.push(file.to_owned());
+        wrote.push(file);
     }
     Ok(wrote)
 }
@@ -204,14 +255,23 @@ mod tests {
         std::fs::write(m.join("witty.json"), "{}").unwrap();
         std::fs::write(m.join(".gitignore"), "mine\n").unwrap();
         std::fs::write(m.join(".github/workflows/other.yml"), "other\n").unwrap();
-        let mut wrote = workflows(&m, false).unwrap();
+        let mut wrote = workflows(&m, false, None).unwrap();
         wrote.sort();
-        assert_eq!(wrote, [".github/workflows/ci.yml", ".github/workflows/release.yml", ".github/workflows/withdraw.yml"]);
+        assert_eq!(
+            wrote,
+            [
+                ".github/dependabot.yml",
+                ".github/workflows/ci.yml",
+                ".github/workflows/release.yml",
+                ".github/workflows/withdraw.yml",
+                "README.md"
+            ]
+        );
         assert_eq!(std::fs::read_to_string(m.join(".gitignore")).unwrap(), "mine\n");
         assert_eq!(std::fs::read_to_string(m.join(".github/workflows/other.yml")).unwrap(), "other\n");
         assert_eq!(std::fs::read_to_string(m.join("witty.json")).unwrap(), "{}");
         // Again, there is nothing to do.
-        assert!(workflows(&m, false).unwrap().is_empty());
+        assert!(workflows(&m, false, None).unwrap().is_empty());
     }
 
     #[test]
@@ -222,14 +282,53 @@ mod tests {
         std::fs::write(&ci, "mine\n").unwrap();
         std::fs::write(&release, "also mine\n").unwrap();
         std::fs::remove_file(m.join(".gitignore")).unwrap();
-        let e = workflows(&m, false).unwrap_err();
+        let e = workflows(&m, false, None).unwrap_err();
         assert_eq!(e.code, "WM6004");
         // Not even the file that was free to write.
         assert_eq!((std::fs::read_to_string(&ci).unwrap(), m.join(".gitignore").exists()), ("mine\n".to_owned(), false));
-        let mut wrote = workflows(&m, true).unwrap();
+        let mut wrote = workflows(&m, true, None).unwrap();
         wrote.sort();
         // The withdraw workflow is as it should be, so it isn't written.
         assert_eq!(wrote, [".github/workflows/ci.yml", ".github/workflows/release.yml", ".gitignore"]);
         assert_eq!(std::fs::read_to_string(&ci).unwrap(), WORKFLOWS[0].1);
+    }
+
+    #[test]
+    fn workflows_call_the_version_asked_for_and_keep_the_readme_and_the_view_bridge() {
+        let d = tempfile::tempdir().unwrap();
+        let m = d.path().join("shelf");
+        new(&New { dir: m.clone(), template: "view".into(), name: String::new(), publisher: "me".into(), sdk: None }).unwrap();
+        assert!(workflows(&m, false, None).unwrap().is_empty(), "a new module has it all");
+        std::fs::write(m.join("README.md"), "# Shelf\n\nMine.\n\n## Legal\n\nTerms.\n").unwrap();
+        std::fs::write(m.join("web/witty.js"), "// old\n").unwrap();
+        let wrote = workflows(&m, true, Some("v0.11.2")).unwrap();
+        assert!(["README.md", "web/witty.js", ".github/workflows/ci.yml"].iter().all(|f| wrote.iter().any(|w| w == f)), "{wrote:?}");
+        assert!(std::fs::read_to_string(m.join(".github/workflows/ci.yml")).unwrap().contains("module-ci.yml@v0.11.2"));
+        assert_eq!(std::fs::read_to_string(m.join("web/witty.js")).unwrap(), BRIDGE);
+        let readme = std::fs::read_to_string(m.join("README.md")).unwrap();
+        assert!(
+            readme.starts_with("# Shelf\n\nMine.\n\n<!-- witty -->") && readme.ends_with("<!-- /witty -->\n\n## Legal\n\nTerms.\n"),
+            "{readme}"
+        );
+        assert!(workflows(&m, false, Some("v0.11.2")).unwrap().is_empty(), "and it is safe to run again");
+        assert_eq!(workflows(&m, false, Some("main; rm")).unwrap_err().code, "WM6008");
+    }
+
+    /// The reusable workflows every module calls: what they use from elsewhere is pinned to a
+    /// commit, and each says what its jobs may do.
+    #[test]
+    fn the_shared_workflows_pin_what_they_use_and_say_their_permissions() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.github/workflows");
+        for name in ["module-ci.yml", "module-release.yml", "module-withdraw.yml"] {
+            let text = std::fs::read_to_string(dir.join(name)).unwrap();
+            assert!(text.lines().any(|l| l.starts_with("permissions:")), "{name}");
+            for line in text.lines().map(str::trim) {
+                let Some(used) = line.trim_start_matches("- ").strip_prefix("uses: ") else { continue };
+                let (action, pin) = used.split_once('@').unwrap_or((used, ""));
+                let pin = pin.split_whitespace().next().unwrap_or_default();
+                let ours = action.starts_with("./") || action.starts_with("wittywilla/WittyModule");
+                assert!(ours || (pin.len() == 40 && pin.bytes().all(|b| b.is_ascii_hexdigit())), "{name}: {used}");
+            }
+        }
     }
 }

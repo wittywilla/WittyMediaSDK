@@ -348,3 +348,65 @@ async fn it_stops_when_the_host_is_gone_and_finishes_what_it_was_doing() {
     tokio::time::timeout(Duration::from_secs(5), r.done).await.unwrap().unwrap().unwrap();
     assert_eq!(stopped.load(Ordering::SeqCst), 1);
 }
+
+#[tokio::test]
+async fn every_lifecycle_call_reaches_its_handler_and_start_runs_once_first() {
+    use witty::module::{Install, Uninstall, Upgrade};
+    let seen = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let note = |what: &str| {
+        let (seen, what) = (seen.clone(), what.to_owned());
+        move || seen.lock().unwrap().push(what.clone())
+    };
+    let (start_, stop, enable, disable) = (note("start"), note("stop"), note("enable"), note("disable"));
+    let (install, upgrade, uninstall) = (seen.clone(), seen.clone(), seen.clone());
+    let m = Module::new()
+        .start(move |_| {
+            start_();
+            async { Ok(()) }
+        })
+        .stop(move |_| {
+            stop();
+            async { Ok(()) }
+        })
+        .enable(move |_| {
+            enable();
+            async { Ok(()) }
+        })
+        .disable(move |_| {
+            disable();
+            async { Ok(()) }
+        })
+        .install(move |_, a: Install| {
+            install.lock().unwrap().push(format!("install {}", a.version));
+            async { Ok(()) }
+        })
+        .upgrade(move |_, a: Upgrade| {
+            upgrade.lock().unwrap().push(format!("upgrade {} {}", a.from, a.to));
+            async { Ok(()) }
+        })
+        .uninstall(move |_, a: Uninstall| {
+            uninstall.lock().unwrap().push(format!("uninstall {}", a.remove_data));
+            async { Err(Problem::new(409, "WM4009", "Not now", "a disc is being read")) }
+        });
+    let mut r = start(m, Duration::from_secs(900)).await;
+    r.client.ready().await.unwrap();
+    r.client.lifecycle_install(&Install { version: "1.0.0".into() }).await.unwrap();
+    r.client.lifecycle_upgrade(&Upgrade { from: "1.0.0".into(), to: "1.1.0".into() }).await.unwrap();
+    r.client.lifecycle_enable().await.unwrap();
+    r.client.lifecycle_disable().await.unwrap();
+    let refused = r.client.lifecycle_uninstall(&Uninstall { remove_data: true }).await.unwrap_err();
+    assert_eq!((refused.status, refused.code.as_str()), (409, "WM4009"), "an error keeps its code");
+    r.end.take();
+    r.done.await.unwrap().unwrap();
+    let all = seen.lock().unwrap().clone();
+    assert_eq!(all, ["start", "install 1.0.0", "upgrade 1.0.0 1.1.0", "enable", "disable", "uninstall true", "stop"]);
+}
+
+/// Without the host's variables there is nothing to serve: it says so and exits, as a program that
+/// was run by hand does.
+#[tokio::test]
+async fn a_module_run_by_hand_exits_with_a_usage_code() {
+    assert!(std::env::var_os("WITTY_HOST_SOCKET").is_none());
+    let code = Module::new().run().await;
+    assert_eq!(format!("{code:?}"), format!("{:?}", std::process::ExitCode::from(2)));
+}

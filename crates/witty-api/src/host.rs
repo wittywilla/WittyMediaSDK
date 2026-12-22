@@ -2384,6 +2384,9 @@ pub enum DiagnoseCheckStatus {
     #[default]
     #[serde(rename = "ok")]
     Ok,
+    /// `info`
+    #[serde(rename = "info")]
+    Info,
     /// `warn`
     #[serde(rename = "warn")]
     Warn,

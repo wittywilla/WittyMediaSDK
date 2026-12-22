@@ -1156,6 +1156,27 @@
           },
           "device": {
             "$ref": "#/components/schemas/Device"
+          },
+          "kind": {
+            "enum": [
+              "adult",
+              "kids",
+              "guest"
+            ],
+            "description": "What kind of profile asks. Left out without a person."
+          },
+          "confirmed": {
+            "type": "boolean",
+            "description": "The person gave their password with this request, and it was right: a route that says x-witty-confirm."
+          },
+          "away": {
+            "type": "boolean",
+            "description": "The request came from outside the server's own network."
+          },
+          "signIn": {
+            "type": "string",
+            "maxLength": 128,
+            "description": "A name for the sign-in the request came with, the same until the person signs out. It isn't the session's token and opens nothing."
           }
         },
         "additionalProperties": false,

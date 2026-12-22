@@ -24,6 +24,7 @@ impl HostApi for Host {
         match id.as_str() {
             "slow" => tokio::time::sleep(Duration::from_secs(5)).await,
             "none" => return Err(Problem::new(404, "WM1", "No such item", id).fix("Look again.")),
+            "huge" => return Ok(host::Item { id, title: "x".repeat(rt::MAX_BODY), ..Default::default() }),
             _ => {}
         }
         Ok(host::Item { id, title: who, ..Default::default() })
@@ -147,4 +148,22 @@ fn addresses_that_are_too_long_are_refused() {
     let rt = tokio::runtime::Runtime::new().unwrap();
     let _in = rt.enter();
     assert!(socket::Listener::bind(&long).unwrap_err().to_string().contains("may be at most"));
+}
+
+#[tokio::test]
+async fn an_answer_over_the_size_cap_is_refused() {
+    let (_dir, http) = serve();
+    let c = HostClient(Caller::new(http, rt::bearer("me").unwrap()));
+    assert!(c.get_item("huge", &Default::default()).await.is_err());
+    c.get_item("small", &Default::default()).await.unwrap();
+}
+
+#[test]
+fn what_is_not_there_is_left_out_times_are_text_and_too_deep_is_refused() {
+    let item = serde_json::to_value(host::Item::default()).unwrap();
+    assert!(item.as_object().unwrap().values().all(|v| !v.is_null()), "{item}");
+    let t: witty_api::Timestamp = "2026-12-22T10:00:00Z".parse().unwrap();
+    assert_eq!(serde_json::to_value(t).unwrap(), "2026-12-22T10:00:00Z");
+    let deep = format!("{}{}", "[".repeat(5000), "]".repeat(5000));
+    assert!(serde_json::from_str::<serde_json::Value>(&deep).is_err());
 }

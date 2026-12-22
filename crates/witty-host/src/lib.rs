@@ -47,7 +47,7 @@ use std::{
 use tokio::task::JoinHandle;
 use witty_api::{
     Operation, Problem, host as api,
-    module::{self, Person, RequestContext},
+    module::{self, Person, RequestContext, RequestContextKind},
     socket,
 };
 use witty_diag::Code;
@@ -685,6 +685,9 @@ impl Options {
     }
 }
 
+/// The password everyone on a WittyHost has, for a route that says `x-witty-confirm`.
+pub const PASSWORD: &str = "witty";
+
 /// The people every WittyHost has, unless [`Options::people`] says others: Alex the administrator,
 /// Sam under 13 and Robin under 16, with no games. Their ids are `"1"`, `"2"` and `"3"`.
 pub fn people() -> [Person; 3] {
@@ -1021,6 +1024,10 @@ impl WittyHost {
             deadline: Some(Timestamp::now() + within),
             locale: Some("en".into()),
             device: person.and(self.0.o.device.clone()),
+            kind: person.map(|p| if p.limited { RequestContextKind::Kids } else { RequestContextKind::Adult }),
+            confirmed: None,
+            away: person.map(|_| self.state().away),
+            sign_in: person.map(|p| format!("signin-{}", p.id)),
         };
         let token = person.map(|p| {
             let mut capabilities = granted(&self.0.o, process);
@@ -1108,6 +1115,12 @@ impl WittyHost {
         let ticket = r.uri().query().into_iter().flat_map(|q| q.split('&')).find_map(|p| p.strip_prefix("ticket=")).map(str::to_owned);
         let given = ticket.as_deref().and_then(|t| self.check_ticket(t, r.uri().path()).ok());
         let op = routes.allow(r.method().as_str(), r.uri().path(), person, |_| given.is_some())?;
+        // The password a route with x-witty-confirm takes. Only the answer reaches the module.
+        let given_password = r.headers().get(routes::CONFIRM_PASSWORD).map(|v| v.to_str().ok() == Some(PASSWORD));
+        if routes::confirms(op) && given_password == Some(false) {
+            return Err(Problem::new(403, "WM2011", "That password isn't right", "give the password of the account that is signed in"));
+        }
+        let confirmed = routes::confirms(op) && given_password == Some(true);
         let r = routes::limit(op, r)?;
         // A ticket made for a person acts for them, when nobody signed in.
         let person = person.cloned().or_else(|| given.flatten());
@@ -1117,7 +1130,10 @@ impl WittyHost {
             n => n,
         };
         let p = self.process(name)?;
-        routes::forward(p.acquire().await?, &self.asked(person.as_ref(), name, Duration::from_secs(30)), r).await
+        let lease = p.acquire().await?;
+        let mut asked = self.asked(person.as_ref(), name, routes::timeout(op).unwrap_or(Duration::from_secs(30)));
+        asked.context.confirmed = confirmed.then_some(true);
+        routes::forward(lease, &asked, r).await
     }
 
     /// Saves what one of the module's GET routes answers to a file, as an app does for the view
@@ -1337,6 +1353,12 @@ impl WittyHost {
         if (before == 0) != (n == 0) {
             self.send(api::events::ACTIVITY_CHANGED, json!({"playing": n}));
         }
+    }
+
+    /// Says whether the requests that follow come from outside the home network, as a module sees
+    /// in `cx.away()`.
+    pub fn set_away(&self, away: bool) {
+        self.state().away = away;
     }
 
     /// The wakes the module has set, by key.

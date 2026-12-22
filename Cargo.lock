@@ -2861,6 +2861,7 @@ dependencies = [
  "witty-hostkit",
  "witty-manifest",
  "witty-schemas",
+ "witty-screens",
  "witty-screens-kit",
  "zip",
 ]

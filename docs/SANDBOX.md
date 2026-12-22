@@ -19,7 +19,7 @@ A launcher limits itself and then becomes the module's program, so children inhe
 | Limits | cgroups v2 | rlimits and a watchdog | Job object limits | Resource limits only, for an ordinary account; a jail when run as root |
 | Devices | Only the device nodes granted | IOKit rules for the granted classes | Device interface ACLs | None |
 
-FreeBSD has no filesystem, network or program box, so it is one of the systems where a server refuses modules from other publishers ([SPEC section 22](SPEC.md#22-overrides)).
+FreeBSD has no filesystem, network or program box, so it is one of the systems where a server refuses modules from other publishers ([SPEC](SPEC.md#what-a-server-may-override)).
 
 **Hostname allowlisting** can't be done by an OS sandbox, which sees addresses. The egress proxy is how `network.hosts` is enforced on every system, not only shown. SDKs set the proxy for their HTTP clients; the sandbox makes the proxy the only route out.
 

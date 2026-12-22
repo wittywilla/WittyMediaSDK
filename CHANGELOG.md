@@ -5,6 +5,11 @@ What changed in WittyModule, newest first. What changed before it had a reposito
 
 ## 0.10.0-alpha (not released)
 
+- **What a route says about itself is kept:** `x-witty-timeout` and `x-witty-max-answer` end a route that takes too long or answers too much, `x-witty-csp: sandboxed-page` sandboxes a ticket page, and `x-witty-confirm` asks for the person's password, which the module never sees. `cx` says what kind of profile asks, whether it is away from home, whether it gave its password and which sign-in it is.
+- **A catalogue entry says what a version adds:** its pages and menu entries, views, settings, data, shared features and the libraries it scans. Adding an older version no longer puts old words back on a module.
+- **The tool:** `witty check` and `pack` take several module folders, `pack --out` says where packages go and `--all` leaves out a system a helper has no program for, `sign` takes `.witty/release.key` of your home folder, and `witty workflows` also writes Dependabot's settings and a README section, brings a view's `witty.js` up to date and takes `--tool`.
+- **Manifest:** a setup step may say what it saves and show before another, a settings page may be for administrators or open a page of the module, a manifest is at most 256 KB, and a description at most 8000 characters. A module whose screens have data sources and no process is refused.
+- [docs/SPEC.md](docs/SPEC.md) is the specification of module API 7.
 - **The reader kit is about the book only**, for every format a module opens: `comic`, `epub` or `pdf` by what the book is made of, `failure` when it can't be read, the book's `language`, and a place that is saved a moment after the last turn. `witty.reader.annotations`, `settings` and `define` are gone from the bridge: they are the module's routes.
 - **Seven additions module ports asked for:**
   - `programs` names the module's own programs: one of its processes, a cargo binary or `build` entry, or a file under `bundled/<os>-<arch>/`. witty builds and packs them, and `listTools` says where each is.

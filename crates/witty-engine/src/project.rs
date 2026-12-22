@@ -65,13 +65,19 @@ impl Project {
         self.dir.join(".witty")
     }
 
-    /// The commands on its screens that call an operation its routes don't have.
+    /// The commands on its screens that call an operation its routes don't have, and data sources
+    /// that nothing runs.
     fn calls(&self) -> Vec<Diagnostic> {
         let Some(unknown) = crate::explain("WM1007") else { return Vec::new() };
         let mut found = Vec::new();
         for file in self.screens() {
             let (Some(f), _) = witty_screens_kit::open(&self.dir, &file) else { continue };
             let witty_screens_kit::Content::Module(mut ui) = f.content else { continue };
+            // A data source is answered by a process of the module.
+            if let (false, true, Some(idle)) = (ui.sources.is_empty(), self.manifest.processes.is_empty(), crate::explain("WM1009")) {
+                let why = "the screens have data sources of the module's own, and it has no process to answer them";
+                found.push(Diagnostic::new(idle, why).at(&file, "/sources").locate(&f.text));
+            }
             let op = |id: &str| self.routes.iter().flat_map(|d| &d.ops).find(|o| o.id == id).map(|o| (o.method.clone(), o.path.clone()));
             for i in ui.resolve(op) {
                 let why = format!("no route has the operationId {:?}", ui.commands[i].call);

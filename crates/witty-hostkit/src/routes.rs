@@ -8,6 +8,7 @@ use axum::{
     body::Body,
     http::{HeaderMap, HeaderName, Request, Response, header},
 };
+use std::time::Duration;
 use witty_api::{Problem, module::Person};
 use witty_doc::{Doc, Op};
 
@@ -109,8 +110,15 @@ const OURS: [HeaderName; 9] = [
     header::HOST,
 ];
 
+/// The headers a person's password comes in, for a route that says `x-witty-confirm`. The host
+/// checks them and drops them: a module never sees a password.
+pub const CONFIRM_PASSWORD: &str = "x-wms-confirm-password";
+/// The two-factor code that goes with [`CONFIRM_PASSWORD`].
+pub const CONFIRM_CODE: &str = "x-wms-confirm-code";
+
 fn clean(h: &mut HeaderMap) {
-    let own: Vec<HeaderName> = h.keys().filter(|k| k.as_str().starts_with("witty-") || k.as_str().starts_with("proxy-")).cloned().collect();
+    let ours = ["witty-", "proxy-", "x-wms-confirm-"];
+    let own: Vec<HeaderName> = h.keys().filter(|k| ours.iter().any(|p| k.as_str().starts_with(p))).cloned().collect();
     for k in OURS.iter().chain(&own) {
         h.remove(k);
     }
@@ -131,7 +139,9 @@ pub fn max_body(op: &Op) -> u64 {
 /// once; one that goes on past it is cut off, so the module's read fails. The body is not read
 /// here: it goes on as a stream. A route that says `x-witty-body: stream` takes any length, so its
 /// body goes on as it is.
-pub fn limit(op: &Op, r: Request<Body>) -> Result<Request<Body>, Problem> {
+pub fn limit(op: &Op, mut r: Request<Body>) -> Result<Request<Body>, Problem> {
+    // What the route says about its answer goes with the request to [`forward`].
+    r.extensions_mut().insert(Said::of(op));
     if op.stream_body {
         return Ok(r);
     }
@@ -145,24 +155,83 @@ pub fn limit(op: &Op, r: Request<Body>) -> Result<Request<Body>, Problem> {
     Ok(Request::from_parts(parts, Body::new(http_body_util::Limited::new(body, usize::try_from(max).unwrap_or(usize::MAX)))))
 }
 
+/// Whether a route asks for the person's password with the request (`x-witty-confirm`). The host
+/// checks it, refuses a wrong one, and tells the module only that it was right.
+pub fn confirms(op: &Op) -> bool {
+    op.ext.get("x-witty-confirm").is_some_and(|v| *v == true)
+}
+
+/// The most time a route may take, from `x-witty-timeout`.
+pub fn timeout(op: &Op) -> Option<Duration> {
+    op.ext.get("x-witty-timeout").and_then(|v| v.as_str()).and_then(witty_manifest::duration)
+}
+
+/// The most bytes a route may answer, from `x-witty-max-answer`.
+pub fn max_answer(op: &Op) -> Option<u64> {
+    op.ext.get("x-witty-max-answer").and_then(|v| v.as_str()).and_then(witty_manifest::size)
+}
+
+/// What a route says about its answer.
+#[derive(Debug, Clone, Copy, Default)]
+struct Said {
+    time: Option<Duration>,
+    most: Option<u64>,
+    sandbox: bool,
+}
+
+impl Said {
+    fn of(op: &Op) -> Self {
+        let sandbox = op.ext.get("x-witty-csp").is_some_and(|v| v == "sandboxed-page");
+        Self { time: timeout(op), most: max_answer(op), sandbox }
+    }
+}
+
+fn too_slow(time: Duration) -> Problem {
+    Problem::new(504, "WM5013", "A route took longer than it may", format!("it may take {time:?}"))
+}
+
+fn too_long(most: u64) -> Problem {
+    Problem::new(502, "WM5014", "A route answered more than it may", format!("it may answer {most} bytes"))
+}
+
 /// Passes a request on to the module's route at the same path, and its answer back as it comes.
 /// The process stays up until the answer has been read.
 pub async fn forward(lease: Lease, asked: &Asked, mut r: Request<Body>) -> Result<Response<Body>, Problem> {
     clean(r.headers_mut());
     r.headers_mut().extend(lease.headers(asked)?);
+    let said = r.extensions_mut().remove::<Said>().unwrap_or_default();
     let target = r.uri().path_and_query().map_or("/", |p| p.as_str());
     *r.uri_mut() = format!("http://witty/http{target}").parse().map_err(|_| Problem::mismatch("the address can't be read"))?;
     *r.version_mut() = axum::http::Version::HTTP_11;
-    let mut a = lease.http().send(r).await?;
+    let until = said.time.map(|t| tokio::time::Instant::now() + t);
+    let mut a = match said.time {
+        Some(t) => tokio::time::timeout(t, lease.http().send(r)).await.map_err(|_| too_slow(t))??,
+        None => lease.http().send(r).await?,
+    };
     clean(a.headers_mut());
     a.headers_mut().insert(header::X_CONTENT_TYPE_OPTIONS, header::HeaderValue::from_static("nosniff"));
+    if said.sandbox {
+        a.headers_mut().append(header::CONTENT_SECURITY_POLICY, header::HeaderValue::from_static("sandbox allow-scripts allow-forms"));
+    }
     let (parts, body) = a.into_parts();
-    Ok(Response::from_parts(parts, Body::new(Held { body, _lease: lease })))
+    let mut body = Body::new(body);
+    if let Some(most) = said.most {
+        let length = parts.headers.get(header::CONTENT_LENGTH).and_then(|v| v.to_str().ok()).and_then(|v| v.parse::<u64>().ok());
+        if length.is_some_and(|n| n > most) {
+            return Err(too_long(most));
+        }
+        // One that doesn't say its length is cut off where it goes past.
+        body = Body::new(http_body_util::Limited::new(body, usize::try_from(most).unwrap_or(usize::MAX)));
+    }
+    let ends = until.map(|at| Box::pin(tokio::time::sleep_until(at)));
+    Ok(Response::from_parts(parts, Body::new(Held { body, ends, _lease: lease })))
 }
 
 /// A body that keeps its process from being stopped.
 struct Held {
     body: Body,
+    /// When a route with a time limit has to be done.
+    ends: Option<std::pin::Pin<Box<tokio::time::Sleep>>>,
     _lease: Lease,
 }
 
@@ -174,6 +243,9 @@ impl axum::body::HttpBody for Held {
         mut self: std::pin::Pin<&mut Self>,
         cx: &mut std::task::Context<'_>,
     ) -> std::task::Poll<Option<Result<http_body::Frame<Self::Data>, Self::Error>>> {
+        if self.ends.as_mut().is_some_and(|s| std::future::Future::poll(s.as_mut(), cx).is_ready()) {
+            return std::task::Poll::Ready(Some(Err(axum::Error::new("the route took longer than it may"))));
+        }
         std::pin::Pin::new(&mut self.body).poll_frame(cx)
     }
     fn is_end_stream(&self) -> bool {

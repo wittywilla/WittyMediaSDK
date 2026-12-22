@@ -149,6 +149,10 @@ pub struct State {
     /// not the busyness of a server.
     #[serde(skip)]
     pub playing: u32,
+    /// Whether requests count as coming from outside the home network
+    /// ([`WittyHost::set_away`](crate::WittyHost::set_away)).
+    #[serde(skip)]
+    pub away: bool,
     /// Whether the owner agreed to download logos, from [`Options::logo_consent`](crate::Options::logo_consent).
     #[serde(skip)]
     pub logo_consent: bool,
