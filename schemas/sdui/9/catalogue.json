@@ -260,7 +260,11 @@
         "title": {"description": "A good title for a section that uses it.", "type": "string"},
         "example": {"description": "The source written out."},
         "module": {"description": "The module that answers it.", "type": "string"},
-        "topShelf": {"description": "Whether a module offers it for the tvOS Top Shelf.", "type": "boolean"}
+        "topShelf": {"description": "Whether a module offers it for the tvOS Top Shelf.", "type": "boolean"},
+        "parental": {
+          "description": "In a module's file: the switch of its `declares.parental` that guards this. A host leaves it out while the switch is off for the person.",
+          "type": "string"
+        }
       },
       "additionalProperties": false,
       "required": ["type", "label", "yields", "cardStyle"]
@@ -337,6 +341,10 @@
         "pending": {
           "description": "The server doesn't carry it out yet: the shape is agreed, and posting it answers 501 until it does.",
           "type": "boolean"
+        },
+        "parental": {
+          "description": "In a module's file: the switch of its `declares.parental` that guards this. A host leaves it out while the switch is off for the person.",
+          "type": "string"
         }
       },
       "additionalProperties": false,
@@ -939,6 +947,10 @@
         "frame": {
           "description": "app (the usual) or fullscreen: drawn without the app's bars, which are the menu, the status bar and the dock.",
           "type": "string"
+        },
+        "parental": {
+          "description": "In a module's file: the switch of its `declares.parental` that guards this. A host leaves it out while the switch is off for the person.",
+          "type": "string"
         }
       },
       "additionalProperties": false,
@@ -1347,6 +1359,10 @@
           "description": "Kinds of library (such as games) that get no entries of their own while this entry is shown: they are reached through it.",
           "type": "array",
           "items": {"type": "string"}
+        },
+        "parental": {
+          "description": "In a module's file: the switch of its `declares.parental` that guards this. A host leaves it out while the switch is off for the person.",
+          "type": "string"
         }
       },
       "additionalProperties": false,

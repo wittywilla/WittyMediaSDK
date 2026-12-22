@@ -586,6 +586,24 @@ What to do: Make the setting {"type": "string", "format": "uri"} for the server,
 
 What to do: Name a tag that says the version, such as :1.4.2, or the image's digest (@sha256:...).
 
+## WM1095
+
+**Unknown parental switch.** A parental in witty.json or the screens file, or an x-witty-parental on a route, names no switch of declares.parental. Nobody could turn it off, so a host treats it as off for everyone and the part is never shown.
+
+What to do: Use the id of a switch in declares.parental, add the switch there, or take the field out.
+
+## WM1096
+
+**A switch that guards nothing.** declares.parental has a switch that no parental or x-witty-parental names, so a host hides and refuses nothing when it is off. Only the module's own checks, if it has any, act on it.
+
+What to do: Put parental on what the switch is for, or take the switch out. A switch the module only checks itself may stay.
+
+## WM1097
+
+**Guarded in one place, open in another.** A source, command or route is used only by parts a parental switch guards, and isn't guarded itself. It can still be asked for by itself while the switch is off.
+
+What to do: Give the source or command parental, or the route x-witty-parental, with the same switch.
+
 ## WM2001
 
 **Not signed in to the host.** A call came without a token this host made, or with one that has run out or was taken back. Nothing is answered without one.
@@ -651,6 +669,12 @@ What to do: Write a name the list allows, or list the name in the permission's b
 **That password isn't right.** A route that says x-witty-confirm asks for the person's password with the request, and the one given is wrong. The module isn't called.
 
 What to do: Give the password of the account that is signed in.
+
+## WM2012
+
+**Turned off for this profile.** A parental switch of the module's (declares.parental) is off for the person, and the route or socket is one the switch guards (x-witty-parental). The module isn't asked.
+
+What to do: Turn the switch on in the profile's limits, or don't offer the person what calls this: everything guarded is already left out of the lists.
 
 ## WM3000
 
