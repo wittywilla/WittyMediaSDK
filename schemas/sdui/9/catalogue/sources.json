@@ -1559,8 +1559,13 @@
           {
             "value": "year",
             "label": "Year"
+          },
+          {
+            "value": "plays",
+            "label": "Most played"
           }
-        ]
+        ],
+        "help": "Last played and Most played hold only the albums the person has listened to."
       },
       {
         "name": "artist",
@@ -1574,6 +1579,19 @@
         "type": "string",
         "label": "Genre",
         "maxLength": 100
+      },
+      {
+        "name": "desc",
+        "type": "bool",
+        "label": "Reverse the order",
+        "default": false
+      },
+      {
+        "name": "filterable",
+        "type": "bool",
+        "label": "Follows the page's filters",
+        "help": "The page's FilterBar and query parameters narrow and sort this source.",
+        "default": false
       },
       {
         "name": "limit",
@@ -1612,6 +1630,35 @@
         "required": true
       },
       {
+        "name": "sort",
+        "type": "enum",
+        "label": "Order",
+        "default": "title",
+        "options": [
+          {
+            "value": "title",
+            "label": "Name"
+          },
+          {
+            "value": "albums",
+            "label": "Most albums"
+          }
+        ]
+      },
+      {
+        "name": "desc",
+        "type": "bool",
+        "label": "Reverse the order",
+        "default": false
+      },
+      {
+        "name": "filterable",
+        "type": "bool",
+        "label": "Follows the page's filters",
+        "help": "The page's FilterBar and query parameters narrow and sort this source.",
+        "default": false
+      },
+      {
         "name": "limit",
         "type": "int",
         "label": "Most items",
@@ -1630,6 +1677,122 @@
     "example": {
       "type": "artists",
       "library": "$library"
+    }
+  },
+  {
+    "type": "songs",
+    "label": "Songs",
+    "description": "A music library's songs: every one, the ones the person liked, or what they play most or played lately. Pressing one plays it.",
+    "icon": "music",
+    "category": "music",
+    "params": [
+      {
+        "name": "library",
+        "type": "library",
+        "label": "Library",
+        "help": "One library; leave empty for every library the profile can open. $library on a library page, $each in a row repeated over libraries.",
+        "required": true
+      },
+      {
+        "name": "view",
+        "type": "enum",
+        "label": "Which songs",
+        "default": "all",
+        "help": "Most played, Played lately and Newest keep an order of their own.",
+        "options": [
+          {
+            "value": "all",
+            "label": "All songs"
+          },
+          {
+            "value": "liked",
+            "label": "Liked"
+          },
+          {
+            "value": "played",
+            "label": "Most played"
+          },
+          {
+            "value": "recent",
+            "label": "Played lately"
+          },
+          {
+            "value": "newest",
+            "label": "Newest"
+          }
+        ]
+      },
+      {
+        "name": "sort",
+        "type": "enum",
+        "label": "Order",
+        "default": "added",
+        "options": [
+          {
+            "value": "added",
+            "label": "Date added"
+          },
+          {
+            "value": "title",
+            "label": "Title"
+          },
+          {
+            "value": "artist",
+            "label": "Artist"
+          },
+          {
+            "value": "album",
+            "label": "Album"
+          },
+          {
+            "value": "year",
+            "label": "Year"
+          },
+          {
+            "value": "length",
+            "label": "Length"
+          }
+        ]
+      },
+      {
+        "name": "desc",
+        "type": "bool",
+        "label": "Reverse the order",
+        "default": false
+      },
+      {
+        "name": "genre",
+        "type": "string",
+        "label": "Genre",
+        "maxLength": 100
+      },
+      {
+        "name": "filterable",
+        "type": "bool",
+        "label": "Follows the page's filters",
+        "help": "The page's FilterBar and query parameters narrow and sort this source.",
+        "default": false
+      },
+      {
+        "name": "limit",
+        "type": "int",
+        "label": "Most items",
+        "help": "How many items it gives in all. 0 has no limit of its own; the device still pages it.",
+        "min": 0,
+        "max": 500
+      }
+    ],
+    "yields": [
+      "track"
+    ],
+    "cardStyle": "square",
+    "paged": true,
+    "seeAll": "/library/{library}?tab=songs",
+    "title": "Songs",
+    "example": {
+      "type": "songs",
+      "library": "$library",
+      "view": "liked"
     }
   },
   {
@@ -2440,7 +2603,7 @@
   {
     "type": "libraryScan",
     "label": "A library's scan",
-    "description": "Administrators: one library (item) as it is being scanned, if it is (a row saying how far: \"Scanning: 12,400 of 16,780 files\", or a full rescan, or when it was last scanned), then a row for each way to scan it: Scan for changes (library.scan) and Full rescan (library.rescan, asking first). Empty for anyone else.",
+    "description": "Administrators: one library (item) as it is being scanned, if it is (a row saying how far: \"Scanning: 12,400 of 16,780 files\", or a full rescan, or when it was last scanned), then a row for each way to scan it: Scan for changes (library.scan) and Full rescan (library.rescan, asking first). The last row opens the library's categories (/manage/categories/{item}). Empty for anyone else.",
     "icon": "library",
     "category": "context",
     "params": [
@@ -2464,6 +2627,216 @@
     "example": {
       "type": "libraryScan",
       "item": "$item"
+    }
+  },
+  {
+    "type": "interface",
+    "label": "Your choices",
+    "description": "What the profile chose about how the app looks on every device of its own (moving posters, moving backgrounds, the key legend, legal notices), each a control that runs interface.save as soon as it changes.",
+    "icon": "settings",
+    "category": "personal",
+    "yields": [
+      "view"
+    ],
+    "cardStyle": "tile",
+    "pageKinds": [
+      "custom"
+    ],
+    "paged": false,
+    "title": "Your choices",
+    "example": {
+      "type": "interface"
+    }
+  },
+  {
+    "type": "libraryCategories",
+    "label": "A library's categories",
+    "description": "Administrators: the categories of one library (item) in their order, the hidden ones too, with how many titles each holds and what is folded into it. A row opens the category's own choices (/manage/category/{item}?name=, as a layer). Empty for anyone else.",
+    "icon": "filter",
+    "category": "context",
+    "params": [
+      {
+        "name": "item",
+        "type": "ref",
+        "label": "Library",
+        "help": "$item: the library's ID.",
+        "required": true
+      }
+    ],
+    "yields": [
+      "view"
+    ],
+    "cardStyle": "tile",
+    "pageKinds": [
+      "custom"
+    ],
+    "paged": false,
+    "title": "Categories",
+    "example": {
+      "type": "libraryCategories",
+      "item": "$item"
+    }
+  },
+  {
+    "type": "categoryFields",
+    "label": "A category's choices",
+    "description": "Administrators: one category's name, place, whether it is hidden and which category it is folded into, as controls for a Form whose command is category.save.",
+    "icon": "filter",
+    "category": "context",
+    "params": [
+      {
+        "name": "item",
+        "type": "ref",
+        "label": "Library",
+        "help": "$item: the library's ID.",
+        "required": true
+      },
+      {
+        "name": "name",
+        "type": "string",
+        "label": "Category",
+        "help": "$name: what changes name the category by.",
+        "maxLength": 120,
+        "required": true
+      }
+    ],
+    "yields": [
+      "view"
+    ],
+    "cardStyle": "tile",
+    "pageKinds": [
+      "custom"
+    ],
+    "paged": false,
+    "title": "Category",
+    "example": {
+      "type": "categoryFields",
+      "item": "$item",
+      "name": "$name"
+    }
+  },
+  {
+    "type": "categoryParts",
+    "label": "What is folded into a category",
+    "description": "Administrators: a row for each category folded into this one, which takes it out again (category.save).",
+    "icon": "filter",
+    "category": "context",
+    "params": [
+      {
+        "name": "item",
+        "type": "ref",
+        "label": "Library",
+        "help": "$item: the library's ID.",
+        "required": true
+      },
+      {
+        "name": "name",
+        "type": "string",
+        "label": "Category",
+        "help": "$name: what changes name the category by.",
+        "maxLength": 120,
+        "required": true
+      }
+    ],
+    "yields": [
+      "view"
+    ],
+    "cardStyle": "tile",
+    "pageKinds": [
+      "custom"
+    ],
+    "paged": false,
+    "title": "Folded into it",
+    "example": {
+      "type": "categoryParts",
+      "item": "$item",
+      "name": "$name"
+    }
+  },
+  {
+    "type": "categoryPictures",
+    "label": "Pictures for a category",
+    "description": "Administrators: the category's best scored titles with a picture. Pressing one makes it the category's picture (category.save).",
+    "icon": "filter",
+    "category": "context",
+    "params": [
+      {
+        "name": "item",
+        "type": "ref",
+        "label": "Library",
+        "help": "$item: the library's ID.",
+        "required": true
+      },
+      {
+        "name": "name",
+        "type": "string",
+        "label": "Category",
+        "help": "$name: what changes name the category by.",
+        "maxLength": 120,
+        "required": true
+      }
+    ],
+    "yields": [
+      "movie"
+    ],
+    "cardStyle": "landscape",
+    "pageKinds": [
+      "custom"
+    ],
+    "paged": false,
+    "title": "Picture",
+    "example": {
+      "type": "categoryPictures",
+      "item": "$item",
+      "name": "$name"
+    }
+  },
+  {
+    "type": "moduleChannels",
+    "label": "Which builds modules get",
+    "description": "Administrators: every installed module, with the version it is on, the channel it follows (its own choice or the one for all modules) and why a change is waiting, if one is. A row opens the module's own choice (/manage/channel/{item}, as a layer). Empty for anyone else.",
+    "icon": "refresh",
+    "category": "context",
+    "params": [],
+    "yields": [
+      "view"
+    ],
+    "cardStyle": "tile",
+    "pageKinds": [
+      "custom"
+    ],
+    "paged": false,
+    "title": "Modules",
+    "example": {
+      "type": "moduleChannels"
+    }
+  },
+  {
+    "type": "channelChoices",
+    "label": "The channels to choose from",
+    "description": "Administrators: the five channels, always all of them and in this order: nightly, testing, alpha, beta, stable. Each says its newest version or \"Nothing published yet\", whether it is a build in progress, and which one is chosen. With item, it is one module's choice, and comes with a row for following the choice for all modules; without, it is the choice for all modules. Choosing one is module.channel or modules.channel, and asks first, saying what is installed.",
+    "icon": "refresh",
+    "category": "context",
+    "params": [
+      {
+        "name": "item",
+        "type": "ref",
+        "label": "Module",
+        "help": "$item: the module's ID.",
+        "required": false
+      }
+    ],
+    "yields": [
+      "view"
+    ],
+    "cardStyle": "tile",
+    "pageKinds": [
+      "custom"
+    ],
+    "paged": false,
+    "title": "Channel",
+    "example": {
+      "type": "channelChoices"
     }
   },
   {

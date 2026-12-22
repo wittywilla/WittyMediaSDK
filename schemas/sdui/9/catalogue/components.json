@@ -2100,7 +2100,7 @@
         "name": "target",
         "type": "section",
         "label": "Filters",
-        "help": "The Grid this bar filters. Its source must be filterable. Left out (the search page), the bar filters the page's search by the page's own parameters: every filterable source on it follows them."
+        "help": "The Grid or List this bar filters. Its source must be filterable. Left out (the search page), the bar filters the page's search by the page's own parameters: every filterable source on it follows them."
       },
       {
         "name": "fields",
@@ -5378,7 +5378,7 @@
         "name": "target",
         "type": "section",
         "label": "Searches",
-        "help": "The Grid on this page it searches in place. Its source must be filterable. Left out, it opens the search page."
+        "help": "The Grid or List on this page it searches in place. Its source must be filterable. Left out, it opens the search page."
       },
       {
         "name": "debounceMs",
@@ -5868,6 +5868,12 @@
         "type": "ref",
         "label": "Item",
         "help": "The command's item, such as $item."
+      },
+      {
+        "name": "params",
+        "type": "object",
+        "label": "Command's values",
+        "help": "Values sent with every control's, each a text or a $variable."
       },
       {
         "name": "confirm",

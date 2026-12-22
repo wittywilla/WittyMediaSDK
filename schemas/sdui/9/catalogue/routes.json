@@ -173,6 +173,32 @@
     }
   },
   {
+    "pattern": "/manage/categories/{item}",
+    "page": "manage-categories",
+    "params": {
+      "item": "{item}"
+    }
+  },
+  {
+    "pattern": "/manage/category/{item}",
+    "page": "manage-category",
+    "params": {
+      "item": "{item}",
+      "name": "?name"
+    }
+  },
+  {
+    "pattern": "/manage/channels",
+    "page": "manage-channels"
+  },
+  {
+    "pattern": "/manage/channel/{item}",
+    "page": "manage-channel",
+    "params": {
+      "item": "{item}"
+    }
+  },
+  {
     "pattern": "/manage/matches",
     "page": "fix-matches"
   },
@@ -182,6 +208,10 @@
     "params": {
       "item": "{item}"
     }
+  },
+  {
+    "pattern": "/your-choices",
+    "page": "your-choices"
   },
   {
     "pattern": "/year",

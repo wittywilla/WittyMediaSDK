@@ -345,6 +345,22 @@
             "admin"
           ],
           "summary": "modules"
+        },
+        {
+          "id": "moduleChannels",
+          "key": "rowModuleChannels",
+          "title": "Module channels",
+          "icon": {
+            "android": "alt_route",
+            "apple": "arrow.triangle.branch",
+            "web": "RefreshCw"
+          },
+          "tint": "#7f46b8",
+          "sdui": true,
+          "path": "/manage/channels",
+          "when": [
+            "admin"
+          ]
         }
       ]
     },

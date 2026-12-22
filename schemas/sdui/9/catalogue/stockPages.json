@@ -316,6 +316,256 @@
     ]
   },
   {
+    "id": "manage-categories",
+    "kind": "custom",
+    "title": "Categories",
+    "icon": "filter",
+    "description": "Administrators: a library's categories, to rename, hide, fold together, picture and order. Opened at /manage/categories/{item}.",
+    "sections": [
+      {
+        "id": "not",
+        "component": "Notice",
+        "props": {
+          "text": "Only an administrator can manage this.",
+          "tone": "info"
+        },
+        "when": {
+          "admin": false
+        }
+      },
+      {
+        "id": "lead",
+        "component": "Text",
+        "props": {
+          "role": "caption",
+          "text": "Made from the genres of what's in this library. Spellings of the same genre are already put together. Changes here are for this library alone."
+        },
+        "when": {
+          "admin": true
+        }
+      },
+      {
+        "id": "list",
+        "component": "List",
+        "props": {
+          "empty": "message",
+          "emptyText": "There are no genres here yet. They come from matching titles."
+        },
+        "source": {
+          "item": "$item",
+          "type": "libraryCategories"
+        },
+        "when": {
+          "admin": true
+        }
+      },
+      {
+        "id": "reset",
+        "component": "Button",
+        "props": {
+          "confirm": "Forget every change to this library's categories?",
+          "icon": "history",
+          "item": "$item",
+          "label": "Start again",
+          "op": "categories.reset",
+          "variant": "ghost"
+        },
+        "when": {
+          "admin": true
+        }
+      }
+    ]
+  },
+  {
+    "id": "manage-category",
+    "kind": "custom",
+    "title": "Category",
+    "icon": "filter",
+    "description": "Administrators: one category of a library: its name, place, whether it shows, what it is folded into and its picture. Opened at /manage/category/{item}?name=.",
+    "sections": [
+      {
+        "id": "not",
+        "component": "Notice",
+        "props": {
+          "text": "Only an administrator can manage this.",
+          "tone": "info"
+        },
+        "when": {
+          "admin": false
+        }
+      },
+      {
+        "id": "edit",
+        "component": "Form",
+        "props": {
+          "item": "$item",
+          "op": "category.save",
+          "params": {
+            "category": "$name"
+          },
+          "submitLabel": "Save"
+        },
+        "when": {
+          "admin": true
+        },
+        "children": [
+          {
+            "id": "fields",
+            "component": "List",
+            "source": {
+              "item": "$item",
+              "name": "$name",
+              "type": "categoryFields"
+            }
+          }
+        ]
+      },
+      {
+        "id": "parts",
+        "component": "List",
+        "props": {
+          "title": "Folded into it"
+        },
+        "source": {
+          "item": "$item",
+          "name": "$name",
+          "type": "categoryParts"
+        },
+        "when": {
+          "admin": true
+        }
+      },
+      {
+        "id": "pictures",
+        "component": "Grid",
+        "props": {
+          "cardStyle": "landscape",
+          "title": "Its picture"
+        },
+        "source": {
+          "item": "$item",
+          "name": "$name",
+          "type": "categoryPictures"
+        },
+        "when": {
+          "admin": true
+        }
+      }
+    ]
+  },
+  {
+    "id": "manage-channels",
+    "kind": "custom",
+    "title": "Module channels",
+    "icon": "refresh",
+    "description": "Administrators: which builds modules get: one channel for all of them, and each module's own. Opened at /manage/channels.",
+    "sections": [
+      {
+        "id": "not",
+        "component": "Notice",
+        "props": {
+          "text": "Only an administrator can manage this.",
+          "tone": "info"
+        },
+        "when": {
+          "admin": false
+        }
+      },
+      {
+        "id": "lead",
+        "component": "Text",
+        "props": {
+          "role": "caption",
+          "text": "A channel decides which builds a module is offered, from the newest work to what has been tested longest."
+        },
+        "when": {
+          "admin": true
+        }
+      },
+      {
+        "id": "steady",
+        "component": "Notice",
+        "props": {
+          "text": "Nightly and testing builds are made while work is going on. They can break, and a module's data may not open in a steadier build afterwards.",
+          "tone": "warning"
+        },
+        "when": {
+          "admin": true
+        }
+      },
+      {
+        "id": "all",
+        "component": "List",
+        "props": {
+          "title": "All modules"
+        },
+        "source": {
+          "type": "channelChoices"
+        },
+        "when": {
+          "admin": true
+        }
+      },
+      {
+        "id": "each",
+        "component": "List",
+        "props": {
+          "title": "Each module",
+          "empty": "message",
+          "emptyText": "No modules are installed yet."
+        },
+        "source": {
+          "type": "moduleChannels"
+        },
+        "when": {
+          "admin": true
+        }
+      }
+    ]
+  },
+  {
+    "id": "manage-channel",
+    "kind": "custom",
+    "title": "Module channel",
+    "icon": "refresh",
+    "description": "Administrators: which builds one module gets, or that it follows the choice for all modules. Opened at /manage/channel/{item}.",
+    "sections": [
+      {
+        "id": "not",
+        "component": "Notice",
+        "props": {
+          "text": "Only an administrator can manage this.",
+          "tone": "info"
+        },
+        "when": {
+          "admin": false
+        }
+      },
+      {
+        "id": "steady",
+        "component": "Notice",
+        "props": {
+          "text": "Nightly and testing builds are made while work is going on. They can break, and a module's data may not open in a steadier build afterwards.",
+          "tone": "warning"
+        },
+        "when": {
+          "admin": true
+        }
+      },
+      {
+        "id": "choices",
+        "component": "List",
+        "source": {
+          "type": "channelChoices",
+          "item": "$item"
+        },
+        "when": {
+          "admin": true
+        }
+      }
+    ]
+  },
+  {
     "id": "fix-matches",
     "kind": "custom",
     "title": "Fix matches",
@@ -726,6 +976,22 @@
     "description": "studio: everything from it, opened at /studio/{name}.",
     "sections": [
       {
+        "id": "filters",
+        "component": "FilterBar",
+        "props": {
+          "fields": [],
+          "showCount": false,
+          "sorts": [
+            "title",
+            "released",
+            "added",
+            "rating",
+            "quality"
+          ],
+          "target": "all"
+        }
+      },
+      {
         "id": "all",
         "component": "Grid",
         "props": {
@@ -735,7 +1001,8 @@
         },
         "source": {
           "studio": "$name",
-          "type": "browse"
+          "type": "browse",
+          "filterable": true
         }
       }
     ]
@@ -748,6 +1015,22 @@
     "description": "network: everything from it, opened at /network/{name}.",
     "sections": [
       {
+        "id": "filters",
+        "component": "FilterBar",
+        "props": {
+          "fields": [],
+          "showCount": false,
+          "sorts": [
+            "title",
+            "released",
+            "added",
+            "rating",
+            "quality"
+          ],
+          "target": "all"
+        }
+      },
+      {
         "id": "all",
         "component": "Grid",
         "props": {
@@ -757,7 +1040,8 @@
         },
         "source": {
           "network": "$name",
-          "type": "browse"
+          "type": "browse",
+          "filterable": true
         }
       }
     ]
@@ -904,6 +1188,57 @@
           "label": "Sign out the others",
           "op": "sessions.endOthers",
           "variant": "secondary"
+        }
+      }
+    ]
+  },
+  {
+    "id": "your-choices",
+    "kind": "custom",
+    "title": "Your choices",
+    "icon": "settings",
+    "description": "What the profile chose about how the app looks, the same on every device of its own. Opened at /your-choices.",
+    "sections": [
+      {
+        "id": "not",
+        "component": "Notice",
+        "props": {
+          "text": "A guest's choices aren't kept.",
+          "tone": "info"
+        },
+        "when": {
+          "profileKind": [
+            "guest"
+          ]
+        }
+      },
+      {
+        "id": "lead",
+        "component": "Text",
+        "props": {
+          "role": "caption",
+          "text": "These follow you to your other devices."
+        },
+        "when": {
+          "not": {
+            "profileKind": [
+              "guest"
+            ]
+          }
+        }
+      },
+      {
+        "id": "list",
+        "component": "List",
+        "source": {
+          "type": "interface"
+        },
+        "when": {
+          "not": {
+            "profileKind": [
+              "guest"
+            ]
+          }
         }
       }
     ]
@@ -1320,6 +1655,40 @@
             },
             "children": [
               {
+                "id": "albums-filters",
+                "component": "FilterBar",
+                "props": {
+                  "fields": [
+                    "genre"
+                  ],
+                  "sorts": [
+                    "title"
+                  ],
+                  "ownSorts": [
+                    {
+                      "value": "artist",
+                      "label": "Artist"
+                    },
+                    {
+                      "value": "year",
+                      "label": "Release date",
+                      "descFirst": true
+                    },
+                    {
+                      "value": "added",
+                      "label": "Date added",
+                      "descFirst": true
+                    },
+                    {
+                      "value": "plays",
+                      "label": "Most played",
+                      "descFirst": true
+                    }
+                  ],
+                  "target": "albums-grid"
+                }
+              },
+              {
                 "id": "albums-grid",
                 "component": "Grid",
                 "props": {
@@ -1327,8 +1696,9 @@
                   "emptyText": "No albums yet."
                 },
                 "source": {
+                  "filterable": true,
                   "library": "$library",
-                  "sort": "added",
+                  "sort": "title",
                   "type": "albums"
                 }
               }
@@ -1343,12 +1713,313 @@
             },
             "children": [
               {
+                "id": "artists-filters",
+                "component": "FilterBar",
+                "props": {
+                  "fields": [],
+                  "sorts": [],
+                  "ownSorts": [
+                    {
+                      "value": "title",
+                      "label": "Name"
+                    },
+                    {
+                      "value": "albums",
+                      "label": "Most albums",
+                      "descFirst": true
+                    }
+                  ],
+                  "target": "artists-grid"
+                }
+              },
+              {
                 "id": "artists-grid",
                 "component": "Grid",
+                "props": {
+                  "empty": "message",
+                  "emptyText": "No artists yet."
+                },
                 "source": {
+                  "filterable": true,
                   "library": "$library",
                   "type": "artists"
                 }
+              }
+            ]
+          },
+          {
+            "id": "songs",
+            "component": "Tab",
+            "props": {
+              "icon": "music",
+              "label": "Songs"
+            },
+            "children": [
+              {
+                "id": "which",
+                "component": "Tabs",
+                "props": {
+                  "style": "segments"
+                },
+                "children": [
+                  {
+                    "id": "all-songs",
+                    "component": "Tab",
+                    "props": {
+                      "label": "All songs"
+                    },
+                    "children": [
+                      {
+                        "id": "all-songs-find",
+                        "component": "SearchBox",
+                        "props": {
+                          "placeholder": "Find a song",
+                          "target": "all-songs-list"
+                        }
+                      },
+                      {
+                        "id": "all-songs-filters",
+                        "component": "FilterBar",
+                        "props": {
+                          "fields": [
+                            "genre"
+                          ],
+                          "sorts": [
+                            "added",
+                            "title"
+                          ],
+                          "ownSorts": [
+                            {
+                              "value": "artist",
+                              "label": "Artist"
+                            },
+                            {
+                              "value": "album",
+                              "label": "Album"
+                            },
+                            {
+                              "value": "year",
+                              "label": "Year",
+                              "descFirst": true
+                            },
+                            {
+                              "value": "length",
+                              "label": "Length"
+                            }
+                          ],
+                          "target": "all-songs-list"
+                        }
+                      },
+                      {
+                        "id": "all-songs-list",
+                        "component": "List",
+                        "props": {
+                          "empty": "message",
+                          "emptyText": "No songs here."
+                        },
+                        "source": {
+                          "filterable": true,
+                          "library": "$library",
+                          "type": "songs",
+                          "view": "all"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "liked-songs",
+                    "component": "Tab",
+                    "props": {
+                      "label": "Liked"
+                    },
+                    "children": [
+                      {
+                        "id": "liked-songs-find",
+                        "component": "SearchBox",
+                        "props": {
+                          "placeholder": "Find a song",
+                          "target": "liked-songs-list"
+                        }
+                      },
+                      {
+                        "id": "liked-songs-filters",
+                        "component": "FilterBar",
+                        "props": {
+                          "fields": [
+                            "genre"
+                          ],
+                          "sorts": [
+                            "added",
+                            "title"
+                          ],
+                          "ownSorts": [
+                            {
+                              "value": "artist",
+                              "label": "Artist"
+                            },
+                            {
+                              "value": "album",
+                              "label": "Album"
+                            },
+                            {
+                              "value": "year",
+                              "label": "Year",
+                              "descFirst": true
+                            },
+                            {
+                              "value": "length",
+                              "label": "Length"
+                            }
+                          ],
+                          "target": "liked-songs-list"
+                        }
+                      },
+                      {
+                        "id": "liked-songs-list",
+                        "component": "List",
+                        "props": {
+                          "empty": "message",
+                          "emptyText": "No liked songs yet. Press the heart on a song to keep it here."
+                        },
+                        "source": {
+                          "filterable": true,
+                          "library": "$library",
+                          "type": "songs",
+                          "view": "liked"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "most-played",
+                    "component": "Tab",
+                    "props": {
+                      "label": "Most played"
+                    },
+                    "children": [
+                      {
+                        "id": "most-played-find",
+                        "component": "SearchBox",
+                        "props": {
+                          "placeholder": "Find a song",
+                          "target": "most-played-list"
+                        }
+                      },
+                      {
+                        "id": "most-played-filters",
+                        "component": "FilterBar",
+                        "props": {
+                          "fields": [
+                            "genre"
+                          ],
+                          "sorts": [],
+                          "ownSorts": [],
+                          "target": "most-played-list"
+                        }
+                      },
+                      {
+                        "id": "most-played-list",
+                        "component": "List",
+                        "props": {
+                          "empty": "message",
+                          "emptyText": "Nothing played yet."
+                        },
+                        "source": {
+                          "filterable": true,
+                          "library": "$library",
+                          "type": "songs",
+                          "view": "played"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "played-lately",
+                    "component": "Tab",
+                    "props": {
+                      "label": "Played lately"
+                    },
+                    "children": [
+                      {
+                        "id": "played-lately-find",
+                        "component": "SearchBox",
+                        "props": {
+                          "placeholder": "Find a song",
+                          "target": "played-lately-list"
+                        }
+                      },
+                      {
+                        "id": "played-lately-filters",
+                        "component": "FilterBar",
+                        "props": {
+                          "fields": [
+                            "genre"
+                          ],
+                          "sorts": [],
+                          "ownSorts": [],
+                          "target": "played-lately-list"
+                        }
+                      },
+                      {
+                        "id": "played-lately-list",
+                        "component": "List",
+                        "props": {
+                          "empty": "message",
+                          "emptyText": "Nothing played yet."
+                        },
+                        "source": {
+                          "filterable": true,
+                          "library": "$library",
+                          "type": "songs",
+                          "view": "recent"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "newest-songs",
+                    "component": "Tab",
+                    "props": {
+                      "label": "Newest"
+                    },
+                    "children": [
+                      {
+                        "id": "newest-songs-find",
+                        "component": "SearchBox",
+                        "props": {
+                          "placeholder": "Find a song",
+                          "target": "newest-songs-list"
+                        }
+                      },
+                      {
+                        "id": "newest-songs-filters",
+                        "component": "FilterBar",
+                        "props": {
+                          "fields": [
+                            "genre"
+                          ],
+                          "sorts": [],
+                          "ownSorts": [],
+                          "target": "newest-songs-list"
+                        }
+                      },
+                      {
+                        "id": "newest-songs-list",
+                        "component": "List",
+                        "props": {
+                          "empty": "message",
+                          "emptyText": "No songs here."
+                        },
+                        "source": {
+                          "filterable": true,
+                          "library": "$library",
+                          "type": "songs",
+                          "view": "newest"
+                        }
+                      }
+                    ]
+                  }
+                ]
               }
             ]
           }
