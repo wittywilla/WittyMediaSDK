@@ -43,8 +43,6 @@ pub(crate) enum Item {
     Wrong(String),
     /// One of several, or something to do when `on` is `None`.
     Choice { label: String, on: Option<bool>, swatch: Option<String> },
-    /// One that is on or off by itself.
-    Tick { label: String, on: bool },
     Field { label: String, value: String, secret: bool },
     Button { label: String, main: bool },
     Gauge { label: String, min: f64, max: f64, step: f64, now: f64, unit: String },
@@ -67,7 +65,7 @@ impl Item {
         Self::Button { label: label.into(), main: false }
     }
 
-    fn stops(&self) -> bool {
+    pub(crate) fn stops(&self) -> bool {
         !matches!(self, Self::Words(_) | Self::Wrong(_))
     }
 }
@@ -87,11 +85,6 @@ impl Card {
         let chosen = items.iter().position(|item| matches!(item, Item::Choice { on: Some(true), .. }));
         let start = chosen.or_else(|| items.iter().position(Item::stops)).unwrap_or(0);
         Self { title: title.into(), items, start }
-    }
-
-    pub(crate) fn starting(mut self, at: usize) -> Self {
-        self.start = at;
-        self
     }
 
     pub(crate) fn first(&self) -> NodeId {
@@ -164,7 +157,7 @@ pub(crate) fn draw(
         .map(|item| match item {
             Item::Words(words) => text.measure(words, &style(size, theme.text, 400).lines(12), inner).height,
             Item::Wrong(words) => text.measure(words, &style(size, theme.danger, 400).lines(4), inner).height,
-            Item::Choice { label, .. } | Item::Tick { label, .. } => {
+            Item::Choice { label, .. } => {
                 let words = text.measure(label, &style(size, theme.text, 400).lines(3), inner - mark - size * 2.0);
                 (words.height + size * 1.4).max(line)
             }
@@ -257,24 +250,13 @@ pub(crate) fn draw(
                 scene.push(&key, rect, list, Paint::Text { text: words.clone(), style }).access =
                     within(Access::new(Role::Alert, words.as_str()));
             }
-            Item::Choice { label, .. } | Item::Tick { label, .. } => {
-                let (on, tick, swatch) = match item {
-                    Item::Choice { on, swatch, .. } => (*on, false, swatch.as_deref()),
-                    Item::Tick { on, .. } => (Some(*on), true, None),
-                    _ => (None, false, None),
-                };
-                let set = on == Some(true);
-                let role = match (on, tick) {
-                    (None, _) => Role::Button,
-                    (_, true) => Role::Checkbox,
-                    (_, false) => Role::Radio,
-                };
+            Item::Choice { label, on, swatch } => {
+                let set = *on == Some(true);
+                let role = if on.is_some() { Role::Radio } else { Role::Button };
                 let mut access = Access::new(role, label.as_str());
                 access.checked = on.map(Checked::from);
-                if !tick {
-                    place += 1;
-                    access.place = Some((place, count));
-                }
+                place += 1;
+                access.place = Some((place, count));
                 let edge = if set { Some((2.0, theme.accent)) } else { None };
                 let paint = Paint::Box { fill: Fill::Solid(theme.background), radius: size * 0.5, border: edge };
                 let node = scene.push(&key, rect, list, paint);

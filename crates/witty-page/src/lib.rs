@@ -10,13 +10,18 @@ use witty_scene::{
 };
 use witty_screens::{Document, Node, Props, PropsExt, SectionItems, Stage, scene as screens};
 
+mod controls;
 mod frame;
+mod picker;
 pub mod timegrid;
 
+pub use controls::{Deed, Outcome};
 pub use frame::{Chrome, CornerEnd, framed, parse_menu};
 
 /// Room kept around a node when it's scrolled to, as a part of the window: what comes next is in sight too.
 const PEEK: f32 = 0.12;
+/// The group of the app's own buttons at the foot of a page.
+const FOOT: &str = "page/foot";
 /// No scene has this ID for a node, so nothing finds one that's only for looking at.
 const UNNAMED: NodeId = NodeId(0);
 
@@ -77,6 +82,16 @@ pub const OVERVIEW: &str = "page/overview";
 
 pub struct Page {
     sheet: Sheet,
+    /// What the scene of this page is called, which a newer version of it at another address keeps.
+    name: NodeId,
+    /// The page as someone changed it since it was last drawn.
+    edited: Option<Box<Document>>,
+    /// What someone did to it that the server doesn't know of yet, and what is open over it.
+    hand: controls::Hand,
+    /// Some of a section's items came since the page was last woken.
+    filled: bool,
+    /// The app's own buttons after the last section: what each says, and what it is called when it is pressed.
+    foot: Vec<(&'static str, &'static str)>,
     /// Overviews to open or close when the page is next drawn.
     toggled: Vec<String>,
     /// The dock's sheet is open.
@@ -115,14 +130,18 @@ pub fn parse_items(json: &[u8]) -> Result<SectionItems, String> {
 
 /// Puts a section's next items in a document.
 fn add(document: &mut Document, mut items: SectionItems) {
-    let sections = &mut document.root.children;
-    let Some(at) = sections.iter().position(|section| section.id == items.section) else { return };
-    let section = &mut sections[at];
+    let Some(section) = controls::find_mut(&mut document.root, &items.section) else { return };
     if items.replace {
         section.children.clear();
     }
     if items.state == "empty" && section.children.is_empty() {
-        sections.remove(at);
+        document.root.children.retain(|section| section.id != items.section);
+        // One inside another part of the page stays, and says that it is empty.
+        if let Some(section) = controls::find_mut(&mut document.root, &items.section) {
+            section.state = "empty".into();
+            section.props.remove("more");
+            section.props.append(&mut items.props);
+        }
         return;
     }
     section.state.clear();
@@ -155,9 +174,20 @@ impl Page {
 
     /// Takes items that came.
     pub fn fill(&mut self, items: SectionItems, text: &mut dyn witty_scene::TextMeasure) {
-        let mut document = self.document().clone();
+        let mut document = self.now().clone();
         add(&mut document, items);
         self.replace(document, text);
+        self.filled = true;
+    }
+
+    /// Puts the app's own buttons after the last section, where they scroll with the page.
+    pub fn set_foot(&mut self, foot: Vec<(&'static str, &'static str)>) {
+        self.foot = foot;
+    }
+
+    /// How much higher the page is for them.
+    fn foot_height(&self) -> f32 {
+        if self.foot.is_empty() { 0.0 } else { 16.0 * self.space.text_scale * 5.0 }
     }
 
     pub fn new(
@@ -166,9 +196,23 @@ impl Page {
         theme: &screens::Theme,
         text: &mut dyn witty_scene::TextMeasure,
     ) -> Self {
+        let name = NodeId::of(&format!("page/{}/{}", document.page.id, document.page.route));
         let sheet = Sheet::new(document, |document| lay_out(document, &space, theme, text));
-        let view = screens::View::default();
-        Self { sheet, toggled: Vec::new(), options: false, space, theme: theme.clone(), view, rise: false }
+        let (view, hand) = (screens::View::default(), controls::Hand::default());
+        Self {
+            sheet,
+            name,
+            edited: None,
+            hand,
+            filled: false,
+            foot: Vec::new(),
+            toggled: Vec::new(),
+            options: false,
+            space,
+            theme: theme.clone(),
+            view,
+            rise: false,
+        }
     }
 
     /// Draws in other colours from now on, if they're not the ones it has. For a theme that changed, such as when
@@ -176,7 +220,7 @@ impl Page {
     pub fn set_theme(&mut self, theme: &screens::Theme, text: &mut dyn witty_scene::TextMeasure) {
         if self.theme != *theme {
             self.theme = theme.clone();
-            let document = self.document().clone();
+            let document = self.now().clone();
             self.replace(document, text);
         }
     }
@@ -241,6 +285,8 @@ impl Page {
     /// Puts a newer version of the page in its place, scrolled as it was, with what someone opened still open.
     pub fn replace(&mut self, mut document: Document, text: &mut dyn witty_scene::TextMeasure) {
         document.keep_overviews(self.document());
+        self.lay_changes(&mut document);
+        self.edited = None;
         self.lay_again(document, text);
     }
 
@@ -252,8 +298,11 @@ impl Page {
     pub fn scene(&mut self, space: &Space, before: Option<&Scene>, text: &mut dyn witty_scene::TextMeasure) -> Scene {
         if self.space != *space {
             self.space = space.clone();
-            let document = self.document().clone();
+            let document = self.now().clone();
             self.replace(document, text);
+        }
+        if let Some(document) = self.edited.take() {
+            self.lay_again(*document, text);
         }
         if !self.toggled.is_empty() {
             let mut document = self.document().clone();
@@ -269,13 +318,39 @@ impl Page {
         if std::mem::take(&mut self.rise) {
             self.view.page = 0.0;
         }
+        if let Some(card) = self.hand.seek.take() {
+            self.seek(&card, text);
+        }
+        self.time_slides();
+        let foot = self.foot_height();
         let view = &mut self.view;
         self.sheet.with_dependent_mut(|_, laid| {
-            view.page = view.page.clamp(0.0, (laid.stage.height - space.size.1).max(0.0));
+            view.page = view.page.clamp(0.0, (laid.stage.height + foot - space.size.1).max(0.0));
             laid.scene = laid.stage.scene(view, &mut Measure(text));
             laid.dock = laid.stage.dock(view, &mut Measure(text));
         });
         self.convert(id)
+    }
+
+    /// Scrolls so that a node is in sight, wherever on the page it is. What is far off isn't laid out until it is near,
+    /// so the page is gone through from the top until it is found.
+    fn seek(&mut self, node: &str, text: &mut dyn witty_scene::TextMeasure) {
+        let laid = self.sheet.borrow_dependent();
+        let window = self.space.size.1.max(1.0);
+        let most = (laid.stage.height - window).max(0.0);
+        let mut view = self.view.clone();
+        view.page = 0.0;
+        loop {
+            let scene = laid.stage.scene(&view, &mut Measure(text));
+            if let Some(stop) = scene.stops.iter().find(|stop| stop.node == node) {
+                self.view.page = (stop.rect.y - window * 0.25).clamp(0.0, most);
+                return;
+            }
+            if view.page >= most {
+                return;
+            }
+            view.page = (view.page + window).min(most);
+        }
     }
 
     /// Scrolls the page to its top, from when it is next drawn.
@@ -328,6 +403,10 @@ impl Page {
 
     /// Notes that focus is on a node, so coming into its row again goes back to it.
     pub fn focused(&mut self, scene: &Scene, id: NodeId) {
+        self.note_focus(id);
+        if self.is_asking() {
+            return;
+        }
         let mut view = self.view_of(scene);
         let laid = &self.sheet.borrow_dependent().scene;
         if let Some(stop) = laid.stops.iter().position(|stop| part_id("", stop.node, stop.part) == id) {
@@ -340,6 +419,9 @@ impl Page {
     /// rules say, by what is on the first line of stops and a tenth of the window.
     pub fn reveal(&self, scene: &mut Scene, id: NodeId) {
         scene.reveal(id);
+        if self.is_asking() {
+            return;
+        }
         let laid = &self.sheet.borrow_dependent().scene;
         let Some(stop) = laid.stops.iter().position(|stop| part_id("", stop.node, stop.part) == id) else { return };
         let (view, window) = (self.view_of(scene), window(&self.space));
@@ -351,6 +433,43 @@ impl Page {
 
     /// Where focus goes from a node, by the rules every app and the editor share.
     pub fn next(&self, scene: &Scene, from: NodeId, direction: Direction) -> Option<NodeId> {
+        if self.is_asking() {
+            return self.next_in_card(from, direction);
+        }
+        let page = self.next_on_page(scene, from, direction).filter(|next| *next != from);
+        page.or_else(|| self.next_added(scene, from, direction))
+    }
+
+    /// To, from and between the buttons the app adds to the page: a search box's clear button, a hero's.
+    fn next_added(&self, scene: &Scene, from: NodeId, direction: Direction) -> Option<NodeId> {
+        if matches!(direction, Direction::Next | Direction::Previous) {
+            return None;
+        }
+        let added: Vec<NodeId> = scene.nodes.iter().filter(|node| is_added(node)).map(|node| node.id).collect();
+        let at = |id: NodeId| scene.node(id).map(|node| scene.on_screen(node).0);
+        let here = at(from)?;
+        let along = |id: &NodeId| {
+            let there = at(*id).unwrap_or_default();
+            let level = there.y < here.bottom() && here.y < there.bottom();
+            *id != from
+                && match direction {
+                    Direction::Right => level && there.x >= here.right() - 1.0,
+                    Direction::Left => level && there.right() <= here.x + 1.0,
+                    _ => false,
+                }
+        };
+        if direction == Direction::Down && !added.contains(&from) {
+            let foot = scene.nodes.iter().find(|node| is_foot(node)).map(|node| node.id);
+            // Only from the last line of the page: there is nothing else under it.
+            return foot.filter(|foot| at(*foot).is_some_and(|foot| foot.y >= here.bottom() - 1.0));
+        }
+        if let Some(next) = nearest(scene, here, added.iter().copied().filter(along)) {
+            return Some(next);
+        }
+        added.contains(&from).then(|| self.towards(scene, here, direction)).flatten()
+    }
+
+    fn next_on_page(&self, scene: &Scene, from: NodeId, direction: Direction) -> Option<NodeId> {
         let towards = match direction {
             Direction::Up => screens::Towards::Up,
             Direction::Down => screens::Towards::Down,
@@ -418,8 +537,7 @@ impl Page {
     }
 
     fn id(&self) -> NodeId {
-        let page = &self.document().page;
-        NodeId::of(&format!("page/{}/{}", page.id, page.route))
+        self.name
     }
 
     /// How far everything in a scene of this page is scrolled. Rows that are out of sight keep what they had.
@@ -514,6 +632,122 @@ impl Page {
         text.id = UNNAMED;
     }
 
+    /// The buttons a page needs that the server's drawing of it leaves to the app: what clears a search box, and what
+    /// turns a hero's slides and makes them stand still.
+    fn add_buttons(&self, scene: &mut Scene, from: &screens::Scene<'_>) {
+        let size = 16.0 * self.space.text_scale;
+        let rtl = self.space.right_to_left;
+        let (ink, ground) = (rgba(self.theme.colour("fg")), rgba(self.theme.colour("bg2")));
+        for stop in from.stops.iter().filter(|stop| stop.part.is_empty()) {
+            let Some(node) = controls::find(&self.document().root, stop.node) else { continue };
+            if node.component != "SearchBox" || node.props.text("query").is_empty() {
+                continue;
+            }
+            let Some((field, scroller)) =
+                scene.node(part_id("", stop.node, "")).map(|field| (field.rect, field.scroller))
+            else {
+                continue;
+            };
+            let x = if rtl { field.x } else { field.right() - field.h };
+            let at = Rect::new(x, field.y, field.h, field.h);
+            let button = scene.push(&format!("{}#{}", stop.node, controls::CLEAR), at, scroller, Paint::None);
+            button.access = Some(Access::new(Role::Button, "Clear the search"));
+            button.focus = Some(Focus { order: stop.focus.map_or(u32::MAX, |focus| focus.order), group: None });
+            button.action = Some(Action::Control { node: stop.node.into(), part: controls::CLEAR.into() });
+        }
+        let heroes = from.access.iter().filter(|entry| entry.role == "group" && entry.part.is_empty());
+        for (entry, [_, count]) in heroes.filter_map(|entry| Some((entry, entry.place?))) {
+            let hero = controls::find(&self.document().root, entry.node).filter(|node| node.component == "Hero");
+            let Some(hero) = hero.filter(|_| count > 1) else { continue };
+            let by_itself = hero.props.num("autoAdvanceSec").is_some_and(|sec| sec > 0.0) && !self.space.reduce_motion;
+            let held = self.hand.held.iter().any(|id| id == entry.node);
+            let hold = if held { "Let the slides change by themselves" } else { "Hold the slides still" };
+            let (back, on) = if rtl { ("›", "‹") } else { ("‹", "›") };
+            let mut buttons = vec![(controls::SLIDE_BACK, back, "The slide before")];
+            if by_itself {
+                buttons.push((controls::SLIDE_HOLD, "", hold));
+            }
+            buttons.push((controls::SLIDE_ON, on, "The next slide"));
+            let side = size * 2.25;
+            let whole = rect(entry.rect);
+            // Beside the dots, which stand at the end of the picture's foot.
+            let dots = count as f32 * 14.0 + size * 2.0;
+            let start = whole.right() - dots - buttons.len() as f32 * (side + 4.0);
+            let order = hero.focus.as_ref().map_or(u32::MAX, |focus| focus.order);
+            for (at, (part, sign, label)) in buttons.into_iter().enumerate() {
+                let x = start + at as f32 * (side + 4.0);
+                let x = if rtl { whole.x + whole.right() - x - side } else { x };
+                let place = Rect::new(x, whole.bottom() - 20.0 - side / 2.0, side, side);
+                let id = format!("{}#{part}", entry.node);
+                let fill = Fill::Solid(Rgba([ground.0[0], ground.0[1], ground.0[2], 150]));
+                let button = scene.push(&id, place, Some(0), Paint::Box { fill, radius: side / 2.0, border: None });
+                button.access = Some(Access::new(Role::Button, label));
+                button.focus = Some(Focus { order, group: None });
+                button.action = Some(Action::Control { node: entry.node.into(), part: part.into() });
+                let inset = side * 0.25;
+                let mark = Rect::new(place.x + inset, place.y + inset, side - inset * 2.0, side - inset * 2.0);
+                if !sign.is_empty() {
+                    let mut style = TextStyle::new(side * 0.6, ink);
+                    style.align = Align::Center;
+                    let line = Rect::new(place.x, place.y + side * 0.1, side, side * 0.8);
+                    scene.push(&format!("{id}/sign"), line, Some(0), Paint::Text { text: sign.into(), style });
+                } else if held {
+                    scene.push(&format!("{id}/sign"), mark, Some(0), Paint::Icon { name: "play".into(), color: ink });
+                } else {
+                    for bar in [0.2, 0.6] {
+                        let bar = Rect::new(mark.x + mark.w * bar, mark.y, mark.w * 0.2, mark.h);
+                        let fill = Paint::Box { fill: Fill::Solid(ink), radius: 1.0, border: None };
+                        scene.push(&format!("{id}/sign/{}", bar.x), bar, Some(0), fill);
+                    }
+                }
+                let ring = Paint::Box {
+                    fill: Fill::Solid(Rgba([0, 0, 0, 0])),
+                    radius: side / 2.0,
+                    border: Some((3.0, rgba(self.theme.colour("focus")))),
+                };
+                scene.push(&format!("{id}/ring"), place, Some(0), ring).when = When::Focused(NodeId::of(&id));
+            }
+        }
+    }
+
+    fn add_foot(&self, scene: &mut Scene, top: f32) {
+        let size = 16.0 * self.space.text_scale;
+        let colour = |token: &str| rgba(self.theme.colour(token));
+        let insets = &self.space.insets;
+        let widths: Vec<f32> =
+            self.foot.iter().map(|(words, _)| words.chars().count() as f32 * size * 0.6 + size * 2.5).collect();
+        let whole = widths.iter().sum::<f32>() + size * widths.len().saturating_sub(1) as f32;
+        let free = self.space.size.0 - insets.left - insets.right;
+        let mut x = insets.left + ((free - whole) / 2.0).max(0.0);
+        // The page ends with the room its frame needs, so they stand in that and the room they add.
+        let y = top - insets.bottom + size * 0.5;
+        for ((words, key), width) in self.foot.iter().zip(widths) {
+            let at = Rect::new(x, y, width, size * 2.75);
+            x += width + size;
+            let radius = at.h / 2.0;
+            let ground = Paint::Box { fill: Fill::Solid(colour("bg3")), radius, border: Some((1.0, colour("border"))) };
+            let button = scene.push(key, at, Some(0), ground);
+            button.access = Some(Access::new(Role::Button, *words));
+            button.focus = Some(Focus { order: u32::MAX - 1, group: Some(FOOT.into()) });
+            button.action = Some(Action::App(key));
+            let label = TextStyle {
+                size,
+                line: 0.0,
+                weight: 600,
+                italic: false,
+                family: Family::Body,
+                color: colour("fg"),
+                align: Align::Center,
+                max_lines: 1,
+            };
+            let line = Rect::new(at.x, at.y + (at.h - size * 1.25) / 2.0, at.w, size * 1.25);
+            scene.push(&format!("{key}/words"), line, Some(0), Paint::Text { text: (*words).to_owned(), style: label });
+            let clear = Fill::Solid(Rgba([0, 0, 0, 0]));
+            let ring = Paint::Box { fill: clear, radius, border: Some((3.0, colour("focus"))) };
+            scene.push(&format!("{key}/ring"), at, Some(0), ring).when = When::Focused(NodeId::of(key));
+        }
+    }
+
     fn convert(&self, id: NodeId) -> Scene {
         let laid = self.sheet.borrow_dependent();
         let (stage, from) = (&laid.stage, &laid.scene);
@@ -527,7 +761,7 @@ impl Page {
             parent: None,
             viewport: window,
             axis: Axis::Vertical,
-            content: stage.height,
+            content: stage.height + self.foot_height(),
             offset: self.view.page,
             margin: height * PEEK,
             reversed: false,
@@ -559,6 +793,8 @@ impl Page {
             sections: Some(&sections_of(self.document())),
         };
         append(&mut scene, from, &how);
+        self.add_buttons(&mut scene, from);
+        self.add_foot(&mut scene, stage.height);
         let start = from.stops.iter().find(|stop| stop.focus.is_some_and(|focus| focus.default));
         scene.default_focus = start.or(from.stops.first()).map(|stop| part_id("", stop.node, stop.part));
         // A column at the side is put where the frame says, once the frame is known.
@@ -612,23 +848,40 @@ fn append(scene: &mut Scene, from: &screens::Scene, how: &How<'_>) {
         };
     }
 
+    let nodes = Nodes::new(how.document);
     let act = |at: usize, stop: &screens::Stop| match how.frame {
         true => Some(Action::Frame(at)),
-        false => stop.action.as_deref().and_then(|from| {
-            let section = how.sections.and_then(|sections| sections.get(stop.node)).map_or("", String::as_str);
-            action(from, section)
-        }),
+        false => {
+            let node = nodes.get(stop.node);
+            let of_page = || Some(Action::Control { node: stop.node.to_owned(), part: stop.part.to_owned() });
+            match stop.action.as_deref() {
+                Some(_) if is_control(node, stop.part) => of_page(),
+                Some(from) if !for_the_page(from) => {
+                    let section = how.sections.and_then(|sections| sections.get(stop.node)).map_or("", String::as_str);
+                    action(from, section)
+                }
+                Some(_) => of_page(),
+                // One that is off, or only shows something, does nothing.
+                None if node.is_none_or(|node| matches!(node.component.as_str(), "Button" | "NativeView")) => None,
+                None => of_page(),
+            }
+        }
     };
+    // What a row's control is, by its node: the row is what is reached and used, so it says so itself.
+    let controls: HashMap<&str, &screens::Access> =
+        from.access.iter().filter(|entry| entry.part == "control").map(|entry| (entry.node, entry)).collect();
     let mut stops: HashMap<NodeId, (usize, &screens::Stop)> =
         from.stops.iter().enumerate().map(|(at, stop)| (id(stop.node, stop.part), (at, stop))).collect();
-    let nodes = Nodes::new(how.document);
-    for entry in &from.access {
+    for entry in from.access.iter().filter(|entry| entry.part != "control") {
         let this = id(entry.node, entry.part);
         let (rect, scroller) = place(entry.rect, entry.scroller);
         let node = scene.push("", rect, scroller, Paint::None);
         node.id = this;
         node.access =
             access(entry, nodes.get(entry.node), |parent| id(from.access[parent].node, from.access[parent].part));
+        if let (Some(access), "", Some(control)) = (&mut node.access, entry.part, controls.get(entry.node)) {
+            as_control(access, control, nodes.get(entry.node));
+        }
         if let Some((at, stop)) = stops.remove(&this) {
             (node.focus, node.action) = (focus(stop, how.frame), act(at, stop));
         }
@@ -640,6 +893,68 @@ fn append(scene: &mut Scene, from: &screens::Scene, how: &How<'_>) {
         let node = scene.push("", rect, scroller, Paint::None);
         node.id = id(stop.node, stop.part);
         (node.focus, node.action) = (focus(stop, how.frame), act(at, stop));
+    }
+}
+
+/// Whether a node is a button the app added to a page: see [`Page::add_buttons`].
+fn is_added(node: &witty_scene::Node) -> bool {
+    is_foot(node) || matches!(&node.action, Some(Action::Control { part, .. }) if part.starts_with("app/"))
+}
+
+fn is_foot(node: &witty_scene::Node) -> bool {
+    node.focus.as_ref().is_some_and(|focus| focus.group.as_deref() == Some(FOOT))
+}
+
+/// Whether a stop is a control the page changes itself: a row with one, or a form's Save.
+fn is_control(node: Option<&Node>, part: &str) -> bool {
+    node.is_some_and(|node| match node.component.as_str() {
+        "ListItem" => part.is_empty() && controls::control(node).is_some(),
+        "Form" => part == "submit",
+        _ => false,
+    })
+}
+
+/// Whether an action is carried out by the page, or by way of it: one that a scene can't say all of, one that asks
+/// something first, or one about the page itself.
+fn for_the_page(action: &witty_screens::Action) -> bool {
+    !action.reauth.is_empty()
+        || !action.phrase.is_empty()
+        || (!action.confirm.is_empty() && action.kind != "command")
+        || match action.kind.as_str() {
+            "upload" | "download" | "copy" => true,
+            "play" => !action.url.is_empty(),
+            "navigate" => action.present == "layer",
+            "command" => matches!(action.op.as_str(), "control.open" | "selectTab" | "refresh" | "section.retry"),
+            _ => false,
+        }
+}
+
+/// A row that has a control is that control to who can't see it.
+fn as_control(access: &mut Access, control: &screens::Access, node: Option<&Node>) {
+    let Some(role) = role_of(&control.role) else { return };
+    (access.role, access.label, access.disabled) = (role, control.label.clone(), control.disabled);
+    access.checked = control.checked.map(Checked::from);
+    let props = node.and_then(controls::control);
+    if let Some(range) = &control.range {
+        let step = props.and_then(|props| props.num("step")).filter(|step| *step > 0.0).unwrap_or(1.0);
+        access.range = Some(Range { min: range.min, max: range.max, now: range.now, step: Some(step) });
+        access.value = Some(range.text.clone());
+        return;
+    }
+    let Some(props) = props else { return };
+    access.value = match access.role {
+        Role::ComboBox => {
+            access.expanded = Some(false);
+            Some(chosen(props).unwrap_or_default().to_owned())
+        }
+        // What is typed in a secret is never said, only how much of it there is.
+        Role::TextField if control.secret => Some(format!("{} characters", props.text("value").chars().count())),
+        Role::TextField => Some(props.id("value")),
+        _ => None,
+    };
+    if props.text("type") == "colour" {
+        access.role = Role::ComboBox;
+        access.expanded = Some(false);
     }
 }
 
@@ -874,7 +1189,8 @@ fn access(entry: &screens::Access, node: Option<&Node>, id: impl Fn(usize) -> No
         _ => {}
     }
     (access.selected, access.expanded) = (entry.selected, entry.expanded);
-    access.checked = entry.checked.map(Checked::from);
+    access.checked = if entry.mixed { Some(Checked::Mixed) } else { entry.checked.map(Checked::from) };
+    access.disabled = entry.disabled;
     if let Some(node) = node {
         refine(&mut access, entry, node);
     }
@@ -890,19 +1206,7 @@ fn refine(access: &mut Access, entry: &screens::Access, node: &Node) {
             access.label = p.text("label").to_owned();
             access.selected = p.flag("selected", false);
         }
-        // A row of a form: its control is part of it, and is what it is to use.
-        ("ListItem", "") => {
-            let Some(control) = p.object("control") else { return };
-            access.disabled = control.flag("disabled", false);
-            if control.text("type") == "switch" {
-                access.role = Role::Switch;
-                access.checked = Some(control.flag("value", false).into());
-            } else {
-                access.role = Role::ComboBox;
-                access.value = Some(chosen(control).unwrap_or_default().to_owned());
-                access.expanded = Some(false);
-            }
-        }
+        ("SearchBox", "") => access.value = Some(p.text("query").to_owned()),
         // The seasons of a show are buttons, of which the one that is shown is chosen.
         ("SeasonList", url) if !url.is_empty() => {
             access.selected =
