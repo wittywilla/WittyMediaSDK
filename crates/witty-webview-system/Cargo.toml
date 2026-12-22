@@ -1,0 +1,37 @@
+[package]
+name = "witty-webview-system"
+description = "The system's own web view for a module's view: WebKit, WebView2 or WebKitGTK"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "GPL-3.0-only"
+repository.workspace = true
+publish = false
+
+# Apple TV has no web view, and Android's is reached through Java, in witty-webview: this crate is empty there.
+[target.'cfg(not(any(target_os = "tvos", target_os = "android")))'.dependencies]
+log.workspace = true
+raw-window-handle = "0.6"
+serde_json.workspace = true
+witty-webview.workspace = true
+wry = "0.58"
+
+# An iPhone's or iPad's own batteries, for a page that is a game (see `battery`).
+[target.'cfg(target_os = "ios")'.dependencies]
+objc2-foundation = "0.3"
+objc2-game-controller = { version = "0.3", features = ["GCController", "GCDevice", "GCDeviceBattery"] }
+objc2-ui-kit = { version = "0.3", features = ["UIDevice"] }
+
+[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies]
+gtk = "0.19"
+
+# Controllers for a page that is a game, read by the app (see `pads`).
+[target.'cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))'.dependencies]
+gilrs = "0.11"
+open = "5"
+
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[lints.clippy]
+all = "warn"

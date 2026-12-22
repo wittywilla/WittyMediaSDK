@@ -1,0 +1,25 @@
+[package]
+name = "witty-visualizer"
+description = "The visualizer slot: effects as data, run on the GPU behind the flash guard"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "GPL-3.0-only"
+repository.workspace = true
+publish = false
+
+[dependencies]
+witty-visualizer-core.workspace = true
+wgpu.workspace = true
+serde = { version = "1", features = ["derive"] }
+serde_json.workspace = true
+log.workspace = true
+pollster = "1"
+symphonia = { version = "0.6", default-features = false, features = ["aac", "alac", "flac", "isomp4", "mkv", "mp3", "ogg", "pcm", "vorbis", "wav", "adpcm"] }
+naga = { version = "30", default-features = false, features = ["wgsl-in"] }
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+all = "warn"

@@ -1,0 +1,27 @@
+[package]
+name = "witty-page"
+description = "Server-driven pages, from WittyScreens to a Scene"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "GPL-3.0-only"
+repository.workspace = true
+publish = false
+
+[dependencies]
+log.workspace = true
+regex = "1"
+self_cell = "1"
+serde_json.workspace = true
+witty-scene.workspace = true
+witty-screens = { workspace = true, features = ["scene"] }
+
+[dev-dependencies]
+witty-mock-server.workspace = true
+witty-text.workspace = true
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+all = "warn"

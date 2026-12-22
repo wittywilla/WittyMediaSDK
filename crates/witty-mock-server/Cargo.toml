@@ -1,0 +1,25 @@
+[package]
+name = "witty-mock-server"
+description = "A made-up media server for tests, with made-up titles"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "GPL-3.0-only"
+repository.workspace = true
+publish = false
+
+[dependencies]
+witty-screens-assets.workspace = true
+png = "0.18"
+serde_json.workspace = true
+witty-screens = { workspace = true, features = ["scene", "tools"] }
+tiny_http = "0.12"
+base64 = "0.23"
+ed25519-dalek = "3"
+ring = "0.17"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+all = "warn"

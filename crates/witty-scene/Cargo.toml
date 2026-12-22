@@ -1,0 +1,15 @@
+[package]
+name = "witty-scene"
+description = "What a screen looks like, where focus goes and what a screen reader says, as plain data"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "GPL-3.0-only"
+repository.workspace = true
+publish = false
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+all = "warn"

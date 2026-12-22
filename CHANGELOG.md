@@ -5,6 +5,7 @@ What changed in WittyMediaSDK (WittyModule before), newest first. What changed b
 
 ## 0.10.0-alpha (not released)
 
+- **An app's building blocks:** the window, scene, drawing, words, pages, web views, visualizer, credits and made-up server of WittyMediaClient are crates of this repository, under their own licence. See [docs/app](docs/app/README.md). They draw everything screens have now: pictures in one colour, shadows, placeholders that fade, logs, live sections, countdowns, `showIf` and page keys.
 - **Modules for every system the server runs on:** `linux-armv7`, `linux-x86` and `freebsd-x64` join the six platforms, for `witty pack`, `bundled` lists, `native.json` and the shared workflows (which take `platforms` to pack fewer).
 - **The SDKs live in WittyMediaSDK.** The address is said once, in the workspace's Cargo.toml; templates and `witty new` take it from there.
 - **Packing:** `witty pack` takes the file `extends.diagnose.options` names.

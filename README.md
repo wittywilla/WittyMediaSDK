@@ -6,6 +6,7 @@ The SDKs of [WittyMediaServer](https://github.com/wittywilla/WittyMediaServer), 
 |---|---|---|
 | **Modules** | Making a module: the `witty` crate, the `witty` tool, WittyStudio, the test host and the schemas of module API 7 | `crates/witty*`, [`schemas/7`](schemas/7), [docs/SPEC.md](docs/SPEC.md) |
 | **Screens** | Pages described once and drawn the same by every app (SDUI 9) | `crates/witty-screens*`, [`schemas/sdui`](schemas/sdui), [docs/screens](docs/screens) |
+| **App building blocks** | An app's window, scene, drawing, words, pages and web views | `crates/witty-{shell,scene,paint,text,page,webview*,visualizer,credits,mock-server}`, [docs/app](docs/app/README.md) |
 
 WittyMediaServer's site is https://wittymediaserver.com.
 
@@ -82,7 +83,7 @@ cargo test --workspace --locked
 
 ## Licence
 
-GNU Affero General Public License v3.0 (or later): see [LICENSE](LICENSE) and [NOTICE](NOTICE). If you redistribute it or build on it, please keep the NOTICE attribution.
+GNU Affero General Public License v3.0 (or later): see [LICENSE](LICENSE) and [NOTICE](NOTICE). The app building blocks are GPL-3.0-only: each has a `LICENSE` of its own ([docs/app](docs/app/README.md#licences)). If you redistribute it or build on it, please keep the NOTICE attribution.
 
 ## Legal
 
