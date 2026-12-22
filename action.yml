@@ -32,9 +32,11 @@ runs:
       env:
         SDK: ${{ github.action_path }}
       run: |
+        rm -rf "$RUNNER_TEMP/witty"
         cargo install --quiet --locked --path "$SDK/crates/witty-cli" --root "$RUNNER_TEMP/witty"
         echo "$RUNNER_TEMP/witty/bin" >> "$GITHUB_PATH"
-        if [ "$RUNNER_OS" = Linux ]; then rustup target add "$(uname -m)-unknown-linux-musl"; fi
+        musl="$(uname -m)-unknown-linux-musl"
+        if [ "$RUNNER_OS" = Linux ] && ! rustup target list --installed | grep -qx "$musl"; then rustup target add "$musl"; fi
     - name: Check
       if: inputs.install-only != 'true'
       shell: bash
