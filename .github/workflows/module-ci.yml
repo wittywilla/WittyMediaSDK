@@ -17,6 +17,10 @@ on:
         description: More Ubuntu packages the module's crates need to build on Linux, separated by spaces (such as libudev-dev). A module whose Cargo.lock has a system webview (wry or webkit2gtk) gets libwebkit2gtk-4.1-dev and libgtk-3-dev without asking.
         type: string
         default: ""
+      dir:
+        description: The folder witty.json is in, such as crates/mymodule. The repository's own folder when it is empty.
+        type: string
+        default: "."
 
 permissions: {}
 
@@ -116,6 +120,7 @@ jobs:
       # witty check --strict, witty test, and a package that isn't signed.
       - uses: wittywilla/WittyModule@testing
         with:
+          dir: ${{ inputs.dir }}
           strict: "true"
           pack: "true"
 
@@ -173,4 +178,6 @@ jobs:
       - uses: wittywilla/WittyModule@testing
         with:
           install-only: "true"
-      - run: witty needs-bump
+      - run: witty -C "$DIR" needs-bump
+        env:
+          DIR: ${{ inputs.dir }}

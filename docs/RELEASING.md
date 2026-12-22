@@ -168,3 +168,6 @@ another key is never listed for it.
 `witty check --strict`, `witty test`, `witty pack`, `witty needs-bump`, `witty changelog <version>` (prints what
 `CHANGELOG.md` says under that version, exit 1 when there is nothing), `witty sign <package>... --key <file>`,
 `witty verify <package>`. Each can be run by hand to see what CI sees.
+
+**A module that isn't at the top of its repository.** Give the shared workflows the folder `witty.json` is in:
+`with: { dir: crates/mymodule }`, in each file that calls one. `package.json` and `CHANGELOG.md` stay at the top.
