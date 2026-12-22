@@ -15,7 +15,7 @@ use crate::{
     PersonalInfo, PersonalSection, Props, PropsExt, RegionPlacements, ScreenTime, Section, ThemeScope, VERSION, Viewport, aspect_height,
     evaluate, focus, limits, module_of, profile_for, truncate, valid_route, valid_url,
 };
-use jiff::Zoned;
+use jiff::ZonedDateTime;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
@@ -151,7 +151,7 @@ pub struct RenderContext<'a> {
     /// What the server knows is so.
     pub flags: BTreeMap<String, bool>,
     /// The server's clock, in its own time zone.
-    pub now: Zoned,
+    pub now: ZonedDateTime,
     /// What the page was opened with: library, libraryKind, libraryName, item, show, query.
     pub vars: BTreeMap<String, String>,
     /// The page's filters, sort and tab.
@@ -201,7 +201,7 @@ impl Default for RenderContext<'_> {
             cannot: Vec::new(),
             library_kinds: Vec::new(),
             flags: BTreeMap::new(),
-            now: Zoned::now(),
+            now: ZonedDateTime::now(),
             vars: BTreeMap::new(),
             params: BTreeMap::new(),
             scopes: BTreeMap::new(),
@@ -1973,7 +1973,7 @@ impl<'a> Renderer<'a> {
     /// elsewhere, in the time zone of the page.
     fn time_of_day(&self, at: i64) -> String {
         let Ok(t) = jiff::Timestamp::from_second(at) else { return String::new() };
-        let z = t.to_zoned(self.ctx.now.time_zone().clone());
+        let z = t.to_zoned_datetime(self.ctx.now.time_zone().clone());
         let (h, m) = (z.hour(), z.minute());
         let locale = self.ctx.locale.as_str();
         let twelve = locale.is_empty() || TWELVE_HOURS.iter().any(|l| locale.eq_ignore_ascii_case(l));
@@ -2471,7 +2471,7 @@ fn see_all(spec: &SourceSpec, source: &Props, policy: &str, more: bool) -> Optio
     Some(out + rest)
 }
 
-fn greeting(loc: &str, t: &Zoned) -> &'static str {
+fn greeting(loc: &str, t: &ZonedDateTime) -> &'static str {
     words::word(
         loc,
         match t.hour() {

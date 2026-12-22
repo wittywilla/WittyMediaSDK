@@ -737,6 +737,7 @@ wire! {
     Meta {
         ;
         /// When it was rendered.
+        #[cfg_attr(feature = "schema", schemars(with = "Option<crate::wire::DateTime>"))]
         generated_at: Option<Timestamp>,
         /// Changes when the page does.
         etag: String,

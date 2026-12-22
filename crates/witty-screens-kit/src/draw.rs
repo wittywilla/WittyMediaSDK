@@ -133,7 +133,7 @@ pub fn draw(f: &File, page: &Page, on: Frame, o: &Options, mock: Option<&Data>) 
         modules: modules.modules().iter().map(|m| m.module.clone()).collect(),
         scopes: modules.scopes(),
         flags: [("librariesEmpty".to_owned(), o.state == State::Empty)].into(),
-        now: Timestamp::from_second(EVENING).unwrap_or_default().to_zoned(TimeZone::UTC),
+        now: Timestamp::from_second(EVENING).unwrap_or_default().to_zoned_datetime(TimeZone::UTC),
         // Every $variable a page can have, so that nothing is left out for want of one.
         vars: every.chain(vars.map(|(k, v)| (k.to_owned(), v.to_owned()))).collect(),
         resolver: Some(&sample),

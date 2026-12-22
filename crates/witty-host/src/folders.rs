@@ -102,8 +102,8 @@ pub fn space(path: &str) -> Option<(u64, u64)> {
         let s = real.to_string_lossy();
         s.strip_prefix(r"\\?\").filter(|r| !r.starts_with("UNC")).map_or(real.clone(), PathBuf::from)
     };
-    let disks = sysinfo::Disks::new_with_refreshed_list();
-    let on = disks.list().iter().filter(|d| real.starts_with(d.mount_point())).max_by_key(|d| d.mount_point().as_os_str().len())?;
+    let disks = sysinfo::Disks::new_with_refreshed_list().ok()?;
+    let on = disks.iter().filter(|d| real.starts_with(d.mount_point())).max_by_key(|d| d.mount_point().as_os_str().len())?;
     Some((on.available_space(), on.total_space()))
 }
 

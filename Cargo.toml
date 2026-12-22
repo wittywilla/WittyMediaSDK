@@ -5,7 +5,7 @@ members = ["crates/*"]
 [workspace.package]
 version = "0.10.0-alpha"
 edition = "2024"
-rust-version = "1.96"
+rust-version = "1.100"
 license = "AGPL-3.0-or-later"
 repository = "https://github.com/wittywilla/WittyMediaSDK"
 
@@ -22,7 +22,6 @@ witty-diag = { path = "crates/witty-diag", version = "0.10.0-alpha" }
 witty-credits = { path = "crates/witty-credits", version = "0.10.0-alpha" }
 witty-schemas = { path = "crates/witty-schemas", version = "0.10.0-alpha" }
 witty-doc = { path = "crates/witty-doc", version = "0.10.0-alpha" }
-witty-gen = { path = "crates/witty-gen", version = "0.10.0-alpha" }
 witty-screens = { path = "crates/witty-screens", version = "0.10.0-alpha", default-features = false }
 witty-screens-text = { path = "crates/witty-screens-text", version = "0.10.0-alpha" }
 witty-screens-assets = { path = "crates/witty-screens-assets", version = "0.10.0-alpha" }
@@ -40,12 +39,12 @@ witty-viewhost = { path = "crates/witty-viewhost", version = "0.10.0-alpha" }
 
 serde = { version = "1", default-features = false, features = ["derive", "std"] }
 serde_json = { version = "1", features = ["preserve_order"] }
-jsonschema = { version = "0.66", default-features = false }
+jsonschema = { version = "0.67", default-features = false }
 regex-lite = { version = "0.1", default-features = false, features = ["std", "string"] }
 # Settings and manifest `pattern`s: the full engine, with Unicode classes, so every pattern a
 # module writes works.
 regex = "1"
-schemars = { version = "1.2", features = ["preserve_order", "jiff02"] }
+schemars = { version = "1.2", features = ["preserve_order"] }
 thiserror = "2"
 sha2 = "0.11"
 sha1 = "0.11"
@@ -57,16 +56,16 @@ hyper = { version = "1", features = ["client", "http1"] }
 hyper-util = { version = "0.1", features = ["client-legacy", "http1", "tokio"] }
 http-body-util = "0.1"
 percent-encoding = "2"
-jiff = { version = "0.2", default-features = false, features = ["std", "serde"] }
+jiff = { version = "1.1", default-features = false, features = ["std", "serde"] }
 tower = { version = "0.5", features = ["util"] }
 serde_urlencoded = "0.7"
 tempfile = "3"
-base64 = { version = "0.22", default-features = false, features = ["std"] }
+base64 = { version = "0.23", default-features = false, features = ["std"] }
 subtle = "2"
-tower-http = { version = "0.6", features = ["catch-panic"] }
+tower-http = { version = "0.7", features = ["catch-panic"] }
 hmac = "0.13"
-getrandom = "0.3"
-sysinfo = { version = "0.37", default-features = false, features = ["system"] }
+getrandom = "0.4"
+sysinfo = { version = "0.40", default-features = false, features = ["system"] }
 libproc = "0.15"
 http-body = "1"
 zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
@@ -77,7 +76,7 @@ notify = { version = "9", default-features = false, features = ["macos_fsevent"]
 semver = "1"
 roxmltree = "0.21"
 imagesize = { version = "0.15", default-features = false, features = ["png", "jpeg", "webp"] }
-toml = { version = "0.9", default-features = false, features = ["parse", "serde"] }
+toml = { version = "1.2", default-features = false, features = ["parse", "serde"] }
 tokio-stream = { version = "0.1", features = ["sync"] }
 tokio-tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
