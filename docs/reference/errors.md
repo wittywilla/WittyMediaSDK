@@ -622,6 +622,12 @@ What to do: Give the source or command parental, or the route x-witty-parental, 
 
 What to do: List the package in launches, with why the module opens it.
 
+## WM1099
+
+**Unknown kind.** The kinds of an entry of players, readers, menus or actions name neither a library or media kind of the server's nor one the module declares, so who it is for can't be told.
+
+What to do: Use one of the server's kinds, such as games or movie, or declare it in declares.libraryKinds or declares.mediaKinds.
+
 ## WM2001
 
 **Not signed in to the host.** A call came without a token this host made, or with one that has run out or was taken back. Nothing is answered without one.

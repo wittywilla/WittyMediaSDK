@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! What a module's parental switches (`declares.parental`) guard, read from the module's own files
+//! What a module's parental switches (`declares.parental`) and the `kinds` of its entries guard, read from the module's own files
 //! as JSON. A host asks [`Guards`] before it shows, lists, signs or passes on anything of the
 //! module's for a person, and the module's runtime asks it again. It is here, where both link it,
 //! so the two can't drift apart.
@@ -26,6 +26,75 @@ pub const ROUTE_FIELD: &str = "x-witty-parental";
 
 /// The switches that guard one thing. Empty: it isn't guarded.
 pub type Switches = BTreeSet<String>;
+
+/// The library and media kinds of the server's own, which `kinds` may name besides the module's.
+pub const KINDS: [&str; 33] = [
+    "movies",
+    "discs",
+    "shows",
+    "anime",
+    "videos",
+    "commercials",
+    "music",
+    "audiobooks",
+    "podcasts",
+    "books",
+    "photos",
+    "shorts",
+    "channels",
+    "musicvideos",
+    "radio",
+    "games",
+    "movie",
+    "show",
+    "season",
+    "episode",
+    "video",
+    "extra",
+    "artist",
+    "album",
+    "track",
+    "audio",
+    "audiobook",
+    "podcast",
+    "book",
+    "comic",
+    "game",
+    "photo",
+    "cd-image",
+];
+
+/// What a profile's limits turn off a library or media kind with (`Person.kindsOff`): game, video,
+/// music or read. `None`: no switch of a profile is about it.
+pub fn kind_group(kind: &str) -> Option<&'static str> {
+    match kind {
+        "game" | "games" => Some("game"),
+        "movie" | "movies" | "show" | "shows" | "season" | "episode" | "video" | "videos" | "extra" | "discs" | "anime" | "commercials"
+        | "shorts" | "channels" | "musicvideos" => Some("video"),
+        "artist" | "album" | "track" | "music" | "audio" | "audiobook" | "audiobooks" | "podcast" | "podcasts" | "radio" => Some("music"),
+        "book" | "books" | "comic" => Some("read"),
+        _ => None,
+    }
+}
+
+/// A person's limits, as far as they guard a module's parts.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Limits {
+    /// `Person.limits`: the switches off for them, as `<module>.<switch>`.
+    pub switches: Vec<String>,
+    /// `Person.kindsOff`: game, video, music, read.
+    pub kinds_off: Vec<String>,
+}
+
+/// Whether what is for these kinds is left out: every kind a profile can turn off among them is
+/// off. Limits nobody knows are all off.
+pub fn kinds_off<'a>(kinds: impl IntoIterator<Item = &'a str>, limits: Option<&Limits>) -> bool {
+    let groups: Vec<&str> = kinds.into_iter().filter_map(kind_group).collect();
+    match limits {
+        None => true,
+        Some(l) => !groups.is_empty() && groups.iter().all(|g| l.kinds_off.iter().any(|o| o == g)),
+    }
+}
 
 /// A kind of thing that can be guarded, and what its name is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -66,6 +135,8 @@ pub struct Guards {
     module: String,
     declared: Vec<String>,
     parts: BTreeMap<(Part, String), Switches>,
+    /// What is for some kinds only.
+    kinds: BTreeMap<(Part, String), BTreeSet<String>>,
     open_players: Vec<String>,
     book_readers: Vec<String>,
     /// The paths of the screens file's routes, with the page each opens.
@@ -131,6 +202,7 @@ impl Guards {
                 g.say(part, &i.to_string(), text(x, FIELD));
             }
         }
+        g.say_kinds(m, screens);
         g.open_players = list(e, "players").filter(|(_, x)| x["open"] == true).map(|(i, _)| i.to_string()).collect();
         g.book_readers = list(e, "readers").filter(|(_, x)| x["book"] == true).map(|(i, _)| i.to_string()).collect();
         for (_, p) in list(m, "settingsPages") {
@@ -154,6 +226,9 @@ impl Guards {
         // What a thing takes over from what it opens or calls.
         for (name, v) in &views {
             g.take(Part::Page, text(v, "fallback"), Part::View, name);
+            if let Some(k) = g.kinds.get(&(Part::View, (*name).clone())).cloned().filter(|_| !text(v, "fallback").is_empty()) {
+                g.kinds.entry((Part::Page, text(v, "fallback").to_owned())).or_insert(k);
+            }
         }
         for (_, s) in screens {
             for (_, c) in list(s, "commands") {
@@ -191,6 +266,59 @@ impl Guards {
         }
     }
 
+    /// The entries that say their `kinds`, and what only such entries open or call: it is for
+    /// those kinds too, so asking for it directly is refused with the entry.
+    fn say_kinds(&mut self, m: &Value, screens: &[Screens]) {
+        let e = &m["extends"];
+        // What is opened or called, with the kinds it is for; `None`: something for everyone uses it.
+        let mut used: BTreeMap<(Part, String), Option<BTreeSet<String>>> = BTreeMap::new();
+        let mut uses = |part: Part, name: &str, kinds: &BTreeSet<String>| {
+            if name.is_empty() {
+                return;
+            }
+            let held = used.entry((part, name.to_owned())).or_insert_with(|| Some(BTreeSet::new()));
+            match held {
+                _ if kinds.is_empty() => *held = None,
+                Some(h) => h.extend(kinds.iter().cloned()),
+                None => {}
+            }
+        };
+        let entries = [(Part::Menu, "menus"), (Part::Action, "actions"), (Part::Player, "players"), (Part::Reader, "readers")];
+        for (part, key) in entries.into_iter().chain([(Part::PlayerControl, "playerControls")]) {
+            for (i, x) in list(e, key) {
+                let strings = |of: &str| list(x, of).filter_map(|(_, k)| k.as_str().map(str::to_owned)).collect::<BTreeSet<String>>();
+                let mut kinds = strings("kinds");
+                // A player that names only the module's own kinds still goes by what it plays.
+                if !kinds.is_empty() && kinds.iter().all(|k| kind_group(k).is_none()) {
+                    kinds.extend(strings("mediaKinds").into_iter().filter(|k| kind_group(k).is_some()));
+                }
+                let name = if matches!(part, Part::Player | Part::Reader) { i.to_string() } else { text(x, "id").to_owned() };
+                if !kinds.is_empty() && part != Part::PlayerControl {
+                    self.kinds.insert((part, name), kinds.clone());
+                }
+                let run = &x["run"];
+                uses(Part::Route, text(run, "call"), &kinds);
+                uses(Part::Page, text(run, "page"), &kinds);
+                uses(Part::View, text(run, "view"), &kinds);
+                uses(Part::View, text(x, "view"), &kinds);
+                uses(Part::Route, text(x, "stream"), &kinds);
+            }
+        }
+        let all = BTreeSet::new();
+        for (_, p) in list(m, "settingsPages") {
+            uses(Part::Page, text(p, "launch"), &all);
+        }
+        for (_, s) in screens {
+            for (_, c) in list(s, "commands") {
+                uses(Part::Route, text(c, "call"), &all);
+            }
+            for (_, n) in list(s, "navigation") {
+                uses(Part::Page, text(n, "page"), &all);
+            }
+        }
+        self.kinds.extend(used.into_iter().filter_map(|(k, v)| Some((k, v.filter(|v| !v.is_empty())?))));
+    }
+
     fn take(&mut self, part: Part, name: &str, of: Part, from: &str) {
         if let Some(s) = self.parts.get(&(of, from.to_owned())).cloned() {
             self.parts.entry((part, name.to_owned())).or_default().extend(s);
@@ -203,7 +331,13 @@ impl Guards {
 
     /// Whether nothing of the module is guarded, so there is nothing to ask about.
     pub fn is_empty(&self) -> bool {
-        self.parts.is_empty()
+        self.parts.is_empty() && self.kinds.is_empty()
+    }
+
+    /// Whether a switch or a kind could leave a thing out for somebody.
+    pub fn guarded(&self, part: Part, name: &str) -> bool {
+        let at = (part, name.to_owned());
+        self.parts.contains_key(&at) || self.kinds.contains_key(&at)
     }
 
     /// The switches that guard a thing.
@@ -211,17 +345,20 @@ impl Guards {
         self.parts.get(&(part, name.to_owned())).cloned().unwrap_or_default()
     }
 
-    /// Whether a thing is left out for a person whose `limits` are these (`Person.limits`: the
-    /// switches off for them, as `<module>.<switch>`). `None` is a person whose limits the host
-    /// doesn't know: everything guarded is left out. Don't ask for a call with no person.
-    pub fn hidden(&self, part: Part, name: &str, limits: Option<&[String]>) -> bool {
-        self.parts.get(&(part, name.to_owned())).is_some_and(|s| self.any_off(s, limits))
+    /// Whether a thing is left out for a person with these limits: a switch that guards it is off,
+    /// or everything it is for is. `None` is a person whose limits the host doesn't know:
+    /// everything guarded is left out. Don't ask for a call with no person.
+    pub fn hidden(&self, part: Part, name: &str, limits: Option<&Limits>) -> bool {
+        let at = (part, name.to_owned());
+        self.parts.get(&at).is_some_and(|s| self.any_off(s, limits))
+            || self.kinds.get(&at).is_some_and(|k| kinds_off(k.iter().map(String::as_str), limits))
     }
 
-    fn any_off(&self, switches: &Switches, limits: Option<&[String]>) -> bool {
+    fn any_off(&self, switches: &Switches, limits: Option<&Limits>) -> bool {
         switches.iter().any(|s| {
             !self.declared.contains(s)
-                || limits.is_none_or(|l| l.iter().any(|q| q.strip_prefix(&self.module).and_then(|q| q.strip_prefix('.')) == Some(s)))
+                || limits
+                    .is_none_or(|l| l.switches.iter().any(|q| q.strip_prefix(&self.module).and_then(|q| q.strip_prefix('.')) == Some(s)))
         })
     }
 
@@ -232,13 +369,13 @@ impl Guards {
 
     /// Whether the app's player may ask the module what to play (`playOpen`) for nobody of these
     /// limits: every `open: true` player is left out.
-    pub fn play_hidden(&self, limits: Option<&[String]>) -> bool {
+    pub fn play_hidden(&self, limits: Option<&Limits>) -> bool {
         !self.open_players.is_empty() && self.open_players.iter().all(|i| self.hidden(Part::Player, i, limits))
     }
 
     /// Whether an operation is off: its own switch, or, for one of a book reader's four, every
     /// `book: true` reader being left out.
-    pub fn operation_hidden(&self, id: &str, limits: Option<&[String]>) -> bool {
+    pub fn operation_hidden(&self, id: &str, limits: Option<&Limits>) -> bool {
         self.hidden(Part::Route, id, limits)
             || (BOOK_OPERATIONS.contains(&id)
                 && !self.book_readers.is_empty()
@@ -246,14 +383,14 @@ impl Guards {
     }
 
     /// Whether one of the module's switches is off for these limits, whatever it guards.
-    pub fn any_switch_off(&self, limits: Option<&[String]>) -> bool {
+    pub fn any_switch_off(&self, limits: Option<&Limits>) -> bool {
         self.any_off(&self.declared.iter().cloned().collect(), limits)
     }
 
     /// A screens file as a person with these limits gets it: guarded pages, sources, commands, menu
     /// entries and settings are gone, and so is every section, button and action that leads to
     /// something guarded, wherever it is, on the module's pages or put on the server's.
-    pub fn screens_for(&self, screens: &Value, limits: Option<&[String]>) -> Value {
+    pub fn screens_for(&self, screens: &Value, limits: Option<&Limits>) -> Value {
         let mut s = screens.clone();
         let Some(file) = s.as_object_mut() else { return s };
         for (part, key, id) in [
@@ -285,7 +422,7 @@ impl Guards {
         s
     }
 
-    fn clean(&self, v: &mut Value, limits: Option<&[String]>) {
+    fn clean(&self, v: &mut Value, limits: Option<&Limits>) {
         match v {
             Value::Array(a) => {
                 a.iter_mut().for_each(|x| self.clean(x, limits));
@@ -297,7 +434,7 @@ impl Guards {
     }
 
     /// Whether a value itself names something guarded. What is in its lists is cleaned on its own.
-    fn leads(&self, v: &Value, limits: Option<&[String]>) -> bool {
+    fn leads(&self, v: &Value, limits: Option<&Limits>) -> bool {
         let Some(o) = v.as_object() else { return false };
         o.iter().any(|(key, v)| match v {
             Value::Object(_) => self.leads(v, limits),

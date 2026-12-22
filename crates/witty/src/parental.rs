@@ -14,7 +14,7 @@ use axum::{
 };
 use serde_json::Value;
 use std::{path::Path, sync::Arc};
-use witty_doc::parental::{Guards, Part, ROUTE_FIELD, Screens};
+use witty_doc::parental::{Guards, Limits, Part, ROUTE_FIELD, Screens};
 
 /// What the module's files say is guarded.
 #[derive(Debug, Default)]
@@ -25,6 +25,10 @@ pub(crate) struct Shut {
     routes: Vec<(String, String, String)>,
     /// A file that should say what is guarded couldn't be read: everything is.
     unread: bool,
+}
+
+fn limits(p: &Person) -> Limits {
+    Limits { switches: p.limits.clone(), kinds_off: p.kinds_off.iter().map(|k| format!("{k:?}").to_lowercase()).collect() }
 }
 
 fn read(dir: &Path, name: &str) -> Option<Value> {
@@ -90,9 +94,10 @@ impl Shut {
     }
 
     /// Whether something is off for who asks. With nobody there, nothing is asked about.
-    fn off(&self, who: Option<&Person>, hidden: impl FnOnce(&Guards, Option<&[String]>) -> bool) -> bool {
+    fn off(&self, who: Option<&Person>, hidden: impl FnOnce(&Guards, Option<&Limits>) -> bool) -> bool {
         who.is_some_and(|p| {
-            let limits = Some(p.limits.as_slice());
+            let limits = limits(p);
+            let limits = Some(&limits);
             (self.unread && self.guards.any_switch_off(limits)) || hidden(&self.guards, limits)
         })
     }
@@ -106,7 +111,7 @@ impl Shut {
     }
 
     pub(crate) fn play(&self, who: Option<&Person>) -> bool {
-        who.is_some_and(|p| self.guards.play_hidden(Some(&p.limits)))
+        who.is_some_and(|p| self.guards.play_hidden(Some(&limits(p))))
     }
 
     pub(crate) fn operation(&self, who: Option<&Person>, id: &str) -> bool {
@@ -191,6 +196,21 @@ mod tests {
         assert!(s.operation(Some(&sam), "readerInfo") && !s.operation(Some(&ada), "readerInfo"));
         // Another module's switch of the same name is another switch.
         assert!(!s.command(Some(&who(&["games.dvr"])), "record"));
+    }
+
+    #[test]
+    fn what_is_for_kinds_that_are_off_is_refused_too() {
+        let d = package();
+        std::fs::write(
+            d.path().join("witty.json"),
+            r#"{"id":"tv","routes":"api.json","extends":{"players":[{"mediaKinds":["game"],"kinds":["games"],"open":true}],
+                "actions":[{"id":"go","on":"item","kinds":["game"],"run":{"call":"list"}}]}}"#,
+        )
+        .unwrap();
+        let s = Shut::load(d.path());
+        let robin = Person { kinds_off: vec![crate::module::PersonKindsOff::Game], ..Default::default() };
+        assert!(s.play(Some(&robin)) && s.operation(Some(&robin), "list") && s.route(Some(&robin), "GET", "/rec"));
+        assert!(!s.play(Some(&who(&[]))) && !s.operation(Some(&who(&[])), "list"));
     }
 
     #[test]

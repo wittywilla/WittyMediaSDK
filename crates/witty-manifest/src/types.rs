@@ -148,6 +148,7 @@ object! {
         place: String,
         media_kinds: Vec<String>,
         library_kinds: Vec<String>,
+        kinds: Vec<String>,
         confirm: String,
         before: String,
         saves: Vec<String>,
@@ -166,7 +167,7 @@ object! {
     /// A way to group and filter the library, filled in by the module's `scanDescribe`.
     Facet { id: String, label: String, }
     /// A player or reader: a view for media kinds or file formats. A player may have no view.
-    Opens { media_kinds: Vec<String>, formats: Vec<String>, view: String, stream: String, open: bool, book: bool, parental: String, }
+    Opens { media_kinds: Vec<String>, kinds: Vec<String>, formats: Vec<String>, view: String, stream: String, open: bool, book: bool, parental: String, }
     /// What the module adds to the host's extension points.
     Extends {
         menus: Vec<Contribution>,

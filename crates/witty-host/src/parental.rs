@@ -11,7 +11,7 @@ use witty_api::{Problem, module::Person};
 use witty_hostkit::socket::Over;
 use witty_manifest::{
     Manifest,
-    parental::{Guards, Part},
+    parental::{Guards, Limits, Part},
 };
 
 /// What a route that is off answers. Whatever is in a list is left out instead, and asking for it
@@ -32,8 +32,11 @@ impl WittyHost {
     }
 
     /// The limits of a person as they are now. `None` when the host has no such person.
-    fn limits_now(&self, person: &str) -> Option<Vec<String>> {
-        self.state().people.iter().find(|p| p.id == person).map(|p| p.limits.clone())
+    fn limits_now(&self, person: &str) -> Option<Limits> {
+        self.state().people.iter().find(|p| p.id == person).map(|p| Limits {
+            switches: p.limits.clone(),
+            kinds_off: p.kinds_off.iter().map(|k| format!("{k:?}").to_lowercase()).collect(),
+        })
     }
 
     /// Whether a part of the module is left out for who asks. `None` is a call with no person, a
@@ -41,17 +44,17 @@ impl WittyHost {
     /// switch off.
     pub fn hidden(&self, person: Option<&Person>, part: Part, name: &str) -> bool {
         let Some(p) = person else { return false };
-        !self.0.guards.of(part, name).is_empty() && self.0.guards.hidden(part, name, self.limits_now(&p.id).as_deref())
+        self.0.guards.guarded(part, name) && self.0.guards.hidden(part, name, self.limits_now(&p.id).as_ref())
     }
 
     /// The manifest as a person gets it: what is off for them is in none of its lists.
     pub fn manifest_for(&self, person: &Person) -> Manifest {
-        self.0.guards.manifest_for(self.manifest(), self.limits_now(&person.id).as_deref())
+        self.0.guards.manifest_for(self.manifest(), self.limits_now(&person.id).as_ref())
     }
 
     /// A screens file of the module's as a person gets it.
     pub fn screens_for(&self, person: &Person, screens: &Value) -> Value {
-        let mut s = self.0.guards.screens_for(screens, self.limits_now(&person.id).as_deref());
+        let mut s = self.0.guards.screens_for(screens, self.limits_now(&person.id).as_ref());
         let allowed: Vec<&str> = self.manifest().launches.iter().map(|l| l.android.as_str()).collect();
         witty_screens::launch::clean(&mut s, &allowed);
         s
@@ -61,7 +64,7 @@ impl WittyHost {
     /// when no switch guards any of them, so nothing can.
     pub(crate) fn until_off(&self, person: &Person, parts: &[(Part, &str)]) -> Option<Over> {
         let parts: Vec<(Part, String)> =
-            parts.iter().filter(|(part, name)| !self.0.guards.of(*part, name).is_empty()).map(|(p, n)| (*p, (*n).to_owned())).collect();
+            parts.iter().filter(|(part, name)| self.0.guards.guarded(*part, name)).map(|(p, n)| (*p, (*n).to_owned())).collect();
         if parts.is_empty() {
             return None;
         }

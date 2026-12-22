@@ -632,7 +632,7 @@ impl State {
             && (n.wanted.all() || n.wanted.fits(item, &self.detail(item)))
     }
 
-    fn kind_of_library(&self, id: &str) -> Option<&String> {
+    pub(crate) fn kind_of_library(&self, id: &str) -> Option<&String> {
         let held = self.held.iter().map(|h| &h.library);
         self.libraries.iter().chain(held).find(|l| l.id == id).map(|l| &l.kind)
     }
