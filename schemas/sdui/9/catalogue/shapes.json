@@ -882,6 +882,104 @@
     ]
   },
   {
+    "name": "GuideColors",
+    "description": "The colours chosen for a guide, each as #rrggbb.",
+    "fields": [
+      {
+        "name": "background",
+        "type": "string",
+        "label": "Behind everything"
+      },
+      {
+        "name": "programmes",
+        "type": "string",
+        "label": "The cells"
+      },
+      {
+        "name": "onNow",
+        "type": "string",
+        "label": "Cells of what is on now"
+      },
+      {
+        "name": "highlight",
+        "type": "string",
+        "label": "What is highlighted"
+      },
+      {
+        "name": "accent",
+        "type": "string",
+        "label": "Numbers, the line at now, progress"
+      },
+      {
+        "name": "text",
+        "type": "string",
+        "label": "Words on the background"
+      }
+    ]
+  },
+  {
+    "name": "GuideLook",
+    "description": "The look a guide is drawn in: what was chosen, for the renderer to work the rest out from.",
+    "fields": [
+      {
+        "name": "name",
+        "type": "string",
+        "label": "The look",
+        "required": true
+      },
+      {
+        "name": "shape",
+        "type": "string",
+        "label": "Its layout, when it isn't the look's own"
+      },
+      {
+        "name": "typeface",
+        "type": "string",
+        "label": "Its type, when it isn't the layout's own"
+      },
+      {
+        "name": "density",
+        "type": "string",
+        "label": "compact, normal or large"
+      },
+      {
+        "name": "colors",
+        "type": "object",
+        "label": "The colours chosen"
+      },
+      {
+        "name": "nowLine",
+        "type": "bool",
+        "label": "The line at now"
+      },
+      {
+        "name": "progress",
+        "type": "bool",
+        "label": "Progress on what is on"
+      },
+      {
+        "name": "episodes",
+        "type": "bool",
+        "label": "Episode names"
+      },
+      {
+        "name": "logos",
+        "type": "bool",
+        "label": "Channel logos"
+      },
+      {
+        "name": "art",
+        "type": "bool",
+        "label": "The picture behind the top"
+      },
+      {
+        "name": "side",
+        "type": "string",
+        "label": "The preview's side, when it isn't the look's own"
+      }
+    ]
+  },
+  {
     "name": "GuidePreview",
     "description": "How a time grid's preview behaves.",
     "fields": [
@@ -892,10 +990,9 @@
         "required": true
       },
       {
-        "name": "size",
-        "type": "string",
-        "label": "s, m or l",
-        "required": true
+        "name": "width",
+        "type": "int",
+        "label": "How wide the picture was asked to be, in points; else the look's own share"
       },
       {
         "name": "settleMs",
@@ -907,6 +1004,17 @@
         "name": "sound",
         "type": "bool",
         "label": "Plays with sound"
+      },
+      {
+        "name": "bar",
+        "type": "string",
+        "label": "Where the app's buttons for it are: under or over",
+        "required": true
+      },
+      {
+        "name": "corner",
+        "type": "bool",
+        "label": "It plays in the corner of the app's frame, and the guide has the whole page"
       }
     ]
   },
@@ -945,6 +1053,16 @@
         "name": "slateText",
         "type": "string",
         "label": "The slate's words"
+      },
+      {
+        "name": "time",
+        "type": "string",
+        "label": "When what is on now starts and ends"
+      },
+      {
+        "name": "next",
+        "type": "string",
+        "label": "What is on next, and when"
       }
     ]
   }

@@ -144,12 +144,16 @@ impl Painter<'_> {
                 let family = match style.family {
                     Family::Body => "body",
                     Family::Display => "display",
+                    Family::Narrow => "narrow",
+                    Family::Mono => "mono",
+                    Family::Serif => "serif",
                 };
                 let _ = write!(
                     self.out,
-                    "<text font-size=\"{}\" font-weight=\"{}\" text-anchor=\"{anchor}\" font-family=\"Inter, system-ui, sans-serif\" data-family=\"{family}\"{}{node}>",
+                    "<text font-size=\"{}\" font-weight=\"{}\" text-anchor=\"{anchor}\" font-family=\"{}, system-ui, sans-serif\" data-family=\"{family}\"{}{node}>",
                     style.size,
                     style.weight,
+                    witty_screens_text::family(style.family),
                     ink("fill", *colour)
                 );
                 for (i, l) in all.iter().enumerate() {

@@ -11,10 +11,10 @@
 //! ten does.
 
 use crate::catalogue::{card_style, catalogue};
-use crate::normalise::{Normaliser, clock, control_role, join, objects, plain_text, slot_label, tick_label};
+use crate::normalise::{Normaliser, clock, control_role, join, objects, plain_text, tick_label};
 use crate::scene::{
-    Access, Align, Colour, Family, Live, Paint, Piece, Range, Rect, Rename, Scene, Scroller, Stop, TextMeasure, TextStyle, Theme, View,
-    Wanted, When, Window,
+    Access, Align, Colour, Family, Paint, Piece, Range, Rect, Rename, Scene, Scroller, Stop, TextMeasure, TextStyle, Theme, View, Wanted,
+    When, Window,
 };
 use crate::words;
 use crate::{Action, Document, Layout, Node, Props, PropsExt, profile_for};
@@ -25,6 +25,8 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 use std::sync::LazyLock;
+
+mod guide;
 
 /// The name of the weight each type role is set in, read from the catalogue once.
 static TYPE_WEIGHTS: LazyLock<HashMap<&'static str, &'static str>> = LazyLock::new(|| {
@@ -1409,193 +1411,6 @@ impl<'d> Pen<'_, 'd> {
         self.stop("tickAll", row, corner, Some(action));
         self.node = before;
         h
-    }
-
-    /// A schedule: times along the top, then a row per channel, its name in a column of its own
-    /// and its slots placed by when they start and end, and a line at now across them all.
-    fn time_grid(&mut self, n: &'d Node, r: Rect) -> f32 {
-        let p = &n.props;
-        let (start, end, now) = (p.int("start", 0), p.int("end", 0), p.int("now", 0));
-        if end <= start {
-            return 0.0;
-        }
-        let head = self.heading(p, r);
-        let preview = self.guide_preview(n, Rect { y: r.y + head, ..r });
-        let top = r.y + head + preview;
-        let (pad, line) = (self.space("s"), self.style("caption").line);
-        let col = if self.compact() {
-            64.0_f32
-        } else if self.tv() {
-            280.0
-        } else {
-            220.0
-        }
-        .min(r.w * 0.4);
-        let row_h = if self.tv() { 72.0 } else { self.row_height(!self.touch()) };
-        let per_second = (r.w - col).max(1.0) / (end - start) as f32;
-        let x_of = |t: i64| r.x + col + (t.clamp(start, end) - start) as f32 * per_second;
-        let header = line + 2.0 * pad;
-        if self.drawing() && self.near(top, header) {
-            let rule = self.role("border");
-            for tick in objects(p, "ticks") {
-                let x = x_of(tick.int("at", 0));
-                self.fill(Rect::new(x, top, 1.0, header), rule, 0.0);
-                let room = Rect::new(x + pad, top + pad, (1800.0 * per_second - 2.0 * pad).max(0.0), line);
-                self.text(text_of(tick, "label"), "caption", "secondaryText", room, 1, Align::Start);
-            }
-        }
-        let mut y = top + header;
-        let rows = n.children.len();
-        for (i, row) in n.children.iter().enumerate() {
-            if self.drawing() && self.near(y, row_h) {
-                self.time_row(row, Rect::new(r.x, y, r.w, row_h), col, &x_of, now, [i + 1, rows]);
-            }
-            y += row_h;
-        }
-        if self.drawing() && (start..end).contains(&now) {
-            let x = x_of(now);
-            self.fill(Rect::new(x - 1.0, top, 2.0, y - top), self.role("now"), 1.0);
-        }
-        self.want(p);
-        y - r.y
-    }
-
-    /// A time grid's preview, above it: the highlighted channel's picture and what is on, and the
-    /// box its live stream plays in once the highlight settles. The same height whatever is
-    /// highlighted, so moving the highlight never moves the grid.
-    fn guide_preview(&mut self, n: &'d Node, r: Rect) -> f32 {
-        let Some(set) = n.props.object("preview") else { return 0.0 };
-        let share = match set.text("size") {
-            "s" => 0.28,
-            "l" => 0.5,
-            _ => 0.38,
-        };
-        let h = (self.window.height * share).round().clamp(120.0, 540.0);
-        if !self.drawing() || !self.near(r.y, h) {
-            return h + self.space("m");
-        }
-        // The row the highlight is on, or was last on: else the first.
-        let prefix = format!("{}:", n.id);
-        let on = self.view.remembered.values().find(|v| v.starts_with(&prefix)).map(String::as_str);
-        let row = on.and_then(|id| n.children.iter().find(|c| id.starts_with(&format!("{}:", c.id)) || id == c.id)).or(n.children.first());
-        let Some(row) = row else { return h + self.space("m") };
-        let Some(p) = row.props.object("preview") else { return h + self.space("m") };
-        let corner = self.theme.corner("card");
-        let wide = (h * 16.0 / 9.0).min(r.w * 0.6);
-        let pic = Rect::new(r.x, r.y, wide, h);
-        self.fill(pic, self.role("surface"), corner);
-        if p.flag("slate", false) {
-            self.text(
-                text_of(p, "slateText"),
-                "title",
-                "secondaryText",
-                Rect::new(pic.x, pic.y + h / 2.0 - 16.0, pic.w, 0.0),
-                1,
-                Align::Centre,
-            );
-        } else {
-            self.picture(p, "picture", pic, corner, true);
-            if let Some(out) = self.out.as_mut().filter(|_| !p.text("live").is_empty()) {
-                out.live.push(Live {
-                    node: row.id.as_str(),
-                    rect: pic,
-                    route: p.text("live"),
-                    muted: !set.flag("sound", false),
-                    settle_ms: set.int("settleMs", 600),
-                    keep: set.text("mode") == "last",
-                });
-            }
-        }
-        let gap = self.space("l");
-        let words = Rect::new(r.x + wide + gap, r.y, (r.w - wide - gap).max(0.0), h);
-        let used = self.text(text_of(p, "title"), "title", "text", words, 2, Align::Start);
-        self.text(text_of(p, "text"), "body", "secondaryText", Rect { y: words.y + used + self.space("s"), ..words }, 3, Align::Start);
-        h + self.space("m")
-    }
-
-    /// One row of a time grid: its number, logo and name, then its slots.
-    fn time_row(&mut self, row: &'d Node, r: Rect, col: f32, x_of: &dyn Fn(i64) -> f32, now: i64, place: [usize; 2]) {
-        let before = (self.node, self.inside);
-        self.node = row;
-        let p = &row.props;
-        let (pad, number, name) = (self.space("s"), text_of(p, "number"), text_of(p, "title"));
-        let words = if p.flag("dim", false) { "hintText" } else { "text" };
-        let label = join_words(&[number.as_ref(), name.as_ref()]);
-        if let Some(i) = self.say("", "row", &label, r, Some(place), None) {
-            self.inside = Some(i);
-        }
-        self.fill(Rect::new(r.x, r.y + r.h - 1.0, r.w, 1.0), self.role("border"), 0.0);
-        let mut x = r.x + pad;
-        let line = self.style("caption").line;
-        if !number.is_empty() {
-            let w = self.wide(&number, "caption").min(col / 3.0);
-            self.text(number, "caption", "secondaryText", Rect::new(x, r.y + (r.h - line) / 2.0, w, line), 1, Align::Start);
-            x += w + pad;
-        }
-        let side = (r.h - 2.0 * pad).min(col - (x - r.x) - pad).max(0.0);
-        if side > 8.0 && self.picture(p, "logo", Rect::new(x, r.y + pad, side, side), self.theme.corner("slot"), false) {
-            x += side + pad;
-        }
-        let room = r.x + col - pad - x;
-        if room > 24.0 {
-            let body = self.style("body").line;
-            self.text(name, "body", words, Rect::new(x, r.y + (r.h - body) / 2.0, room, body), 1, Align::Start);
-        }
-        for slot in &row.children {
-            let (x0, x1) = (x_of(slot.props.int("start", 0)), x_of(slot.props.int("end", 0)));
-            if x1 - x0 >= 2.0 {
-                self.time_slot(slot, Rect::new(x0 + 1.0, r.y + 2.0, x1 - x0 - 2.0, r.h - 4.0), now);
-            }
-        }
-        (self.node, self.inside) = before;
-    }
-
-    /// One slot: a box as wide as it lasts, its title and what follows, its marks, and how much
-    /// of it has gone by while it is on now.
-    fn time_slot(&mut self, slot: &'d Node, r: Rect, now: i64) {
-        let before = self.node;
-        self.node = slot;
-        let p = &slot.props;
-        let gap = p.text("kind") == "gap";
-        let on = !gap && p.int("start", 0) <= now && now < p.int("end", 0);
-        let corner = self.theme.corner("slot");
-        let fill = self.role(if gap {
-            "gap"
-        } else if on {
-            "nowSlot"
-        } else {
-            "slot"
-        });
-        self.fill(r, fill, corner);
-        self.tints(r, corner);
-        let pad = self.space("s").min(r.w / 4.0);
-        let marks: Vec<&str> =
-            p.get("flags").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).filter_map(slot_mark).collect();
-        let icon = self.style("caption").line;
-        let room = r.w - 2.0 * pad - marks.len() as f32 * (icon + 2.0);
-        let (title, body) = (text_of(p, "title"), self.style("body").line);
-        if room > 12.0 {
-            let colour = if gap { "secondaryText" } else { "text" };
-            let mut y = r.y + pad;
-            y += self.text(title.clone(), "body", colour, Rect::new(r.x + pad, y, room, body), 1, Align::Start);
-            if y + self.style("caption").line <= r.y + r.h - pad {
-                self.text(text_of(p, "subtitle"), "caption", "secondaryText", Rect::new(r.x + pad, y, room, icon), 1, Align::Start);
-            }
-            let mut x = r.x + r.w - pad - icon;
-            for m in marks.iter().rev() {
-                self.icon(m, Rect::new(x, r.y + pad, icon, icon), "secondaryText");
-                x -= icon + 2.0;
-            }
-        }
-        if on && let Some(f) = p.num("progress") {
-            self.bar(f, Rect::new(r.x + pad, r.y + r.h - pad - 3.0, (r.w - 2.0 * pad).max(0.0), 3.0));
-        }
-        let label = slot_label(&self.doc.meta.language, p, on);
-        self.say("", "gridcell", &label, r, None, None);
-        if slot.action.is_some() {
-            self.stop("", r, corner, slot.action.as_deref().map(Cow::Borrowed));
-        }
-        self.node = before;
     }
 
     fn track_rows(&mut self, n: &'d Node, r: Rect, h: f32) -> f32 {

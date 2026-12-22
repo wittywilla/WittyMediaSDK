@@ -1055,6 +1055,10 @@
           "total": {
             "type": "integer",
             "format": "int64"
+          },
+          "options": {
+            "type": "object",
+            "description": "How the person has chosen to see these, over the section's own props and by the same names: a TimeGrid's look, colors, previewSize and the rest. What the section has no such setting for is left out."
           }
         },
         "additionalProperties": false,

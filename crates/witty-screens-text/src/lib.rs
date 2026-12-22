@@ -17,15 +17,31 @@ use std::sync::Arc;
 pub use parley;
 use parley::fontique::Blob;
 use parley::{FontContext, FontFamily, FontWeight, Layout, LayoutContext, LineHeight, StyleProperty};
-use witty_screens::scene::{TextMeasure, TextSize, TextStyle};
+use witty_screens::scene::{Family, TextMeasure, TextSize, TextStyle};
 
 /// The family every app draws with.
 pub const FAMILY: &str = "Inter";
 
+/// The font family of each kind of type: Inter, but for a guide's looks.
+pub fn family(f: Family) -> &'static str {
+    match f {
+        Family::Body | Family::Display => FAMILY,
+        Family::Narrow => "Witty Narrow",
+        Family::Mono => "Witty Mono",
+        Family::Serif => "Witty Serif",
+    }
+}
+
 /// The fonts, as files an app loads: name, then bytes. Inter with a weight axis from 100 to 900, its
 /// optical size held at 14, so text is measured at the weight it is drawn with, whatever that is. A
-/// browser loads the same font as witty-screens-assets' `fonts/Inter.woff2`.
-pub const FONTS: [(&str, &[u8]); 1] = [("Inter.ttf", witty_screens_assets::INTER)];
+/// browser loads the same font as witty-screens-assets' `fonts/Inter.woff2`. The rest are a guide's.
+pub const FONTS: [(&str, &[u8]); 5] = [
+    ("Inter.ttf", witty_screens_assets::INTER),
+    ("Narrow.ttf", witty_screens_assets::NARROW),
+    ("Narrow-Bold.ttf", witty_screens_assets::NARROW_BOLD),
+    ("Mono.ttf", witty_screens_assets::MONO),
+    ("Serif.ttf", witty_screens_assets::SERIF),
+];
 
 /// Texts kept before the oldest half goes. A busy screen has a few hundred.
 const KEEP: usize = 2048;
@@ -36,6 +52,7 @@ struct Key {
     size: u32,
     line: u32,
     weight: u16,
+    family: Family,
     width: u32,
     lines: u32,
 }
@@ -86,6 +103,7 @@ impl Text {
             size: style.size.to_bits(),
             line: style.line.to_bits(),
             weight: style.weight,
+            family: style.family,
             width: width.to_bits(),
             lines,
         };
@@ -113,7 +131,7 @@ impl Text {
     fn shape(&mut self, text: &str, style: &TextStyle, width: f32) -> Layout<()> {
         let mut builder = self.layouts.ranged_builder(&mut self.fonts, text, 1.0, false);
         builder.push_default(StyleProperty::FontSize(style.size));
-        builder.push_default(FontFamily::named(FAMILY));
+        builder.push_default(FontFamily::named(family(style.family)));
         builder.push_default(if style.line > 0.0 { LineHeight::Absolute(style.line) } else { LineHeight::FontSizeRelative(1.3) });
         builder.push_default(StyleProperty::FontWeight(FontWeight::new(style.weight.into())));
         let mut layout = builder.build(text);
@@ -158,7 +176,6 @@ impl TextMeasure for Text {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use witty_screens::scene::Family;
 
     fn style(size: f32) -> TextStyle {
         TextStyle { size, line: size * 1.3, weight: 400, family: Family::Body }
@@ -190,6 +207,19 @@ mod tests {
         assert!(short.width > 20.0 && short.width < 60.0, "{short:?}");
         assert_eq!(text.measure("", &style(16.0), 100.0, 1), TextSize::default());
         assert!(text.layout("שלום עולם", &style(16.0), 300.0, 1).layout.is_rtl());
+    }
+
+    /// Each kind of type is a font of its own, not one standing in for another.
+    #[test]
+    fn a_guides_typefaces_are_their_own() {
+        let mut text = Text::default();
+        let mut wide =
+            |family, words: &str, weight| text.measure(words, &TextStyle { family, weight, ..style(20.0) }, f32::INFINITY, 1).width;
+        let words = "The Lantern Hour";
+        let [plain, narrow, serif] = [Family::Body, Family::Narrow, Family::Serif].map(|f| wide(f, words, 400));
+        assert!(narrow < plain * 0.95 && serif != plain && serif > narrow, "{plain} {narrow} {serif}");
+        assert!(wide(Family::Narrow, words, 700) > narrow, "bold is its own");
+        assert_eq!(wide(Family::Mono, "iiii", 400), wide(Family::Mono, "WWWW", 700), "all as wide");
     }
 
     /// One font with every weight: 600 is its own, between 400 and 700, as a browser draws it.

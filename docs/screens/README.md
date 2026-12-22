@@ -199,6 +199,10 @@ const corner = JSON.parse(frame.cornerAt(state, doc)); // {card, view} or null: 
 const dock = JSON.parse(frame.dockAt(doc, width, height)); // {x, y, w, h} or null
 ```
 
+A guide's looks have typefaces of their own: `measure` gets the family last (`body`, `display`, `narrow`,
+`mono` or `serif`), and `Witty Narrow`, `Witty Mono` and `Witty Serif` are the fonts for the last three,
+in the same folder. `guideLook(look, theme)` gives a TimeGrid's layout and colours, all worked out.
+
 Load `crates/witty-screens-assets/fonts/Inter.woff2` as the web font before the first frame, with
 `font-weight: 100 900` in its `@font-face`: the same Inter the apps embed, one file for every weight, its
 optical size held at 14 so the browser can't change it with the text's size. Serve it, not another

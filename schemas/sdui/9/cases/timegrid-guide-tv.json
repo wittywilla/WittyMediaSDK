@@ -194,7 +194,8 @@
             "id": "guide",
             "props": {
               "shift": {"type": "navigate", "to": "/page/madeuptv"},
-              "preview": {"mode": "highlight", "size": "l", "settleMs": 800, "sound": false},
+              "look": {"name": "modern"},
+              "preview": {"mode": "highlight", "settleMs": 800, "sound": false, "bar": "under", "width": 460},
               "start": 1794425400,
               "end": 1794432600,
               "now": 1794425400,
@@ -218,6 +219,8 @@
                   "preview": {
                     "title": "Morning Tide",
                     "text": "Part two",
+                    "time": "18:30 to 19:45",
+                    "next": "19:45 The Lantern Hour",
                     "picture": {
                       "url": "/api/v2/modules/madeuptv/files/stills/c1.jpg?w=960",
                       "width": 960,
@@ -297,6 +300,8 @@
                   "logo": {"url": "/api/v2/modules/madeuptv/files/logos/c2.png?w=120", "width": 120, "height": 120, "aspect": "", "kind": "logo"},
                   "preview": {
                     "title": "",
+                    "time": "19:30 to 20:30",
+                    "next": "20:30 Seven Lanterns Live",
                     "picture": {
                       "url": "/api/v2/modules/madeuptv/files/stills/c2.jpg?w=960",
                       "width": 960,
@@ -344,6 +349,7 @@
                   "preview": {
                     "title": "Quiet Orchard",
                     "text": "Season 2, episode 9",
+                    "time": "19:15 to 21:15",
                     "picture": {
                       "url": "/api/v2/modules/madeuptv/files/stills/c3.jpg?w=960",
                       "width": 960,
@@ -387,6 +393,7 @@
                   "dim": true,
                   "preview": {
                     "title": "A Made-Up Film",
+                    "time": "19:30 to 21:30",
                     "picture": {
                       "url": "/api/v2/modules/madeuptv/files/stills/c4.jpg?w=960",
                       "width": 960,
@@ -478,7 +485,7 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-61d8b45d58d8af801671edd118068cef\"",
+        "etag": "W/\"sha256-856dc4942707f1589891ef83cc897da6\"",
         "source": "builtin",
         "ttlSeconds": 300
       }

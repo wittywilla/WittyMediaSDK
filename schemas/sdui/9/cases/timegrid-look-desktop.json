@@ -1,0 +1,592 @@
+{
+  "sdui": 9,
+  "id": "timegrid-look-desktop",
+  "title": "A guide in the look its person chose",
+  "checks": [
+    "the source's options win over the page's settings: the newspaper look, its colours with the person's own accent, and two and a half hours",
+    "a choice the catalogue doesn't have, and a colour that isn't one, are left out",
+    "the page's own layout and colours are not carried into another look"
+  ],
+  "input": {
+    "page": {
+      "id": "madeuptv",
+      "kind": "custom",
+      "title": "Guide",
+      "sections": [
+        {
+          "id": "guide",
+          "component": "TimeGrid",
+          "props": {
+            "title": "Guide",
+            "start": "{params.at}",
+            "shift": {"type": "navigate", "to": "/page/madeuptv"},
+            "look": "satellite",
+            "shape": "teletext",
+            "colors": {"background": "#102030"}
+          },
+          "source": {"type": "madeuptv.guide"}
+        }
+      ],
+      "icon": "guide"
+    },
+    "request": {
+      "formFactor": "desktop",
+      "now": "2026-11-11T19:30:00Z",
+      "profileKind": "adult",
+      "userName": "Sam",
+      "serverName": "Den",
+      "canPersonalise": true,
+      "platform": "web",
+      "locale": "en-GB",
+      "libraryKinds": ["movies", "shows"],
+      "features": ["live-tv"],
+      "modules": ["madeuptv"]
+    },
+    "data": {
+      "sources": [
+        {
+          "match": {"type": "madeuptv.guide"},
+          "items": [
+            {
+              "id": "c1",
+              "kind": "channel",
+              "title": "Harbour One",
+              "number": "1",
+              "images": {"backdrop": "/api/v2/modules/madeuptv/files/stills/c1.jpg", "logo": "/api/v2/modules/madeuptv/files/logos/c1.png"},
+              "schedule": [
+                {
+                  "title": "Morning Tide",
+                  "start": 1794421800,
+                  "end": 1794426300,
+                  "id": "c1-a",
+                  "subtitle": "Part two",
+                  "details": "2019, Drama",
+                  "flags": ["live"],
+                  "action": {"type": "command", "op": "madeuptv:watch", "params": {"channel": "c1"}},
+                  "actions": [
+                    {"id": "record", "label": "Record", "action": {"type": "command", "op": "madeuptv:record", "params": {"programme": "c1-a"}}},
+                    {"id": "remind", "label": "Remind me", "action": {"type": "command", "op": "madeuptv:remind", "params": {"programme": "c1-a"}}}
+                  ]
+                },
+                {
+                  "title": "The Lantern Hour",
+                  "start": 1794426300,
+                  "end": 1794429900,
+                  "id": "c1-b",
+                  "subtitle": "Episode 4",
+                  "details": "2019, Drama",
+                  "flags": ["new", "recording"],
+                  "action": {"type": "command", "op": "madeuptv:watch", "params": {"channel": "c1"}},
+                  "actions": [
+                    {"id": "record", "label": "Record", "action": {"type": "command", "op": "madeuptv:record", "params": {"programme": "c1-b"}}},
+                    {"id": "remind", "label": "Remind me", "action": {"type": "command", "op": "madeuptv:remind", "params": {"programme": "c1-b"}}}
+                  ]
+                },
+                {
+                  "title": "Night Garden",
+                  "start": 1794429900,
+                  "end": 1794434400,
+                  "id": "c1-c",
+                  "details": "2019, Drama",
+                  "action": {"type": "command", "op": "madeuptv:watch", "params": {"channel": "c1"}},
+                  "actions": [
+                    {"id": "record", "label": "Record", "action": {"type": "command", "op": "madeuptv:record", "params": {"programme": "c1-c"}}},
+                    {"id": "remind", "label": "Remind me", "action": {"type": "command", "op": "madeuptv:remind", "params": {"programme": "c1-c"}}}
+                  ]
+                }
+              ],
+              "live": "/m/madeuptv/watch/c1"
+            },
+            {
+              "id": "c2",
+              "kind": "channel",
+              "title": "Copper Kite TV",
+              "number": "2.1",
+              "images": {"backdrop": "/api/v2/modules/madeuptv/files/stills/c2.jpg", "logo": "/api/v2/modules/madeuptv/files/logos/c2.png"},
+              "schedule": [
+                {
+                  "title": "Paper Rivers",
+                  "start": 1794423600,
+                  "end": 1794425400,
+                  "id": "c2-a",
+                  "details": "2019, Drama",
+                  "flags": ["reminder"],
+                  "action": {"type": "command", "op": "madeuptv:watch", "params": {"channel": "c2"}},
+                  "actions": [
+                    {"id": "record", "label": "Record", "action": {"type": "command", "op": "madeuptv:record", "params": {"programme": "c2-a"}}},
+                    {"id": "remind", "label": "Remind me", "action": {"type": "command", "op": "madeuptv:remind", "params": {"programme": "c2-a"}}}
+                  ]
+                },
+                {"title": "", "start": 1794425400, "end": 1794429000, "id": "c2-gap", "kind": "gap"},
+                {
+                  "title": "Seven Lanterns Live",
+                  "start": 1794429000,
+                  "end": 1794436200,
+                  "id": "c2-b",
+                  "details": "2019, Drama",
+                  "flags": ["live", "favourite"],
+                  "action": {"type": "command", "op": "madeuptv:watch", "params": {"channel": "c2"}},
+                  "actions": [
+                    {"id": "record", "label": "Record", "action": {"type": "command", "op": "madeuptv:record", "params": {"programme": "c2-b"}}},
+                    {"id": "remind", "label": "Remind me", "action": {"type": "command", "op": "madeuptv:remind", "params": {"programme": "c2-b"}}}
+                  ]
+                }
+              ],
+              "live": "/m/madeuptv/watch/c2"
+            },
+            {
+              "id": "c3",
+              "kind": "channel",
+              "title": "Moss and Stone",
+              "number": "3",
+              "images": {"backdrop": "/api/v2/modules/madeuptv/files/stills/c3.jpg"},
+              "schedule": [
+                {
+                  "title": "Quiet Orchard",
+                  "start": 1794424500,
+                  "end": 1794431700,
+                  "id": "c3-a",
+                  "subtitle": "Season 2, episode 9",
+                  "details": "2019, Drama",
+                  "flags": ["encrypted", "premiere"],
+                  "action": {"type": "command", "op": "madeuptv:watch", "params": {"channel": "c3"}},
+                  "actions": [
+                    {"id": "record", "label": "Record", "action": {"type": "command", "op": "madeuptv:record", "params": {"programme": "c3-a"}}},
+                    {"id": "remind", "label": "Remind me", "action": {"type": "command", "op": "madeuptv:remind", "params": {"programme": "c3-a"}}}
+                  ]
+                }
+              ],
+              "live": "/m/madeuptv/watch/c3"
+            },
+            {
+              "id": "c4",
+              "kind": "channel",
+              "title": "Locked Channel",
+              "number": "40",
+              "images": {"backdrop": "/api/v2/modules/madeuptv/files/stills/c4.jpg"},
+              "schedule": [{"title": "A Made-Up Film", "start": 1794425400, "end": 1794432600, "id": "c4-a", "details": "2019, Drama"}],
+              "dim": true,
+              "live": "/m/madeuptv/watch/c4"
+            }
+          ],
+          "options": {
+            "look": "listings",
+            "density": "large",
+            "span": 150,
+            "colors": {"accent": "#205080", "text": "blue"},
+            "typeface": "comic",
+            "previewSize": "l",
+            "previewSide": "left",
+            "previewBar": "over",
+            "nowLine": false,
+            "episodeNames": false
+          }
+        }
+      ]
+    },
+    "moduleUI": [
+      {
+        "sdui": 9,
+        "module": "madeuptv",
+        "sources": [
+          {
+            "type": "madeuptv.guide",
+            "label": "The guide",
+            "yields": ["channel"],
+            "cardStyle": "landscape",
+            "description": "Each channel and what is on it, in the window asked for.",
+            "icon": "guide",
+            "params": [{"name": "from", "type": "int", "label": "From"}, {"name": "to", "type": "int", "label": "To"}]
+          }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "document": {
+      "version": 9,
+      "page": {"id": "madeuptv", "kind": "custom", "title": "Guide", "icon": "guide", "route": "/page/madeuptv"},
+      "root": {
+        "type": "Page",
+        "id": "page",
+        "props": {"title": "Guide"},
+        "children": [
+          {
+            "type": "TimeGrid",
+            "id": "guide",
+            "props": {
+              "shift": {"type": "navigate", "to": "/page/madeuptv"},
+              "look": {"name": "listings", "density": "large", "nowLine": false, "episodes": false, "side": "left", "colors": {"accent": "#205080"}},
+              "preview": {"mode": "highlight", "settleMs": 600, "sound": false, "bar": "over", "width": 460},
+              "start": 1794425400,
+              "end": 1794434400,
+              "now": 1794425400,
+              "ticks": [
+                {"at": 1794425400, "label": "19:30"},
+                {"at": 1794427200, "label": "20:00"},
+                {"at": 1794429000, "label": "20:30"},
+                {"at": 1794430800, "label": "21:00"},
+                {"at": 1794432600, "label": "21:30"}
+              ],
+              "count": 4
+            },
+            "children": [
+              {
+                "type": "TimeRow",
+                "id": "guide:c1",
+                "props": {
+                  "title": "Harbour One",
+                  "itemId": "c1",
+                  "number": "1",
+                  "logo": {"url": "/api/v2/modules/madeuptv/files/logos/c1.png?w=240", "width": 240, "height": 240, "aspect": "", "kind": "logo"},
+                  "preview": {
+                    "title": "Morning Tide",
+                    "text": "Part two",
+                    "time": "18:30 to 19:45",
+                    "next": "19:45 The Lantern Hour",
+                    "picture": {
+                      "url": "/api/v2/modules/madeuptv/files/stills/c1.jpg?w=960",
+                      "width": 960,
+                      "height": 960,
+                      "aspect": "16:9",
+                      "kind": "backdrop"
+                    },
+                    "live": "/m/madeuptv/watch/c1"
+                  }
+                },
+                "children": [
+                  {
+                    "type": "TimeSlot",
+                    "id": "guide:c1:c1-a",
+                    "props": {
+                      "title": "Morning Tide",
+                      "start": 1794421800,
+                      "end": 1794426300,
+                      "time": "18:30 to 19:45",
+                      "subtitle": "Part two",
+                      "details": "2019, Drama",
+                      "flags": ["live"],
+                      "progress": 0.8,
+                      "itemId": "c1-a",
+                      "actions": [
+                        {"id": "record", "label": "Record", "action": {"type": "command", "op": "madeuptv:record", "params": {"programme": "c1-a"}}},
+                        {"id": "remind", "label": "Remind me", "action": {"type": "command", "op": "madeuptv:remind", "params": {"programme": "c1-a"}}}
+                      ]
+                    },
+                    "action": {"type": "command", "op": "madeuptv:watch", "params": {"channel": "c1"}},
+                    "focus": {"order": 1, "group": "guide", "default": true}
+                  },
+                  {
+                    "type": "TimeSlot",
+                    "id": "guide:c1:c1-b",
+                    "props": {
+                      "title": "The Lantern Hour",
+                      "start": 1794426300,
+                      "end": 1794429900,
+                      "time": "19:45 to 20:45",
+                      "subtitle": "Episode 4",
+                      "details": "2019, Drama",
+                      "flags": ["new", "recording"],
+                      "itemId": "c1-b",
+                      "actions": [
+                        {"id": "record", "label": "Record", "action": {"type": "command", "op": "madeuptv:record", "params": {"programme": "c1-b"}}},
+                        {"id": "remind", "label": "Remind me", "action": {"type": "command", "op": "madeuptv:remind", "params": {"programme": "c1-b"}}}
+                      ]
+                    },
+                    "action": {"type": "command", "op": "madeuptv:watch", "params": {"channel": "c1"}},
+                    "focus": {"order": 2, "group": "guide"}
+                  },
+                  {
+                    "type": "TimeSlot",
+                    "id": "guide:c1:c1-c",
+                    "props": {
+                      "title": "Night Garden",
+                      "start": 1794429900,
+                      "end": 1794434400,
+                      "time": "20:45 to 22:00",
+                      "details": "2019, Drama",
+                      "itemId": "c1-c",
+                      "actions": [
+                        {"id": "record", "label": "Record", "action": {"type": "command", "op": "madeuptv:record", "params": {"programme": "c1-c"}}},
+                        {"id": "remind", "label": "Remind me", "action": {"type": "command", "op": "madeuptv:remind", "params": {"programme": "c1-c"}}}
+                      ]
+                    },
+                    "action": {"type": "command", "op": "madeuptv:watch", "params": {"channel": "c1"}},
+                    "focus": {"order": 3, "group": "guide"}
+                  }
+                ]
+              },
+              {
+                "type": "TimeRow",
+                "id": "guide:c2",
+                "props": {
+                  "title": "Copper Kite TV",
+                  "itemId": "c2",
+                  "number": "2.1",
+                  "logo": {"url": "/api/v2/modules/madeuptv/files/logos/c2.png?w=240", "width": 240, "height": 240, "aspect": "", "kind": "logo"},
+                  "preview": {
+                    "title": "",
+                    "time": "19:30 to 20:30",
+                    "next": "20:30 Seven Lanterns Live",
+                    "picture": {
+                      "url": "/api/v2/modules/madeuptv/files/stills/c2.jpg?w=960",
+                      "width": 960,
+                      "height": 960,
+                      "aspect": "16:9",
+                      "kind": "backdrop"
+                    },
+                    "slate": true,
+                    "slateText": "Back soon"
+                  }
+                },
+                "children": [
+                  {
+                    "type": "TimeSlot",
+                    "id": "guide:c2:c2-gap",
+                    "props": {"title": "", "start": 1794425400, "end": 1794429000, "time": "19:30 to 20:30", "kind": "gap", "itemId": "c2-gap"}
+                  },
+                  {
+                    "type": "TimeSlot",
+                    "id": "guide:c2:c2-b",
+                    "props": {
+                      "title": "Seven Lanterns Live",
+                      "start": 1794429000,
+                      "end": 1794436200,
+                      "time": "20:30 to 22:30",
+                      "details": "2019, Drama",
+                      "flags": ["live", "favourite"],
+                      "itemId": "c2-b",
+                      "actions": [
+                        {"id": "record", "label": "Record", "action": {"type": "command", "op": "madeuptv:record", "params": {"programme": "c2-b"}}},
+                        {"id": "remind", "label": "Remind me", "action": {"type": "command", "op": "madeuptv:remind", "params": {"programme": "c2-b"}}}
+                      ]
+                    },
+                    "action": {"type": "command", "op": "madeuptv:watch", "params": {"channel": "c2"}},
+                    "focus": {"order": 4, "group": "guide"}
+                  }
+                ]
+              },
+              {
+                "type": "TimeRow",
+                "id": "guide:c3",
+                "props": {
+                  "title": "Moss and Stone",
+                  "itemId": "c3",
+                  "number": "3",
+                  "preview": {
+                    "title": "Quiet Orchard",
+                    "text": "Season 2, episode 9",
+                    "time": "19:15 to 21:15",
+                    "picture": {
+                      "url": "/api/v2/modules/madeuptv/files/stills/c3.jpg?w=960",
+                      "width": 960,
+                      "height": 960,
+                      "aspect": "16:9",
+                      "kind": "backdrop"
+                    },
+                    "live": "/m/madeuptv/watch/c3"
+                  }
+                },
+                "children": [
+                  {
+                    "type": "TimeSlot",
+                    "id": "guide:c3:c3-a",
+                    "props": {
+                      "title": "Quiet Orchard",
+                      "start": 1794424500,
+                      "end": 1794431700,
+                      "time": "19:15 to 21:15",
+                      "subtitle": "Season 2, episode 9",
+                      "details": "2019, Drama",
+                      "flags": ["encrypted"],
+                      "progress": 0.125,
+                      "itemId": "c3-a",
+                      "actions": [
+                        {"id": "record", "label": "Record", "action": {"type": "command", "op": "madeuptv:record", "params": {"programme": "c3-a"}}},
+                        {"id": "remind", "label": "Remind me", "action": {"type": "command", "op": "madeuptv:remind", "params": {"programme": "c3-a"}}}
+                      ]
+                    },
+                    "action": {"type": "command", "op": "madeuptv:watch", "params": {"channel": "c3"}},
+                    "focus": {"order": 5, "group": "guide"}
+                  }
+                ]
+              },
+              {
+                "type": "TimeRow",
+                "id": "guide:c4",
+                "props": {
+                  "title": "Locked Channel",
+                  "itemId": "c4",
+                  "number": "40",
+                  "dim": true,
+                  "preview": {
+                    "title": "A Made-Up Film",
+                    "time": "19:30 to 21:30",
+                    "picture": {
+                      "url": "/api/v2/modules/madeuptv/files/stills/c4.jpg?w=960",
+                      "width": 960,
+                      "height": 960,
+                      "aspect": "16:9",
+                      "kind": "backdrop"
+                    }
+                  }
+                },
+                "children": [
+                  {
+                    "type": "TimeSlot",
+                    "id": "guide:c4:c4-a",
+                    "props": {
+                      "title": "A Made-Up Film",
+                      "start": 1794425400,
+                      "end": 1794432600,
+                      "time": "19:30 to 21:30",
+                      "details": "2019, Drama",
+                      "progress": 0,
+                      "itemId": "c4-a"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "layout": {
+        "formFactor": "desktop",
+        "scale": 2,
+        "breakpoint": "large",
+        "safeArea": {"top": 0, "right": 0, "bottom": 0, "left": 0},
+        "focusEngine": false,
+        "density": "comfortable",
+        "spacing": {"l": 24, "m": 16, "none": 0, "s": 8, "xl": 48, "xs": 4},
+        "text": {"badge": 11, "body": 14, "caption": 12, "display": 28, "heading": 20, "pageTitle": 28, "title": 16},
+        "cards": {
+          "album": {"shape": "square", "width": {"l": 250, "m": 200, "s": 160}, "aspect": "1/1"},
+          "block": {"shape": "landscape", "width": {"l": 400, "m": 320, "s": 256}, "aspect": "16/9"},
+          "book": {"shape": "poster", "width": {"l": 224, "m": 180, "s": 144}, "aspect": "2/3"},
+          "cart": {"shape": "landscape", "width": {"l": 250, "m": 200, "s": 160}, "aspect": "11/10"},
+          "case": {"shape": "poster", "width": {"l": 224, "m": 180, "s": 144}, "aspect": "7/10"},
+          "channel": {"shape": "landscape", "width": {"l": 400, "m": 320, "s": 256}, "aspect": "16/9"},
+          "chip": {"shape": "chip", "width": {"l": 0, "m": 0, "s": 0}},
+          "circle": {"shape": "circle", "width": {"l": 174, "m": 140, "s": 112}, "aspect": "1/1"},
+          "episode": {"shape": "landscape", "width": {"l": 400, "m": 320, "s": 256}, "aspect": "16/9"},
+          "game": {"shape": "poster", "width": {"l": 224, "m": 180, "s": 144}, "aspect": "3/4"},
+          "landscape": {"shape": "landscape", "width": {"l": 400, "m": 320, "s": 256}, "aspect": "16/9"},
+          "logo": {"shape": "landscape", "width": {"l": 400, "m": 320, "s": 256}, "aspect": "16/9"},
+          "person": {"shape": "circle", "width": {"l": 174, "m": 140, "s": 112}, "aspect": "1/1"},
+          "photo": {"shape": "square", "width": {"l": 250, "m": 200, "s": 160}, "aspect": "1/1"},
+          "plate": {"shape": "poster", "width": {"l": 224, "m": 180, "s": 144}, "aspect": "2/3"},
+          "poster": {"shape": "poster", "width": {"l": 224, "m": 180, "s": 144}, "aspect": "2/3"},
+          "progress": {"shape": "landscape", "width": {"l": 400, "m": 320, "s": 256}, "aspect": "16/9"},
+          "spine": {"shape": "poster", "width": {"l": 56, "m": 44, "s": 36}, "aspect": "9/50"},
+          "square": {"shape": "square", "width": {"l": 250, "m": 200, "s": 160}, "aspect": "1/1"},
+          "tile": {"shape": "landscape", "width": {"l": 400, "m": 320, "s": 256}, "aspect": "16/9"}
+        },
+        "hero": {"width": 1600, "height": 620},
+        "peek": 0,
+        "dock": {"placement": "bottom", "height": 64, "hintSize": 12},
+        "imageWidths": [120, 160, 240, 320, 480, 640, 960, 1280, 1920, 2560, 3840],
+        "budget": {
+          "maxSections": 40,
+          "eagerSections": 8,
+          "shelfItems": 20,
+          "gridItems": 60,
+          "listItems": 50,
+          "pageSize": 48,
+          "heroItems": 6,
+          "repeats": 16
+        },
+        "textLimits": {"title": 120, "subtitle": 120, "synopsis": 220, "overview": 900},
+        "externalLinks": true
+      },
+      "personal": {
+        "editable": true,
+        "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab", "view"],
+        "sections": [{"id": "guide", "title": "Guide"}],
+        "url": "/api/v2/screens/madeuptv/personal"
+      },
+      "meta": {
+        "generatedAt": "2026-11-11T19:30:00Z",
+        "etag": "W/\"sha256-9f7f69a6da0dd5f1cf44cbc7b262ff5c\"",
+        "source": "builtin",
+        "ttlSeconds": 300
+      }
+    },
+    "layout": {
+      "page": {"title": "Guide", "formFactor": "desktop", "breakpoint": "large", "density": "comfortable", "contentWidth": 1392, "sectionGap": 24},
+      "visible": [
+        {"id": "page", "type": "Page", "depth": 0, "role": "main", "label": "Guide"},
+        {"id": "guide", "type": "TimeGrid", "depth": 1, "role": "grid", "label": "Schedule", "cards": 4},
+        {"id": "guide:c1", "type": "TimeRow", "depth": 2, "role": "row", "label": "1 Harbour One", "cards": 3},
+        {
+          "id": "guide:c1:c1-a",
+          "type": "TimeSlot",
+          "depth": 3,
+          "role": "gridcell",
+          "label": "Morning Tide, Part two, 18:30 to 19:45, Live, On now",
+          "text": {"details": "2019, Drama", "subtitle": "Part two", "title": "Morning Tide"},
+          "lines": {"title": 1},
+          "action": "command madeuptv:watch"
+        },
+        {
+          "id": "guide:c1:c1-b",
+          "type": "TimeSlot",
+          "depth": 3,
+          "role": "gridcell",
+          "label": "The Lantern Hour, Episode 4, 19:45 to 20:45, New, Recording",
+          "text": {"details": "2019, Drama", "subtitle": "Episode 4", "title": "The Lantern Hour"},
+          "lines": {"title": 1},
+          "action": "command madeuptv:watch"
+        },
+        {
+          "id": "guide:c1:c1-c",
+          "type": "TimeSlot",
+          "depth": 3,
+          "role": "gridcell",
+          "label": "Night Garden, 20:45 to 22:00",
+          "text": {"details": "2019, Drama", "title": "Night Garden"},
+          "lines": {"title": 1},
+          "action": "command madeuptv:watch"
+        },
+        {"id": "guide:c2", "type": "TimeRow", "depth": 2, "role": "row", "label": "2.1 Copper Kite TV", "cards": 2},
+        {"id": "guide:c2:c2-gap", "type": "TimeSlot", "depth": 3, "role": "gridcell", "label": "19:30 to 20:30"},
+        {
+          "id": "guide:c2:c2-b",
+          "type": "TimeSlot",
+          "depth": 3,
+          "role": "gridcell",
+          "label": "Seven Lanterns Live, 20:30 to 22:30, Live, Favourite",
+          "text": {"details": "2019, Drama", "title": "Seven Lanterns Live"},
+          "lines": {"title": 1},
+          "action": "command madeuptv:watch"
+        },
+        {"id": "guide:c3", "type": "TimeRow", "depth": 2, "role": "row", "label": "3 Moss and Stone", "cards": 1},
+        {
+          "id": "guide:c3:c3-a",
+          "type": "TimeSlot",
+          "depth": 3,
+          "role": "gridcell",
+          "label": "Quiet Orchard, Season 2, episode 9, 19:15 to 21:15, Encrypted, On now",
+          "text": {"details": "2019, Drama", "subtitle": "Season 2, episode 9", "title": "Quiet Orchard"},
+          "lines": {"title": 1},
+          "action": "command madeuptv:watch"
+        },
+        {"id": "guide:c4", "type": "TimeRow", "depth": 2, "role": "row", "label": "40 Locked Channel", "cards": 1},
+        {
+          "id": "guide:c4:c4-a",
+          "type": "TimeSlot",
+          "depth": 3,
+          "role": "gridcell",
+          "label": "A Made-Up Film, 19:30 to 21:30, On now",
+          "text": {"details": "2019, Drama", "title": "A Made-Up Film"},
+          "lines": {"title": 1}
+        }
+      ],
+      "focus": {
+        "order": ["guide:c1:c1-a", "guide:c1:c1-b", "guide:c1:c1-c", "guide:c2:c2-b", "guide:c3:c3-a"],
+        "default": "guide:c1:c1-a",
+        "groups": {"guide": ["guide:c1:c1-a", "guide:c1:c1-b", "guide:c1:c1-c", "guide:c2:c2-b", "guide:c3:c3-a"]}
+      }
+    }
+  }
+}

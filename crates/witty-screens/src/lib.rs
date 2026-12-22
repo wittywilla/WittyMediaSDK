@@ -27,6 +27,8 @@ mod experience;
 mod focus;
 #[cfg(feature = "scene")]
 mod frame;
+#[cfg(feature = "scene")]
+pub mod guide;
 mod layout;
 mod look;
 mod model;

@@ -181,6 +181,7 @@
             "id": "guide",
             "props": {
               "shift": {"type": "navigate", "to": "/page/madeuptv"},
+              "look": {"name": "modern"},
               "start": 1794425400,
               "end": 1794430800,
               "now": 1794425400,
@@ -416,7 +417,7 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-cace9473166b47dcd541b9d55a753ced\"",
+        "etag": "W/\"sha256-f7e266d1ec2966480545cebe3b45edc6\"",
         "source": "builtin",
         "ttlSeconds": 300
       }

@@ -194,6 +194,9 @@ pub struct SourceAnswer {
     /// total
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub total: Option<i64>,
+    /// How the person has chosen to see these, over the section's own props and by the same names: a TimeGrid's look, colors, previewSize and the rest. What the section has no such setting for is left out.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub options: BTreeMap<String, Value>,
 }
 
 /// A page command an app posted (SDUI wire version 9).
