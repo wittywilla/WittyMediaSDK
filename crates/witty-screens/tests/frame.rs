@@ -8,7 +8,7 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 use witty_screens::canned::FrameCase;
-use witty_screens::scene::{Rect, RoughMeasure, Scene, Theme, Towards, View};
+use witty_screens::scene::{Rect, RoughMeasure, Scene, TextMeasure, TextSize, TextStyle, Theme, Towards, View};
 use witty_screens::{Document, Frame, Stage};
 
 const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../schemas/sdui/9");
@@ -481,4 +481,31 @@ fn the_name_keeps_its_own_reading_order() {
         }
     }
     assert!(seen >= 20, "the name is drawn in enough looks to tell: {seen}");
+}
+
+/// The current entry is drawn heavier, and every entry has room for that: the menu lies the same
+/// whichever is current, and no name of a bar is cut that fits when it isn't.
+#[test]
+fn choosing_another_entry_moves_nothing_and_cuts_nothing() {
+    struct Weighed;
+    impl TextMeasure for Weighed {
+        fn measure(&mut self, text: &str, style: &TextStyle, width: f32, lines: u32) -> TextSize {
+            // A heavier letter is wider, by more than a frame rounds away.
+            let heavier = TextStyle { size: style.size * (1.0 + f32::from(style.weight) / 1000.0), ..*style };
+            RoughMeasure.measure(text, &heavier, width, lines)
+        }
+    }
+    for (case, doc) in cases() {
+        let (menu, shell, window, theme) = (case.menu(), case.shell(), case.window(), Theme::sample());
+        let frame = Frame::new(&menu, &shell, &window, &theme, &case.server, &mut Weighed);
+        let places = |current: &str| {
+            let state = witty_screens::FrameState { current: current.into(), ..case.state.clone() };
+            let scene = frame.scene(&state, doc.as_ref(), &mut Weighed);
+            scene.stops.iter().map(|s| (s.node.to_owned(), s.rect)).collect::<Vec<_>>()
+        };
+        let first = places("");
+        for e in &menu.items {
+            assert_eq!(places(&e.id), first, "{}: {} is current", case.id, e.id);
+        }
+    }
 }

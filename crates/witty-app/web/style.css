@@ -81,7 +81,7 @@ dialog.layer .holds { position: relative; }
 .box .ends { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 10px; margin-top: 8px; }
 .box .list { display: grid; gap: 6px; }
 .box .list button { text-align: start; border-color: transparent; }
-.box .list button[aria-checked="true"] { border-color: var(--accent); font-weight: 600; }
+.box .list button[aria-checked="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 .box .letters { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 6px; }
 .box .letters button { padding: 8px 0; }
 .box.plays { width: min(960px, calc(100vw - 32px)); }
