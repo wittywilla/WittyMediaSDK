@@ -3224,7 +3224,7 @@
     "type": "moduleChannels",
     "label": "Which builds modules get",
     "description": "Administrators: every installed module, with the version it is on, the channel it follows (its own choice or the one for all modules) and why a change is waiting, if one is. A row opens the module's own choice (/manage/channel/{item}, as a layer). Empty for anyone else.",
-    "icon": "refresh",
+    "icon": "plug",
     "category": "context",
     "params": [],
     "yields": [
@@ -3244,7 +3244,7 @@
     "type": "channelChoices",
     "label": "The channels to choose from",
     "description": "Administrators: the five channels, always all of them and in this order: nightly, testing, alpha, beta, stable. Each says its newest version or \"Nothing published yet\", whether it is a build in progress, and which one is chosen. With item, it is one module's choice, and comes with a row for following the choice for all modules; without, it is the choice for all modules. Choosing one is module.channel or modules.channel, and asks first, saying what is installed.",
-    "icon": "refresh",
+    "icon": "plug",
     "category": "context",
     "params": [
       {

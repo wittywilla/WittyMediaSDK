@@ -178,8 +178,8 @@ fn every_component_and_source_a_page_names_exists() {
                 wrong.insert(format!("{name}: component {:?} isn't in the catalogue", s.component));
             }
             let source = s.source_type();
-            // A source with a dot is a module's.
-            if !source.is_empty() && !source.contains('.') && catalogue::source(source).is_none() {
+            // A source with a dot is a module's, and $each stands for those modules offer for Home.
+            if !source.is_empty() && !source.contains('.') && source != "$each" && catalogue::source(source).is_none() {
                 wrong.insert(format!("{name}: source {source:?} isn't in the catalogue"));
             }
             if let Some(r) = &s.repeat

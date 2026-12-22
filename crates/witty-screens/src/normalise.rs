@@ -618,7 +618,10 @@ impl Normaliser<'_> {
                 e.named("table", p.text_or("title", self.page));
                 e.says("title", title);
                 e.says("empty", p.text("emptyText"));
-                e.says("columns", &objects(p, "columns").map(|c| starred(c, "label", "sortable")).collect::<Vec<_>>().join(" · "));
+                // Facts have no headings: those are for whoever edits the page.
+                if p.text("look") != "facts" {
+                    e.says("columns", &objects(p, "columns").map(|c| starred(c, "label", "sortable")).collect::<Vec<_>>().join(" · "));
+                }
                 e.columns = p.array("columns").len() as i64;
                 e.cards = held;
                 e.has_more = p.contains_key("more") && n.state != "error";
