@@ -415,6 +415,38 @@
             }
           }
         },
+        "programLimits": {
+          "description": "For programs: what one run of a program may use, by its name in programs. A program with limits here is measured and held to them by itself, with what it starts, and isn't counted in the limits of the process that started it: over its memory, only that run is ended (WM5012), and the process that started it sees it end. A program without them counts as its process.",
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 16,
+          "additionalProperties": {
+            "type": "object",
+            "required": [
+              "memory",
+              "cpu"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "memory": {
+                "description": "The most memory one run may hold, with what it starts. A run that goes over is ended.",
+                "$ref": "#/$defs/size"
+              },
+              "cpu": {
+                "description": "The share of one core one run may use for a minute or longer, 0.05 to 64. A run that goes over only gets what nothing else wants.",
+                "type": "number",
+                "minimum": 0.05,
+                "maximum": 64
+              },
+              "reason": {
+                "description": "Why it needs more than 512 MB, in a sentence an administrator reads. witty test warns without one.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              }
+            }
+          }
+        },
         "devices": {
           "description": "For devices: device classes.",
           "type": "array",
@@ -539,8 +571,17 @@
           },
           "else": {
             "not": {
-              "required": [
-                "programs"
+              "anyOf": [
+                {
+                  "required": [
+                    "programs"
+                  ]
+                },
+                {
+                  "required": [
+                    "programLimits"
+                  ]
+                }
               ]
             }
           }

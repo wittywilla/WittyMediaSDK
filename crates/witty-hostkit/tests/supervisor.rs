@@ -8,7 +8,7 @@ use std::{
     time::{Duration, Instant},
 };
 use witty::{Module, Problem, Timestamp, module::JobRun};
-use witty_hostkit::process::{Asked, Config, Helper, Policy, Process, State};
+use witty_hostkit::process::{Asked, Config, Helper, Policy, Process, Program, State};
 
 /// Not a test: the module. Without the variable it does nothing.
 #[tokio::test]
@@ -16,6 +16,14 @@ async fn child() {
     let Ok(how) = std::env::var("TEST_CHILD") else { return };
     match how.as_str() {
         "exit" => std::process::exit(3),
+        // A program the module starts: it takes memory until it is ended.
+        "eat" => {
+            let mut kept = vec![];
+            loop {
+                kept.push(vec![1_u8; 8 << 20]);
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        }
         "silent" => std::future::pending::<()>().await,
         #[cfg(unix)]
         "stubborn" => {
@@ -53,6 +61,16 @@ async fn child() {
                         kept.push(vec![1_u8; 8 << 20]);
                         tokio::time::sleep(Duration::from_millis(5)).await;
                     }
+                })
+                .job("program", |_, _| async {
+                    // The same test program, under the name of the module's program.
+                    let me = std::env::current_exe().unwrap();
+                    let dir = tempfile::tempdir().unwrap();
+                    let program = dir.path().join(format!("game-runner{}", std::env::consts::EXE_SUFFIX));
+                    std::fs::copy(me, &program).unwrap();
+                    let mut c = tokio::process::Command::new(&program);
+                    let how = c.args(["child", "--exact", "--nocapture"]).env("TEST_CHILD", "eat").status().await.unwrap();
+                    Err(Problem::new(400, "X1", "ended", format!("success {}", how.success())))
                 })
                 .job("slow", |_, _| async {
                     tokio::time::sleep(Duration::from_millis(600)).await;
@@ -228,6 +246,24 @@ async fn a_stubborn_one_is_killed_with_what_it_started() {
     assert!(r.log.lock().unwrap().iter().any(|l| l.contains("still running")), "{:?}", r.log.lock().unwrap());
     let left = std::process::Command::new("pgrep").args(["-g", &group.to_string()]).output().unwrap();
     assert!(left.stdout.is_empty(), "left running: {}", String::from_utf8_lossy(&left.stdout));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_program_with_limits_of_its_own_is_ended_alone() {
+    let r = run("module", false, |p| {
+        (p.memory, p.measure) = (Some(100 << 20), Duration::from_millis(100));
+        p.programs = vec![Program { name: "game-runner".into(), memory: Some(300 << 20), cpu: None }];
+    });
+    drop(r.p.acquire().await.unwrap());
+    let first = r.p.pid();
+    // The program goes past what the module itself may hold, and then past its own limit.
+    let ended = job(&r.p, "program").await.unwrap_err();
+    assert_eq!(ended.detail, "success false");
+    assert_eq!((r.p.state(), r.p.pid()), (State::Running, first), "the module goes on");
+    let log = r.log.lock().unwrap().join("\n");
+    assert!(log.contains("game-runner") && log.contains("WM5012") && !log.contains("WM5005"), "{log}");
+    assert!(r.p.programs().is_empty());
+    r.p.stop().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -67,6 +67,8 @@ codes! {
     WM1071 "A workflow that brings back the Go tool" "A workflow in .github/workflows sets up Go or runs the wittymodule tool of module API 6. Modules of API 7 are made with the witty CLI alone, and the old tool can't check, pack or sign them." "Delete the workflow, and run witty workflows --force for ci.yml, release.yml and withdraw.yml, which install only witty."
     WM1072 "A diagnose that can't be answered" "extends.diagnose has the host send POST /v1/diagnose of the module API (Module::diagnose) to the process it names, which reports with patchTask and stops when told task.cancelled. That process needs the capability diagnose among its own permissions, the module subscribes to task.cancelled, and options, when given, is a settings-like JSON Schema: an object with properties." "Give the process the diagnose permission, subscribe to task.cancelled, and make options {\"type\": \"object\", \"properties\": {...}}, or take options out."
     WM1073 "Diagnose kinds that can't be offered" "extends.diagnose.kinds lists 1 to 32 kinds of folder or file an administrator may pick. A marker is the plain name of a folder or file directly inside a picked folder, such as VIDEO_TS or BDMV: not empty, with no / or \\, and not . or ..; an extension is a dot and 1 to 10 lower case letters or digits, such as .iso." "List 1 to 32 kinds, with plain names as markers and endings such as .iso as extensions."
+    WM1074 "Limits for a program it doesn't start" "programLimits says what one run of a program may use, by the program's name as programs lists it. This name isn't there." "Write the name as programs has it, or take the limits out."
+    WM1075 "A test setup that can't be" "x-witty-test-setup names the operation witty test calls before this one, for a route that has nothing to give until then. witty test first expects one of the 4xx answers the route lists, then calls the setup with its example, then expects the good answer." "Name another operation that changes something (not a GET) by its operationId, and list the 4xx this route answers before."
     WM2002 "Capability not asked for" "The manifest uses something that needs a capability the module doesn't ask for. The host would refuse it." "Add the capability to permissions, with the reason an administrator will read."
     WM2004 "Process asks for more than the module" "A process lists a capability that isn't in the module's permissions, so no administrator was asked for it." "Add it to the module's permissions, or take it off the process."
     WM2005 "Capability asked for twice" "The same capability is in permissions more than once, so it isn't clear which reason and limits count." "Keep one entry for each capability."
@@ -438,6 +440,13 @@ impl Checker<'_> {
             if !seen.insert(&p.capability) {
                 self.bad(&WM2005, &pointer!["permissions", i, "capability"], format!("{} is asked for twice", p.capability));
             }
+            for name in p.program_limits.keys().filter(|n| !p.programs.contains(n)) {
+                self.bad(
+                    &WM1074,
+                    &pointer!["permissions", i, "programLimits", name],
+                    format!("{name} isn't in programs, so nothing would be held to its limits"),
+                );
+            }
         }
         for (name, p) in &self.m.processes {
             for (i, c) in p.permissions.iter().flatten().enumerate().filter(|(_, c)| !seen.contains(c)) {
@@ -760,6 +769,21 @@ impl Checker<'_> {
                 match name.as_str() {
                     Some(n) if self.m.processes.contains_key(n) => {}
                     _ => self.bad_in(&WM1005, file, &at, format!("{} names the process {name}, which the manifest doesn't have", op.id)),
+                }
+            }
+            if let Some(v) = op.ext.get("x-witty-test-setup") {
+                let why = match v.as_str().and_then(|n| d.ops.iter().find(|o| o.id == n)) {
+                    None => Some(format!("x-witty-test-setup names {v}, and no operation has that operationId")),
+                    Some(o) if o.method == "GET" => Some(format!("{} only reads, so it sets nothing up", o.id)),
+                    Some(o) if o.id == op.id => Some("it can't set itself up".to_owned()),
+                    Some(_) if !op.codes.iter().any(|c| c.starts_with('4')) => {
+                        Some("its document lists no 4xx, which it answers before it is set up".to_owned())
+                    }
+                    Some(_) => None,
+                };
+                if let Some(why) = why {
+                    let at = pointer!["paths", op.path, op.method.to_lowercase(), "x-witty-test-setup"];
+                    self.bad_in(&WM1075, file, &at, format!("{}: {why}", op.id));
                 }
             }
             if let Some(v) = op.ext.get("x-witty-socket") {
@@ -2124,6 +2148,39 @@ mod tests {
         ] {
             assert_eq!(codes(module(good(json!({"kinds": k}))).path()), [want], "{k}");
         }
+    }
+
+    #[test]
+    fn a_programs_limits_name_one_it_starts() {
+        let with = |limits: Value| {
+            let programs = json!({"capability": "programs", "why": "Runs games.", "programs": ["tool:ffmpeg", "game-runner"],
+                "programLimits": limits});
+            module(json!({"permissions": [programs]}))
+        };
+        let l = json!({"memory": "4GB", "cpu": 8, "reason": "Large games need it."});
+        assert_eq!(codes(with(json!({"game-runner": l, "tool:ffmpeg": l})).path()), Vec::<String>::new());
+        assert_eq!(codes(with(json!({"ffmpeg": l})).path()), ["WM1074 /permissions/0/programLimits/ffmpeg"]);
+    }
+
+    #[test]
+    fn a_test_setup_is_another_operation_that_changes_something() {
+        let d = module(json!({}));
+        let try_it = |setup: &str, answers: &str| {
+            let text = format!(
+                r##"{{"openapi":"3.1.0","info":{{"title":"T","version":"1.0.0"}},"paths":{{
+                "/picture":{{"get":{{"operationId":"getPicture","x-witty-auth":"user","x-witty-test-setup":{setup},"responses":{{{answers}}}}},
+                "put":{{"operationId":"putPicture","x-witty-auth":"user","responses":{{"204":{{"description":"Kept."}}}}}}}}}}}}"##
+            );
+            std::fs::write(d.path().join("api.json"), text).unwrap();
+            codes(d.path())
+        };
+        let both = r#""204":{"description":"It is there."},"404":{"description":"None."}"#;
+        let bad = vec!["WM1075 /paths/~1picture/get/x-witty-test-setup"];
+        assert_eq!(try_it("\"putPicture\"", both), Vec::<String>::new());
+        assert_eq!(try_it("\"nothing\"", both), bad);
+        assert_eq!(try_it("\"getPicture\"", both), bad);
+        assert_eq!(try_it("true", both), bad);
+        assert_eq!(try_it("\"putPicture\"", r#""204":{"description":"It is there."}"#), bad);
     }
 
     #[test]

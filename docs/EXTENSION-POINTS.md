@@ -699,6 +699,19 @@ addresses, after the name is resolved and again at every redirect. `network` wit
 
 `LibraryEntry.rating` is `{ system, value }`, the rating value used everywhere else. The server holds the item to each
 person's age limit by it, as for any item with a rating.
+### How `witty test` tries a route
+
+`routes.answer` calls each route with the examples in its document: `examples` or `default` of each required parameter, and the `example` of the request body. For a body of bytes that example is text, or a file as `data:image/png;base64,…`. A route without them is skipped, and the test says which.
+
+A route may have nothing to give until another was called: a person's picture, before they set one. It lists the error it answers then, and names the operation that sets it up:
+
+```json
+"get": { "operationId": "getPicture", "x-witty-auth": "user", "x-witty-test-setup": "putPicture",
+  "responses": { "200": { "…": "…" }, "404": { "$ref": "#/components/responses/Problem" } } }
+```
+
+`witty test` calls `getPicture` and expects the 404 with a problem as its body, then calls `putPicture` with its example, then expects the 200. WM1075 is for a setup that isn't an operation, is a GET, or is for a route that lists no 4xx.
+
 ## Bundled native code
 
 A module's users install nothing: a native library the module needs comes in its package, and

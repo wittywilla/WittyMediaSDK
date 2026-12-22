@@ -51,6 +51,20 @@ A module that reaches the home network (`network.listen.lan`, or `network` with 
 - An administrator may move a range in the server's settings. The module reads the ports it was really given from `GET /v1/grants`: each grant of those two capabilities has `ports: [{ protocol, from, to }]`. A moved range keeps its length. `witty-host` answers with the declared ranges. In Rust, `grants.port("network.listen.lan", PortRangeProtocol::Udp)` gives the first granted port, and `grants.ports(…)` every range.
 - A catalogue lists the ports of each version as `ports`, sorted and without repeats, so a store shows them at install with the permissions.
 
+## Limits for each program
+
+A process and what it starts share the process's `limits`. A program that needs far more than the process that starts it (a game, an encoder) has its own, by its name in `programs`:
+
+```json
+{ "capability": "programs", "why": "Runs games.", "programs": ["tool:ffmpeg", "game-runner"],
+  "programLimits": { "game-runner": { "memory": "4GB", "cpu": 8, "reason": "Large games need it." } } }
+```
+
+- Each **run** (the program and everything it started) is measured by itself and held to these limits. It isn't counted in the limits of the process that started it, so an always-running process can say how little it needs.
+- A run over its memory is ended, and nothing else: the process that started it goes on and sees its program end. The module's log says WM5012. A run over its `cpu` for a minute gets the lowest priority (WM5006).
+- A program without `programLimits` counts as its process, as before. The sandbox is the same either way.
+- `witty test` warns of a program that may hold more than 512 MB and gives no `reason`.
+
 ## Shared libraries the module lists
 
 The high-risk capability `libraries` lists the shared libraries a process may load that are installed on the server's computer (`"libraries": ["libbluray"]`): the library's own name, with no extension and no path. A process asks `GET /v1/system-libraries/{name}` (`findLibrary`) and gets the absolute `path` to pass to its loader; it never builds a library path itself. A name that isn't listed in the granted permission is 403 with WM2003, and a listed library that isn't installed is 404 with WM4024.

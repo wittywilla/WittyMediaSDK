@@ -67,6 +67,8 @@ object! {
         hosts: Vec<String>,
         any: bool,
         programs: Vec<String>,
+        /// What one run of a program may use, by its name in `programs`.
+        program_limits: BTreeMap<String, Limits>,
         devices: Vec<String>,
         features: Vec<String>,
         ports: Vec<Port>,

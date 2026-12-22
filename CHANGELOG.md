@@ -5,6 +5,8 @@ What changed in WittyModule, newest first. What changed before it had a reposito
 
 ## 0.10.0-alpha (not released)
 
+- **`witty test` sets a route up first:** `x-witty-test-setup: <operationId>` on a route that has nothing to give yet. The route has to answer a 4xx its document lists, then the setup is called with its example, then the route has to answer well (WM1075 for a setup that can't be). A body of bytes is tried when its content has an `example`: text, or a `data:` address with base64.
+- **Limits for each program a module starts:** `programLimits` beside `programs` says what one run may use. The host measures and holds each run by itself, outside the limits of the process that started it, and over its memory ends that run alone (WM5012). `Policy::of` takes the manifest and the process's name; `Process::programs()` gives what each uses. WM1074 for a name `programs` doesn't list.
 - `witty` re-exports `Action` and `Node` beside `Answer`, and the whole SDUI crate as `witty::screens`, so a module needs no direct witty-screens dependency.
 - The view bridge has `images`: the picture addresses of up to 200 items in one call, each with its own error, for photo grids.
 - The view bridge hands back keys a view doesn't use (`key`: Escape, Back and the media keys), `control` has `skip` (seconds from where it is), and a view's paths must be relative, since the app opens it at a signed address (WM7001 for one starting with `/`).

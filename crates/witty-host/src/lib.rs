@@ -739,7 +739,7 @@ impl WittyHost {
             None => None,
         };
         for (name, p) in &o.manifest.processes {
-            let mut policy = Policy::of(p);
+            let mut policy = Policy::of(&o.manifest, name);
             (o.adjust)(&mut policy);
             let mut env = vec![];
             if has_data && o.manifest.capabilities(name).iter().any(|c| c == "data") {
