@@ -12,26 +12,22 @@
   {
     "op": "watchLater.add",
     "label": "Watch later",
-    "description": "Adds the title to the profile's Watch later list.",
-    "pending": true
+    "description": "Adds the title to the profile's Watch later list."
   },
   {
     "op": "watchLater.remove",
     "label": "Remove from Watch later",
-    "description": "Takes the title off the profile's Watch later list.",
-    "pending": true
+    "description": "Takes the title off the profile's Watch later list."
   },
   {
     "op": "watched.set",
     "label": "Mark watched",
-    "description": "Marks the title watched; for a show, every episode.",
-    "pending": true
+    "description": "Marks the title watched; for a show, every episode."
   },
   {
     "op": "watched.clear",
     "label": "Mark unwatched",
-    "description": "Forgets the profile's progress in the title; for a show, in every episode.",
-    "pending": true
+    "description": "Forgets the profile's progress in the title; for a show, in every episode."
   },
   {
     "op": "selectTab",
@@ -60,8 +56,7 @@
         "label": "Rule",
         "required": true
       }
-    ],
-    "pending": true
+    ]
   },
   {
     "op": "creator.subscribe",
@@ -74,8 +69,7 @@
         "label": "Subscribed",
         "required": true
       }
-    ],
-    "pending": true
+    ]
   },
   {
     "op": "comment.add",
@@ -88,14 +82,12 @@
         "label": "Comment",
         "required": true
       }
-    ],
-    "pending": true
+    ]
   },
   {
     "op": "comment.delete",
     "label": "Delete a comment",
-    "description": "Deletes a comment (item: its ID): its writer's, or any as an administrator.",
-    "pending": true
+    "description": "Deletes a comment (item: its ID): its writer's, or any as an administrator."
   },
   {
     "op": "library.scan",
@@ -110,14 +102,12 @@
   {
     "op": "library.forgetMetadata",
     "label": "Remove downloaded details",
-    "description": "Administrators: removes what was downloaded for the library (item), to match and download it again from a clean start: the files the server saved beside the media, and the details in the server. IDs, watch history, lists and locked fields stay. It's scanned again afterwards.",
-    "pending": true
+    "description": "Administrators: removes what was downloaded for the library (item), to match and download it again from a clean start: the files the server saved beside the media, and the details in the server. IDs, watch history, lists and locked fields stay. It's scanned again afterwards."
   },
   {
     "op": "libraries.forgetMetadata",
     "label": "Remove downloaded details from every library",
-    "description": "Administrators: the same as library.forgetMetadata for every library at once, and the downloaded logos. Every library is scanned again afterwards.",
-    "pending": true
+    "description": "Administrators: the same as library.forgetMetadata for every library at once, and the downloaded logos. Every library is scanned again afterwards."
   },
   {
     "op": "library.create",
@@ -173,8 +163,7 @@
         "label": "ID at the source",
         "required": true
       }
-    ],
-    "pending": true
+    ]
   },
   {
     "op": "meta.unmatch",
@@ -193,8 +182,7 @@
         "label": "Title",
         "required": true
       }
-    ],
-    "pending": true
+    ]
   },
   {
     "op": "collection.add",
@@ -207,8 +195,7 @@
         "label": "List",
         "required": true
       }
-    ],
-    "pending": true
+    ]
   },
   {
     "op": "collection.remove",
@@ -221,8 +208,7 @@
         "label": "List",
         "required": true
       }
-    ],
-    "pending": true
+    ]
   },
   {
     "op": "collection.create",
@@ -235,13 +221,12 @@
         "label": "Name",
         "required": true
       }
-    ],
-    "pending": true
+    ]
   },
   {
     "op": "session.end",
     "label": "Sign out",
-    "description": "Signs out the device params.session, or this one when it is left out; signing this one out answers {go: \"/\"}.",
+    "description": "Signs out the device params.session, or this one when it is left out; signing this one out answers a `go` to the start.",
     "params": [
       {
         "name": "session",
@@ -254,20 +239,17 @@
   {
     "op": "sessions.endOthers",
     "label": "Sign out the others",
-    "description": "Signs out every device of the profile but this one.",
-    "pending": true
+    "description": "Signs out every device of the profile but this one."
   },
   {
     "op": "search.forgetRecent",
     "label": "Clear recent searches",
-    "description": "Forgets the profile's recent searches.",
-    "pending": true
+    "description": "Forgets the profile's recent searches."
   },
   {
     "op": "history.clear",
     "label": "Clear my history",
-    "description": "Forgets what the profile watched and listened to. It cannot be undone.",
-    "pending": true
+    "description": "Forgets what the profile watched and listened to. It cannot be undone."
   },
   {
     "op": "rewind.open",

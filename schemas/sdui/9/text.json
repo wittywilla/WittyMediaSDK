@@ -956,7 +956,7 @@
     "Sign-in and security",
     "Signed-in devices",
     "Signs out every device of the profile but this one.",
-    "Signs out the device params.session, or this one when it is left out; signing this one out answers {go: \"/\"}.",
+    "Signs out the device params.session, or this one when it is left out; signing this one out answers a `go` to the start.",
     "Silver bars",
     "Silver bevelled bars, orange highlights and logo tiles for channels.",
     "Size",

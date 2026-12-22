@@ -116,7 +116,7 @@ What a `command` action can run.
 | `collection.add` | Puts the title (item) in the profile's list params.collection. |
 | `collection.remove` | Takes the title (item) off the profile's list params.collection. |
 | `collection.create` | Makes a list of the profile's own, named params.name. |
-| `session.end` | Signs out the device params.session, or this one when it is left out; signing this one out answers {go: "/"}. |
+| `session.end` | Signs out the device params.session, or this one when it is left out; signing this one out answers a `go` to the start. |
 | `sessions.endOthers` | Signs out every device of the profile but this one. |
 | `search.forgetRecent` | Forgets the profile's recent searches. |
 | `history.clear` | Forgets what the profile watched and listened to. It cannot be undone. |
