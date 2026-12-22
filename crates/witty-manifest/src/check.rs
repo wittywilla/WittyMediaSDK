@@ -59,7 +59,7 @@ codes! {
     WM1039 "A linked crate without a licence text" "A Rust crate a program of the module links ships no licence file, and its licence isn't one whose standard text the SDK has, so its credit would have no text." "Add the crate to bundled with its licence text in the module, ask its makers to publish their licence file, or use another crate."
     WM1040 "A helper or user library that can't work" "A helper process (helper: true) needs its program under bundled/<os>-<arch>/ for every platform the module is packed for. Its entry may be a path of folders inside that folder (jre/bin/java), never absolute, never with .. or an empty part. It takes at most 64 args of 1 to 1024 characters each, and only a helper takes args. A settings property that says x-witty-user-library holds the one library file an administrator supplies: it has to be a string the server sets, there can be only one, the module has to ask for native.userLibrary, and a helper has to be there to load it." "Make the helper's program buildable for that platform (a build entry, or the module's Cargo.toml), or put it under bundled/<os>-<arch>/. Ask for native.userLibrary as optional, add a helper process, and make the setting {\"type\": \"string\", \"x-witty-user-library\": true} without x-witty-scope person."
     WM1041 "A file that can't be in a package" "A file whose path names dvdcss, aacs or bdplus, in any case and anywhere in the path, is never packed. It can't be waived. A library an administrator supplies (native.userLibrary) is outside the package and isn't affected." "Take the file out of the module."
-    WM1042 "A Windows program that needs the Visual C++ runtime" "A .exe or .dll in the package imports the Visual C++ runtime (vcruntime*.dll, msvcp*.dll, ucrtbase.dll or api-ms-win-crt-*.dll), so it doesn't start on a computer without the Visual C++ Redistributable, and people install nothing. witty pack builds Windows programs with the C runtime linked in (-C target-feature=+crt-static); a program built another way, or a bundled third-party DLL, must be too." "Build it with the C runtime linked statically: for Rust, RUSTFLAGS=\"-C target-feature=+crt-static\" (witty pack does it); for C and C++, /MT. Rebuild a third-party DLL so, or leave it out."
+    WM1042 "A Windows program that needs the Visual C++ runtime" "A .exe or .dll in the package imports the Visual C++ runtime (vcruntime*.dll or msvcp*.dll) and doesn't have that very DLL in its own folder of the package, so it doesn't start on a computer without the Visual C++ Redistributable, and people install nothing. ucrtbase.dll and api-ms-win-crt-*.dll are part of Windows 10 and later, the oldest Windows a server runs on, so they need no copy. witty pack builds Windows programs with the C runtime linked in (-C target-feature=+crt-static); a program built another way, or a bundled third-party DLL, must be too." "Build it with the C runtime linked statically: for Rust, RUSTFLAGS=\"-C target-feature=+crt-static\" (witty pack does it); for C and C++, /MT. Rebuild a third-party DLL so, bundle the DLLs it names in the same folder, or leave it out."
     WM1043 "files.writeBeside and beside go together" "The capability files.writeBeside lets a module write files beside an item, and only under the names its beside list gives, so a permission for it has to list at least one, and beside is for no other capability. Without a list nothing could be written, and a list on another permission would show people names that mean nothing." "List the names in the files.writeBeside permission's beside, or take the capability out. Take beside off any other permission."
     WM1044 "A beside pattern that isn't one" "An entry of beside is an exact file name with no separator (cover.jpg), or *. and 1 to 16 letters or digits (*.nfo), and the list has at most 16 entries with none twice, without regard to ASCII case. Anything else, such as *, *.*, a path, .., or a pattern that is wider than a file name, is refused, because a module could then write over what isn't its own." "Write each entry as *.ext or as one plain file name, and list a name once."
     WM1050 "A library setting that isn't one" "A settings property with format library is a library an administrator picks for the module, which it writes new files into (putLibraryFile). It must be a string the server sets, with x-witty-access write: a module doesn't read a library this way, and a person can't pick one for the server." "Make it {\"type\": \"string\", \"format\": \"library\", \"x-witty-access\": \"write\"}, without x-witty-scope person, and ask for library.files.write."
@@ -407,24 +407,36 @@ pub fn pe_imports(b: &[u8]) -> Option<Vec<String>> {
 }
 
 /// The Visual C++ runtime DLLs a PE file imports, which aren't on a computer without the
-/// redistributable (WM1042).
+/// redistributable (WM1042). The universal C runtime (`ucrtbase.dll`, `api-ms-win-crt-*.dll`) isn't
+/// one of them: Windows 10 and later have it, and nothing older runs a server.
 pub fn vc_runtime(b: &[u8]) -> Vec<String> {
     let needs = |n: &str| {
         let n = n.to_ascii_lowercase();
-        (n.starts_with("vcruntime") || n.starts_with("msvcp") || n.starts_with("api-ms-win-crt-") || n == "ucrtbase.dll")
-            && n.ends_with(".dll")
+        (n.starts_with("vcruntime") || n.starts_with("msvcp")) && n.ends_with(".dll")
     };
     pe_imports(b).unwrap_or_default().into_iter().filter(|n| needs(n)).collect()
 }
 
-/// Says why a package can't hold a Windows program or library (WM1042), or nothing. Only `.exe`
-/// and `.dll` files are looked at.
+/// [`lacks_vc_runtime`] for a file on its own: any import of the Visual C++ runtime counts.
 pub fn needs_vc_runtime(path: &str, bytes: &[u8]) -> Option<Diagnostic> {
+    lacks_vc_runtime(path, bytes, [])
+}
+
+/// Says why a package can't hold a Windows program or library (WM1042), or nothing: it imports a DLL
+/// of the Visual C++ runtime that isn't in its own folder among `package`, the package's files. Only
+/// `.exe` and `.dll` files are looked at.
+pub fn lacks_vc_runtime<'a>(path: &str, bytes: &[u8], package: impl IntoIterator<Item = &'a str>) -> Option<Diagnostic> {
     let lower = path.to_ascii_lowercase();
     if !lower.ends_with(".exe") && !lower.ends_with(".dll") {
         return None;
     }
-    let found = vc_runtime(bytes);
+    let mut found = vc_runtime(bytes);
+    if !found.is_empty() {
+        // Windows doesn't tell small letters from capitals.
+        let package: HashSet<String> = package.into_iter().map(str::to_ascii_lowercase).collect();
+        let folder = lower.rfind('/').map_or("", |i| &lower[..=i]);
+        found.retain(|dll| !package.contains(&format!("{folder}{}", dll.to_ascii_lowercase())));
+    }
     (!found.is_empty()).then(|| Diagnostic::new(&WM1042, format!("{path} imports {}", found.join(", "))).at(path, ""))
 }
 
@@ -699,13 +711,14 @@ impl Checker<'_> {
         for f in packed.iter().filter(|f| is_library(f) && !listed.contains(*f)) {
             self.bad(&WM1036, "/bundled", format!("{f} is a shared library, and no entry of bundled lists it"));
         }
+        let whole: Vec<&str> = under.iter().chain(&packed).map(String::as_str).collect();
         for f in under.iter().chain(&packed) {
             if let Some(d) = refuse(f) {
                 self.found.push(d);
             }
             let lower = f.to_ascii_lowercase();
             if (lower.ends_with(".exe") || lower.ends_with(".dll"))
-                && let Some(d) = std::fs::read(self.dir.join(f)).ok().and_then(|b| needs_vc_runtime(f, &b))
+                && let Some(d) = std::fs::read(self.dir.join(f)).ok().and_then(|b| lacks_vc_runtime(f, &b, whole.iter().copied()))
             {
                 self.found.push(d);
             }
@@ -1787,9 +1800,9 @@ mod tests {
     #[test]
     fn reads_the_imports_of_a_windows_program() {
         assert_eq!(pe_imports(&pe(&["KERNEL32.dll", "VCRUNTIME140.dll"])).unwrap(), ["KERNEL32.dll", "VCRUNTIME140.dll"]);
-        assert_eq!(vc_runtime(&pe(&["KERNEL32.dll", "VCRUNTIME140.dll", "api-ms-win-crt-heap-l1-1-0.dll"])).len(), 2);
+        assert_eq!(vc_runtime(&pe(&["KERNEL32.dll", "VCRUNTIME140.dll", "api-ms-win-crt-heap-l1-1-0.dll"])), ["VCRUNTIME140.dll"]);
         assert!(vc_runtime(&pe(&["KERNEL32.dll", "ws2_32.dll", "ntdll.dll"])).is_empty());
-        assert_eq!(vc_runtime(&pe(&["MSVCP140.DLL", "ucrtbase.dll"])), ["MSVCP140.DLL", "ucrtbase.dll"]);
+        assert_eq!(vc_runtime(&pe(&["MSVCP140.DLL", "ucrtbase.dll"])), ["MSVCP140.DLL"]);
         for broken in [&b""[..], &b"MZ"[..], &b"\x7fELF and more"[..], &pe(&["a.dll"])[..0x150]] {
             assert!(vc_runtime(broken).is_empty());
         }
@@ -1816,6 +1829,35 @@ mod tests {
         let mut wm1042: Vec<&str> = found.iter().filter(|f| f.code == "WM1042").map(|f| f.file.as_str()).collect();
         wm1042.sort_unstable();
         assert_eq!(wm1042, ["bundled/windows-x64/conv.exe", "bundled/windows-x64/part.dll"], "{found:?}");
+    }
+
+    #[test]
+    fn a_visual_cpp_runtime_dll_counts_only_in_the_importers_own_folder() {
+        let needs = pe(&["KERNEL32.dll", "VCRUNTIME140.dll"]);
+        let b = |f: &str| format!("bundled/windows-x64/{f}");
+        let fine =
+            |bytes: &[u8], path: &str, package: &[String]| lacks_vc_runtime(path, bytes, package.iter().map(String::as_str)).is_none();
+        // Programs and libraries alike, in any case.
+        for f in ["bin/tool.exe", "bin/part.dll"] {
+            assert!(fine(&needs, &b(f), &[b(f), b("bin/VCRuntime140.dll")]), "{f}");
+            assert!(!fine(&needs, &b(f), &[b(f)]), "{f}: it isn't in the package");
+            for other in ["vcruntime140.dll", "lib/vcruntime140.dll", "bin/server/vcruntime140.dll", "bin/vcruntime140_1.dll"] {
+                assert!(!fine(&needs, &b(f), &[b(f), b(other)]), "{f}: {other} isn't it");
+            }
+        }
+        // A library below a program that has the DLL needs a copy of its own.
+        let (exe, below) = (b("bin/tool.exe"), b("bin/server/part.dll"));
+        let mut package = vec![exe, below.clone(), b("bin/vcruntime140.dll")];
+        assert!(!fine(&needs, &below, &package));
+        package.push(b("bin/server/vcruntime140.dll"));
+        assert!(fine(&needs, &below, &package));
+        // Each DLL it names has to be there, and only the missing one is said.
+        let two = pe(&["VCRUNTIME140.dll", "MSVCP140.dll"]);
+        let said = lacks_vc_runtime(&below, &two, package.iter().map(String::as_str)).unwrap().to_string();
+        assert!(said.contains("MSVCP140.dll") && !said.contains("VCRUNTIME140.dll"), "{said}");
+        // What Windows 10 has itself needs no copy.
+        assert!(fine(&pe(&["ucrtbase.dll", "api-ms-win-crt-heap-l1-1-0.dll"]), &b("bin/tool.exe"), &[]));
+        assert!(!fine(&pe(&["ucrtbase.dll", "msvcp140.dll"]), &b("bin/tool.exe"), &[b("bin/ucrtbase.dll")]));
     }
 
     #[test]

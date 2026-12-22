@@ -847,8 +847,10 @@ and the signature covers it as any file.
 the C runtime linked in (`-C target-feature=+crt-static`, added to the `RUSTFLAGS` or
 `CARGO_ENCODED_RUSTFLAGS` already set, for that build only), so it starts on a computer without
 the Visual C++ Redistributable. A `.exe` or `.dll` in the package that still imports
-`vcruntime*.dll`, `msvcp*.dll`, `ucrtbase.dll` or `api-ms-win-crt-*.dll` is refused (WM1042),
-a bundled third-party DLL too: rebuild it with the static runtime (`/MT`).
+`vcruntime*.dll` or `msvcp*.dll` is refused (WM1042), a bundled third-party DLL too: rebuild it with
+the static runtime (`/MT`), or bundle that very DLL **in the same folder** as the file that imports it.
+`ucrtbase.dll` and `api-ms-win-crt-*.dll` need no copy: they are part of Windows 10, the oldest Windows
+a server runs on.
 
 **What `witty check` and `witty pack` refuse:**
 
@@ -860,7 +862,7 @@ a bundled third-party DLL too: rebuild it with the static runtime (`/MT`).
 | WM1039 | A linked crate with no licence text either way |
 | WM1040 | A helper with no program for a platform being packed, a bad `entry` path, bad `args` (more than 64, one empty or over 1024 characters, or on a process that isn't a helper), or an `x-witty-user-library` setting without `native.userLibrary`, without a helper, not a server string, or twice |
 | WM1041 | A file whose path names `dvdcss`, `aacs` or `bdplus`, in any case: never packed, and it can't be waived |
-| WM1042 | A Windows `.exe` or `.dll` that imports the Visual C++ runtime (`vcruntime*`, `msvcp*`, `ucrtbase`, `api-ms-win-crt-*`) |
+| WM1042 | A Windows `.exe` or `.dll` that imports the Visual C++ runtime (`vcruntime*`, `msvcp*`) without that DLL in its own folder of the package |
 ### Writing a file beside an item: `files.writeBeside`
 
 A module that makes a sheet, a description or a small picture for an item (a `.nfo`, a `cover.jpg`) keeps it next to the item's own files, where a person's other programs find it. It says which names it writes, and the administrator sees them at install:
