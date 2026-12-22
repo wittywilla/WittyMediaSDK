@@ -38,6 +38,13 @@ What changed in WittyMediaSDK (WittyModule before), newest first. What changed b
 - **Whether a stream still runs:** `getTranscode`, for a module's own sessions.
 - **WM1042** takes a `vcruntime*.dll` or `msvcp*.dll` that is bundled in the importing file's own folder, and no longer asks about `ucrtbase.dll` and `api-ms-win-crt-*.dll`, which Windows 10 has.
 - **What is next, over the credits:** `PlayoutEntry.squeeze` shrinks the picture over an item's credits and announces what follows.
+- **Books drawn by the app:** `witty_app::Book` turns a book, comic or paper into scenes with no web view, with contents, search,
+  bookmarks, highlights and handwriting, and `App::entries` gives what several modules found for one shelf. `reader.info` may say
+  `title`, `author` and the `sizes` of pages. Text in a scene can lean (`italic`).
+- **An API document may say more:** `const`, `title`, `readOnly`, `writeOnly`, `deprecated`, `allOf` of one schema, and a schema that
+  may be null (`anyOf` or `oneOf` with `null`, or `null` in `type`). Settings and other schemas may use `dependentRequired`.
+- **A file opened on its own is described:** `scanDescribe` can ask for the item, so its title and cover are there.
+- **`witty::web`** has `DefaultBodyLimit`, for a route that takes a larger file.
 - **Every module also works inside an app, without a server** ([docs/APP.md](docs/APP.md)): the new `witty-app` crate runs
   one with no window of its own, and gives the app its menu, its pages as scenes with links, commands, forms, uploads and
   paging answered, the addresses of its views, and what happens. What only a server can do is left out of the pages.

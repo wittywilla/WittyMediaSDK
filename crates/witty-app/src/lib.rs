@@ -25,25 +25,33 @@
 //! # }
 //! ```
 //!
+//! A book, a comic or a paper is read in the module's own view, or drawn by the app with no web view at
+//! all: [`Place::book`] gives a [`Book`], whose pages are scenes too.
+//!
 //! What only a server can do isn't on a page: a button, a row or a menu entry for it is left out.
 
 mod absent;
 mod act;
+mod book;
 mod config;
 mod core;
 mod data;
 mod door;
 mod draw;
 mod event;
+mod flow;
 mod library;
 pub mod lock;
+mod marks;
 mod own;
 pub mod paths;
 mod place;
 mod play;
+mod shelf;
 mod visit;
 
 pub use crate::{
+    book::{Book, Content, Hit, Turn},
     config::Folder,
     core::{App, Setup},
     data::{FORMAT, FileIs, Kept, KeptItem, Of, Reached, Taken, VERSION, file_is},
@@ -51,7 +59,9 @@ pub use crate::{
     draw::{Drawn, Look, Moved, Picked, Seen},
     event::{Event, Events, Note},
     lock::{Lock, Refused, hand_over},
+    marks::{Mark, Stroke, Tool},
     place::{Done, Download, Place, Ticked},
     play::Play,
+    shelf::Entry,
     visit::Shows,
 };

@@ -261,7 +261,7 @@ The module has four routes, all `x-witty-auth: "host"` (only the host asks them;
 
 | operationId | Route | Query | Answers |
 | --- | --- | --- | --- |
-| `readerInfo` | `/reader/{item}/info` | | JSON as `reader.info` (schema `readerInfoResult`): `{ pages }` for a comic or a PDF, `{ spine, toc, words }` for an EPUB. At most 8 MiB. |
+| `readerInfo` | `/reader/{item}/info` | | JSON as `reader.info` (schema `readerInfoResult`): `{ pages }` for a comic, `{ pages, toc, sizes }` for a PDF, `{ spine, toc, words }` for an EPUB, each with `title` and `author` when the book says them. At most 8 MiB. |
 | `readerPage` | `/reader/{item}/pages/{n}` | | The bytes of page `n` (from 0) as an image, with its `Content-Type`. At most 16 MiB. |
 | `readerChapter` | `/reader/{item}/chapter` | `path`: a path from `spine` | The chapter as sanitised HTML, with its pictures inline as `data:` addresses so the view needs no more calls, `Content-Type: text/html`. No script, frame, event handler or address that runs code. At most 8 MiB. |
 | `readerSearch` | `/reader/{item}/search` | `q` | JSON as `reader.search` (schema `readerSearchResult`): `{ hits }`, at most 200 of `{ chapter, snippet, quote, prefix }`; the host cuts a longer list. At most 8 MiB. |

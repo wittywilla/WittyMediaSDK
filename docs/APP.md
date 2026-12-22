@@ -63,6 +63,7 @@ app.stop().await;
 | `App::events()` | What happens: `Go`, `Note`, `Scan`, `Changed`, `Live`, `Look`, `Settings`, `Closed` and `Quit`. It costs nothing while nothing happens |
 | `App::get(address, headers)` | The bytes of a picture or a stream a page names (`/api/app/picture/…`, `/api/v2/modules/…`) |
 | `App::folders()`, `add_folder(…)` | The folders the module scans, for a module that has libraries |
+| `App::entries()`, `entry(item)` | [What is in the folders](#more-than-one-module), as plain data |
 | `App::export()`, `import(kept)` | [What is kept](#what-is-kept), to move it |
 | `App::absent()` | What the module does on a server and can't do here, for a page that says so |
 | `Door::open(app, web)`, `view(route)`, `address()` | The module's views at an address of this computer, and the whole app as a page for a browser |
@@ -110,6 +111,32 @@ the module answers `playOpen` for. A module's view for an item is a place to go 
 - `App::played` every ten seconds or so, on a pause and at the end keeps where the person is, for what says `keep`. `App::stopped`
   when the player closes or plays something else ends the session.
 - `Place::plays()` is what a place plays as it opens: a file with no view for it but a stream. Do it with `act`.
+
+### Books
+
+A module that takes books apart (`book: true` on its reader) needs no web view: the app draws the pages itself, with the fonts and
+colours of everything else. `Place::book()` gives a `Book`, or nothing when the module only has its view.
+
+- `title()`, `contents()`, `len()`, `right_to_left()`, `place()` (the pages or chapters behind the person, with how far into this
+  one, and how many there are) and `sheet()` (the page of the chapter) say what it is and where the person is.
+- `draw(look, measure, paint)` lays out the page for the window and gives its scene. `App::get` gives the pictures it names. A link
+  is a stop: `book.follow` with `to` is for `follow`, and one of the kind `external` is for the person's browser.
+- `turn(Next | Back | First | Last)`, `go(place)`, `follow(to)`, `search(words)` and `show(hit)` move, and each keeps the place where
+  the module's own view keeps it. `turn` goes by the page as it was last drawn.
+- `marks()` are the bookmarks, highlights and handwriting the module keeps, when it has the operations `listAnnotations`,
+  `addAnnotation`, `updateAnnotation` and `removeAnnotation` (`keeps_marks()`). `toggle_bookmark()`, `select(from, to, measure)` with
+  `highlight(color, note)`, `change_mark`, `remove_mark`, `show_mark` and `highlight_at` work with them. `draw` paints highlights and
+  what is selected.
+- `strokes(measure)` is the handwriting of the page in points of the window, for the app to draw over it, and `write(stroke, measure)`
+  keeps a line. It is kept as the module's view keeps it, in heights of the text or points of the page, so it moves with the words.
+  A page takes it when `reader.info` says its `sizes` (`takes_ink()`).
+
+### More than one module
+
+An `App` runs one module. An app that needs several, such as one that reads books, comics and papers, starts one `App` for each, with a
+data folder of its own, and asks each in turn to `open` a file: what a module doesn't open is 415. `App::entries()` gives what each
+found in the folders, with its author, series, cover and how far the person got, so the app shows them on one shelf. `add_folder` and
+`remove_folder` of each keep them on the same folders.
 
 ### Views
 

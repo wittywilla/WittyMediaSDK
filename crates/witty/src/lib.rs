@@ -67,7 +67,7 @@ pub mod web {
     pub use axum::{
         Router,
         body::{Body, Bytes},
-        extract::{Path, State, ws},
+        extract::{DefaultBodyLimit, Path, State, ws},
         http::{HeaderMap, StatusCode, header},
         response::{IntoResponse, Response},
         routing::{delete, get, patch, post, put},

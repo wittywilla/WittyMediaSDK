@@ -2051,7 +2051,7 @@
       "additionalProperties": false
     },
     "readerInfoResult": {
-      "description": "What reader.info answers. A comic has pages; an EPUB has its spine (the paths reader.chapter takes), its table of contents and the words of each chapter; a PDF's pages are pdf.js's to count (pages is there for convenience).",
+      "description": "What reader.info answers. A comic has pages; an EPUB has its spine (the paths reader.chapter takes), its table of contents and the words of each chapter; a PDF has pages, and may have a table of contents whose href is a page's number from 0.",
       "type": "object",
       "properties": {
         "pages": {
@@ -2088,6 +2088,28 @@
           "items": {
             "type": "integer",
             "minimum": 0
+          }
+        },
+        "title": {
+          "description": "What the book calls itself. Left out when it says nothing: the item's title is there.",
+          "type": "string",
+          "maxLength": 1000
+        },
+        "author": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "sizes": {
+          "description": "The width and height of each page, in points of the page, for a PDF: handwriting on a page is measured in them. Left out where nothing is written on pages.",
+          "type": "array",
+          "items": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
           }
         },
         "language": {

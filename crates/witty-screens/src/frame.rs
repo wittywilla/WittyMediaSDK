@@ -460,6 +460,7 @@ fn style(l: &Layout, theme: &Theme, window: &Window, role: &str, bold: bool) -> 
             .saturating_add(if window.bold_text { 200 } else { 0 })
             .min(900),
         family: if heading { Family::Display } else { Family::Body },
+        italic: false,
     }
 }
 
