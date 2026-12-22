@@ -15,7 +15,7 @@ const BASE: &str = "/api/v2/remote-control";
 /// What the server's clock says, always.
 const CLOCK: i64 = 1_700_000_000_000;
 
-type Stream = Sender<Option<String>>;
+pub(crate) type Stream = Sender<Option<String>>;
 
 #[derive(Default)]
 pub struct Kept {
@@ -39,12 +39,12 @@ pub fn handles(path: &str) -> bool {
     path.starts_with(BASE)
 }
 
-fn event(name: &str, data: &Value) -> String {
+pub(crate) fn event(name: &str, data: &Value) -> String {
     format!("event: {name}\ndata: {data}\n\n")
 }
 
 /// Answers with a stream that starts with one event, and gives what more is written to it by.
-fn stream(request: Request, first: String) -> Stream {
+pub(crate) fn stream(request: Request, first: String) -> Stream {
     let (send, events) = channel::<Option<String>>();
     let _ = send.send(Some(first));
     std::thread::spawn(move || {
