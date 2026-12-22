@@ -8,14 +8,25 @@ place.
 |---|---|---|
 | `.github/workflows/ci.yml` | `module-ci.yml` | a push to `main`, a pull request, or by hand |
 | `.github/workflows/release.yml` | `module-release.yml` | a tag that starts with `v` |
+| `.github/workflows/withdraw.yml` | `module-withdraw.yml` | by hand, from the Actions tab |
 
 A module that was made before, or ported from API 6, gets the same files with `witty workflows` (below).
+
+**Views in a browser.** A module whose `package.json` has a `browser` script gets a job that builds it (`npm run
+build`, when there is one) and runs `npm run browser` on Ubuntu with headless Chrome. `CHROME` is the browser's
+path, `CHROME_FLAGS` the flags to start it with (headless, muted, no autoplay), and `CI` is set, so the script may add
+`--no-sandbox`. Nothing to write in `ci.yml`: the job finds the script.
+
+**System libraries on Linux.** `module-ci.yml` installs a webview's libraries (`libwebkit2gtk-4.1-dev`,
+`libgtk-3-dev`) when the module's `Cargo.lock` has `wry` or `webkit2gtk`. Others go in its `linux-packages` input,
+in the module's `ci.yml` (`with: { linux-packages: "libudev-dev" }`); `witty workflows` then sees the file as
+changed, so keep that one line when you run it with `--force`.
 
 **Which version of the workflows.** For now both callers name the branch `sdk/witty-0.10`, as in
 `wittywilla/WittyModule/.github/workflows/module-ci.yml@sdk/witty-0.10`, and the workflows install `witty` from that
 same branch with `uses: wittywilla/WittyModule@sdk/witty-0.10`. When 0.10.0 is tagged, replace the ref with the tag
-everywhere (`sdk/witty-0.10` appears in two files of the module, and in `module-ci.yml` and `module-release.yml`
-here; a check in `sdk.yml` makes sure it is one ref). A branch moves, so until then a module's CI can change without
+everywhere (`sdk/witty-0.10` appears in three files of the module, and in `module-ci.yml`, `module-release.yml` and
+`module-withdraw.yml` here; a check in `sdk.yml` makes sure it is one ref). A branch moves, so until then a module's CI can change without
 a change in the module.
 
 ## CI
@@ -86,7 +97,7 @@ deleting a `v*` tag.
 witty workflows
 ```
 
-writes `.github/workflows/ci.yml` and `.github/workflows/release.yml`, and a `.gitignore` when there is none. It
+writes `.github/workflows/ci.yml`, `.github/workflows/release.yml` and `.github/workflows/withdraw.yml`, and a `.gitignore` when there is none. It
 touches nothing else. A workflow that is there and differs from the standard is refused (and then none is written)
 unless you run `witty workflows --force`; a `.gitignore` is never changed, so add `/target`, `/.witty`, `/dist` and
 `*.key` to yours. The same command in a module that is up to date writes nothing.
@@ -95,7 +106,9 @@ unless you run `witty workflows --force`; a `.gitignore` is never changed, so ad
 
 A version that turns out broken or unsafe is withdrawn: hosts stop offering it, and (for `security`) stop it where
 it runs. The list is `withdrawals.json` and `withdrawals.json.sig` in the module's folder ([format](reference/withdrawals.md)).
-It is signed with the same key, so it is done on the computer that has `publisher.key`, not in CI:
+It is signed with the same key. Run the module's **withdraw** workflow from the Actions tab (action, version,
+severity, reason): it signs the list in the `release` environment with `WITTY_KEY` and commits both files. Or, on the
+computer that has `publisher.key`:
 
 ```
 witty withdraw 1.2.3 --severity broken --reason "It lost the person's settings on update." --key publisher.key
