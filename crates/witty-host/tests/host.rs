@@ -473,7 +473,8 @@ async fn jobs_and_events() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_module_finds_its_own_programs_and_its_cache_folder() {
     let programs = json!({"+permissions": [
-        {"capability": "programs", "why": "Starts its workers.", "programs": ["main", "runner", "gone", "tool:no-such-tool"]}]});
+        {"capability": "programs", "why": "Starts its workers.", "programs": ["main", "runner", "gone", "tool:no-such-tool"]},
+        {"capability": "data", "why": "Keeps its files."}]});
     let me = std::env::current_exe().unwrap();
     let (_d, h) = start(programs, |o| drop(o.programs.insert("runner".into(), me.clone())));
     let (_, v) = ask(&h, 1, "tools").await;
