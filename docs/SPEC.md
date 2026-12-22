@@ -108,7 +108,3 @@ An administrator may let a server install something it would refuse, such as an 
 after a warning that names the risk. Which things, and how, is the server's to decide and document. An
 override never adds a permission the manifest doesn't ask for, and a version withdrawn for security is
 never one.
-
-## Moving from API 6
-
-[PORTING-FROM-API-6.md](PORTING-FROM-API-6.md) says where everything went.
