@@ -854,6 +854,8 @@ struct Inner {
     processes: BTreeMap<String, Process>,
     routes: Option<Routes>,
     guards: witty_manifest::parental::Guards,
+    /// Counts the changes to people, for what is open to look at its switches again.
+    changed: tokio::sync::watch::Sender<u64>,
     signer: Arc<Signer>,
     record: Record,
     /// Every event the host sends, for whoever shows it: see [`WittyHost::heard`].
@@ -1041,6 +1043,7 @@ impl WittyHost {
             processes,
             routes,
             guards,
+            changed: tokio::sync::watch::Sender::new(0),
             signer: signer.clone(),
             record,
             heard: tokio::sync::broadcast::channel(256).0,
@@ -1312,7 +1315,11 @@ impl WittyHost {
         let lease = p.acquire().await?;
         let mut asked = self.asked(person.as_ref(), name, routes::timeout(op).unwrap_or(Duration::from_secs(30)));
         asked.context.confirmed = confirmed.then_some(true);
-        routes::forward(lease, &asked, r).await
+        let answer = routes::forward(lease, &asked, r).await?;
+        Ok(match person.as_ref().and_then(|p| self.until_off(p, &[(Part::Route, &op.id)])) {
+            Some(over) => answer.map(|body| routes::cut(body, over)),
+            None => answer,
+        })
     }
 
     /// Saves what one of the module's GET routes answers to a file, as an app does for the view
@@ -1682,7 +1689,11 @@ impl WittyHost {
         let mut d = d;
         d["problem"] = json!(opened.as_ref().err().map(ToString::to_string));
         self.0.record.add(Kind::RouteCall, "", d);
-        opened
+        let over = self.until_off(&person, &[(Part::Route, operation), (Part::View, &w.view)]);
+        opened.map(|o| match over {
+            Some(over) => o.until(over),
+            None => o,
+        })
     }
 
     /// Opens a socket from one process of the module to another, for the Host API's `openSocket`:
@@ -1801,7 +1812,11 @@ impl WittyHost {
         let d = json!({"method": "GET", "path": target, "media": true, "for": person.name, "status": status,
             "ms": start.elapsed().as_millis() as u64, "problem": answer.as_ref().err().map(ToString::to_string)});
         self.0.record.add(Kind::RouteCall, "", d);
-        answer
+        let over = self.until_off(&person, &[(Part::Route, operation), (Part::View, &w.view)]);
+        answer.map(|a| match over {
+            Some(over) => a.map(|body| routes::cut(body, over)),
+            None => a,
+        })
     }
 
     /// What the module's sockets are held to.
@@ -2402,6 +2417,7 @@ impl WittyHost {
                 return Ok(());
             }
         }
+        self.0.changed.send_modify(|n| *n += 1);
         self.send(api::events::USER_LIMITS_CHANGED, json!({ "user": person }));
         Ok(())
     }

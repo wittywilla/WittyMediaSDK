@@ -2,9 +2,9 @@
 // Copyright (C) 2026 WittyWilla and contributors
 
 //! The second line behind a module's parental switches. The host refuses before the module is
-//! asked; this refuses again, from the module's own files, for what names itself: a command, a
-//! source, a route or socket, and playOpen. What takes a switch over from a view or a page, the
-//! host alone knows. A call with no person, such as a job or an event, isn't guarded.
+//! asked; this refuses the same again, from the module's own files, by the same reading of them
+//! ([`witty_doc::parental`]): commands, sources, routes, sockets and playOpen. A call with no
+//! person, such as a job or an event, isn't guarded.
 
 use crate::{Cx, Problem, module::Person};
 use axum::{
@@ -13,38 +13,26 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use serde_json::Value;
-use std::{
-    collections::{HashMap, HashSet},
-    path::Path,
-    sync::Arc,
-};
+use std::{path::Path, sync::Arc};
+use witty_doc::parental::{Guards, Part, ROUTE_FIELD, Screens};
 
-/// What the module's files say each thing is guarded by.
+/// What the module's files say is guarded.
 #[derive(Debug, Default)]
 pub(crate) struct Shut {
     module: String,
-    commands: HashMap<String, HashSet<String>>,
-    sources: HashMap<String, HashSet<String>>,
-    /// Method, path template, operationId and switches.
-    routes: Vec<(String, String, String, HashSet<String>)>,
-    /// The switches of each `open: true` player: playOpen is shut when each of them has one off.
-    players: Vec<HashSet<String>>,
+    guards: Guards,
+    /// Method, path template and operationId of each route.
+    routes: Vec<(String, String, String)>,
+    /// A file that should say what is guarded couldn't be read: everything is.
+    unread: bool,
 }
 
 fn read(dir: &Path, name: &str) -> Option<Value> {
     serde_json::from_str(&std::fs::read_to_string(dir.join(name)).ok()?).ok()
 }
 
-fn text<'a>(v: &'a Value, key: &str) -> &'a str {
-    v[key].as_str().unwrap_or_default()
-}
-
 fn list<'a>(v: &'a Value, key: &str) -> impl Iterator<Item = &'a Value> {
     v[key].as_array().into_iter().flatten()
-}
-
-fn one(v: &Value, key: &str) -> Option<String> {
-    Some(text(v, key).to_owned()).filter(|s| !s.is_empty())
 }
 
 /// The screens files: what `ui.documents` names (a `*` only in the file's name), or `screens.json`.
@@ -74,89 +62,55 @@ fn documents(dir: &Path, manifest: &Value) -> Vec<String> {
 impl Shut {
     /// Reads the package in `dir`. Without a `witty.json` there, nothing is guarded here. A module
     /// with switches whose routes or screens can't be read has all of its commands, sources and
-    /// routes guarded by all of them.
+    /// routes shut for whoever has one of them off.
     pub(crate) fn load(dir: &Path) -> Self {
         let Some(m) = read(dir, "witty.json") else { return Self::default() };
-        let all: HashSet<String> = list(&m["declares"], "parental").filter_map(|n| one(n, "id")).collect();
-        let mut s = Self { module: text(&m, "id").to_owned(), ..Self::default() };
         let mut unread = false;
-        let mut calls = Vec::new();
+        let mut screens: Vec<Screens> = Vec::new();
         for name in documents(dir, &m) {
-            let Some(file) = read(dir, &name) else {
-                unread = true;
-                continue;
-            };
-            for c in list(&file, "commands") {
-                let name = text(c, "op").strip_prefix(&format!("{}:", s.module)).unwrap_or_default().to_owned();
-                if let Some(v) = one(c, "parental") {
-                    s.commands.entry(name.clone()).or_default().insert(v);
-                }
-                calls.push((name, text(c, "call").to_owned()));
-            }
-            for x in list(&file, "sources") {
-                if let (Some(v), Some(name)) = (one(x, "parental"), text(x, "type").strip_prefix(&format!("{}.", s.module))) {
-                    s.sources.entry(name.to_owned()).or_default().insert(v);
-                }
-            }
-        }
-        if let Some(routes) = one(&m, "routes") {
-            match read(dir, &routes) {
+            match read(dir, &name) {
+                Some(file) => screens.push((name, file)),
                 None => unread = true,
-                Some(doc) => {
-                    for (path, ops) in doc["paths"].as_object().into_iter().flatten() {
-                        for (method, op) in ops.as_object().into_iter().flatten().filter(|(_, o)| o["operationId"].is_string()) {
-                            let mut switches = HashSet::new();
-                            switches.extend(op.get("x-witty-parental").map(|v| v.as_str().unwrap_or("?").to_owned()));
-                            s.routes.push((method.to_uppercase(), path.clone(), text(op, "operationId").to_owned(), switches));
-                        }
-                    }
-                }
             }
         }
-        for (command, call) in calls {
-            if let Some((.., switches)) = s.routes.iter().find(|r| r.2 == call && !r.3.is_empty()) {
-                let switches = switches.clone();
-                s.commands.entry(command).or_default().extend(switches);
+        let doc = m["routes"].as_str().filter(|r| !r.is_empty()).map(|r| read(dir, r));
+        unread |= matches!(doc, Some(None));
+        let doc = doc.flatten().unwrap_or_default();
+        let mut ops = Vec::new();
+        let mut routes = Vec::new();
+        for (path, methods) in doc["paths"].as_object().into_iter().flatten() {
+            for (method, op) in methods.as_object().into_iter().flatten() {
+                let Some(id) = op["operationId"].as_str() else { continue };
+                ops.push((id, op.get(ROUTE_FIELD)));
+                routes.push((method.to_uppercase(), path.clone(), id.to_owned()));
             }
         }
-        for p in list(&m["extends"], "players").filter(|p| p["open"] == true) {
-            let view = p["view"].as_str().and_then(|v| one(&m["views"][v], "parental"));
-            s.players.push(one(p, "parental").into_iter().chain(view).collect());
-        }
-        if unread && !all.is_empty() {
-            s.routes.iter_mut().for_each(|r| r.3.extend(all.iter().cloned()));
-            // A name that isn't listed is shut as well: see `off`.
-            s.commands = HashMap::from([(String::new(), all.clone())]);
-            s.sources = HashMap::from([(String::new(), all.clone())]);
-        }
-        s
+        let guards = Guards::new(&m, ops, &screens);
+        Self { module: m["id"].as_str().unwrap_or_default().to_owned(), guards, routes, unread }
     }
 
-    /// Whether one of these switches is off for who asks. With nobody there, none is asked about.
-    fn any(&self, who: Option<&Person>, switches: &HashSet<String>) -> bool {
+    /// Whether something is off for who asks. With nobody there, nothing is asked about.
+    fn off(&self, who: Option<&Person>, hidden: impl FnOnce(&Guards, Option<&[String]>) -> bool) -> bool {
         who.is_some_and(|p| {
-            switches.iter().any(|s| p.limits.iter().any(|q| q.strip_prefix(&self.module).and_then(|q| q.strip_prefix('.')) == Some(s)))
+            let limits = Some(p.limits.as_slice());
+            (self.unread && self.guards.any_switch_off(limits)) || hidden(&self.guards, limits)
         })
     }
 
-    fn off(&self, who: Option<&Person>, of: &HashMap<String, HashSet<String>>, name: &str) -> bool {
-        of.get(name).or_else(|| of.get("")).is_some_and(|s| self.any(who, s))
-    }
-
     pub(crate) fn command(&self, who: Option<&Person>, name: &str) -> bool {
-        self.off(who, &self.commands, name)
+        self.off(who, |g, l| g.hidden(Part::Command, &format!("{}:{name}", self.module), l))
     }
 
     pub(crate) fn source(&self, who: Option<&Person>, name: &str) -> bool {
-        self.off(who, &self.sources, name)
+        self.off(who, |g, l| g.hidden(Part::Source, &format!("{}.{name}", self.module), l))
     }
 
     pub(crate) fn play(&self, who: Option<&Person>) -> bool {
-        !self.players.is_empty() && self.players.iter().all(|p| self.any(who, p))
+        who.is_some_and(|p| self.guards.play_hidden(Some(&p.limits)))
     }
 
     pub(crate) fn operation(&self, who: Option<&Person>, id: &str) -> bool {
-        self.routes.iter().any(|r| r.2 == id && self.any(who, &r.3))
+        self.off(who, |g, l| g.operation_hidden(id, l))
     }
 
     /// Whether a request is for a route that is off. Where two templates fit, the one with more of
@@ -177,7 +131,7 @@ impl Shut {
             .iter()
             .filter(|r| r.0 == method && fits(&r.1))
             .min_by_key(|r| r.1.matches('{').count())
-            .is_some_and(|r| self.any(who, &r.3))
+            .is_some_and(|r| self.operation(who, &r.2))
     }
 }
 
@@ -205,11 +159,12 @@ mod tests {
         put(
             "witty.json",
             r#"{"id":"tv","declares":{"parental":[{"id":"dvr","label":"Recording"}]},"routes":"api.json",
-                "views":{"v":{"parental":"dvr"}},"extends":{"players":[{"open":true,"view":"v"}]}}"#,
+                "views":{"v":{"parental":"dvr"}},
+                "extends":{"players":[{"open":true,"view":"v"}],"readers":[{"formats":["epub"],"view":"v","book":true}]}}"#,
         );
         put(
             "api.json",
-            r#"{"paths":{"/rec/{id}":{"delete":{"operationId":"drop","x-witty-parental":"dvr"}},"/rec":{"get":{"operationId":"list"}}}}"#,
+            r#"{"paths":{"/rec/{id}":{"delete":{"operationId":"drop","x-witty-parental":"dvr"}},"/rec":{"get":{"operationId":"list"}},"/reader/{item}/info":{"get":{"operationId":"readerInfo"}}}}"#,
         );
         put(
             "screens.json",
@@ -232,6 +187,8 @@ mod tests {
         assert!(s.operation(Some(&sam), "drop") && !s.operation(Some(&sam), "list") && s.play(Some(&sam)));
         assert!(s.route(Some(&sam), "DELETE", "/rec/7") && !s.route(Some(&sam), "GET", "/rec"));
         assert!(!s.command(Some(&ada), "record") && !s.route(Some(&ada), "DELETE", "/rec/7") && !s.play(Some(&ada)));
+        // A book reader's routes go with its view, as the host's reader calls do.
+        assert!(s.operation(Some(&sam), "readerInfo") && !s.operation(Some(&ada), "readerInfo"));
         // Another module's switch of the same name is another switch.
         assert!(!s.command(Some(&who(&["games.dvr"])), "record"));
     }

@@ -2956,6 +2956,7 @@ dependencies = [
  "tower",
  "tower-http",
  "witty-api",
+ "witty-doc",
  "witty-screens",
 ]
 

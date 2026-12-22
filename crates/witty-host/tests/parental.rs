@@ -75,3 +75,14 @@ async fn lists_leave_it_out_and_a_call_with_no_person_is_not_guarded() {
     let stranger = witty_api::module::Person { id: "nobody".into(), ..Default::default() };
     assert!(h.hidden(Some(&stranger), Part::View, "record"), "someone the host doesn't know has it off");
 }
+
+#[tokio::test]
+async fn what_is_open_ends_when_its_switch_goes_off() {
+    use axum::body::Body;
+    let pending = || Body::from_stream(futures_util::stream::pending::<Result<Vec<u8>, std::io::Error>>());
+    let (on, turn) = tokio::sync::oneshot::channel::<()>();
+    let body = witty_hostkit::routes::cut(pending(), Box::pin(async move { drop(turn.await) }));
+    let read = tokio::spawn(axum::body::to_bytes(body, 1024));
+    drop(on);
+    assert!(read.await.unwrap().is_err(), "a stream that is on its way stops");
+}

@@ -227,6 +227,39 @@ pub async fn forward(lease: Lease, asked: &Asked, mut r: Request<Body>) -> Resul
     Ok(Response::from_parts(parts, Body::new(Held { body, ends, _lease: lease })))
 }
 
+/// A body that stops, with an error, as soon as `over` resolves: a stream the person may no longer
+/// have. It is woken for it even while the module sends nothing.
+pub fn cut(body: Body, over: crate::socket::Over) -> Body {
+    Body::new(Cut { body, over: std::sync::Mutex::new(Some(over)) })
+}
+
+struct Cut {
+    body: Body,
+    /// In a lock only so that the body may be shared between threads, as a body has to be.
+    over: std::sync::Mutex<Option<crate::socket::Over>>,
+}
+
+impl axum::body::HttpBody for Cut {
+    type Data = axum::body::Bytes;
+    type Error = axum::Error;
+
+    fn poll_frame(
+        mut self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Option<Result<http_body::Frame<Self::Data>, Self::Error>>> {
+        let slot = self.over.get_mut().unwrap_or_else(std::sync::PoisonError::into_inner);
+        // None is one that already resolved: it stays cut.
+        if slot.as_mut().is_none_or(|o| o.as_mut().poll(cx).is_ready()) {
+            *slot = None;
+            return std::task::Poll::Ready(Some(Err(axum::Error::new("turned off for this profile"))));
+        }
+        std::pin::Pin::new(&mut self.body).poll_frame(cx)
+    }
+    fn size_hint(&self) -> http_body::SizeHint {
+        self.body.size_hint()
+    }
+}
+
 /// A body that keeps its process from being stopped.
 struct Held {
     body: Body,
