@@ -1,0 +1,819 @@
+//! A screen as plain data: positioned boxes, text and pictures, with focus, actions and accessibility.
+//!
+//! Everything the app shows becomes a [`Scene`], whether it came from a server-driven page or is one of the app's own
+//! screens. One painter draws it, so every platform looks the same, and the accessibility tree comes from the same
+//! data, so what is drawn and what is spoken can't drift apart.
+//!
+//! Server-driven pages are laid out by WittyScreens; `witty-page` turns what it makes into a [`Scene`].
+
+mod focus;
+
+pub use focus::{Direction, step};
+
+use std::hash::{DefaultHasher, Hash, Hasher};
+
+/// A rectangle in points.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Rect {
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+}
+
+impl Rect {
+    pub const fn new(x: f32, y: f32, w: f32, h: f32) -> Self {
+        Self { x, y, w, h }
+    }
+
+    pub fn right(&self) -> f32 {
+        self.x + self.w
+    }
+
+    pub fn bottom(&self) -> f32 {
+        self.y + self.h
+    }
+
+    pub fn contains(&self, x: f32, y: f32) -> bool {
+        x >= self.x && x < self.right() && y >= self.y && y < self.bottom()
+    }
+
+    pub fn translated(&self, dx: f32, dy: f32) -> Self {
+        Self::new(self.x + dx, self.y + dy, self.w, self.h)
+    }
+
+    /// The part both cover. Empty (no width or height) when they don't overlap.
+    pub fn intersect(&self, other: &Self) -> Self {
+        let x = self.x.max(other.x);
+        let y = self.y.max(other.y);
+        let w = (self.right().min(other.right()) - x).max(0.0);
+        let h = (self.bottom().min(other.bottom()) - y).max(0.0);
+        Self::new(x, y, w, h)
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.w <= 0.0 || self.h <= 0.0
+    }
+}
+
+/// A colour: red, green, blue and opacity, not premultiplied.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Rgba(pub [u8; 4]);
+
+impl Rgba {
+    pub const TRANSPARENT: Self = Self([0; 4]);
+
+    /// Reads `#rgb`, `#rrggbb` and `#rrggbbaa`.
+    pub fn parse(hex: &str) -> Option<Self> {
+        let digits = hex.strip_prefix('#')?;
+        if !digits.is_ascii() {
+            return None;
+        }
+        let byte = |at: usize| u8::from_str_radix(digits.get(at..at + 2)?, 16).ok();
+        match digits.len() {
+            3 => {
+                let nibble = |at: usize| Some(u8::from_str_radix(digits.get(at..=at)?, 16).ok()? * 17);
+                Some(Self([nibble(0)?, nibble(1)?, nibble(2)?, 255]))
+            }
+            6 => Some(Self([byte(0)?, byte(2)?, byte(4)?, 255])),
+            8 => Some(Self([byte(0)?, byte(2)?, byte(4)?, byte(6)?])),
+            _ => None,
+        }
+    }
+
+    pub fn with_opacity(self, opacity: f32) -> Self {
+        let [r, g, b, a] = self.0;
+        Self([r, g, b, (f32::from(a) * opacity.clamp(0.0, 1.0)).round() as u8])
+    }
+}
+
+/// What the system covers at each edge of the window, in points.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Insets {
+    pub top: f32,
+    pub right: f32,
+    pub bottom: f32,
+    pub left: f32,
+}
+
+/// The colours every screen of the app's own is drawn with. Names follow the server's theme tokens.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Theme {
+    pub background: Rgba,
+    pub card: Rgba,
+    pub border: Rgba,
+    pub text: Rgba,
+    pub text_secondary: Rgba,
+    pub accent: Rgba,
+    pub on_accent: Rgba,
+    pub danger: Rgba,
+    pub focus: Rgba,
+}
+
+/// Identifies a node across redraws. The same key always gives the same ID.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct NodeId(pub u64);
+
+impl NodeId {
+    /// The window itself, in the accessibility tree.
+    pub const ROOT: Self = Self(1);
+
+    pub fn of(key: &str) -> Self {
+        let mut hasher = DefaultHasher::new();
+        key.hash(&mut hasher);
+        // 0 and 1 are taken: no node, and the root.
+        Self(hasher.finish().max(2))
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
+pub enum Align {
+    /// Left for left-to-right text, right for right-to-left.
+    #[default]
+    Start,
+    Center,
+    /// Whatever the text's own direction is.
+    Left,
+    Right,
+}
+
+/// Which letters a text is set in. What each one is, is the theme's.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Family {
+    /// What is read.
+    #[default]
+    Body,
+    /// Headings.
+    Display,
+    /// Narrow letters, for more on a line: a guide's.
+    Narrow,
+    /// Letters all as wide as each other.
+    Mono,
+    /// Letters as a newspaper sets them.
+    Serif,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TextStyle {
+    pub size: f32,
+    /// From one line to the next. 0 is what suits the size.
+    pub line: f32,
+    /// 100 to 900.
+    pub weight: u16,
+    /// Leaning letters.
+    pub italic: bool,
+    pub family: Family,
+    pub color: Rgba,
+    pub align: Align,
+    /// Text past this many lines is cut, with an ellipsis.
+    pub max_lines: usize,
+}
+
+impl TextStyle {
+    pub const fn new(size: f32, color: Rgba) -> Self {
+        Self {
+            size,
+            line: 0.0,
+            weight: 400,
+            italic: false,
+            family: Family::Body,
+            color,
+            align: Align::Start,
+            max_lines: 1,
+        }
+    }
+
+    pub const fn bold(mut self) -> Self {
+        self.weight = 700;
+        self
+    }
+
+    pub const fn centered(mut self) -> Self {
+        self.align = Align::Center;
+        self
+    }
+
+    pub const fn lines(mut self, max: usize) -> Self {
+        self.max_lines = max;
+        self
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct TextSize {
+    pub width: f32,
+    pub height: f32,
+    pub lines: u32,
+}
+
+/// Measures text for layout. The painter implements it with the fonts it draws with, so nothing is ever measured with
+/// one font and drawn with another.
+pub trait TextMeasure {
+    fn measure(&mut self, text: &str, style: &TextStyle, max_width: f32) -> TextSize;
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Fill {
+    Solid(Rgba),
+    /// From the first colour at the top to the second at the bottom.
+    Vertical(Rgba, Rgba),
+    /// From the first colour at the start edge to the second at the end edge.
+    Horizontal(Rgba, Rgba),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Paint {
+    /// Draws nothing. Used for groups and for nodes whose content is other nodes.
+    None,
+    Box {
+        fill: Fill,
+        radius: f32,
+        border: Option<(f32, Rgba)>,
+    },
+    Text {
+        text: String,
+        style: TextStyle,
+    },
+    /// A picture from the server. `placeholder` shows until it arrives, or if it never does.
+    Image {
+        url: String,
+        /// Cropped to fill its box, or whole inside it.
+        fill: bool,
+        radius: f32,
+        placeholder: Rgba,
+    },
+    /// One of the app's icons, by the catalogue's name.
+    Icon {
+        name: String,
+        color: Rgba,
+    },
+    /// A QR code, dark on light so that every camera reads it.
+    Code {
+        text: String,
+    },
+    /// Where the video shows. The platform's player draws it under the scene, so this is cut out of everything below.
+    Video,
+    /// A picture the app makes as it goes, by the name of its slot (such as `visualizer.skyline`): the window asks the
+    /// app for what goes there each time it draws. Nothing is drawn where the app has nothing.
+    View {
+        slot: String,
+    },
+}
+
+/// What the name of a slot starts with when the app puts a view of the system's in the window there, rather than
+/// drawing a picture: a module's web view, which sits over the window where the slot is.
+pub const NATIVE: &str = "native:";
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Focus {
+    /// Its place in reading order.
+    pub order: u32,
+    /// The row or grid it belongs to. A node with no group is a group of one.
+    pub group: Option<String>,
+}
+
+/// When a node is drawn. Focus and the pointer move without a new scene: what they change is in it already.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum When {
+    #[default]
+    Always,
+    /// While the node named has focus, and focus shows.
+    Focused(NodeId),
+    Hovered(NodeId),
+    Pressed(NodeId),
+}
+
+/// What a screen reader calls a node.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Role {
+    Group,
+    Heading,
+    Text,
+    Button,
+    Link,
+    Image,
+    TextField,
+    /// A field for words to look for.
+    SearchField,
+    /// Something that is moved along a range: it has a [`Access::range`].
+    Slider,
+    /// A message that is told at once, because something went wrong.
+    Alert,
+    /// A message that is told when the screen reader is free: a result, or the state of something.
+    Status,
+    Main,
+    List,
+    ListItem,
+    Tab,
+    /// The strip the tabs are in.
+    TabList,
+    Toolbar,
+    /// How far something is: it has a [`Access::range`].
+    Progress,
+    /// A group of links to the places in the app.
+    Navigation,
+    /// A clock.
+    Timer,
+    /// A box that is ticked or not: it has [`Access::checked`].
+    Checkbox,
+    /// A switch that is on or off: it has [`Access::checked`].
+    Switch,
+    /// One of several choices, of which one is chosen: it has [`Access::checked`].
+    Radio,
+    /// The choices of which one is chosen.
+    RadioGroup,
+    /// What opens a list of choices, and says which is chosen: its [`Access::value`] and [`Access::expanded`].
+    ComboBox,
+    /// A part of a page that is named, so that it can be jumped to.
+    Region,
+    /// Fields that are filled in and sent together.
+    Form,
+}
+
+/// Whether something is ticked.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Checked {
+    No,
+    Yes,
+    /// Some of what it holds is ticked, and some isn't.
+    Mixed,
+}
+
+impl From<bool> for Checked {
+    fn from(on: bool) -> Self {
+        if on { Self::Yes } else { Self::No }
+    }
+}
+
+/// How far something is along a range, as a slider or a progress bar tells it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Range {
+    pub min: f64,
+    pub max: f64,
+    pub now: f64,
+    /// How far an arrow key moves it, when it can be moved.
+    pub step: Option<f64>,
+}
+
+impl Range {
+    pub fn new(min: f64, max: f64, now: f64) -> Self {
+        Self { min, max, now, step: None }
+    }
+
+    /// A percentage.
+    pub fn percent(now: f64) -> Self {
+        Self::new(0.0, 100.0, now)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Access {
+    pub role: Role,
+    pub label: String,
+    /// What a field holds, or how far a slider is, in words.
+    pub value: Option<String>,
+    /// How deep a heading is. 0 when it isn't said.
+    pub level: u8,
+    /// What it's inside, which comes before it in the scene.
+    pub parent: Option<NodeId>,
+    /// Its place in a list, from 1, and how long the whole list is.
+    pub place: Option<(usize, usize)>,
+    /// It is the current one: the menu entry of the page that is open, the tab that is shown.
+    pub selected: bool,
+    /// It opens a list or a drawer, and whether that is open now.
+    pub expanded: Option<bool>,
+    /// A checkbox, switch or radio button, and whether it is on.
+    pub checked: Option<Checked>,
+    /// It can be seen but not used now.
+    pub disabled: bool,
+    /// A slider or progress bar, and how far it is.
+    pub range: Option<Range>,
+}
+
+impl Access {
+    pub fn new(role: Role, label: impl Into<String>) -> Self {
+        Self {
+            role,
+            label: label.into(),
+            value: None,
+            level: 0,
+            parent: None,
+            place: None,
+            selected: false,
+            expanded: None,
+            checked: None,
+            disabled: false,
+            range: None,
+        }
+    }
+
+    pub fn value(mut self, value: impl Into<String>) -> Self {
+        self.value = Some(value.into());
+        self
+    }
+
+    pub fn checked(mut self, checked: impl Into<Checked>) -> Self {
+        self.checked = Some(checked.into());
+        self
+    }
+
+    pub fn selected(mut self, selected: bool) -> Self {
+        self.selected = selected;
+        self
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    pub fn range(mut self, range: Range) -> Self {
+        self.range = Some(range);
+        self
+    }
+
+    pub fn inside(mut self, parent: NodeId) -> Self {
+        self.parent = Some(parent);
+        self
+    }
+
+    pub fn at(mut self, place: usize, of: usize) -> Self {
+        self.place = Some((place, of));
+        self
+    }
+}
+
+impl Action {
+    /// A command with nothing but its name and what it is about.
+    pub fn command(op: impl Into<String>, item: impl Into<String>) -> Self {
+        Action::Command {
+            op: op.into(),
+            item: item.into(),
+            section: String::new(),
+            params: String::new(),
+            confirm: String::new(),
+        }
+    }
+}
+
+/// What happens when a node is activated. The app carries these out; the scene only names them.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Action {
+    Navigate(String),
+    Play {
+        item: String,
+        resume: bool,
+        /// The titles it is one of, in order, when the page offers it as a place in a list or an album ("play from
+        /// here"): they become the queue, and this one plays. Empty: just this title.
+        queue: Vec<String>,
+        /// Where in `queue` it starts, when the page says (`params.start`). Without it, where the title is in it.
+        start: Option<usize>,
+    },
+    Back,
+    /// A command of the server's catalogue, or a module's (`<module>:<op>`). The app sends it to the server as it is.
+    Command {
+        op: String,
+        item: String,
+        /// The section of the page it sits in, when it sits in one.
+        section: String,
+        /// What the page declared for it, as a JSON object; empty when there is nothing.
+        params: String,
+        /// A question to ask before sending it; empty when it needs none.
+        confirm: String,
+    },
+    /// A control of a page that the app changes itself: a field, a choice, a filter. The page knows what it is by the
+    /// ID of its node and the part of it that was pressed.
+    Control {
+        node: String,
+        part: String,
+    },
+    /// One of the app's own, by name.
+    App(&'static str),
+    /// A stop of the frame around the page, by its place in the frame's stops: the app asks the frame what it does.
+    Frame(usize),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Node {
+    pub id: NodeId,
+    /// In the coordinates of `scroller`'s content, or the window's when there is none.
+    pub rect: Rect,
+    pub scroller: Option<usize>,
+    pub paint: Paint,
+    pub when: When,
+    pub focus: Option<Focus>,
+    pub action: Option<Action>,
+    pub access: Option<Access>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Axis {
+    Horizontal,
+    Vertical,
+}
+
+/// A part of the screen that scrolls. `viewport` is in its parent's content coordinates.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Scroller {
+    pub id: NodeId,
+    pub parent: Option<usize>,
+    pub viewport: Rect,
+    pub axis: Axis,
+    pub content: f32,
+    pub offset: f32,
+    /// How much room to keep around a focused node when scrolling to it.
+    pub margin: f32,
+    /// Read from the right: it starts at its right end, and the offset goes left.
+    pub reversed: bool,
+    /// The offsets this scene holds everything for. Past them it takes a new scene.
+    pub covers: (f32, f32),
+}
+
+impl Scroller {
+    fn max_offset(&self) -> f32 {
+        let size = match self.axis {
+            Axis::Horizontal => self.viewport.w,
+            Axis::Vertical => self.viewport.h,
+        };
+        (self.content - size).max(0.0)
+    }
+}
+
+/// Nothing is missing from the scene, wherever it's scrolled.
+pub const EVERYTHING: (f32, f32) = (0.0, f32::INFINITY);
+
+/// One whole screen. `nodes` are in the order they're painted and read.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Scene {
+    /// The same for the same screen, so coming back to it finds focus where it was.
+    pub id: NodeId,
+    pub title: String,
+    pub size: (f32, f32),
+    pub background: Rgba,
+    /// The ring around what has focus. `None` when the scene has nodes that show it.
+    pub ring: Option<Rgba>,
+    pub nodes: Vec<Node>,
+    pub scrollers: Vec<Scroller>,
+    /// Where focus starts.
+    pub default_focus: Option<NodeId>,
+}
+
+impl Scene {
+    pub fn new(title: impl Into<String>, size: (f32, f32), theme: &Theme) -> Self {
+        let title = title.into();
+        Self {
+            id: NodeId::of(&title),
+            title,
+            size,
+            background: theme.background,
+            ring: Some(theme.focus),
+            nodes: Vec::new(),
+            scrollers: Vec::new(),
+            default_focus: None,
+        }
+    }
+
+    /// Adds a node and gives it back, to set the rest of it.
+    pub fn push(&mut self, key: &str, rect: Rect, scroller: Option<usize>, paint: Paint) -> &mut Node {
+        self.nodes.push(Node {
+            id: NodeId::of(key),
+            rect,
+            scroller,
+            paint,
+            when: When::Always,
+            focus: None,
+            action: None,
+            access: None,
+        });
+        self.nodes.last_mut().expect("just pushed")
+    }
+
+    /// Draws another scene, made small, in a box of this one: to be looked at, with nothing in it to press or to read
+    /// but `label`. What scrolls in it stands where it stood.
+    pub fn embed(&mut self, key: &str, small: &Self, at: Rect, scroller: Option<usize>, label: &str) {
+        let k = at.w / small.size.0.max(1.0);
+        // Nothing of it is drawn past the box. A wheel turns what is around the box, so this one doesn't scroll down.
+        self.scrollers.push(Scroller {
+            id: NodeId::of(key),
+            parent: scroller,
+            viewport: at,
+            axis: Axis::Horizontal,
+            content: at.w,
+            offset: 0.0,
+            margin: 0.0,
+            reversed: false,
+            covers: EVERYTHING,
+        });
+        let inside = Some(self.scrollers.len() - 1);
+        let ground = Paint::Box { fill: Fill::Solid(small.background), radius: 0.0, border: None };
+        self.push(key, Rect::new(0.0, 0.0, at.w, at.h), inside, ground).access = Some(Access::new(Role::Image, label));
+        for (number, node) in small.nodes.iter().enumerate() {
+            let (rect, clip) = small.on_screen(node);
+            let hidden = rect.intersect(&clip).is_empty() || node.when != When::Always;
+            let paint = match &node.paint {
+                _ if hidden => continue,
+                Paint::None | Paint::Video | Paint::View { .. } => continue,
+                Paint::Box { fill, radius, border } => Paint::Box {
+                    fill: fill.clone(),
+                    radius: radius * k,
+                    border: border.map(|(width, colour)| (width * k, colour)),
+                },
+                Paint::Text { text, style } => {
+                    let style = TextStyle { size: style.size * k, line: style.line * k, ..*style };
+                    Paint::Text { text: text.clone(), style }
+                }
+                Paint::Image { url, fill, radius, placeholder } => {
+                    let (url, fill, placeholder) = (url.clone(), *fill, *placeholder);
+                    Paint::Image { url, fill, radius: radius * k, placeholder }
+                }
+                other => other.clone(),
+            };
+            let rect = Rect::new(rect.x * k, rect.y * k, rect.w * k, rect.h * k);
+            self.push(&format!("{key}/{number}"), rect, inside, paint);
+        }
+    }
+
+    pub fn node(&self, id: NodeId) -> Option<&Node> {
+        self.nodes.iter().find(|node| node.id == id)
+    }
+
+    /// Where a scroller's content starts on the screen, and the part of the screen it may draw in.
+    pub fn frame(&self, scroller: Option<usize>) -> ((f32, f32), Rect) {
+        let Some(scroller) = scroller.and_then(|index| self.scrollers.get(index)) else {
+            return ((0.0, 0.0), Rect::new(0.0, 0.0, self.size.0, self.size.1));
+        };
+        let ((x, y), clip) = self.frame(scroller.parent);
+        let viewport = scroller.viewport.translated(x, y);
+        let origin = match scroller.axis {
+            Axis::Horizontal if scroller.reversed => (viewport.x + scroller.offset, viewport.y),
+            Axis::Horizontal => (viewport.x - scroller.offset, viewport.y),
+            Axis::Vertical => (viewport.x, viewport.y - scroller.offset),
+        };
+        (origin, viewport.intersect(&clip))
+    }
+
+    /// Where a node is on the screen, and the part of the screen it may draw in.
+    pub fn on_screen(&self, node: &Node) -> (Rect, Rect) {
+        let ((x, y), clip) = self.frame(node.scroller);
+        (node.rect.translated(x, y), clip)
+    }
+
+    /// The topmost node at a point that does something.
+    pub fn hit(&self, x: f32, y: f32) -> Option<&Node> {
+        self.nodes.iter().rev().find(|node| {
+            let (rect, clip) = self.on_screen(node);
+            node.action.is_some() && rect.intersect(&clip).contains(x, y)
+        })
+    }
+
+    /// Scrolls everything at a point by a distance in points. Returns whether anything moved.
+    pub fn scroll_at(&mut self, x: f32, y: f32, dx: f32, dy: f32) -> bool {
+        let mut moved = false;
+        for (axis, delta) in [(Axis::Horizontal, dx), (Axis::Vertical, dy)] {
+            let under = (0..self.scrollers.len())
+                .rev()
+                .find(|&index| self.scrollers[index].axis == axis && self.frame(Some(index)).1.contains(x, y));
+            if let Some(index) = under {
+                let scroller = &mut self.scrollers[index];
+                let delta = if scroller.reversed { -delta } else { delta };
+                let offset = (scroller.offset + delta).clamp(0.0, scroller.max_offset());
+                moved |= offset != scroller.offset;
+                scroller.offset = offset;
+            }
+        }
+        moved
+    }
+
+    /// Scrolls as little as needed to show a node, with the scroller's margin around it.
+    pub fn reveal(&mut self, id: NodeId) {
+        let Some(node) = self.node(id) else { return };
+        let (mut rect, mut next) = (node.rect, node.scroller);
+        while let Some(index) = next.filter(|index| *index < self.scrollers.len()) {
+            let scroller = &mut self.scrollers[index];
+            let (start, end, size) = match scroller.axis {
+                Axis::Horizontal if scroller.reversed => {
+                    (scroller.viewport.w - rect.right(), scroller.viewport.w - rect.x, scroller.viewport.w)
+                }
+                Axis::Horizontal => (rect.x, rect.right(), scroller.viewport.w),
+                Axis::Vertical => (rect.y, rect.bottom(), scroller.viewport.h),
+            };
+            let (low, high) = (end + scroller.margin - size, start - scroller.margin);
+            // When it doesn't fit with its margins, its start matters more than its end.
+            let offset = if high < low { high } else { scroller.offset.clamp(low, high) };
+            scroller.offset = offset.clamp(0.0, scroller.max_offset());
+            let (dx, dy) = match scroller.axis {
+                Axis::Horizontal if scroller.reversed => (scroller.offset, 0.0),
+                Axis::Horizontal => (-scroller.offset, 0.0),
+                Axis::Vertical => (0.0, -scroller.offset),
+            };
+            rect = rect.translated(scroller.viewport.x + dx, scroller.viewport.y + dy);
+            next = scroller.parent;
+        }
+    }
+
+    /// Whether a node of the scene before isn't in this one only because it's far from what's on the screen.
+    pub fn outgrown_by(&self, id: NodeId, before: Option<&Self>) -> bool {
+        let everything = self.scrollers.iter().all(|scroller| scroller.covers == EVERYTHING);
+        !everything && before.is_some_and(|before| before.id == self.id && before.node(id).is_some())
+    }
+
+    /// Whether something has scrolled past what this scene holds.
+    pub fn outgrown(&self) -> bool {
+        self.scrollers.iter().any(|scroller| {
+            let (from, to) = scroller.covers;
+            scroller.offset < from || scroller.offset > to.max(from)
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn scrolling() -> Scene {
+        let mut scene = Scene::new("Test", (100.0, 100.0), &Theme::default());
+        scene.scrollers.push(Scroller {
+            id: NodeId::of("page"),
+            parent: None,
+            viewport: Rect::new(0.0, 0.0, 100.0, 100.0),
+            axis: Axis::Vertical,
+            content: 400.0,
+            offset: 0.0,
+            margin: 10.0,
+            reversed: false,
+            covers: EVERYTHING,
+        });
+        scene.scrollers.push(Scroller {
+            id: NodeId::of("row"),
+            parent: Some(0),
+            viewport: Rect::new(0.0, 200.0, 100.0, 50.0),
+            axis: Axis::Horizontal,
+            content: 300.0,
+            offset: 0.0,
+            margin: 10.0,
+            reversed: false,
+            covers: EVERYTHING,
+        });
+        scene.push("far", Rect::new(220.0, 0.0, 50.0, 50.0), Some(1), Paint::None).action = Some(Action::Back);
+        scene
+    }
+
+    #[test]
+    fn colours_parse_and_bad_ones_do_not_panic() {
+        assert_eq!(Rgba::parse("#fff"), Some(Rgba([255; 4])));
+        assert_eq!(Rgba::parse("#00000080"), Some(Rgba([0, 0, 0, 128])));
+        for bad in ["", "fff", "#ff", "#gggggg", "#é00000"] {
+            assert_eq!(Rgba::parse(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn revealing_a_node_scrolls_every_level_it_is_in() {
+        let mut scene = scrolling();
+        let id = NodeId::of("far");
+        let mut reversed = scene.clone();
+        reversed.scrollers[1].reversed = true;
+        reversed.nodes[0].rect.x = -170.0;
+        reversed.reveal(id);
+        assert_eq!(reversed.scrollers[1].offset, 180.0);
+        assert_eq!(reversed.on_screen(&reversed.nodes[0]).0, Rect::new(10.0, 40.0, 50.0, 50.0));
+
+        assert!(scene.hit(50.0, 50.0).is_none());
+        scene.reveal(id);
+        assert_eq!((scene.scrollers[0].offset, scene.scrollers[1].offset), (160.0, 180.0));
+        let (rect, clip) = scene.on_screen(scene.node(id).unwrap());
+        assert_eq!(rect, Rect::new(40.0, 40.0, 50.0, 50.0));
+        assert_eq!(rect.intersect(&clip), rect);
+        assert_eq!(scene.hit(50.0, 50.0).map(|node| node.id), Some(id));
+    }
+
+    #[test]
+    fn a_scene_in_a_box_is_small_and_nothing_in_it_can_be_pressed() {
+        let mut small = scrolling();
+        small.reveal(NodeId::of("far"));
+        small.push(
+            "words",
+            Rect::new(0.0, 170.0, 80.0, 20.0),
+            Some(0),
+            Paint::Text { text: "Hello".into(), style: TextStyle::new(16.0, Rgba::default()) },
+        );
+        small.push("away", Rect::new(0.0, 300.0, 80.0, 20.0), Some(0), Paint::Code { text: "far down".into() });
+        let mut scene = Scene::new("Around", (200.0, 200.0), &Theme::default());
+        scene.embed("box", &small, Rect::new(10.0, 20.0, 50.0, 50.0), None, "A small one");
+        assert_eq!(scene.nodes.len(), 2, "the ground and the words");
+        let (rect, clip) = scene.on_screen(&scene.nodes[1]);
+        assert_eq!(rect, Rect::new(10.0, 25.0, 40.0, 10.0));
+        assert_eq!(clip, Rect::new(10.0, 20.0, 50.0, 50.0));
+        assert!(matches!(&scene.nodes[1].paint, Paint::Text { style, .. } if style.size == 8.0));
+        assert!(scene.hit(20.0, 30.0).is_none());
+        assert_eq!(scene.nodes.iter().filter(|node| node.access.is_some()).count(), 1);
+    }
+
+    #[test]
+    fn scrolling_stops_at_the_ends() {
+        let mut scene = scrolling();
+        assert!(scene.scroll_at(50.0, 50.0, 0.0, 9999.0));
+        assert_eq!(scene.scrollers[0].offset, 300.0);
+        assert!(!scene.scroll_at(50.0, 50.0, 0.0, 1.0));
+    }
+}

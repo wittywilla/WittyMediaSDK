@@ -1,0 +1,24 @@
+[package]
+name = "witty-credits"
+description = "The open-source credits: what the app ships, with every licence text, made from the build and embedded compressed"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+
+[[bin]]
+name = "witty-credits"
+path = "src/main.rs"
+
+[dependencies]
+miniz_oxide = "0.8"
+serde = { version = "1", features = ["derive"] }
+serde_json.workspace = true
+toml = { version = "0.9", default-features = false, features = ["parse", "serde", "std"] }
+
+[lints]
+workspace = true

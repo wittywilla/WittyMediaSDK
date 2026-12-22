@@ -1,0 +1,29 @@
+[package]
+name = "witty-webview"
+description = "Hosts a module's own view in the system's web view: the view bridge, what the view may load, and the window"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+base64 = "0.22"
+log.workspace = true
+raw-window-handle = "0.6"
+# The order of keys is asked for here as well, as it changes what a map is in memory: the app and its web view library
+# have to agree however they are built.
+serde_json = { workspace = true, features = ["preserve_order"] }
+
+# Android's own web view, reached through Java (see `android`).
+[target.'cfg(target_os = "android")'.dependencies]
+jni = { version = "0.22", default-features = false }
+ndk-context = "0.1"
+
+# The web view of Linux and FreeBSD is opened when the first view is (see `library`).
+[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies]
+libloading = "0.8"
+
+[lints]
+workspace = true

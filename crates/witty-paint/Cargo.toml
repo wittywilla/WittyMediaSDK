@@ -1,0 +1,31 @@
+[package]
+name = "witty-paint"
+description = "Draws a Scene, the same way on a GPU and in memory"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+witty-scene.workspace = true
+witty-text.workspace = true
+vello_hybrid.workspace = true
+vello_common.workspace = true
+vello_cpu.workspace = true
+wgpu.workspace = true
+parley.workspace = true
+log.workspace = true
+qrcodegen = "1.8"
+witty-screens.workspace = true
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+pollster = "0.4"
+serde_json.workspace = true
+witty-mock-server.workspace = true
+witty-page.workspace = true
+naga = { version = "29", default-features = false, features = ["wgsl-in"] }

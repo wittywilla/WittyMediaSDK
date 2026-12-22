@@ -1,0 +1,63 @@
+[package]
+name = "witty-shell"
+description = "The window: input, focus, drawing when something changed, and the screen reader's tree"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+witty-scene.workspace = true
+witty-paint.workspace = true
+accesskit.workspace = true
+log.workspace = true
+pollster = "0.4"
+raw-window-handle = "0.6"
+softbuffer = { version = "0.4.8", default-features = false, features = ["x11", "x11-dlopen", "wayland", "wayland-dlopen"] }
+wgpu.workspace = true
+winit.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+# Words on the clipboard, and the browser and file manager, on the systems with windows of their own.
+[target.'cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))'.dependencies]
+arboard = { version = "3", default-features = false, features = ["wayland-data-control"] }
+open = "5"
+
+# Game controllers. Linux reads them through libudev, which every desktop has.
+[target.'cfg(any(windows, target_os = "macos", target_os = "linux"))'.dependencies]
+gilrs = "0.11.2"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+accesskit_macos = "0.27.3"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSWorkspace", "NSAccessibility"] }
+
+[target.'cfg(target_os = "ios")'.dependencies]
+accesskit_ios = "0.3"
+
+[target.'cfg(windows)'.dependencies]
+accesskit_windows = "0.35.3"
+
+[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies]
+accesskit_unix = "0.24.2"
+
+[target.'cfg(target_os = "android")'.dependencies]
+ndk = { version = "0.9", default-features = false }
+accesskit_android = { version = "0.10", features = ["embedded-dex"] }
+winit = { workspace = true, features = ["android-native-activity"] }
+
+[target.'cfg(any(target_os = "ios", target_os = "tvos"))'.dependencies]
+objc2 = "0.6"
+objc2-foundation = "0.3"
+objc2-ui-kit = { version = "0.3", features = ["UIView", "UIResponder", "UIScene", "UISceneOptions", "UISceneSession", "UISceneDefinitions", "UIWindow", "UIWindowScene", "UIScreen", "UIGestureRecognizer", "UITapGestureRecognizer", "UILongPressGestureRecognizer", "UIPress", "UIAccessibility", "UIApplication", "UIContentSizeCategory", "UIPasteboard", "UIActivityViewController", "UIViewController", "UIPopoverPresentationController", "UIPresentationController"] }
+
+[dev-dependencies]
+witty-mock-server.workspace = true
+witty-page.workspace = true
+witty-screens.workspace = true
+
+[lints]
+workspace = true

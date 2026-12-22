@@ -1,0 +1,323 @@
+//! Puts an [`App`]'s scenes in a window, on every system.
+//!
+//! The shell turns keys, remotes, touch and screen readers into the same few events, moves focus, scrolls, and draws
+//! **only when something changed**: an app that sits still costs nothing.
+
+mod access;
+#[cfg(target_os = "android")]
+mod activity;
+mod clock;
+mod comfort;
+mod draw;
+mod geometry;
+mod keys;
+#[cfg(any(windows, target_os = "macos", target_os = "linux"))]
+mod pads;
+#[cfg(any(target_os = "ios", target_os = "tvos"))]
+mod presses;
+#[cfg(any(target_os = "ios", target_os = "tvos"))]
+mod scenes;
+pub mod system;
+mod window;
+
+use std::time::Instant;
+
+use witty_paint::{Handles, Pictures, Text, Video, Views};
+use witty_scene::{Action, Direction, Insets, NodeId, Rect, Scene};
+
+pub use access::{announcer, said, tree, unnamed};
+pub use clock::local_time;
+pub use comfort::{Comfort, MOST_TEXT};
+pub use geometry::Geometry;
+pub use keys::{Key, NamedKey};
+pub use raw_window_handle::RawWindowHandle;
+pub use window::{Options, Waker, run};
+#[cfg(target_os = "android")]
+pub use winit::platform::android::activity::AndroidApp;
+
+/// The window, as an app needs to know it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Viewport {
+    /// In points.
+    pub size: (f32, f32),
+    /// Pixels per point.
+    pub scale: f32,
+    /// What the system covers at each edge.
+    pub insets: Insets,
+    /// A television, watched from across the room. Every TV is 1080 points high, so all of them look the same.
+    pub tv: bool,
+    /// What the person asked of the system to make the screen easier on them.
+    pub comfort: Comfort,
+}
+
+/// A view the app puts in the window itself, such as a module's web view, where the scene has a slot for it (a
+/// `Paint::View` whose name starts with [`witty_scene::NATIVE`]).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Placed {
+    /// The slot's name.
+    pub slot: String,
+    /// Where it is in the window, in points, scrolled as the scene is.
+    pub rect: Rect,
+    /// What of it can be seen: the window, or the scroller it is in.
+    pub clip: Rect,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Event {
+    /// The Back button, Escape, or a remote's Menu button.
+    Back,
+    PlayPause,
+    /// Someone asked to arrange the page: C on a keyboard, or Menu or Options held down on a remote.
+    Customise,
+    /// What can be done with this, which the event names: a right click or a finger held on it, or with focus on it the
+    /// Menu key, Shift and F10, a remote's Menu button held down or a controller's Options button. A key or button the app
+    /// doesn't take for this is what it was without it.
+    Context(NodeId),
+    /// Delete or Backspace, with focus on this, which isn't a field. What the app doesn't take comes as [`Event::Key`].
+    Remove(NodeId),
+    /// A direction nothing on the screen took, such as left in the player. A screen reader's Decrement on a slider is
+    /// this, and its Increment is [`Event::Right`]: the same steps as the keys.
+    Left,
+    Right,
+    Up,
+    Down,
+    /// Typed into the field that has focus, which this names.
+    Type(NodeId, String),
+    /// The last character of the field that has focus goes away.
+    Erase(NodeId),
+    /// A screen reader set a slider, which this names, to a number of its own range.
+    SetValue(NodeId, f64),
+    /// The app is going out of sight, and may be ended there without another word. On a computer: nothing of its window
+    /// can be seen.
+    Hidden,
+    Shown,
+    /// A button of a game controller. The triggers page the screen, and the right stick goes to its top, when the app
+    /// doesn't take them.
+    Button(Button),
+    /// A key the shell has no event for. A key held down repeats it. Anything pressed with the platform's command key
+    /// (`ctrl` is Control, and on a Mac Command too) always comes here, and so does every key the shell would take for itself when
+    /// [`Options::own_keys`] is set. Text for a field with focus is [`Event::Type`] instead.
+    Key {
+        key: Key,
+        ctrl: bool,
+        shift: bool,
+        alt: bool,
+    },
+}
+
+/// A button of a game controller that isn't a key of a remote, by what it is for everywhere but in the player.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Button {
+    /// The left of the four: what can be done with this.
+    Options,
+    /// The top of the four.
+    Search,
+    LeftBumper,
+    RightBumper,
+    LeftTrigger,
+    RightTrigger,
+    /// Start.
+    Menu,
+    /// The right stick, pressed in.
+    RightStick,
+}
+
+/// What an app may ask of the shell.
+#[derive(Debug, Default)]
+pub struct Ask {
+    pub(crate) layout: bool,
+    pub(crate) redraw: bool,
+    pub(crate) quit: bool,
+    pub(crate) focus: Option<NodeId>,
+    pub(crate) announce: Option<String>,
+    pub(crate) fullscreen: Option<bool>,
+    pub(crate) title: Option<String>,
+    pub(crate) link: Option<String>,
+    pub(crate) copy: Option<String>,
+    pub(crate) press: Vec<NamedKey>,
+}
+
+impl Ask {
+    /// Something changed: ask for the scene again, and draw it.
+    pub fn refresh(&mut self) {
+        self.layout = true;
+    }
+
+    /// Only a picture arrived, or a frame of the film: draw the same scene again.
+    pub fn redraw(&mut self) {
+        self.redraw = true;
+    }
+
+    /// Moves focus. It's taken after the next scene, so it may be a node that scene will have.
+    pub fn focus(&mut self, id: NodeId) {
+        self.focus = Some(id);
+    }
+
+    /// Says something to people who can't see the screen, without moving focus: a toast, a result, a change that
+    /// happened by itself. Said politely, so it waits for what the screen reader is saying.
+    pub fn announce(&mut self, words: impl Into<String>) {
+        self.announce = Some(words.into());
+    }
+
+    /// Makes the window fill the screen it is on, without a border, or puts it back. Does nothing on a phone or TV,
+    /// which are always full.
+    pub fn fullscreen(&mut self, on: bool) {
+        self.fullscreen = Some(on);
+    }
+
+    /// Names the window, in its title bar and in the list of windows. Does nothing where windows have no title.
+    pub fn title(&mut self, title: impl Into<String>) {
+        self.title = Some(title.into());
+    }
+
+    /// Opens a web address in the system's browser ([`system::can_open`] says whether there is one).
+    pub fn open_link(&mut self, url: impl Into<String>) {
+        self.link = Some(url.into());
+    }
+
+    /// Puts words on the system's clipboard ([`system::can_copy`] says whether there is one).
+    pub fn copy(&mut self, words: impl Into<String>) {
+        self.copy = Some(words.into());
+    }
+
+    /// Presses a key as if it was pressed on this device's keyboard: a remote on another device did. It goes to what has
+    /// focus once the app is done.
+    pub fn press(&mut self, key: NamedKey) {
+        self.press.push(key);
+    }
+
+    pub fn quit(&mut self) {
+        self.quit = true;
+    }
+
+    /// The address the app asked to open, which a test of an app can read.
+    pub fn linking(&self) -> Option<&str> {
+        self.link.as_deref()
+    }
+
+    /// The words the app asked to copy, which a test of an app can read.
+    pub fn copying(&self) -> Option<&str> {
+        self.copy.as_deref()
+    }
+
+    /// What the app asked to have said, which a test of an app can read.
+    pub fn announcing(&self) -> Option<&str> {
+        self.announce.as_deref()
+    }
+
+    /// The keys the app asked to have pressed, which a test of an app can read.
+    pub fn pressing(&self) -> &[NamedKey] {
+        &self.press
+    }
+
+    /// Where the app asked focus to go, which a test of an app can read.
+    pub fn focusing(&self) -> Option<NodeId> {
+        self.focus
+    }
+}
+
+pub trait App {
+    /// The whole screen as it is now. Called when the window or the app changed, or when someone scrolled past what the
+    /// last scene holds; never to redraw the same thing. `before` is the scene on the screen, and how far it's scrolled.
+    fn scene(&mut self, viewport: &Viewport, before: Option<&Scene>, text: &mut Text) -> Scene;
+
+    /// Where focus goes from a node. `None` leaves it to the shell, which follows the scene's focus order.
+    fn next(&self, _scene: &Scene, _from: NodeId, _direction: Direction) -> Option<NodeId> {
+        None
+    }
+
+    /// Whether an arrow is the app's own at a node, and moves no focus: it comes as [`Event::Left`] and the like.
+    fn keeps(&self, _scene: &Scene, _from: NodeId, _direction: Direction) -> bool {
+        false
+    }
+
+    /// The field that takes what is typed on a keyboard while no field has focus, such as a search's: `words` is what
+    /// was typed, and empty for Backspace. `None` leaves the keys what they are, so that Space presses what has focus.
+    fn types_into(&self, _focused: Option<NodeId>, _words: &str) -> Option<NodeId> {
+        None
+    }
+
+    /// Someone clicked or tapped a node at this place, in points of the window. `true` when the app took the press for
+    /// what is there, so the node's action isn't done.
+    fn pointed(&mut self, _id: NodeId, _x: f32, _y: f32, _ask: &mut Ask) -> bool {
+        false
+    }
+
+    /// Focus has moved to a node, however it got there. `true` when the screen changes with it, such as a menu that
+    /// opens, so the scene is asked for again.
+    fn focused(&mut self, _scene: &Scene, _id: NodeId) -> bool {
+        false
+    }
+
+    /// The pointer is on a node, or on none. `true` when the screen changes with it.
+    fn hovered(&mut self, _scene: &Scene, _id: Option<NodeId>) -> bool {
+        false
+    }
+
+    /// Scrolls a scene so a node is in sight. The app may know better than the scene's margins do.
+    fn reveal(&self, scene: &mut Scene, id: NodeId) {
+        scene.reveal(id);
+    }
+
+    /// Something scrolled, or focus moved to what scrolled it. `true` when the screen changes with it, such as a bar that
+    /// takes a surface once the page is under it.
+    fn scrolled(&mut self, _scene: &Scene) -> bool {
+        false
+    }
+
+    /// A finger moved over what scrolls nowhere, by this much in points, since the last call. `true` when the app took
+    /// it (a picture that pans); what it doesn't take adds up to a swipe, which comes as [`Event::Left`] or
+    /// [`Event::Right`] when the finger lifts.
+    fn dragged(&mut self, _dx: f32, _dy: f32, _ask: &mut Ask) -> bool {
+        false
+    }
+
+    /// Where the views the app puts in the window are, on every frame that has any, and once more with none when the
+    /// last of them has gone. Called only when something is there or was, so a screen without them costs nothing.
+    fn placed(&mut self, _views: &[Placed]) {}
+
+    fn pictures(&mut self) -> &mut Pictures;
+
+    /// What the window draws from: the pictures, and the film's newest frame when an engine draws into memory.
+    fn sources(&mut self) -> (&mut Pictures, Option<Video<'_>>) {
+        (self.pictures(), None)
+    }
+
+    /// What the app draws itself into the slots of the scene (see `Paint::View`), asked on every frame. `gpu` is there
+    /// when the window draws with a GPU, and the app may make textures with it; without it, only plain shapes show.
+    fn views(&mut self, _gpu: Option<&Handles>, _views: &mut Views) {}
+
+    /// A picture is on the screen, or nearly, at this many pixels. Called on every frame it's there for, so an app knows
+    /// what to fetch first and what it can let go.
+    fn showing(&mut self, _url: &str, _width: u32, _height: u32) {}
+
+    /// Someone pressed, tapped or asked a screen reader for something.
+    fn act(&mut self, action: Action, ask: &mut Ask);
+
+    /// Returns whether the app took it. What it doesn't take, the shell may use.
+    fn event(&mut self, event: Event, ask: &mut Ask) -> bool;
+
+    /// Whether [`Event::Back`] would do something now. When it wouldn't, Back leaves the app, as the system wants.
+    fn goes_back(&self) -> bool;
+
+    /// Another thread called [`Waker::wake`], or the time from [`App::alarm`] has come.
+    fn wake(&mut self, ask: &mut Ask);
+
+    /// When to call [`App::wake`] next, if nothing else happens. `None` lets the app sleep.
+    fn alarm(&self) -> Option<Instant> {
+        None
+    }
+
+    /// The window is about to close, with the place it had in the desktop, for an app that wants it back there next time
+    /// (see [`Options`]). Called once, on a window that closes by itself or because the app quit. Not called on a
+    /// phone or TV, where the system ends an app without asking.
+    fn closing(&mut self, _geometry: &Geometry) {}
+
+    /// Whether a computer is used as a television: its screen is then laid out as one. A TV always is.
+    fn television(&self) -> bool {
+        false
+    }
+
+    /// The window is there, and video can be put under it. Called again if the system makes a new one.
+    fn attach(&mut self, _window: RawWindowHandle) {}
+}

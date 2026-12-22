@@ -1,0 +1,369 @@
+//! What opens over a page to choose from, to type in or to answer: a filter's choices, a colour, a folder, the rest of a
+//! title's buttons, a question. One card for all of them, so that they look and work alike: the page behind it can't be
+//! reached while it is open, focus starts on the choice in force, and Back or a press outside closes it.
+
+use witty_scene::{
+    Access, Action, Align, Axis, Checked, EVERYTHING, Fill, Focus, NodeId, Paint, Range, Rect, Rgba, Role, Scene, Scroller,
+    TextMeasure, TextStyle, Theme,
+};
+
+use crate::Space;
+
+/// The node its presses are said to be of. No page has one of this name: see [`crate::Page::press`].
+pub(crate) const PICKER: &str = "page/picker";
+/// The part that is all that lies outside the card.
+pub(crate) const OUTSIDE: &str = "outside";
+
+/// Colours to pick from, by name. Sixteen make a grid of four across and four down.
+pub const SWATCHES: [(&str, &str); 16] = [
+    ("Red", "#d32f2f"),
+    ("Orange", "#f57c00"),
+    ("Amber", "#ffb300"),
+    ("Yellow", "#fdd835"),
+    ("Lime", "#afb42b"),
+    ("Green", "#388e3c"),
+    ("Teal", "#00897b"),
+    ("Cyan", "#00acc1"),
+    ("Blue", "#1e88e5"),
+    ("Indigo", "#3949ab"),
+    ("Purple", "#8e24aa"),
+    ("Pink", "#d81b60"),
+    ("Brown", "#6d4c41"),
+    ("Grey", "#757575"),
+    ("White", "#ffffff"),
+    ("Black", "#000000"),
+];
+
+/// One thing in the card, from the top down.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Item {
+    /// Only read.
+    Words(String),
+    /// Something that went wrong.
+    Wrong(String),
+    /// One of several, or something to do when `on` is `None`.
+    Choice { label: String, on: Option<bool>, swatch: Option<String> },
+    /// One that is on or off by itself.
+    Tick { label: String, on: bool },
+    Field { label: String, value: String, secret: bool },
+    Button { label: String, main: bool },
+    Gauge { label: String, min: f64, max: f64, step: f64, now: f64, unit: String },
+}
+
+impl Item {
+    pub(crate) fn choice(label: impl Into<String>, on: bool) -> Self {
+        Self::Choice { label: label.into(), on: Some(on), swatch: None }
+    }
+
+    pub(crate) fn deed(label: impl Into<String>) -> Self {
+        Self::Choice { label: label.into(), on: None, swatch: None }
+    }
+
+    pub(crate) fn main(label: impl Into<String>) -> Self {
+        Self::Button { label: label.into(), main: true }
+    }
+
+    pub(crate) fn button(label: impl Into<String>) -> Self {
+        Self::Button { label: label.into(), main: false }
+    }
+
+    fn stops(&self) -> bool {
+        !matches!(self, Self::Words(_) | Self::Wrong(_))
+    }
+}
+
+/// What a card looks like. What it is for is the page's to know.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Card {
+    pub(crate) title: String,
+    pub(crate) items: Vec<Item>,
+    /// Which item has focus when it opens.
+    pub(crate) start: usize,
+}
+
+impl Card {
+    /// Of a list with one chosen: focus starts on that one.
+    pub(crate) fn new(title: impl Into<String>, items: Vec<Item>) -> Self {
+        let chosen = items.iter().position(|item| matches!(item, Item::Choice { on: Some(true), .. }));
+        let start = chosen.or_else(|| items.iter().position(Item::stops)).unwrap_or(0);
+        Self { title: title.into(), items, start }
+    }
+
+    pub(crate) fn starting(mut self, at: usize) -> Self {
+        self.start = at;
+        self
+    }
+
+    pub(crate) fn first(&self) -> NodeId {
+        item_id(self.start)
+    }
+}
+
+pub(crate) fn item_id(at: usize) -> NodeId {
+    NodeId::of(&format!("{PICKER}/{at}"))
+}
+
+fn control(part: String) -> Option<Action> {
+    Some(Action::Control { node: PICKER.into(), part })
+}
+
+/// A number as people write it: no more decimals than it has.
+pub(crate) fn number(value: f64) -> String {
+    let rounded = (value * 1000.0).round() / 1000.0;
+    format!("{rounded}")
+}
+
+pub(crate) fn with_unit(value: f64, unit: &str) -> String {
+    if unit.is_empty() { number(value) } else { format!("{} {unit}", number(value)) }
+}
+
+pub(crate) fn hex(text: &str) -> Option<Rgba> {
+    let digits = text.trim().strip_prefix('#')?;
+    if digits.len() != 6 || !digits.is_ascii() {
+        return None;
+    }
+    let byte = |at: usize| u8::from_str_radix(&digits[at..at + 2], 16).ok();
+    Some(Rgba([byte(0)?, byte(2)?, byte(4)?, 255]))
+}
+
+/// Draws the card over a finished scene. Nothing under it can be reached, pressed or read while it is there.
+pub(crate) fn draw(
+    card: &Card,
+    scene: &mut Scene,
+    before: Option<&Scene>,
+    (space, theme): (&Space, &Theme),
+    text: &mut dyn TextMeasure,
+) {
+    for node in &mut scene.nodes {
+        (node.focus, node.action, node.access) = (None, None, None);
+    }
+    let (secondary, border) = match space.high_contrast {
+        true => (theme.text, theme.text),
+        false => (theme.text_secondary, theme.border),
+    };
+    let weight = |weight: u16| if space.bold_text { (weight + 200).min(900) } else { weight };
+    let style = |size: f32, color: Rgba, heavy: u16| {
+        let mut style = TextStyle::new(size, color);
+        style.weight = weight(heavy);
+        style
+    };
+    let (width, height) = space.size;
+    let insets = &space.insets;
+    let size = (height / 45.0).clamp(16.0, 30.0) * space.text_scale;
+    let free = width - insets.left - insets.right;
+    let wide = (free - size * 2.0).min(size * 26.0);
+    let (pad, gap, line) = (size, size * 0.4, size * 2.8);
+    let inner = wide - pad * 2.0;
+
+    let title = style(size * 1.25, theme.text, 700).lines(3);
+    let title_h = if card.title.is_empty() { 0.0 } else { text.measure(&card.title, &title, inner).height + size * 0.8 };
+    let mark = size * 1.4;
+    let heights: Vec<f32> = card
+        .items
+        .iter()
+        .map(|item| match item {
+            Item::Words(words) => text.measure(words, &style(size, theme.text, 400).lines(12), inner).height,
+            Item::Wrong(words) => text.measure(words, &style(size, theme.danger, 400).lines(4), inner).height,
+            Item::Choice { label, .. } | Item::Tick { label, .. } => {
+                let words = text.measure(label, &style(size, theme.text, 400).lines(3), inner - mark - size * 2.0);
+                (words.height + size * 1.4).max(line)
+            }
+            Item::Field { .. } => size * 4.0,
+            Item::Button { .. } => line,
+            Item::Gauge { .. } => size * 4.6,
+        })
+        .collect();
+    let content = heights.iter().sum::<f32>() + gap * card.items.len().saturating_sub(1) as f32;
+    let most = (height - insets.top - insets.bottom - size * 2.0 - title_h - pad * 2.0).max(line);
+    let shown = content.min(most);
+    let high = title_h + shown + pad * 2.0;
+    // One that is typed in is high up, so that an on-screen keyboard covers none of it.
+    let typed = card.items.iter().any(|item| matches!(item, Item::Field { .. }));
+    let x = insets.left + (free - wide) / 2.0;
+    let middle = insets.top + (height - insets.top - insets.bottom - high) / 2.0;
+    let y = if typed { insets.top + size } else { middle.max(insets.top + size) };
+
+    let all = Rect::new(0.0, 0.0, width, height);
+    let shade = Paint::Box { fill: Fill::Solid(Rgba([0, 0, 0, 150])), radius: 0.0, border: None };
+    scene.push(&format!("{PICKER}/{OUTSIDE}"), all, None, shade).action = control(OUTSIDE.into());
+    let box_ = Rect::new(x, y, wide, high);
+    let ground = Paint::Box { fill: Fill::Solid(theme.card), radius: size * 0.8, border: Some((1.0, border)) };
+    // Pressing the card itself does nothing, so that only what is outside it closes it.
+    scene.push(&format!("{PICKER}/card"), box_, None, ground).action = control(String::new());
+    let several = card.items.iter().any(|item| matches!(item, Item::Choice { on: Some(_), .. }));
+    let holder = NodeId::of(&format!("{PICKER}/list"));
+    if !card.title.is_empty() {
+        let at = Rect::new(x + pad, y + pad, inner, title_h - size * 0.8);
+        scene.push(&format!("{PICKER}/title"), at, None, Paint::Text { text: card.title.clone(), style: title }).access =
+            Some(Access::new(Role::Heading, card.title.as_str()));
+    }
+    let view = Rect::new(x, y + pad + title_h, wide, shown);
+    let role = if several { Role::RadioGroup } else { Role::Group };
+    scene.push(&format!("{PICKER}/list"), view, None, Paint::None).access = Some(Access::new(role, card.title.as_str()));
+
+    let tops: Vec<f32> = heights
+        .iter()
+        .scan(0.0, |top, high| {
+            let at = *top;
+            *top += high + gap;
+            Some(at)
+        })
+        .collect();
+    let furthest = (content - shown).max(0.0);
+    // Opened, the item focus starts on is in the middle; after that it is scrolled as the person left it.
+    let start = tops.get(card.start).copied().unwrap_or(0.0) - (shown - line) / 2.0;
+    let kept = before.and_then(|before| before.scrollers.iter().find(|scroller| scroller.id == holder));
+    scene.scrollers.push(Scroller {
+        id: holder,
+        parent: None,
+        viewport: view,
+        axis: Axis::Vertical,
+        content,
+        offset: kept.map_or(start, |kept| kept.offset).clamp(0.0, furthest),
+        margin: size,
+        reversed: false,
+        covers: EVERYTHING,
+    });
+    let list = Some(scene.scrollers.len() - 1);
+    let count = card.items.iter().filter(|item| matches!(item, Item::Choice { .. })).count();
+    let mut place = 0;
+    for (at, item) in card.items.iter().enumerate() {
+        let rect = Rect::new(pad, tops[at], inner, heights[at]);
+        let key = format!("{PICKER}/{at}");
+        let focus = Some(Focus { order: at as u32 + 1, group: None });
+        let within = |mut access: Access| {
+            access.parent = Some(holder);
+            Some(access)
+        };
+        // The mark of a row stands at its start as the language is read, and its words after it.
+        let sides = |rect: Rect, lead: f32| {
+            let words = Rect::new(rect.x + if space.right_to_left { size * 0.8 } else { lead }, rect.y, rect.w - lead - size * 0.8, rect.h);
+            let mark_x = if space.right_to_left { rect.right() - lead + size * 0.5 } else { rect.x + size * 0.8 };
+            (words, mark_x)
+        };
+        let lines = |scene: &mut Scene, text: &mut dyn TextMeasure, words: &str, style: TextStyle, rect: Rect| {
+            let high = text.measure(words, &style, rect.w).height;
+            let at = Rect::new(rect.x, rect.y + (rect.h - high) / 2.0, rect.w, high);
+            scene.push(&format!("{key}/words"), at, list, Paint::Text { text: words.to_owned(), style });
+        };
+        match item {
+            Item::Words(words) => {
+                let style = style(size, theme.text, 400).lines(12);
+                scene.push(&key, rect, list, Paint::Text { text: words.clone(), style }).access =
+                    within(Access::new(Role::Text, words.as_str()));
+            }
+            Item::Wrong(words) => {
+                let style = style(size, theme.danger, 400).lines(4);
+                scene.push(&key, rect, list, Paint::Text { text: words.clone(), style }).access =
+                    within(Access::new(Role::Alert, words.as_str()));
+            }
+            Item::Choice { label, .. } | Item::Tick { label, .. } => {
+                let (on, tick, swatch) = match item {
+                    Item::Choice { on, swatch, .. } => (*on, false, swatch.as_deref()),
+                    Item::Tick { on, .. } => (Some(*on), true, None),
+                    _ => (None, false, None),
+                };
+                let set = on == Some(true);
+                let role = match (on, tick) {
+                    (None, _) => Role::Button,
+                    (_, true) => Role::Checkbox,
+                    (_, false) => Role::Radio,
+                };
+                let mut access = Access::new(role, label.as_str());
+                access.checked = on.map(Checked::from);
+                if !tick {
+                    place += 1;
+                    access.place = Some((place, count));
+                }
+                let edge = if set { Some((2.0, theme.accent)) } else { None };
+                let paint = Paint::Box { fill: Fill::Solid(theme.background), radius: size * 0.5, border: edge };
+                let node = scene.push(&key, rect, list, paint);
+                (node.focus, node.action, node.access) = (focus, control(at.to_string()), within(access));
+                let lead = if on.is_some() || swatch.is_some() { size * 0.8 + mark + size * 0.5 } else { size * 0.8 };
+                let (words, mark_x) = sides(rect, lead);
+                let side = size * 1.1;
+                let spot = Rect::new(mark_x, rect.y + (rect.h - side) / 2.0, side, side);
+                if let Some(colour) = swatch {
+                    let fill = hex(colour).unwrap_or(theme.background);
+                    let paint = Paint::Box { fill: Fill::Solid(fill), radius: side * 0.2, border: Some((2.0, border)) };
+                    scene.push(&format!("{key}/swatch"), spot, list, paint);
+                } else if set {
+                    scene.push(&format!("{key}/on"), spot, list, Paint::Icon { name: "check".into(), color: theme.accent });
+                }
+                let heavy = if set { 700 } else { 400 };
+                lines(scene, text, label, style(size, theme.text, heavy).lines(3), words);
+            }
+            Item::Field { label, value, secret } => {
+                let small = Rect { h: size * 1.2, ..rect };
+                let paint = Paint::Text { text: label.clone(), style: style(size * 0.85, secondary, 400) };
+                scene.push(&format!("{key}/label"), small, list, paint);
+                let count = value.chars().count();
+                let (shown, spoken) = match secret {
+                    true => ("•".repeat(count), format!("{count} characters")),
+                    false => (value.clone(), value.clone()),
+                };
+                let field = Rect::new(rect.x, rect.y + size * 1.4, rect.w, size * 2.6);
+                let ground = Fill::Solid(theme.background);
+                let paint = Paint::Box { fill: ground, radius: size * 0.5, border: Some((1.0, border)) };
+                let node = scene.push(&key, field, list, paint);
+                (node.focus, node.action) = (focus, control(at.to_string()));
+                node.access = within(Access::new(Role::TextField, label.as_str()).value(spoken));
+                let inside = Rect::new(field.x + size * 0.8, field.y + size * 0.65, field.w - size * 1.6, size * 1.3);
+                let paint = Paint::Text { text: shown, style: style(size, theme.text, 400) };
+                scene.push(&format!("{key}/value"), inside, list, paint);
+            }
+            Item::Button { label, main } => {
+                let (fill, ink) = if *main { (theme.accent, theme.on_accent) } else { (theme.background, theme.text) };
+                let paint = Paint::Box { fill: Fill::Solid(fill), radius: rect.h / 2.0, border: None };
+                let node = scene.push(&key, rect, list, paint);
+                (node.focus, node.action) = (focus, control(at.to_string()));
+                node.access = within(Access::new(Role::Button, label.as_str()));
+                let mut style = style(size, ink, 700);
+                style.align = Align::Center;
+                lines(scene, text, label, style, rect);
+            }
+            Item::Gauge { label, min, max, step, now, unit } => {
+                let words = Rect { h: size * 1.4, ..rect };
+                let mut said = style(size, theme.text, 700);
+                said.align = Align::Center;
+                let told = with_unit(*now, unit);
+                scene.push(&format!("{key}/now"), words, list, Paint::Text { text: told.clone(), style: said });
+                let (side, foot) = (size * 2.6, rect.y + size * 1.8);
+                let track = Rect::new(rect.x + side + gap, foot, rect.w - (side + gap) * 2.0, side);
+                let ends = [("-", "−", rect.x), ("+", "+", rect.right() - side)];
+                for (part, sign, left) in ends {
+                    let box_ = Rect::new(left, foot, side, side);
+                    let paint = Paint::Box { fill: Fill::Solid(theme.background), radius: side / 2.0, border: None };
+                    // For a finger: to a screen reader, and with keys, the slider between them is stepped itself.
+                    scene.push(&format!("{key}/{part}"), box_, list, paint).action = control(format!("{at}{part}"));
+                    lines(scene, text, sign, said, box_);
+                }
+                let part = if max > min { ((now - min) / (max - min)).clamp(0.0, 1.0) as f32 } else { 0.0 };
+                let node = scene.push(&key, track, list, Paint::None);
+                (node.focus, node.action) = (focus, control(at.to_string()));
+                let mut access = Access::new(Role::Slider, label.as_str()).value(told);
+                access.range = Some(Range { min: *min, max: *max, now: *now, step: Some(*step) });
+                node.access = within(access);
+                let bar = Rect::new(track.x, track.y + side / 2.0 - 3.0, track.w, 6.0);
+                let paint = |fill: Rgba, radius: f32| Paint::Box { fill: Fill::Solid(fill), radius, border: None };
+                scene.push(&format!("{key}/bar"), bar, list, paint(border, 3.0));
+                scene.push(&format!("{key}/full"), Rect { w: bar.w * part, ..bar }, list, paint(theme.accent, 3.0));
+                let knob = Rect::new(track.x + track.w * part - size * 0.6, track.y + side / 2.0 - size * 0.6, size * 1.2, size * 1.2);
+                scene.push(&format!("{key}/knob"), knob, list, paint(theme.accent, size * 0.6));
+            }
+        }
+        if item.stops() {
+            // What has focus wears a ring, as every stop of the page does.
+            let around = match item {
+                Item::Field { .. } => Rect::new(rect.x, rect.y + size * 1.4, rect.w, size * 2.6),
+                Item::Gauge { .. } => Rect::new(rect.x + size * 2.6 + gap, rect.y + size * 1.8, rect.w - (size * 2.6 + gap) * 2.0, size * 2.6),
+                _ => rect,
+            };
+            let radius = if matches!(item, Item::Button { .. }) { around.h / 2.0 } else { size * 0.5 };
+            let ring = Paint::Box { fill: Fill::Solid(Rgba([0, 0, 0, 0])), radius, border: Some((3.0, theme.focus)) };
+            let node = scene.push(&format!("{key}/ring"), around, list, ring);
+            node.when = witty_scene::When::Focused(item_id(at));
+        }
+    }
+    scene.default_focus = Some(card.first());
+}

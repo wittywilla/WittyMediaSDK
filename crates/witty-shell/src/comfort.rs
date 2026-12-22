@@ -1,0 +1,372 @@
+//! What a person has asked of their system to make the screen easier on them: larger text, calmer motion, stronger
+//! contrast and heavier letters. Read when the app starts and again whenever it comes back into front, which is when
+//! someone has just been in Settings.
+//!
+//! Each system has its own way to ask, so each has its own part below. What they read is turned into numbers and
+//! switches by plain functions, which the tests cover.
+
+use winit::event_loop::ActiveEventLoop;
+
+/// The most text is made larger, whatever the system allows: pages stay usable at twice the size and not much past it.
+pub const MOST_TEXT: f32 = 2.0;
+const LEAST_TEXT: f32 = 0.5;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Comfort {
+    /// How much larger text is wanted. 1 is usual.
+    pub text_scale: f32,
+    /// Nothing moves that doesn't have to: no animated scrolls, no fades.
+    pub reduce_motion: bool,
+    /// Stronger borders, plain text colours and a heavier focus ring.
+    pub high_contrast: bool,
+    /// Heavier letters.
+    pub bold_text: bool,
+}
+
+impl Default for Comfort {
+    fn default() -> Self {
+        Self::USUAL
+    }
+}
+
+impl Comfort {
+    /// Nothing asked for.
+    pub const USUAL: Self = Self { text_scale: 1.0, reduce_motion: false, high_contrast: false, bold_text: false };
+
+    /// What the system says now.
+    pub fn read(event_loop: &dyn ActiveEventLoop) -> Self {
+        let comfort = system::read(event_loop);
+        Self { text_scale: text_scale(comfort.text_scale), ..comfort }
+    }
+}
+
+/// A usable text size from whatever the system said.
+pub fn text_scale(asked: f32) -> f32 {
+    if asked.is_finite() && asked > 0.0 { asked.clamp(LEAST_TEXT, MOST_TEXT) } else { 1.0 }
+}
+
+/// Apple's text size names, such as `UICTContentSizeCategoryXL`, as how much larger than the usual one they are. Sizes
+/// are those of body text at each setting.
+#[cfg_attr(not(any(target_os = "ios", target_os = "tvos", test)), allow(dead_code))]
+fn apple_size(category: &str) -> f32 {
+    let name = category.rsplit("ContentSizeCategory").next().unwrap_or(category);
+    match name {
+        "XS" => 0.82,
+        "S" => 0.88,
+        "M" => 0.95,
+        "L" => 1.0,
+        "XL" => 1.12,
+        "XXL" => 1.23,
+        "XXXL" => 1.35,
+        "AccessibilityM" => 1.64,
+        "AccessibilityL" => 1.95,
+        "AccessibilityXL" => 2.35,
+        "AccessibilityXXL" => 2.76,
+        "AccessibilityXXXL" => 3.12,
+        _ => 1.0,
+    }
+}
+
+/// Reads a GNOME setting's text, as `gsettings get` prints it: `true`, `1.25`, or `uint32 3`.
+#[cfg_attr(not(any(target_os = "linux", target_os = "freebsd", test)), allow(dead_code))]
+fn gnome(get: impl Fn(&str, &str) -> Option<String>) -> Comfort {
+    let number = |schema, key| get(schema, key)?.split_whitespace().last()?.parse::<f32>().ok();
+    let on = |schema, key| get(schema, key).is_some_and(|text| text.trim() == "true");
+    Comfort {
+        text_scale: number("org.gnome.desktop.interface", "text-scaling-factor").unwrap_or(1.0),
+        // Only an explicit false: when it can't be asked, there is no reason to hold still.
+        reduce_motion: get("org.gnome.desktop.interface", "enable-animations")
+            .is_some_and(|text| text.trim() == "false"),
+        high_contrast: on("org.gnome.desktop.a11y.interface", "high-contrast"),
+        bold_text: false,
+    }
+}
+
+/// The value of a key in a group of the `.ini` files KDE keeps its settings in.
+#[cfg_attr(not(any(target_os = "linux", target_os = "freebsd", test)), allow(dead_code))]
+fn ini<'a>(file: &'a str, group: &str, key: &str) -> Option<&'a str> {
+    let mut inside = false;
+    for line in file.lines().map(str::trim) {
+        if let Some(name) = line.strip_prefix('[').and_then(|line| line.strip_suffix(']')) {
+            inside = name == group;
+        } else if inside
+            && let Some((name, value)) = line.split_once('=')
+            && name.trim() == key
+        {
+            return Some(value.trim());
+        }
+    }
+    None
+}
+
+/// KDE keeps its text size as a dots-per-inch that the fonts are laid out for, 96 being usual.
+#[cfg_attr(not(any(target_os = "linux", target_os = "freebsd", test)), allow(dead_code))]
+fn kde(globals: &str, fonts: &str) -> Comfort {
+    let dpi = ini(fonts, "General", "forceFontDPI").and_then(|dpi| dpi.parse::<f32>().ok()).filter(|dpi| *dpi > 0.0);
+    // 0 is "no animations at all".
+    let factor = ini(globals, "KDE", "AnimationDurationFactor").and_then(|factor| factor.parse::<f32>().ok());
+    Comfort {
+        text_scale: dpi.map_or(1.0, |dpi| dpi / 96.0),
+        reduce_motion: factor.is_some_and(|factor| factor <= 0.0),
+        high_contrast: false,
+        bold_text: false,
+    }
+}
+
+#[cfg(target_os = "macos")]
+mod system {
+    use objc2_app_kit::NSWorkspace;
+    use winit::event_loop::ActiveEventLoop;
+
+    use super::Comfort;
+
+    pub fn read(_: &dyn ActiveEventLoop) -> Comfort {
+        let workspace = NSWorkspace::sharedWorkspace();
+        // macOS has no text size for every app, and no heavier letters: only these two.
+        Comfort {
+            reduce_motion: workspace.accessibilityDisplayShouldReduceMotion(),
+            high_contrast: workspace.accessibilityDisplayShouldIncreaseContrast(),
+            ..Comfort::default()
+        }
+    }
+}
+
+#[cfg(any(target_os = "ios", target_os = "tvos"))]
+mod system {
+    use objc2::MainThreadMarker;
+    use objc2_ui_kit::{
+        UIAccessibilityDarkerSystemColorsEnabled, UIAccessibilityIsBoldTextEnabled,
+        UIAccessibilityIsReduceMotionEnabled, UIApplication,
+    };
+    use winit::event_loop::ActiveEventLoop;
+
+    use super::{Comfort, apple_size};
+
+    pub fn read(_: &dyn ActiveEventLoop) -> Comfort {
+        let text_scale = MainThreadMarker::new().map_or(1.0, |main| {
+            let category = UIApplication::sharedApplication(main).preferredContentSizeCategory();
+            apple_size(&category.to_string())
+        });
+        Comfort {
+            text_scale,
+            reduce_motion: UIAccessibilityIsReduceMotionEnabled(),
+            high_contrast: UIAccessibilityDarkerSystemColorsEnabled(),
+            bold_text: UIAccessibilityIsBoldTextEnabled(),
+        }
+    }
+}
+
+#[cfg(target_os = "android")]
+mod system {
+    use accesskit_android::jni::{
+        self, Env, jni_sig, jni_str,
+        objects::{JClass, JObject},
+    };
+    use winit::event_loop::ActiveEventLoop;
+    use winit::platform::android::ActiveEventLoopExtAndroid;
+
+    use super::Comfort;
+    use crate::activity::with_java;
+
+    type Jni<T> = accesskit_android::jni::errors::Result<T>;
+
+    fn float(env: &mut Env, resolver: &JObject, class: &JClass, name: &str, usual: f32) -> Jni<f32> {
+        let name = env.new_string(name)?;
+        let sig = jni_sig!(jni = jni, "(Landroid/content/ContentResolver;Ljava/lang/String;F)F");
+        let asked = [resolver.into(), (&name).into(), usual.into()];
+        env.call_static_method(class, jni_str!(jni = jni, "getFloat"), sig, &asked)?.f()
+    }
+
+    fn int(env: &mut Env, resolver: &JObject, class: &JClass, name: &str) -> Jni<i32> {
+        let name = env.new_string(name)?;
+        let sig = jni_sig!(jni = jni, "(Landroid/content/ContentResolver;Ljava/lang/String;I)I");
+        let asked = [resolver.into(), (&name).into(), 0_i32.into()];
+        env.call_static_method(class, jni_str!(jni = jni, "getInt"), sig, &asked)?.i()
+    }
+
+    pub fn read(event_loop: &dyn ActiveEventLoop) -> Comfort {
+        let read = with_java(event_loop.android_app(), |env, activity| {
+            let sig = jni_sig!(jni = jni, "()Landroid/content/ContentResolver;");
+            let resolver = env.call_method(activity, jni_str!(jni = jni, "getContentResolver"), sig, &[])?.l()?;
+            let system = env.find_class(jni_str!(jni = jni, "android/provider/Settings$System"))?;
+            let secure = env.find_class(jni_str!(jni = jni, "android/provider/Settings$Secure"))?;
+            let global = env.find_class(jni_str!(jni = jni, "android/provider/Settings$Global"))?;
+            Ok(Comfort {
+                text_scale: float(env, &resolver, &system, "font_scale", 1.0)?,
+                // Developer options and Remove animations both set this to nothing.
+                reduce_motion: float(env, &resolver, &global, "animator_duration_scale", 1.0)? == 0.0,
+                high_contrast: int(env, &resolver, &secure, "high_text_contrast_enabled")? != 0,
+                // Android 12 and up: how much heavier, in weight, letters are made.
+                bold_text: int(env, &resolver, &secure, "font_weight_adjustment")? > 0,
+            })
+        });
+        read.unwrap_or_else(|error| {
+            log::warn!("Android didn't say what the person asked for: {error}");
+            Comfort::default()
+        })
+    }
+}
+
+#[cfg(windows)]
+mod system {
+    use winit::event_loop::ActiveEventLoop;
+
+    use super::Comfort;
+
+    #[repr(C)]
+    struct HighContrast {
+        size: u32,
+        flags: u32,
+        scheme: *mut u16,
+    }
+
+    const SPI_GETHIGHCONTRAST: u32 = 0x0042;
+    const SPI_GETCLIENTAREAANIMATION: u32 = 0x1042;
+    const HCF_HIGHCONTRASTON: u32 = 1;
+    const HKEY_CURRENT_USER: isize = 0x8000_0001_u32 as i32 as isize;
+    const RRF_RT_REG_DWORD: u32 = 0x10;
+
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn SystemParametersInfoW(action: u32, param: u32, pv: *mut core::ffi::c_void, win_ini: u32) -> i32;
+    }
+
+    #[link(name = "advapi32")]
+    unsafe extern "system" {
+        fn RegGetValueW(
+            key: isize,
+            sub_key: *const u16,
+            value: *const u16,
+            flags: u32,
+            kind: *mut u32,
+            data: *mut core::ffi::c_void,
+            size: *mut u32,
+        ) -> i32;
+    }
+
+    fn wide(text: &str) -> Vec<u16> {
+        text.encode_utf16().chain(Some(0)).collect()
+    }
+
+    /// Settings > Accessibility > Text size, as a percent.
+    fn text_percent() -> Option<f32> {
+        let (sub_key, value) = (wide("Software\\Microsoft\\Accessibility"), wide("TextScaleFactor"));
+        let (mut percent, mut size) = (0_u32, size_of::<u32>() as u32);
+        // SAFETY: the names end in zero, and the answer has room for the size it's told.
+        let status = unsafe {
+            RegGetValueW(
+                HKEY_CURRENT_USER,
+                sub_key.as_ptr(),
+                value.as_ptr(),
+                RRF_RT_REG_DWORD,
+                core::ptr::null_mut(),
+                (&raw mut percent).cast(),
+                &mut size,
+            )
+        };
+        (status == 0).then_some(percent as f32 / 100.0)
+    }
+
+    pub fn read(_: &dyn ActiveEventLoop) -> Comfort {
+        let mut animated = 1_i32;
+        // SAFETY: a BOOL's room is what this action writes.
+        let asked = unsafe { SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, (&raw mut animated).cast(), 0) };
+        let mut contrast =
+            HighContrast { size: size_of::<HighContrast>() as u32, flags: 0, scheme: core::ptr::null_mut() };
+        // SAFETY: the structure is the one this action fills, and says how big it is.
+        let high = unsafe { SystemParametersInfoW(SPI_GETHIGHCONTRAST, contrast.size, (&raw mut contrast).cast(), 0) };
+        Comfort {
+            text_scale: text_percent().unwrap_or(1.0),
+            reduce_motion: asked != 0 && animated == 0,
+            high_contrast: high != 0 && contrast.flags & HCF_HIGHCONTRASTON != 0,
+            bold_text: false,
+        }
+    }
+}
+
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+mod system {
+    use std::process::{Command, Stdio};
+
+    use winit::event_loop::ActiveEventLoop;
+
+    use super::{Comfort, gnome, kde};
+
+    fn gsettings(schema: &str, key: &str) -> Option<String> {
+        let out = Command::new("gsettings").args(["get", schema, key]).stderr(Stdio::null()).output().ok()?;
+        out.status.success().then(|| String::from_utf8_lossy(&out.stdout).into_owned())
+    }
+
+    fn config(name: &str) -> String {
+        let home = std::env::var_os("XDG_CONFIG_HOME")
+            .map(std::path::PathBuf::from)
+            .or_else(|| std::env::var_os("HOME").map(|home| std::path::Path::new(&home).join(".config")));
+        home.and_then(|home| std::fs::read_to_string(home.join(name)).ok()).unwrap_or_default()
+    }
+
+    pub fn read(_: &dyn ActiveEventLoop) -> Comfort {
+        let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
+        if desktop.split(':').any(|name| name.eq_ignore_ascii_case("KDE")) {
+            kde(&config("kdeglobals"), &config("kcmfonts"))
+        } else {
+            gnome(gsettings)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_the_system_says_is_kept_in_bounds() {
+        assert_eq!(text_scale(1.0), 1.0);
+        assert_eq!(text_scale(1.3), 1.3);
+        assert_eq!(text_scale(3.12), MOST_TEXT);
+        assert_eq!(text_scale(0.1), LEAST_TEXT);
+        for strange in [0.0, -1.0, f32::NAN, f32::INFINITY] {
+            assert_eq!(text_scale(strange), 1.0, "{strange}");
+        }
+    }
+
+    #[test]
+    fn apples_text_sizes_grow_in_order() {
+        let names = ["XS", "S", "M", "L", "XL", "XXL", "XXXL", "AccessibilityM", "AccessibilityL", "AccessibilityXL"];
+        let sizes: Vec<f32> = names.iter().map(|name| apple_size(&format!("UICTContentSizeCategory{name}"))).collect();
+        assert!(sizes.windows(2).all(|pair| pair[0] < pair[1]), "{sizes:?}");
+        assert_eq!(apple_size("UICTContentSizeCategoryL"), 1.0);
+        assert_eq!(apple_size("something new"), 1.0);
+        // The biggest the system offers still ends up at what pages take.
+        assert_eq!(text_scale(apple_size("UICTContentSizeCategoryAccessibilityXXXL")), MOST_TEXT);
+    }
+
+    #[test]
+    fn gnome_settings_are_read_as_gsettings_prints_them() {
+        let asked = |text_scale: &'static str, animations, contrast| {
+            gnome(move |schema, key| {
+                Some(match (schema, key) {
+                    ("org.gnome.desktop.interface", "text-scaling-factor") => text_scale,
+                    ("org.gnome.desktop.interface", "enable-animations") => animations,
+                    ("org.gnome.desktop.a11y.interface", "high-contrast") => contrast,
+                    _ => return None,
+                })
+                .map(|text| format!("{text}\n"))
+            })
+        };
+        assert_eq!(asked("1.0", "true", "false"), Comfort::default());
+        let wanted = asked("1.5", "false", "true");
+        assert_eq!((wanted.text_scale, wanted.reduce_motion, wanted.high_contrast), (1.5, true, true));
+        // Without gsettings, nothing changes.
+        assert_eq!(gnome(|_, _| None), Comfort::default());
+    }
+
+    #[test]
+    fn kde_settings_are_read_from_its_files() {
+        let globals = "[General]\nfoo=1\n\n[KDE]\nAnimationDurationFactor = 0\n";
+        let fonts = "[General]\nforceFontDPI=120\n";
+        let wanted = kde(globals, fonts);
+        assert_eq!((wanted.text_scale, wanted.reduce_motion), (1.25, true));
+        assert_eq!(kde("", ""), Comfort::default());
+        assert_eq!(kde("[KDE]\nAnimationDurationFactor=1.0\n", "[Other]\nforceFontDPI=200\n"), Comfort::default());
+    }
+}

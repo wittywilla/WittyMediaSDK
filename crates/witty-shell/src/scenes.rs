@@ -1,0 +1,68 @@
+//! iOS and tvOS 27 only open apps that take their window from a "scene". winit doesn't yet, so this puts its window in
+//! the scene the system makes. Info.plist names [`Delegate`], which is how the system finds it.
+
+use std::cell::RefCell;
+
+use objc2::rc::Retained;
+use objc2::runtime::{NSObject, NSObjectProtocol};
+use objc2::{ClassType, MainThreadOnly, Message, define_class};
+use objc2_ui_kit::{
+    UICoordinateSpace, UIResponder, UIScene, UISceneConnectionOptions, UISceneDelegate, UISceneSession, UIView,
+    UIWindow, UIWindowScene,
+};
+use raw_window_handle::RawWindowHandle;
+
+thread_local! {
+    // Either can be there first.
+    static SCENE: RefCell<Option<Retained<UIWindowScene>>> = const { RefCell::new(None) };
+    static WINDOW: RefCell<Option<Retained<UIWindow>>> = const { RefCell::new(None) };
+}
+
+define_class!(
+    // SAFETY: UIResponder may be subclassed, and this has no Drop.
+    #[unsafe(super(UIResponder, NSObject))]
+    #[thread_kind = MainThreadOnly]
+    #[name = "WittySceneDelegate"]
+    pub struct Delegate;
+
+    unsafe impl NSObjectProtocol for Delegate {}
+
+    unsafe impl UISceneDelegate for Delegate {
+        #[unsafe(method(scene:willConnectToSession:options:))]
+        fn connect(&self, scene: &UIScene, _: &UISceneSession, _: &UISceneConnectionOptions) {
+            let scene = scene.downcast_ref::<UIWindowScene>().map(|scene| scene.retain());
+            SCENE.set(scene);
+            join();
+        }
+
+        #[unsafe(method(sceneDidDisconnect:))]
+        fn disconnect(&self, _: &UIScene) {
+            SCENE.set(None);
+        }
+    }
+);
+
+/// Has to be called before the app starts: the system looks the class up by its name.
+pub fn register() {
+    let _ = Delegate::class();
+}
+
+pub fn attach(window: RawWindowHandle) {
+    let RawWindowHandle::UiKit(handle) = window else { return };
+    // SAFETY: winit's view, which is alive while its window is, on the main thread.
+    let view: &UIView = unsafe { handle.ui_view.cast().as_ref() };
+    WINDOW.set(view.window());
+    join();
+}
+
+fn join() {
+    WINDOW.with_borrow(|window| {
+        SCENE.with_borrow(|scene| {
+            let (Some(window), Some(scene)) = (window, scene) else { return };
+            window.setWindowScene(Some(scene));
+            #[expect(deprecated, reason = "the replacement needs iOS 26")]
+            window.setFrame(scene.coordinateSpace().bounds());
+            window.makeKeyAndVisible();
+        });
+    });
+}

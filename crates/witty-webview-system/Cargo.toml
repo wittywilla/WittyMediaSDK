@@ -1,0 +1,27 @@
+[package]
+name = "witty-webview-system"
+description = "The system's own web view for a module's view: WebKit, WebView2 or WebKitGTK"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+# Apple TV has no web view, and Android's is reached through Java, in witty-webview: this crate is empty there.
+[target.'cfg(not(any(target_os = "tvos", target_os = "android")))'.dependencies]
+log.workspace = true
+raw-window-handle = "0.6"
+serde_json.workspace = true
+witty-webview.workspace = true
+wry = "0.58"
+
+[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies]
+gtk = "0.19"
+
+# Controllers for a page that is a game, read by the app (see `pads`).
+[target.'cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))'.dependencies]
+gilrs = "0.11"
+
+[lints]
+workspace = true

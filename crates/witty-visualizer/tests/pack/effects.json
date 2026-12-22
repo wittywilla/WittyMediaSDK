@@ -1,0 +1,31 @@
+{
+  "format": 1,
+  "note": "Made up for this client's tests: two small effects in the module's data format.",
+  "maxCost": 40000,
+  "lib": { "wgsl": "lib.wgsl" },
+  "entry": { "wgsl": "entry.wgsl" },
+  "effects": [
+    {
+      "id": "pulse",
+      "name": "Pulse",
+      "description": "Columns that rise with the sound.",
+      "tags": ["calm"],
+      "cost": 1,
+      "motion": "gentle",
+      "feedback": false,
+      "params": [],
+      "wgsl": "effects/pulse.wgsl"
+    },
+    {
+      "id": "trail",
+      "name": "Trail",
+      "description": "A dot that leaves a fading trail.",
+      "tags": [],
+      "cost": 2,
+      "motion": "lively",
+      "feedback": true,
+      "params": [],
+      "wgsl": "effects/trail.wgsl"
+    }
+  ]
+}

@@ -1,0 +1,142 @@
+// Turns a film's frame into colour on the graphics card, where it costs almost nothing. Takes the
+// player's `video.wgsl` (WittyMediaPlayer, crates/wmp-core/shaders): `pq_to_light`, the roll-off and the
+// BT.2020 to BT.709 matrix are its own, and so is the way the colour matrix reaches the shader (`yuv2rgb`,
+// column by column). Added here: the pictures arrive as one or two textures read with `textureLoad`
+// (so 10-bit planes work where 16-bit textures don't), HLG, and the frame is drawn into the film's own
+// texture, which the scene then draws like any picture.
+struct Uniforms {
+    yuv2rgb: mat4x4<f32>,
+    // x: 0 RGBA, 1 NV12, 2 P010. y: 0 SDR, 1 PQ, 2 HLG. z: peak nits of HLG (0 = 1000).
+    // w: 0 as it is; red and cyan from a pair stored 1 side by side, 2 over-under.
+    params: vec4<f32>,
+}
+@group(0) @binding(0) var<uniform> u: Uniforms;
+// RGBA: the picture. NV12: Y in R8. P010: Y as pairs of bytes, low then high, in R8 twice as wide.
+@group(0) @binding(1) var tex_a: texture_2d<f32>;
+// NV12: UV in Rg8, half size. P010: U and V as pairs of bytes in Rgba8, half size. RGBA: unused.
+@group(0) @binding(2) var tex_b: texture_2d<f32>;
+
+struct VsOut {
+    @builtin(position) position: vec4<f32>,
+}
+
+@vertex
+fn vs_main(@builtin(vertex_index) i: u32) -> VsOut {
+    // One triangle that covers the whole texture.
+    var o: VsOut;
+    let p = vec2<f32>(f32((i << 1u) & 2u), f32(i & 2u));
+    o.position = vec4<f32>(p * 2.0 - 1.0, 0.0, 1.0);
+    return o;
+}
+
+// HDR10 to an ordinary screen: PQ to light, a gentle roll-off, BT.2020 to sRGB.
+fn pq_to_light(v: vec3<f32>) -> vec3<f32> {
+    let m1 = 0.1593017578125;
+    let m2 = 78.84375;
+    let c1 = 0.8359375;
+    let c2 = 18.8515625;
+    let c3 = 18.6875;
+    let p = pow(max(v, vec3<f32>(0.0)), vec3<f32>(1.0 / m2));
+    return pow(max(p - c1, vec3<f32>(0.0)) / (c2 - c3 * p), vec3<f32>(1.0 / m1));
+}
+
+// HLG (BT.2100): the inverse of its curve, then the system gamma for a screen of `peak` nits.
+// 1.0 = SDR white at 100 nits, as for PQ.
+fn hlg_to_light(v: vec3<f32>, peak: f32) -> vec3<f32> {
+    let a = 0.17883277;
+    let b = 0.28466892;
+    let c = 0.55991073;
+    let low = v * v / 3.0;
+    let high = (exp((v - c) / a) + b) / 12.0;
+    let scene = select(high, low, v <= vec3<f32>(0.5));
+    let luma = max(dot(scene, vec3<f32>(0.2627, 0.6780, 0.0593)), 0.000001);
+    let gamma = 1.2 + 0.42 * log(peak / 1000.0) / log(10.0);
+    return scene * pow(luma, gamma - 1.0) * peak / 100.0;
+}
+
+fn map_light(light: vec3<f32>) -> vec3<f32> {
+    // GLSL's mat3(a, b, c, ...) fills columns in order, as WGSL's mat3x3 does.
+    let bt2020_to_709 = mat3x3<f32>(
+        vec3<f32>(1.6605, -0.1246, -0.0182),
+        vec3<f32>(-0.5876, 1.1329, -0.1006),
+        vec3<f32>(-0.0728, -0.0083, 1.1187));
+    var c = max(bt2020_to_709 * light, vec3<f32>(0.0));
+    c = c / (1.0 + c / 4.0); // Reinhard, with room for highlights
+    return pow(c, vec3<f32>(1.0 / 2.2));
+}
+
+fn map_down(pq: vec3<f32>) -> vec3<f32> {
+    return map_light(pq_to_light(pq) * 100.0); // 1.0 = SDR white at 100 nits
+}
+
+// A 10-bit code as 0 to 1, from the two bytes of a P010 sample (the code sits in the top ten bits).
+fn code10(low: f32, high: f32) -> f32 {
+    return (low * 255.0 + high * 255.0 * 256.0) / 65472.0;
+}
+
+fn luma(p: vec2<i32>) -> f32 {
+    if (u.params.x > 1.5) {
+        let low = textureLoad(tex_a, vec2<i32>(p.x * 2, p.y), 0).r;
+        let high = textureLoad(tex_a, vec2<i32>(p.x * 2 + 1, p.y), 0).r;
+        return code10(low, high);
+    }
+    return textureLoad(tex_a, p, 0).r;
+}
+
+fn chroma_at(c: vec2<i32>) -> vec2<f32> {
+    let size = vec2<i32>(textureDimensions(tex_b));
+    let t = textureLoad(tex_b, clamp(c, vec2<i32>(0), size - vec2<i32>(1)), 0);
+    if (u.params.x > 1.5) {
+        return vec2<f32>(code10(t.r, t.g), code10(t.b, t.a));
+    }
+    return t.rg;
+}
+
+// Chroma has half the pixels in each direction, and is smoothed between them.
+fn chroma(p: vec2<i32>) -> vec2<f32> {
+    let at = (vec2<f32>(p) + 0.5) * 0.5 - 0.5;
+    let base = floor(at);
+    let t = at - base;
+    let i = vec2<i32>(base);
+    let top = mix(chroma_at(i), chroma_at(i + vec2<i32>(1, 0)), t.x);
+    let bottom = mix(chroma_at(i + vec2<i32>(0, 1)), chroma_at(i + vec2<i32>(1, 1)), t.x);
+    return mix(top, bottom, t.y);
+}
+
+// One pixel of the frame in colour, tone-mapped to the screen.
+fn colour(p: vec2<i32>) -> vec3<f32> {
+    var rgb: vec3<f32>;
+    if (u.params.x < 0.5) {
+        rgb = textureLoad(tex_a, p, 0).rgb;
+    } else {
+        rgb = (u.yuv2rgb * vec4<f32>(luma(p), chroma(p), 1.0)).rgb;
+    }
+    rgb = clamp(rgb, vec3<f32>(0.0), vec3<f32>(1.0));
+    if (u.params.y > 1.5) {
+        let peak = select(u.params.z, 1000.0, u.params.z <= 0.0);
+        rgb = map_light(hlg_to_light(rgb, peak));
+    } else if (u.params.y > 0.5) {
+        rgb = map_down(rgb);
+    }
+    return rgb;
+}
+
+@fragment
+fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
+    let p = vec2<i32>(in.position.xy);
+    var rgb = colour(p);
+    if (u.params.w > 0.5) {
+        // The frame's size in pixels: P010's luma texture has two texels a pixel.
+        var size = vec2<i32>(textureDimensions(tex_a));
+        if (u.params.x > 1.5) {
+            size.x = size.x / 2;
+        }
+        let half = select(vec2<i32>(size.x / 2, 0), vec2<i32>(0, size.y / 2), u.params.w > 1.5);
+        // Only the left eye's half is shown; red from it, green and blue from the other eye.
+        if (p.x < size.x - half.x && p.y < size.y - half.y) {
+            let right = colour(p + half);
+            rgb = vec3<f32>(rgb.r, right.g, right.b);
+        }
+    }
+    return vec4<f32>(rgb, 1.0);
+}
