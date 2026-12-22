@@ -26,8 +26,8 @@ mod transcode;
 pub use disk::{FolderScan, RESCAN_AFTER, serve_file};
 pub use transcode::Limits as SessionLimits;
 
-pub use host::{Activity, ScanArtwork, Task, TaskState, Wake};
-pub use reader::{Asset, BOOKS, Book, Readers, Report};
+pub use host::{Activity, Recorded, ScanArtwork, Task, TaskState, Wake};
+pub use reader::{Asset, BOOKS, Book, Readers, Report, Stopped};
 pub use record::{Entry, Kind, Record};
 pub use stats::Viewers;
 pub use transcode::{FeatureRead, IDLE as SESSION_IDLE, relative, sibling_files};
@@ -2248,6 +2248,34 @@ impl WittyHost {
     pub fn set_secret(&self, name: &str, value: &str) -> Result<(), Problem> {
         let mut s = self.state();
         s.secrets.insert(name.into(), value.into());
+        s.save()
+    }
+
+    /// The files of an item on this computer's disk, the first one first. None for an item it doesn't have.
+    pub fn disk_files(&self, item: &str) -> Vec<PathBuf> {
+        let s = self.state();
+        let Some(i) = s.item(item) else { return vec![] };
+        i.files.iter().filter_map(|f| s.disk_file(i, &f.path)).collect()
+    }
+
+    /// Whether a program the module may start is there: `tool:<name>`, or one of its own.
+    pub fn has_program(&self, name: &str) -> bool {
+        self.program(name).is_some()
+    }
+
+    /// How far a person got in every item, by its id.
+    pub fn history(&self, person: &str) -> BTreeMap<String, Recorded> {
+        self.state().history.get(person).cloned().unwrap_or_default()
+    }
+
+    /// Takes in how far a person got in an item, as an app does with what it kept elsewhere. The item
+    /// needn't be open.
+    pub fn put_history(&self, person: &str, item: &str, r: Recorded) -> Result<(), Problem> {
+        if r.position.is_some_and(|p| !p.is_finite() || p < 0.0) {
+            return Err(Problem::mismatch("position is seconds, 0 or more"));
+        }
+        let mut s = self.state();
+        s.history.entry(person.to_owned()).or_default().insert(item.to_owned(), r);
         s.save()
     }
 

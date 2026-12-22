@@ -270,10 +270,22 @@ fn format_of(path: &str) -> String {
 
 #[derive(Debug, Default)]
 struct Shared {
-    progress: BTreeMap<(String, String), (f64, f64)>,
+    progress: BTreeMap<(String, String), Stopped>,
     reports: Vec<Report>,
     /// Where the places are written after each change, if anywhere.
     file: Option<PathBuf>,
+}
+
+/// Where a person stopped in a book.
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Stopped {
+    /// Where, as the reader counts it.
+    pub position: f64,
+    /// Out of how much.
+    pub total: f64,
+    /// When, if it is known.
+    #[serde(default)]
+    pub at: Option<jiff::Timestamp>,
 }
 
 /// One place, as the file keeps it.
@@ -281,8 +293,8 @@ struct Shared {
 struct Place {
     person: String,
     item: String,
-    position: f64,
-    total: f64,
+    #[serde(flatten)]
+    at: Stopped,
 }
 
 /// What readers keep, for every person: where each stopped (per person and book) and what they
@@ -298,21 +310,16 @@ impl Readers {
     pub fn kept(file: impl Into<PathBuf>) -> Self {
         let file = file.into();
         let places: Vec<Place> = std::fs::read(&file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
-        let progress = places.into_iter().map(|p| ((p.person, p.item), (p.position, p.total))).collect();
+        let progress = places.into_iter().map(|p| ((p.person, p.item), p.at)).collect();
         Self(Arc::new(Mutex::new(Shared { progress, reports: vec![], file: Some(file) })))
     }
 
     /// Keeps where a person stopped in a book.
-    fn stopped(&self, person: &str, item: &str, position: f64, total: f64) -> Result<(), Problem> {
+    fn stopped(&self, person: &str, item: &str, at: Stopped) -> Result<(), Problem> {
         let mut s = self.get();
-        s.progress.insert((person.to_owned(), item.to_owned()), (position, total));
+        s.progress.insert((person.to_owned(), item.to_owned()), at);
         let Some(file) = &s.file else { return Ok(()) };
-        let one = |((person, item), (position, total)): (&(String, String), &(f64, f64))| Place {
-            person: person.clone(),
-            item: item.clone(),
-            position: *position,
-            total: *total,
-        };
+        let one = |((person, item), at): (&(String, String), &Stopped)| Place { person: person.clone(), item: item.clone(), at: *at };
         let all: Vec<Place> = s.progress.iter().map(one).collect();
         let new = file.with_extension("new");
         std::fs::write(&new, serde_json::to_vec(&all).unwrap_or_default())
@@ -326,7 +333,20 @@ impl Readers {
 
     /// Where a person stopped in a book: the position and the total they last saved.
     pub fn progress(&self, person: &str, item: &str) -> Option<(f64, f64)> {
-        self.get().progress.get(&(person.to_owned(), item.to_owned())).copied()
+        self.get().progress.get(&(person.to_owned(), item.to_owned())).map(|s| (s.position, s.total))
+    }
+
+    /// Where a person stopped in every book, by its item.
+    pub fn places(&self, person: &str) -> BTreeMap<String, Stopped> {
+        self.get().progress.iter().filter(|((p, _), _)| p == person).map(|((_, i), at)| (i.clone(), *at)).collect()
+    }
+
+    /// Takes in where a person stopped in a book, as an app does with what it kept elsewhere.
+    pub fn put_place(&self, person: &str, item: &str, at: Stopped) -> Result<(), Problem> {
+        if ![at.position, at.total].iter().all(|n| n.is_finite() && *n >= 0.0) {
+            return Err(Problem::mismatch("a place is a position and a total, 0 or more"));
+        }
+        self.stopped(person, item, at)
     }
 
     /// What readers reported, oldest first.
@@ -721,7 +741,8 @@ impl WittyHost {
                 Ok(json!({"hits": hits}))
             }
             "reader.progress" => {
-                r.stopped(&person.id, &b.item, p["position"].as_f64().unwrap_or_default(), p["total"].as_f64().unwrap_or_default())?;
+                let n = |k: &str| p[k].as_f64().unwrap_or_default();
+                r.stopped(&person.id, &b.item, Stopped { position: n("position"), total: n("total"), at: Some(jiff::Timestamp::now()) })?;
                 Ok(json!({}))
             }
             _ => {

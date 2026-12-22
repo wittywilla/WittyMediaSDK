@@ -113,6 +113,21 @@ fn walk(root: &Path) -> Vec<Found> {
     out
 }
 
+/// The files of one folder, without those of the folders in it.
+fn beside(folder: &Path) -> Vec<Found> {
+    let mut out = vec![];
+    for e in std::fs::read_dir(folder).into_iter().flatten().flatten() {
+        let Ok(name) = e.file_name().into_string() else { continue };
+        let Ok(m) = std::fs::metadata(e.path()) else { continue };
+        if m.is_file() && !name.contains('\\') {
+            let modified = m.modified().ok().and_then(|t| Timestamp::try_from(t).ok());
+            out.push(Found { path: name, size: m.len(), modified });
+        }
+    }
+    out.sort_by(|a, b| a.path.cmp(&b.path));
+    out
+}
+
 fn short_hash(text: &str) -> String {
     Sha1::digest(text.as_bytes()).iter().take(6).map(|b| format!("{b:02x}")).collect()
 }
@@ -314,6 +329,106 @@ impl WittyHost {
         Ok(s.library_view(&l, true))
     }
 
+    /// Opens one file from the disk, in no library of the person's: a double click, a drop or a command
+    /// line. The module identifies and describes it as a scan does, and may read what is beside it in
+    /// its folder; nothing else is looked at, and nothing is watched. Gives its item, whose id is the
+    /// same every time, so where the person stopped is there again. A file of a folder library that was
+    /// scanned is the item it has there.
+    ///
+    /// A file the module doesn't open is 415, and one that isn't there 404.
+    pub async fn open_file(&self, path: &Path) -> Result<Item, Problem> {
+        let gone = |e: std::io::Error| Problem::new(404, "WM4001", "It isn't there", format!("{}: {e}", path.display()));
+        let file = path.canonicalize().map_err(gone)?;
+        let meta = std::fs::metadata(&file).map_err(gone)?;
+        let refused = || {
+            let why = format!("{} isn't a file {} opens", path.display(), self.0.o.manifest.name);
+            Problem::new(415, "WM3002", "Not a file this opens", why)
+        };
+        let (Some(folder), Some(name)) = (file.parent(), file.file_name().and_then(|n| n.to_str())) else { return Err(refused()) };
+        if !meta.is_file() {
+            return Err(refused());
+        }
+        {
+            let s = self.state();
+            let has = |i: &&Item| i.files.first().and_then(|f| s.disk_file(i, &f.path)).is_some_and(|f| f == file);
+            let there = s.disk.keys().flat_map(|l| s.folder_items(l)).collect::<Vec<_>>();
+            if let Some(i) = there.iter().find(has) {
+                return Ok(i.clone());
+            }
+        }
+        let scan = self.scan_settings();
+        let lower = name.to_lowercase();
+        let reads = |f: &String| lower.rsplit_once('.').is_some_and(|(_, e)| f.eq_ignore_ascii_case(e));
+        let known = scan.extensions.iter().any(|e| lower.ends_with(&e.to_lowercase()))
+            || self.0.o.manifest.extends.readers.iter().any(|r| r.formats.iter().any(reads));
+        if !known {
+            return Err(refused());
+        }
+        let library = library_id(folder);
+        let at = folder.to_owned();
+        let all = tokio::task::spawn_blocking(move || beside(&at)).await.map_err(|e| Problem::unreachable(e.to_string()))?;
+        let found = all.iter().find(|f| f.path == name).cloned().ok_or_else(refused)?;
+        let hashes = if scan.hashes.is_empty() { None } else { Some(self.hashes_of(&library, folder, &found).await?) };
+        let kinds = if scan.library_kinds.is_empty() { vec![String::new()] } else { scan.library_kinds.clone() };
+        // A module may tell its library kinds apart by what is in the file, so each is asked in turn.
+        for kind in kinds {
+            let l = Library {
+                id: library.clone(),
+                name: folder.file_name().map_or_else(|| folder.display().to_string(), |n| n.to_string_lossy().into_owned()),
+                kind: kind.clone(),
+                created_at: Timestamp::now(),
+                ..Default::default()
+            };
+            {
+                let mut s = self.state();
+                if s.loose.contains(&library) {
+                    s.libraries_kind(&library, &kind);
+                } else if !s.disk.contains_key(&library) {
+                    s.add_folder_library(l, folder.to_owned())?;
+                    s.loose.insert(library.clone());
+                }
+                s.set_scan_folder_files(&library, all.iter().map(|f| (f.path.clone(), ScanBytes::Disk(folder.join(&f.path)))).collect());
+            }
+            let sent = [ScanFile {
+                path: found.path.clone(),
+                size: found.size,
+                modified: found.modified,
+                hashes: hashes.clone(),
+                bytes: ScanBytes::Disk(file.clone()),
+            }];
+            let answers = if scan.identify {
+                self.identify_files(&library, &kind, &sent, &mut |_, _| ()).await?
+            } else {
+                vec![module::Identified { claim: true, ..Default::default() }]
+            };
+            let Some(mut item) = self.items_of(&library, &all, &sent, &answers).into_iter().next() else { continue };
+            item.added = Some(Timestamp::now());
+            if scan.describe {
+                self.describe(&mut item).await;
+            }
+            let mut s = self.state();
+            if scan.identify {
+                s.identified.insert(item.id.clone());
+            }
+            if scan.describe {
+                s.described.insert(item.id.clone());
+            }
+            s.put_loose_item(item.clone());
+            return Ok(item);
+        }
+        let mut s = self.state();
+        if s.loose.contains(&library) && s.folder_items(&library).is_empty() {
+            drop(s.remove_library(&library));
+        }
+        Err(refused())
+    }
+
+    /// The libraries that only hold files [`open_file`](Self::open_file) opened, which an app doesn't
+    /// show among the person's own.
+    pub fn loose_libraries(&self) -> Vec<String> {
+        self.state().loose.iter().cloned().collect()
+    }
+
     /// Watches a library's folder: a change scans it again, once it has been quiet for a while.
     fn watch(&self, library: &str, folder: &Path) -> Result<(), Problem> {
         let (changed, changes) = mpsc::unbounded_channel();
@@ -347,7 +462,8 @@ impl WittyHost {
     pub async fn rescan(&self, library: &str) -> Result<FolderScan, Problem> {
         let (folder, kind) = {
             let s = self.state();
-            let folder = s.disk.get(library).cloned();
+            // One of files opened one at a time stays just those.
+            let folder = s.disk.get(library).filter(|_| !s.loose.contains(library)).cloned();
             let folder =
                 folder.ok_or_else(|| Problem::new(404, "WM4001", "It isn't there", format!("there is no folder library {library:?}")))?;
             let kind = s.all_libraries().into_iter().find(|l| l.id == library).map(|l| l.kind).unwrap_or_default();
