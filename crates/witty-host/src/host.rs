@@ -3,7 +3,7 @@
 
 //! The Host API, from made-up people and items.
 
-use crate::{Kind, Options, Weak, failed, held::Held, made, people, transcode};
+use crate::{Kind, Options, Weak, disk::ScanBytes, failed, held::Held, made, people, transcode};
 use axum::{
     http::{HeaderMap, StatusCode, header},
     response::{IntoResponse, Response},
@@ -28,11 +28,15 @@ use witty_hostkit::token::{self, Claims};
 pub struct State {
     pub settings: BTreeMap<String, Value>,
     /// What each person has set for themselves, by the person's id: only what they changed.
-    pub mine: BTreeMap<i64, BTreeMap<String, Value>>,
+    pub mine: BTreeMap<String, BTreeMap<String, Value>>,
     pub secrets: BTreeMap<String, String>,
     pub store: BTreeMap<String, (i64, Value)>,
     /// What modules recorded of how far each person got in each item (putHistory), by person and item.
-    pub history: BTreeMap<i64, BTreeMap<String, Recorded>>,
+    pub history: BTreeMap<String, BTreeMap<String, Recorded>>,
+    /// What each person reacted to each item (putItemReaction): -1, or 1; 0 is left out. By person and item.
+    pub reactions: BTreeMap<String, BTreeMap<String, i64>>,
+    /// The keys an administrator set (putSettings, [`WittyHost::set_settings`](crate::WittyHost::set_settings)), not the ones that only have their default.
+    pub set: std::collections::BTreeSet<String>,
     #[serde(skip)]
     pub people: Vec<Person>,
     #[serde(skip)]
@@ -49,12 +53,25 @@ pub struct State {
     /// The files a test put beside the sent ones ([`WittyHost::scan_folder_file`](crate::WittyHost::scan_folder_file)).
     #[serde(skip)]
     beside: Vec<Sent>,
+    /// The files the module wrote beside items (writeBeside), as (item id, file name). Only these may
+    /// the module read, overwrite or delete.
+    pub wrote: std::collections::BTreeSet<(String, String)>,
+    /// Where the test library's item folders are: the folder of an item is `item-<id>` in it.
+    #[serde(skip)]
+    pub library_dir: Option<PathBuf>,
     /// How far a test moved the clock on ([`WittyHost::advance`](crate::WittyHost::advance)).
     #[serde(skip)]
     skew: Duration,
     /// The bytes of files a test gave, by item id and the file's path.
     #[serde(skip)]
     given: BTreeMap<(String, String), Vec<u8>>,
+    /// The folder of each folder library, by the library's id: its items' files are read from there.
+    #[serde(skip)]
+    pub disk: BTreeMap<String, PathBuf>,
+    /// The hashes a scan made of a folder library's files, by library and path, with the size and
+    /// modified time they were made for: a file that hasn't changed isn't read again.
+    #[serde(skip)]
+    pub hashed: BTreeMap<(String, String), (u64, Option<jiff::Timestamp>, module::Hashes)>,
     #[serde(skip)]
     libraries: Vec<Library>,
     /// The libraries the module holds, with their items.
@@ -73,10 +90,10 @@ pub struct State {
     pub plays: BTreeMap<String, Play>,
     /// The screen time each person has used, in seconds.
     #[serde(skip)]
-    pub screen: BTreeMap<i64, f64>,
+    pub screen: BTreeMap<String, f64>,
     /// The people who are signed out.
     #[serde(skip)]
-    pub signed_out: std::collections::BTreeSet<i64>,
+    pub signed_out: std::collections::BTreeSet<String>,
     /// Who may see statistics, and how many readings have been given.
     #[serde(skip)]
     pub stats: crate::stats::Stats,
@@ -90,6 +107,13 @@ pub struct State {
     /// The items the module's scan hook identified.
     #[serde(skip)]
     pub identified: std::collections::BTreeSet<String>,
+    /// Pictures the module put on items its scan hook identified, by item and kind: the picture's
+    /// id, type and bytes.
+    #[serde(skip)]
+    pub identified_images: BTreeMap<(String, String), (String, &'static str, Vec<u8>)>,
+    /// The pictures (item and kind) an administrator set by hand, which a module's own never replaces.
+    #[serde(skip)]
+    pub admin_pictures: std::collections::BTreeSet<(String, String)>,
     /// The items the module's scan hook described.
     #[serde(skip)]
     pub described: std::collections::BTreeSet<String>,
@@ -125,9 +149,89 @@ pub struct State {
     /// not the busyness of a server.
     #[serde(skip)]
     pub playing: u32,
+    /// Whether requests count as coming from outside the home network
+    /// ([`WittyHost::set_away`](crate::WittyHost::set_away)).
+    #[serde(skip)]
+    pub away: bool,
     /// Whether the owner agreed to download logos, from [`Options::logo_consent`](crate::Options::logo_consent).
     #[serde(skip)]
     pub logo_consent: bool,
+    /// Where the folders of the libraries the module holds are made (a library made with
+    /// `folder: true` gets one named for its id).
+    #[serde(skip)]
+    pub files_root: Option<PathBuf>,
+    /// The folder each library has, by library id: a held library's own, and the ones a test gave
+    /// with [`WittyHost::give_library_folder`](crate::WittyHost::give_library_folder).
+    #[serde(skip)]
+    pub folders: BTreeMap<String, PathBuf>,
+    /// The libraries that are read-only.
+    #[serde(skip)]
+    pub read_only: std::collections::BTreeSet<String>,
+    /// The files the module wrote into libraries (putLibraryFile), by library and path: only these
+    /// may it take away.
+    pub written: std::collections::BTreeSet<(String, String)>,
+    /// How many bytes the disk has room for, when a test says so; `None` is as much as there is.
+    #[serde(skip)]
+    pub room: Option<u64>,
+    /// Whether a scan of a new file takes longer than the host waits for.
+    #[serde(skip)]
+    pub slow_scan: bool,
+    /// The files whose scan hasn't finished: library, path and size.
+    #[serde(skip)]
+    pub scanning: Vec<(String, String, u64)>,
+    /// When each job that has an `after` runs next, by its id, on the host's clock.
+    #[serde(skip)]
+    pub job_next: BTreeMap<String, Instant>,
+    /// The files people uploaded for page commands ([`WittyHost::upload`](crate::WittyHost::upload)).
+    #[serde(skip)]
+    pub uploads: Vec<Upload>,
+    /// Counts the ids of uploads.
+    #[serde(skip)]
+    pub next_upload: u64,
+    /// How long things are kept, from [`Options::durations`](crate::Options::durations).
+    #[serde(skip)]
+    pub durations: crate::Durations,
+}
+
+/// A file a person uploaded for a page command.
+#[derive(Debug, Clone)]
+pub struct Upload {
+    /// Its id, which the command gets in `params.upload`.
+    pub id: String,
+    /// Its original name, sanitised.
+    pub name: String,
+    /// What the app said it is.
+    pub content_type: String,
+    /// What is in it.
+    pub bytes: axum::body::Bytes,
+    /// When it came, by the host's clock.
+    pub at: Instant,
+    /// The module whose command got it: the only one that may read it.
+    pub module: Option<String>,
+    /// When that command answered, by the host's clock.
+    pub answered: Option<Instant>,
+}
+
+/// An uploaded file's name as a module gets it: no folders, no control characters, at most 255
+/// characters, and never empty.
+pub fn upload_name(name: &str) -> String {
+    let last = name.rsplit(['/', '\\']).next().unwrap_or_default();
+    let clean: String = last.chars().filter(|c| !c.is_control()).take(255).collect();
+    let clean = clean.trim();
+    if clean.is_empty() || clean == "." || clean == ".." { "upload".into() } else { clean.into() }
+}
+
+/// The name as the header carries it: percent-encoded as UTF-8 where it isn't plain ASCII, and `%`.
+fn name_header(name: &str) -> String {
+    let mut out = String::new();
+    for b in name.bytes() {
+        if b.is_ascii_graphic() && b != b'%' || b == b' ' {
+            out.push(char::from(b));
+        } else {
+            out += &format!("%{b:02X}");
+        }
+    }
+    out
 }
 
 /// The most tasks a module may have open at once.
@@ -157,6 +261,8 @@ pub enum TaskState {
     Done,
     /// It ended badly, or the module stopped.
     Failed,
+    /// The module stopped it when it was cancelled.
+    Cancelled,
 }
 
 /// A task a module shows on the server's Tasks page.
@@ -180,6 +286,39 @@ pub struct Task {
     pub state: TaskState,
     /// A line on how it ended.
     pub result: Option<String>,
+    /// The host made it for a diagnose (`extends.diagnose`), for the module to end with a report.
+    pub diagnose: bool,
+    /// What the diagnose found, given with state done.
+    pub report: Option<DiagnoseReport>,
+    /// The host failed it with WM4060: it had no patch for too long, or didn't stop when cancelled.
+    pub stalled: bool,
+    /// When it was last patched (or made), by the host's clock.
+    pub last: Instant,
+    /// When it was cancelled, by the host's clock.
+    pub cancelled_at: Option<Instant>,
+}
+
+/// The most checks a diagnose report may have.
+pub const MOST_CHECKS: usize = 500;
+
+/// Checks a diagnose report against its schema's limits.
+fn report_fits(r: &DiagnoseReport) -> Result<(), Problem> {
+    let bad = |why: String| Err(Problem::mismatch(format!("report: {why}")));
+    if !(1..=200).contains(&r.summary.chars().count()) {
+        return bad("summary is 1 to 200 characters".into());
+    }
+    if r.checks.len() > MOST_CHECKS {
+        return bad(format!("{} checks, and it holds at most {MOST_CHECKS}", r.checks.len()));
+    }
+    for (i, c) in r.checks.iter().enumerate() {
+        let id = c.id.len() <= 64
+            && c.id.starts_with(|x: char| x.is_ascii_lowercase() || x.is_ascii_digit())
+            && c.id.chars().all(|x| x.is_ascii_lowercase() || x.is_ascii_digit() || x == '.' || x == '-');
+        if !id || !(1..=120).contains(&c.title.chars().count()) || c.detail.as_ref().is_some_and(|d| d.chars().count() > 1000) {
+            return bad(format!("checks[{i}]: an id of a-z, 0-9, . and -, a title of 1 to 120 characters, a detail of at most 1000"));
+        }
+    }
+    Ok(())
 }
 
 /// A picture an identified file named in `artwork`, which the host took in as its item's picture.
@@ -200,6 +339,9 @@ pub struct ScanArtwork {
 /// How long after scanIdentify sent a file the module may read it: ten minutes.
 pub const SCAN_READ_FOR: Duration = Duration::from_secs(600);
 
+/// The most readItemFile gives in one ranged call: 4 MiB.
+pub const ITEM_READ_MOST: usize = 4 << 20;
+
 /// The most readScanFile gives in one call: 1 MiB.
 pub const SCAN_READ_MOST: usize = 1 << 20;
 
@@ -209,7 +351,7 @@ pub struct Sent {
     library: String,
     path: String,
     at: Instant,
-    bytes: Vec<u8>,
+    bytes: ScanBytes,
 }
 
 /// The most wakes a module may have.
@@ -264,12 +406,12 @@ pub struct Recorded {
 
 /// The made-up people as a module sees them: with the module's own parental features that are
 /// off for each, as the qualified ids `<module id>.<id>`.
-fn module_people(m: &witty_manifest::Manifest) -> Vec<Person> {
+fn module_people(m: &witty_manifest::Manifest, given: &[Person]) -> Vec<Person> {
     let declared: Vec<String> = m.declares.parental.iter().map(|n| format!("{}.{}", m.id, n.id)).collect();
-    let mut all: Vec<Person> = people().into();
+    let mut all: Vec<Person> = if given.is_empty() { people().into() } else { given.to_vec() };
     for p in &mut all {
-        p.limits = declared.iter().enumerate().filter(|(i, _)| made::parental_off(p.id, *i)).map(|(_, id)| id.clone()).collect();
-        p.limited |= !p.limits.is_empty();
+        p.limits = declared.iter().enumerate().filter(|(i, _)| made::parental_off(&p.id, *i)).map(|(_, id)| id.clone()).collect();
+        p.limited = made::limited(p) || !p.limits.is_empty();
     }
     all
 }
@@ -283,7 +425,7 @@ fn sample() -> Vec<u8> {
 #[derive(Debug, Clone)]
 pub struct Play {
     /// Who plays.
-    pub person: i64,
+    pub person: String,
     /// Where they are.
     pub position: Option<f64>,
     /// Whether it is paused.
@@ -297,7 +439,11 @@ impl State {
             Some(Ok(b)) => serde_json::from_slice(&b).map_err(|e| failed("host.json", e))?,
             _ => Self::default(),
         };
-        (s.file, s.people, s.items, s.libraries) = (file, module_people(&o.manifest), made::items(), made::libraries());
+        (s.file, s.people) = (file, module_people(&o.manifest, &o.people));
+        // A host with folder libraries has those, and none of the made-up ones.
+        if o.folders.is_empty() {
+            (s.items, s.libraries) = (made::items(), made::libraries());
+        }
         for f in &o.item_files {
             s.give(f);
         }
@@ -305,8 +451,10 @@ impl State {
         s.discs = o.discs.iter().cloned().collect();
         s.playing = o.playing;
         s.logo_consent = o.logo_consent;
+        s.durations = o.durations;
         s.identified = o.identified.iter().cloned().collect();
         s.described = o.described.iter().cloned().collect();
+        s.admin_pictures = o.admin_pictures.iter().cloned().collect();
         for (item, by, route) in &o.routes_by {
             s.play_routes.insert(item.clone(), SetRoute { route: route.clone(), by: by.clone() });
         }
@@ -332,6 +480,7 @@ impl State {
             path: path.clone(),
             size: bytes.len() as i64,
             mime: Some("application/octet-stream".into()),
+            modified: Some(made::modified()),
         });
         let files: Vec<ItemFile> = files.collect();
         self.given.retain(|(id, _), _| *id != f.id);
@@ -359,7 +508,31 @@ impl State {
         if let Some(disc) = self.discs.get(&item.id) {
             d.disc = Some(disc.clone());
         }
+        // The rating the module gave an item it holds is its certificate, and sets its youngest age.
+        let rated = self.held.iter().flat_map(|h| &h.items).find(|i| i.item.id == item.id).and_then(|i| i.rating.as_ref());
+        if let Some(r) = rated {
+            d.certificate = Some(r.value.clone());
+            d.min_age = made::rating_age(&r.system, &r.value).or(d.min_age);
+        }
         d
+    }
+
+    /// Adds an item to the made-up ones: a file a module wrote into a library an administrator picked.
+    pub(crate) fn push_item(&mut self, item: Item) {
+        self.items.push(item);
+    }
+
+    /// Takes away the made-up items that fit.
+    pub(crate) fn remove_made_item(&mut self, fits: &dyn Fn(&Item) -> bool) {
+        self.items.retain(|i| !fits(i));
+    }
+
+    /// Where the libraries' folders are, and the ones the module holds that have one.
+    pub fn set_files_root(&mut self, root: PathBuf) {
+        for h in self.held.iter().filter(|h| h.folder) {
+            self.folders.insert(h.library.id.clone(), root.join(&h.library.id));
+        }
+        self.files_root = Some(root);
     }
 
     /// What a file of an item holds: what a test gave it, or the made-up bytes every file has.
@@ -377,8 +550,48 @@ impl State {
         self.skew += by;
     }
 
+    /// Keeps an uploaded file, and gives its id.
+    pub fn add_upload(&mut self, bytes: Vec<u8>, name: &str, content_type: &str) -> String {
+        self.forget_old_uploads();
+        self.next_upload += 1;
+        let id = format!("upload-{}-{}", self.next_upload, &witty_hostkit::secret()[..8]);
+        let (name, content_type) = (upload_name(name), content_type.to_owned());
+        self.uploads.push(Upload { id: id.clone(), name, content_type, bytes: bytes.into(), at: self.now(), module: None, answered: None });
+        id
+    }
+
+    /// Gives an upload to a module's command: from now only that module may read it.
+    pub fn give_upload(&mut self, id: &str, module: &str) {
+        if let Some(u) = self.uploads.iter_mut().find(|u| u.id == id && u.module.as_deref().is_none_or(|m| m == module)) {
+            u.module = Some(module.to_owned());
+        }
+    }
+
+    /// Says the command an upload was given to answered: it may be read for a while longer.
+    pub fn upload_answered(&mut self, id: &str) {
+        let now = self.now();
+        if let Some(u) = self.uploads.iter_mut().find(|u| u.id == id) {
+            u.answered = Some(now);
+        }
+    }
+
+    /// Deletes the uploads whose time is over.
+    fn forget_old_uploads(&mut self) {
+        let (now, d) = (self.now(), self.durations);
+        self.uploads.retain(|u| {
+            now.saturating_duration_since(u.at) <= d.upload_most
+                && u.answered.is_none_or(|a| now.saturating_duration_since(a) <= d.upload_after_answer)
+        });
+    }
+
+    /// An upload a module may read: one its command was given, whose time isn't over.
+    pub fn upload(&mut self, id: &str, module: &str) -> Option<Upload> {
+        self.forget_old_uploads();
+        self.uploads.iter().find(|u| u.id == id && u.module.as_deref() == Some(module)).cloned()
+    }
+
     /// Records a file the host sends to scanIdentify: the module may read it for ten minutes.
-    pub fn send_scan_file(&mut self, library: &str, path: &str, bytes: Vec<u8>) {
+    pub fn send_scan_file(&mut self, library: &str, path: &str, bytes: ScanBytes) {
         let now = self.now();
         self.sent.retain(|f| now.saturating_duration_since(f.at) <= SCAN_READ_FOR && !(f.library == library && f.path == path));
         self.sent.push(Sent { library: library.into(), path: path.into(), at: now, bytes });
@@ -386,17 +599,25 @@ impl State {
 
     /// Registers a file that sits in a library without being sent to scanIdentify, such as the data
     /// file a sheet names. A module may read it as a sibling of a file that was sent.
-    pub fn add_scan_folder_file(&mut self, library: &str, path: &str, bytes: Vec<u8>) {
+    pub fn add_scan_folder_file(&mut self, library: &str, path: &str, bytes: ScanBytes) {
         self.beside.retain(|f| !(f.library == library && f.path == path));
         self.beside.push(Sent { library: library.into(), path: path.into(), at: self.now(), bytes });
+    }
+
+    /// Puts every file of a folder library beside the ones a scan sends, in place of the ones of
+    /// the scan before, so the module may read the siblings of a file it was asked about.
+    pub fn set_scan_folder_files(&mut self, library: &str, files: Vec<(String, ScanBytes)>) {
+        let at = self.now();
+        self.beside.retain(|f| f.library != library);
+        self.beside.extend(files.into_iter().map(|(path, bytes)| Sent { library: library.into(), path, at, bytes }));
     }
 
     /// The bytes of a file a module may read: a file of a library that was sent to scanIdentify within
     /// [`SCAN_READ_FOR`], or a file directly in the same folder as such a file, found by its name. The
     /// path is compared as text against what was sent, never looked up on a disk, and a name with a
     /// folder, `..`, `.` or `\\` in it is never a sibling.
-    pub fn scan_file(&self, library: &str, path: &str) -> Option<&[u8]> {
-        self.scan_entry(library, path).map(|f| f.bytes.as_slice())
+    pub fn scan_file(&self, library: &str, path: &str) -> Option<ScanBytes> {
+        self.scan_entry(library, path).map(|f| f.bytes.clone())
     }
 
     /// The file [`scan_file`](Self::scan_file) finds, with the name it really has.
@@ -441,16 +662,12 @@ impl State {
             let Some(name) = name.as_deref().filter(|n| !n.is_empty() && !n.contains(['/', '\\'])) else { continue };
             let at = if folder.is_empty() { name.to_owned() } else { format!("{folder}/{name}") };
             let Some(found) = self.scan_entry(library, &at) else { continue };
-            if found.bytes.len() > crate::held::MOST_IMAGE || crate::held::image_type(&found.bytes).is_none() {
+            let size = found.bytes.len();
+            let head = found.bytes.read(0, 16).unwrap_or_default();
+            if size > crate::held::MOST_IMAGE || crate::held::image_type(&head).is_none() {
                 continue;
             }
-            let taken = ScanArtwork {
-                library: library.into(),
-                path: path.into(),
-                kind: kind.into(),
-                file: found.path.clone(),
-                size: found.bytes.len(),
-            };
+            let taken = ScanArtwork { library: library.into(), path: path.into(), kind: kind.into(), file: found.path.clone(), size };
             self.artwork.retain(|a| !(a.library == library && a.path == path && a.kind == kind));
             self.artwork.push(taken);
         }
@@ -509,6 +726,7 @@ impl State {
         }
         self.next_task += 1;
         let id = format!("task-{}", self.next_task);
+        let last = self.now();
         self.tasks.push(Task {
             id: id.clone(),
             module: module.into(),
@@ -519,8 +737,53 @@ impl State {
             progress: None,
             state: TaskState::Running,
             result: None,
+            diagnose: false,
+            report: None,
+            stalled: false,
+            last,
+            cancelled_at: None,
         });
         Ok(id)
+    }
+
+    /// Makes the task of a diagnose, which the module may cancel and ends with a report.
+    pub fn begin_diagnose(&mut self, module: &str, process: &str, title: &str) -> Result<String, Problem> {
+        let title: String = title.chars().take(80).collect();
+        let id = self.create_task(module, process, &TaskNew { title, detail: None, cancellable: Some(true) })?;
+        if let Some(t) = self.tasks.iter_mut().find(|t| t.id == id) {
+            t.diagnose = true;
+        }
+        Ok(id)
+    }
+
+    /// Fails the diagnose tasks that went quiet (no patch within [`Durations::diagnose_stall`]) or
+    /// didn't stop when cancelled (within [`Durations::diagnose_cancel`]), with WM4060.
+    ///
+    /// [`Durations::diagnose_stall`]: crate::Durations::diagnose_stall
+    /// [`Durations::diagnose_cancel`]: crate::Durations::diagnose_cancel
+    pub fn stall(&mut self) {
+        let (now, d) = (self.now(), self.durations);
+        for t in self.tasks.iter_mut().filter(|t| t.diagnose && t.state == TaskState::Running) {
+            let quiet = now.saturating_duration_since(t.last) > d.diagnose_stall;
+            let deaf = t.cancelled_at.is_some_and(|c| now.saturating_duration_since(c) > d.diagnose_cancel);
+            if quiet || deaf {
+                t.state = TaskState::Failed;
+                t.stalled = true;
+                t.result = Some(if deaf {
+                    format!("WM4060: it didn't stop within {:?} of being cancelled", d.diagnose_cancel)
+                } else {
+                    format!("WM4060: nothing was heard of it for {:?}", d.diagnose_stall)
+                });
+            }
+        }
+    }
+
+    /// Notes that a diagnose task was cancelled: the module has a while to end it.
+    pub fn cancelling(&mut self, id: &str) {
+        let now = self.now();
+        if let Some(t) = self.tasks.iter_mut().find(|t| t.id == id && t.diagnose) {
+            t.cancelled_at = Some(now);
+        }
     }
 
     /// Changes a task of a module that is still running. One that has ended, or that another module
@@ -532,14 +795,30 @@ impl State {
         if b.detail.as_ref().is_some_and(|d| d.chars().count() > 200) || b.result.as_ref().is_some_and(|d| d.chars().count() > 200) {
             return Err(Problem::mismatch("detail and result are at most 200 characters"));
         }
+        self.stall();
+        let now = self.now();
+        if self.tasks.iter().any(|t| t.id == id && t.module == module && t.stalled) {
+            return Err(Problem::new(409, "WM4060", "A diagnose went quiet", format!("the host failed the task {id:?} already"))
+                .fix("Report progress with patchTask at least every minute, and stop within 10 seconds of task.cancelled."));
+        }
         let t = self.tasks.iter_mut().find(|t| t.id == id && t.module == module && t.state == TaskState::Running);
         let t = t.ok_or_else(|| missing("task", id))?;
+        match (&b.report, t.diagnose, b.state) {
+            (Some(_), false, _) => return Err(Problem::mismatch("report is for the task of a diagnose only")),
+            (Some(_), true, s) if s != Some(TaskPatchState::Done) => return Err(Problem::mismatch("report comes with state done")),
+            (None, true, Some(TaskPatchState::Done)) => return Err(Problem::mismatch("a diagnose ends done with its report")),
+            (Some(r), ..) => report_fits(r)?,
+            _ => {}
+        }
         t.progress = b.progress.or(t.progress);
         t.detail = b.detail.clone().or_else(|| t.detail.take());
         t.result = b.result.clone().or_else(|| t.result.take());
+        t.report = b.report.clone().or_else(|| t.report.take());
+        t.last = now;
         match b.state {
             Some(TaskPatchState::Done) => t.state = TaskState::Done,
             Some(TaskPatchState::Failed) => t.state = TaskState::Failed,
+            Some(TaskPatchState::Cancelled) => t.state = TaskState::Cancelled,
             Some(TaskPatchState::Running) | None => {}
         }
         Ok(())
@@ -583,10 +862,53 @@ impl State {
     }
 
     /// What a person has: the defaults, and what they set.
-    pub fn person_values(&self, person: i64) -> BTreeMap<String, Value> {
+    pub fn person_values(&self, person: &str) -> BTreeMap<String, Value> {
         let mut all = self.person_defaults();
-        all.extend(self.mine.get(&person).cloned().unwrap_or_default());
+        all.extend(self.mine.get(person).cloned().unwrap_or_default());
         all
+    }
+
+    /// The keys a person set themselves: not the ones that only have their default.
+    pub fn person_set(&self, person: &str) -> Vec<String> {
+        self.mine.get(person).map(|m| m.keys().cloned().collect()).unwrap_or_default()
+    }
+
+    /// The keys an administrator set: not the ones that only have their default.
+    pub fn admin_set(&self) -> Vec<String> {
+        self.set.iter().cloned().collect()
+    }
+
+    /// What a person reacted to an item: 1, -1, or 0 for none.
+    pub fn reaction(&self, person: &str, item: &str) -> i64 {
+        self.reactions.get(person).and_then(|r| r.get(item)).copied().unwrap_or(0)
+    }
+
+    /// Records what a person reacted to an item (1, -1, or 0 to take it away). An unknown item or
+    /// person is 404, a value that isn't -1, 0 or 1 is 400 with WM4051. Gives whether it changed.
+    pub fn react(&mut self, item: &str, person: &str, value: i64) -> Result<bool, Problem> {
+        if !(-1..=1).contains(&value) {
+            return Err(bad_reaction());
+        }
+        if self.item(item).is_none() {
+            return Err(missing("item", item));
+        }
+        if !self.people.iter().any(|p| p.id == person) {
+            return Err(missing("person", person));
+        }
+        if self.reaction(person, item) == value {
+            return Ok(false);
+        }
+        let mine = self.reactions.entry(person.to_owned()).or_default();
+        if value == 0 {
+            mine.remove(item);
+            if mine.is_empty() {
+                self.reactions.remove(person);
+            }
+        } else {
+            mine.insert(item.to_owned(), value);
+        }
+        self.save()?;
+        Ok(true)
     }
 
     /// The made-up libraries.
@@ -608,17 +930,64 @@ impl State {
         l.last_scan_at = self.scanned.get(&l.id).copied();
         if paths {
             l.paths = made::LIBRARY_FOLDERS.iter().filter(|(id, _)| *id == l.id).map(|(_, f)| (*f).to_owned()).collect();
+            l.paths.extend(self.disk.get(&l.id).map(|f| f.to_string_lossy().into_owned()));
         }
         l
+    }
+
+    /// Adds a folder library, with no items until it is scanned.
+    pub fn add_folder_library(&mut self, l: Library, folder: PathBuf) -> Result<(), Problem> {
+        if self.all_libraries().iter().any(|o| o.id == l.id) {
+            return Err(Problem::new(
+                409,
+                "WM4001",
+                "It is there already",
+                format!("the folder {} is a library already", folder.display()),
+            ));
+        }
+        self.disk.insert(l.id.clone(), folder);
+        self.libraries.push(l);
+        Ok(())
+    }
+
+    /// The file of an item of a folder library on the disk, when the item is one: `path` is one of
+    /// the item's own, relative to its library's folder.
+    pub fn disk_file(&self, item: &Item, path: &str) -> Option<PathBuf> {
+        self.disk.get(&item.library).map(|root| root.join(path))
+    }
+
+    /// Puts what a scan of a folder library found in place of what it had, and gives the ids that
+    /// were added, changed and removed. A library that went while it was scanned takes nothing.
+    pub fn replace_folder_items(&mut self, library: &str, found: Vec<Item>) -> (Vec<Item>, Vec<Item>, Vec<Item>) {
+        if !self.disk.contains_key(library) {
+            return Default::default();
+        }
+        let (old, rest): (Vec<Item>, Vec<Item>) = std::mem::take(&mut self.items).into_iter().partition(|i| i.library == library);
+        self.items = rest;
+        let added = found.iter().filter(|n| !old.iter().any(|o| o.id == n.id)).cloned().collect();
+        let changed = found.iter().filter(|n| old.iter().any(|o| o.id == n.id && o != *n)).cloned().collect();
+        let removed = old.iter().filter(|o| !found.iter().any(|n| n.id == o.id)).cloned().collect();
+        self.items.extend(found);
+        (added, changed, removed)
+    }
+
+    /// The items a folder library has now.
+    pub fn folder_items(&self, library: &str) -> Vec<Item> {
+        self.items.iter().filter(|i| i.library == library).cloned().collect()
     }
 
     /// Takes a library and its items away, and gives its kind.
     pub fn remove_library(&mut self, id: &str) -> Result<String, Problem> {
         if let Some(at) = self.held.iter().position(|h| h.library.id == id) {
-            return Ok(self.held.remove(at).library.kind);
+            let kind = self.held.remove(at).library.kind;
+            self.forget_files(id);
+            return Ok(kind);
         }
         let at = self.libraries.iter().position(|l| l.id == id).ok_or_else(|| missing("library", id))?;
         self.items.retain(|i| i.library != id);
+        self.disk.remove(id);
+        self.hashed.retain(|(l, _), _| l != id);
+        self.beside.retain(|f| f.library != id);
         Ok(self.libraries.remove(at).kind)
     }
 
@@ -627,7 +996,7 @@ impl State {
         self.all_items().find(|i| i.id == id)
     }
 
-    fn item_for_change(&mut self, id: &str) -> Option<&mut Item> {
+    pub(crate) fn item_for_change(&mut self, id: &str) -> Option<&mut Item> {
         let held = self.held.iter_mut().flat_map(|h| h.items.iter_mut()).map(|i| &mut i.item);
         self.items.iter_mut().chain(held).find(|i| i.id == id)
     }
@@ -672,9 +1041,9 @@ impl State {
     }
 
     /// What a person has watched of an item: what is made up, with what a module recorded over it.
-    pub fn watched(&self, person: i64, item: &str) -> ItemWatched {
+    pub fn watched(&self, person: &str, item: &str) -> ItemWatched {
         let mut w = made::watched(person, item);
-        if let Some(r) = self.history.get(&person).and_then(|h| h.get(item)) {
+        if let Some(r) = self.history.get(person).and_then(|h| h.get(item)) {
             w.position = r.position.or(w.position);
             w.done = r.done.unwrap_or(w.done);
             w.at = Some(jiff::Timestamp::now());
@@ -688,7 +1057,7 @@ impl State {
             return Err(missing("item", item));
         }
         if !self.people.iter().any(|p| p.id == b.person) {
-            return Err(missing("person", &b.person.to_string()));
+            return Err(missing("person", &b.person));
         }
         if b.position.is_none() && b.done.is_none() {
             return Err(Problem::mismatch("history needs a position, done, or both"));
@@ -696,20 +1065,21 @@ impl State {
         if b.position.is_some_and(|p| !p.is_finite() || p < 0.0) {
             return Err(Problem::mismatch("position is seconds, 0 or more"));
         }
-        let r = self.history.entry(b.person).or_default().entry(item.to_owned()).or_default();
+        let r = self.history.entry(b.person.clone()).or_default().entry(item.to_owned()).or_default();
         r.position = b.position.or(r.position);
         r.done = b.done.or(r.done);
         self.save()
     }
 
     /// An item as asked for: with its detail, and what a person has watched of it.
-    pub fn shown(&self, item: &Item, detail: bool, watched_by: &[i64]) -> Item {
+    pub fn shown(&self, item: &Item, detail: bool, watched_by: &[String], reaction_of: Option<&str>) -> Item {
         let mut i = item.clone();
         i.play_route = self.play_routes.get(&item.id).map(|r| r.route.clone());
         if detail {
             i.detail = Some(self.detail(item));
         }
-        i.watched = watched_by.iter().map(|p| self.watched(*p, &item.id)).collect();
+        i.watched = watched_by.iter().map(|p| self.watched(p, &item.id)).collect();
+        i.reaction = reaction_of.map(|p| self.reaction(p, &item.id));
         i
     }
 
@@ -738,13 +1108,15 @@ impl State {
             return Err(Problem::mismatch(format!("the module has no settings schema ({k})")));
         }
         self.settings = all;
+        self.set.extend(changed.keys().cloned());
         self.save()
     }
 
     /// Refuses a folder the module writes to (format folder, x-witty-access write) that is a system
     /// folder, the server's own or a library's. Empty means the data folder, which is fine.
     fn check_write_folders(&self, schema: &Value, changed: &BTreeMap<String, Value>) -> Result<(), Problem> {
-        let libraries: Vec<&str> = made::LIBRARY_FOLDERS.iter().map(|(_, f)| *f).collect();
+        let on_disk: Vec<String> = self.disk.values().map(|f| f.to_string_lossy().into_owned()).collect();
+        let libraries: Vec<&str> = made::LIBRARY_FOLDERS.iter().map(|(_, f)| *f).chain(on_disk.iter().map(String::as_str)).collect();
         for (k, v) in changed {
             let p = &schema["properties"][k];
             let write = p["format"] == "folder" && p["x-witty-access"] == "write";
@@ -759,7 +1131,7 @@ impl State {
 
     /// Changes what a person has set for themselves. A null takes a value away, so the default
     /// applies again.
-    pub fn set_person_settings(&mut self, person: i64, changed: BTreeMap<String, Value>) -> Result<(), Problem> {
+    pub fn set_person_settings(&mut self, person: &str, changed: BTreeMap<String, Value>) -> Result<(), Problem> {
         let Some(schema) = &self.schema else {
             let k = changed.keys().next().map_or(String::new(), |k| format!(" ({k})"));
             return Err(Problem::mismatch(format!("the module has no settings schema{k}")));
@@ -773,7 +1145,7 @@ impl State {
             };
             return Err(Problem::mismatch(format!("{k} {how}")));
         }
-        let mut own = self.mine.get(&person).cloned().unwrap_or_default();
+        let mut own = self.mine.get(person).cloned().unwrap_or_default();
         for (k, v) in changed {
             if v.is_null() {
                 own.remove(&k);
@@ -786,9 +1158,9 @@ impl State {
             return Err(Problem::mismatch(format!("{}: {}", m.pointer, m.message)));
         }
         if own.is_empty() {
-            self.mine.remove(&person);
+            self.mine.remove(person);
         } else {
-            self.mine.insert(person, own);
+            self.mine.insert(person.to_owned(), own);
         }
         self.save()
     }
@@ -812,13 +1184,18 @@ fn read_feature(h: &crate::WittyHost, name: &str, route: &str) -> Result<transco
     Ok(transcode::FeatureRead { feature: name.to_owned(), route: route.to_owned(), bytes: found.bytes.clone() })
 }
 
+/// What the module's files.writeBeside permission lists in beside.
+fn beside_list(h: &crate::WittyHost) -> Vec<String> {
+    h.manifest().permission("files.writeBeside").map(|p| p.beside.clone()).unwrap_or_default()
+}
+
 fn missing(what: &str, id: &str) -> Problem {
     Problem::new(404, "WM4001", "It isn't there", format!("there is no {what} {id:?}"))
 }
 
 /// The people whose history is asked for, a list of ids with commas between: at most 50, each a
 /// known person, and the call needs history.read.
-fn watched_by(s: &State, c: &Claims, who: Option<&str>) -> Result<Vec<i64>, Problem> {
+fn watched_by(s: &State, c: &Claims, who: Option<&str>) -> Result<Vec<String>, Problem> {
     let ids: Vec<&str> = who.into_iter().flat_map(|w| w.split(',')).map(str::trim).filter(|i| !i.is_empty()).collect();
     if ids.is_empty() {
         return Ok(vec![]);
@@ -832,20 +1209,18 @@ fn watched_by(s: &State, c: &Claims, who: Option<&str>) -> Result<Vec<i64>, Prob
     }
     let mut out = Vec::with_capacity(ids.len());
     for i in ids {
-        let p: i64 =
-            i.parse().map_err(|_| Problem::mismatch(format!("watchedBy is people's ids with commas between, and {i:?} isn't one")))?;
-        if !s.people.iter().any(|x| x.id == p) {
+        if !s.people.iter().any(|x| x.id == i) {
             return Err(missing("person", i));
         }
-        if !out.contains(&p) {
-            out.push(p);
+        if !out.iter().any(|o| o == i) {
+            out.push(i.to_owned());
         }
     }
     Ok(out)
 }
 
 /// The person a call is made for: the one it acts for, or when it acts for nobody, any known person.
-fn acting_for(h: &crate::WittyHost, c: &Claims, person: i64) -> Result<Person, Problem> {
+fn acting_for(h: &crate::WittyHost, c: &Claims, person: &str) -> Result<Person, Problem> {
     if let Some(p) = &c.person {
         return if p.id == person {
             Ok(p.clone())
@@ -853,7 +1228,42 @@ fn acting_for(h: &crate::WittyHost, c: &Claims, person: i64) -> Result<Person, P
             Err(Problem::new(403, "WM2003", "Not for this person", "the call acts for another person, and can't name someone else"))
         };
     }
-    h.state().people.iter().find(|p| p.id == person).cloned().ok_or_else(|| missing("person", &person.to_string()))
+    h.state().people.iter().find(|p| p.id == person).cloned().ok_or_else(|| missing("person", person))
+}
+
+/// The person whose reaction a call may read: the one it acts for, when it has reactions.read.
+fn reacting(c: &Claims) -> Option<&str> {
+    c.person.as_ref().filter(|_| c.capabilities.iter().any(|x| x == "reactions.read")).map(|p| p.id.as_str())
+}
+
+/// The reaction listItems filters by, with the person it is for: it needs reactions.read and a
+/// person, and the value is 1 or -1.
+fn reaction_filter<'a>(c: &Claims, value: Option<i64>, person: Option<&'a str>) -> Result<Option<(&'a str, i64)>, Problem> {
+    let Some(v) = value else { return Ok(None) };
+    if !c.capabilities.iter().any(|x| x == "reactions.read") {
+        return Err(Problem::new(403, "WM2003", "The module may not do this", "reaction needs the capability reactions.read")
+            .fix("Ask for reactions.read in witty.json's permissions."));
+    }
+    let Some(person) = person else { return Err(no_reaction_person("the reaction filter")) };
+    if v != 1 && v != -1 {
+        return Err(bad_reaction());
+    }
+    Ok(Some((person, v)))
+}
+
+fn no_reaction_person(what: &str) -> Problem {
+    Problem::new(
+        400,
+        "WM4050",
+        "A reaction needs a person",
+        format!("{what} is for the person the call acts for, and this call acts for nobody"),
+    )
+    .fix("Call it from a route a person called, not from a job or an event.")
+}
+
+fn bad_reaction() -> Problem {
+    Problem::new(400, "WM4051", "A reaction is -1, 0 or 1", "1 likes an item, -1 dislikes it and 0 takes the reaction away")
+        .fix("Send -1, 0 or 1 (and ask for 1 or -1 in the reaction filter).")
 }
 
 /// A page of a list: the cursor is how many came before it.
@@ -893,7 +1303,6 @@ impl HostApi for Api {
             granted: c.capabilities.contains(&p.capability),
             hosts: p.hosts.clone(),
             programs: p.programs.clone(),
-            libraries: p.libraries.clone(),
             devices: p.devices.clone(),
             features: p.features.clone(),
             ports: p
@@ -935,6 +1344,18 @@ impl HostApi for Api {
         let h = self.0.get().ok_or_else(gone)?;
         if !h.state().all_libraries().iter().any(|l| l.id == id) {
             return Err(missing("library", &id));
+        }
+        // A folder library is scanned for real, after the answer.
+        if h.state().disk.contains_key(&id) {
+            let (weak, library) = (self.0.clone(), id.clone());
+            tokio::spawn(async move {
+                if let Some(h) = weak.get()
+                    && let Err(p) = h.rescan(&library).await
+                {
+                    h.0.record.log("", &format!("the library {library} couldn't be scanned: {p}"));
+                }
+            });
+            return Ok(ScanStarted { task: format!("scan-{id}") });
         }
         // A scan the test host runs at once: it starts, and it ends with nothing found.
         let scan = {
@@ -990,7 +1411,10 @@ impl HostApi for Api {
         };
         let state = h.state();
         let watched_by = watched_by(&state, &c, q.watched_by.as_deref())?;
-        let shown = |i: &Item| state.shown(i, q.detail == Some(true), &watched_by);
+        let reaction_of = reacting(&c).map(str::to_owned);
+        let wanted = reaction_filter(&c, q.reaction, reaction_of.as_deref())?;
+        let fits = |i: &&Item| fits(i) && wanted.is_none_or(|(p, v)| state.reaction(p, &i.id) == v);
+        let shown = |i: &Item| state.shown(i, q.detail == Some(true), &watched_by, reaction_of.as_deref());
         let all: Vec<Item> = match q.ids.as_deref() {
             None => state.all_items().filter(fits).map(shown).collect(),
             Some(ids) => {
@@ -1011,7 +1435,7 @@ impl HostApi for Api {
         let h = self.0.get().ok_or_else(gone)?;
         let s = h.state();
         let watched_by = watched_by(&s, &c, q.watched_by.as_deref())?;
-        s.item(&id).map(|i| s.shown(i, q.detail == Some(true), &watched_by)).ok_or_else(|| missing("item", &id))
+        s.item(&id).map(|i| s.shown(i, q.detail == Some(true), &watched_by, reacting(&c))).ok_or_else(|| missing("item", &id))
     }
 
     async fn update_item(&self, _: Claims, id: String, b: ItemPatch) -> Result<Item, Problem> {
@@ -1028,6 +1452,11 @@ impl HostApi for Api {
         };
         h.send(events::LIBRARY_ITEM_CHANGED, json!({"item": item.id, "library": item.library, "kind": item.kind}));
         Ok(item)
+    }
+
+    async fn put_item_reaction(&self, c: Claims, id: String, b: ItemReaction) -> Result<(), Problem> {
+        let Some(person) = &c.person else { return Err(no_reaction_person("putItemReaction")) };
+        self.0.get().ok_or_else(gone)?.react(&id, &person.id, b.value)
     }
 
     async fn set_play_route(&self, c: Claims, id: String, b: PlayRoute) -> Result<(), Problem> {
@@ -1061,6 +1490,21 @@ impl HostApi for Api {
         self.0.get().ok_or_else(gone)?.state().put_history(&item, &b)
     }
 
+    async fn put_library_file(
+        &self,
+        _: Claims,
+        headers: HeaderMap,
+        id: String,
+        path: String,
+        data: axum::body::Body,
+    ) -> Result<(u16, LibraryFileWritten), Problem> {
+        crate::files::put(&self.0.get().ok_or_else(gone)?, &headers, &id, &path, data).await
+    }
+
+    async fn delete_library_file(&self, _: Claims, id: String, path: String) -> Result<(), Problem> {
+        crate::files::delete(&self.0.get().ok_or_else(gone)?, &id, &path)
+    }
+
     async fn put_item_picture(
         &self,
         _: Claims,
@@ -1084,10 +1528,10 @@ impl HostApi for Api {
             return Err(Problem::mismatch("items has more than 500 ids"));
         }
         let s = h.state();
-        if !s.people.iter().any(|p| p.id == b.person) {
-            return Err(missing("person", &b.person.to_string()));
-        }
-        let ceiling = made::ceiling(b.person);
+        let Some(who) = s.people.iter().find(|p| p.id == b.person) else {
+            return Err(missing("person", &b.person));
+        };
+        let ceiling = who.max_age;
         let ok = |id: &String| {
             s.item(id).is_some_and(|i| {
                 let min = s.detail(i).min_age;
@@ -1105,14 +1549,45 @@ impl HostApi for Api {
         if b.ratings.iter().any(|r| r.system.chars().count() > 32 || r.value.chars().count() > 32) {
             return Err(Problem::mismatch("a rating's system and value are at most 32 characters"));
         }
-        if !h.state().people.iter().any(|p| p.id == b.person) {
-            return Err(missing("person", &b.person.to_string()));
-        }
+        let Some(who) = h.state().people.iter().find(|p| p.id == b.person).cloned() else {
+            return Err(missing("person", &b.person));
+        };
         let ok = |r: &RatingValue| match made::rating_age(&r.system, &r.value) {
-            Some(age) => made::ceiling(b.person).is_none_or(|c| age <= c),
-            None => !made::limited(b.person),
+            Some(age) => who.max_age.is_none_or(|c| age <= c),
+            None => !made::limited(&who),
         };
         Ok(RatingsAllowed { allowed: b.ratings.iter().map(ok).collect() })
+    }
+
+    async fn write_beside(&self, _: Claims, _: HeaderMap, id: String, name: String, data: Vec<u8>) -> Result<(), Problem> {
+        let h = self.0.get().ok_or_else(gone)?;
+        let list = beside_list(&h);
+        h.state().write_beside(&list, &id, &name, &data)
+    }
+
+    async fn read_beside(&self, _: Claims, headers: HeaderMap, id: String, name: String) -> Result<Response, Problem> {
+        let h = self.0.get().ok_or_else(gone)?;
+        let bytes = h.state().read_beside(&id, &name)?;
+        Ok(ranged(&headers, bytes))
+    }
+
+    async fn delete_beside(&self, _: Claims, id: String, name: String) -> Result<(), Problem> {
+        let h = self.0.get().ok_or_else(gone)?;
+        let list = beside_list(&h);
+        h.state().delete_beside(&list, &id, &name)
+    }
+
+    async fn get_item_location(&self, _: Claims, id: String) -> Result<ItemLocation, Problem> {
+        // TODO(helper): only a process that says `helper: true` may ask, when the manifest has that flag;
+        // until then the capability media.read.direct is what lets a call in.
+        let h = self.0.get().ok_or_else(gone)?;
+        let path = h.state().item_folder(&id)?;
+        Ok(ItemLocation { path: path.to_string_lossy().into_owned() })
+    }
+
+    async fn get_encoders(&self, _: Claims) -> Result<EncoderList, Problem> {
+        let h = self.0.get().ok_or_else(gone)?;
+        Ok(EncoderList { encoders: h.0.o.encoders.clone() })
     }
 
     async fn get_server(&self, _: Claims) -> Result<ServerInfo, Problem> {
@@ -1141,7 +1616,13 @@ impl HostApi for Api {
             }
             None => item.files.iter().find(|f| f.index == index).ok_or_else(|| missing("file", &index.to_string()))?.path.clone(),
         };
-        let bytes = self.0.get().ok_or_else(gone)?.state().file_bytes(&item.id, &path);
+        let h = self.0.get().ok_or_else(gone)?;
+        let on_disk = h.state().disk_file(&item, &path);
+        if let Some(file) = on_disk {
+            // Streamed from the disk, a piece at a time.
+            return crate::disk::serve_file(&file, &headers).await;
+        }
+        let bytes = h.state().file_bytes(&item.id, &path);
         Ok(ranged(&headers, bytes))
     }
 
@@ -1155,16 +1636,28 @@ impl HostApi for Api {
             return Err(bad());
         }
         let h = self.0.get().ok_or_else(gone)?;
-        let s = h.state();
-        let all = s.scan_file(&q.library, &q.path).ok_or_else(|| missing("file", &q.path))?;
+        let all = h.state().scan_file(&q.library, &q.path).ok_or_else(|| missing("file", &q.path))?;
         let len = all.len();
         if from >= len {
             return Err(Problem::new(416, "WM3002", "The request doesn't match the contract", format!("the file has {len} bytes")));
         }
         let last = to.map_or(len - 1, |t| t.min(len - 1)).min(from + SCAN_READ_MOST - 1);
+        let part =
+            all.read(from, last + 1 - from).map_err(|e| Problem::new(500, "WM3004", "Something went wrong", format!("{}: {e}", q.path)))?;
         let kind = (header::CONTENT_TYPE, "application/octet-stream".to_owned());
         let range = (header::CONTENT_RANGE, format!("bytes {from}-{last}/{len}"));
-        Ok((StatusCode::PARTIAL_CONTENT, [kind, range], all[from..=last].to_vec()).into_response())
+        Ok((StatusCode::PARTIAL_CONTENT, [kind, range], part).into_response())
+    }
+
+    async fn read_upload(&self, c: Claims, headers: HeaderMap, id: String) -> Result<Response, Problem> {
+        let h = self.0.get().ok_or_else(gone)?;
+        // Another module's, an unknown one and one whose time is over all look the same.
+        let u = h.state().upload(&id, &c.module).ok_or_else(|| missing("upload", &id))?;
+        let mut a = streamed(&headers, u.bytes, &u.content_type);
+        if let Ok(v) = header::HeaderValue::from_str(&name_header(&u.name)) {
+            a.headers_mut().insert(witty_api::UPLOAD_NAME_HEADER, v);
+        }
+        Ok(a)
     }
 
     async fn get_picture(&self, _: Claims, _: HeaderMap, id: String) -> Result<Response, Problem> {
@@ -1211,9 +1704,10 @@ impl HostApi for Api {
                 s.recordings.insert(id.clone(), feature);
                 Ok(TranscodeStream { session: Some(id), url: to })
             }
-            transcode::Made::Session { live, titles, hls } => {
+            transcode::Made::Session { live, titles, hls, length, copy_video } => {
                 let limits = transcode::Limits { max_height: b.max_height, max_kbps: None };
-                s.streams.insert(id.clone(), transcode::Stream { last: Instant::now(), live, titles, hls, limits, feature });
+                s.streams
+                    .insert(id.clone(), transcode::Stream { last: Instant::now(), live, titles, hls, limits, feature, length, copy_video });
                 Ok(TranscodeStream { url: format!("/api/v2/playbacks/{id}/index.m3u8"), session: Some(id) })
             }
         }
@@ -1244,7 +1738,7 @@ impl HostApi for Api {
             return Err(Problem::mismatch("ttl is 1 to 21600 seconds (6 hours)"));
         }
         let person = match b.person {
-            Some(p) => Some(acting_for(&h, &c, p)?),
+            Some(p) => Some(acting_for(&h, &c, &p)?),
             None => c.person.clone(),
         };
         let ticket = h.mint_ticket(&b.path, person, std::time::Duration::from_secs(b.ttl as u64));
@@ -1253,7 +1747,7 @@ impl HostApi for Api {
 
     async fn start_session(&self, c: Claims, b: PlayStart) -> Result<PlaySession, Problem> {
         let h = self.0.get().ok_or_else(gone)?;
-        let person = acting_for(&h, &c, b.person)?;
+        let person = acting_for(&h, &c, &b.person)?;
         if b.title.trim().is_empty() || b.title.chars().count() > 200 {
             return Err(Problem::mismatch("title is 1 to 200 characters"));
         }
@@ -1266,15 +1760,15 @@ impl HostApi for Api {
         if s.signed_out.contains(&person.id) {
             return Err(refuse("WM4014", "The person is signed out", "nobody can play for a person who is signed out"));
         }
-        if made::kind_off(person.id, &kind) {
+        if made::kind_off(&person, &kind) {
             return Err(refuse("WM4013", "That kind of play is off", &format!("{kind} is turned off for this profile")));
         }
-        if made::screen_time(person.id).is_some_and(|max| s.screen.get(&person.id).copied().unwrap_or(0.0) >= max) {
+        if made::screen_time(&person.id).is_some_and(|max| s.screen.get(&person.id).copied().unwrap_or(0.0) >= max) {
             return Err(refuse("WM4012", "Screen time is used up", "this person has no screen time left today"));
         }
         s.next_id += 1;
         let id = format!("play-{}", s.next_id);
-        s.plays.insert(id.clone(), Play { person: person.id, position: None, paused: false });
+        s.plays.insert(id.clone(), Play { person: person.id.clone(), position: None, paused: false });
         Ok(PlaySession { session: id })
     }
 
@@ -1311,8 +1805,8 @@ impl HostApi for Api {
             return Err(Problem::mismatch("detail is at most 2 KB and target at most 256 characters"));
         }
         let person = match b.person {
-            Some(p) => Some(acting_for(&h, &c, p)?.id),
-            None => c.person.as_ref().map(|p| p.id),
+            Some(p) => Some(acting_for(&h, &c, &p)?.id),
+            None => c.person.as_ref().map(|p| p.id.clone()),
         };
         let mut s = h.state();
         s.audit.push(AuditRow { time: jiff::Timestamp::now(), action: b.action, target: b.target, detail: b.detail, person });
@@ -1330,8 +1824,10 @@ impl HostApi for Api {
 
     async fn get_settings(&self, c: Claims) -> Result<Settings, Problem> {
         let h = self.0.get().ok_or_else(gone)?;
-        let person = c.person.map(|p| h.state().person_values(p.id)).unwrap_or_default();
-        Ok(Settings { values: h.settings(), person })
+        let s = h.state();
+        let person = c.person.as_ref().map(|p| s.person_values(&p.id)).unwrap_or_default();
+        let person_set = c.person.as_ref().map(|p| s.person_set(&p.id)).unwrap_or_default();
+        Ok(Settings { values: s.values(), set: s.admin_set(), person, person_set })
     }
 
     async fn put_settings(&self, c: Claims, b: SettingsPut) -> Result<(), Problem> {
@@ -1351,7 +1847,7 @@ impl HostApi for Api {
             )
             .fix("Call it with a person's token: from a route a person called, not from a job or an event."));
         };
-        self.0.get().ok_or_else(gone)?.set_person_settings(p.id, b.values)
+        self.0.get().ok_or_else(gone)?.set_person_settings(&p.id, b.values)
     }
 
     async fn list_places(&self, c: Claims) -> Result<Places, Problem> {
@@ -1550,7 +2046,7 @@ impl HostApi for Api {
 
     async fn list_users(&self, _: Claims) -> Result<Users, Problem> {
         let h = self.0.get().ok_or_else(gone)?;
-        let one = |p: &Person| User { id: p.id, name: p.name.clone(), admin: p.admin, avatar: None };
+        let one = |p: &Person| User { id: p.id.clone(), name: p.name.clone(), admin: p.admin, avatar: None };
         let users = h.state().people.iter().map(one).collect();
         Ok(Users { users })
     }
@@ -1653,59 +2149,56 @@ impl HostApi for Api {
         Ok(witty_hostkit::socket::hold(upgrade, h.socket_limits()).on_upgrade(|other| opened.relay(other)))
     }
 
-    async fn find_library(&self, c: Claims, name: String) -> Result<FoundLibrary, Problem> {
-        let h = self.0.get().ok_or_else(gone)?;
-        let listed = h.manifest().permission("libraries").is_some_and(|p| p.libraries.contains(&name));
-        if !listed || !c.capabilities.iter().any(|x| x == "libraries") {
-            return Err(Problem::new(
-                403,
-                "WM2003",
-                "Capability not granted",
-                format!("{name} isn't a library the module lists, or it was refused"),
-            ));
-        }
-        h.0.o
-            .libraries
-            .get(&name)
-            .map(|path| FoundLibrary { path: path.clone() })
-            .ok_or_else(|| Problem::new(404, "WM4024", "Library not installed", format!("{name} isn't installed on this machine")))
-    }
-
     async fn list_tools(&self, _: Claims) -> Result<Tools, Problem> {
         let h = self.0.get().ok_or_else(gone)?;
         let asked = h.manifest().permission("programs").map(|p| p.programs.clone()).unwrap_or_default();
-        let find = |name: &str| {
-            let file = if cfg!(windows) { format!("{name}.exe") } else { name.to_owned() };
-            let path = std::env::split_paths(&std::env::var_os("PATH")?).map(|d| d.join(&file)).find(|p| p.is_file())?;
-            Some(Tool { name: name.into(), version: None, path: path.to_string_lossy().into_owned() })
+        let one = |name: &String| {
+            let path = h.program(name)?.to_string_lossy().into_owned();
+            Some(Tool { name: name.strip_prefix("tool:").unwrap_or(name).into(), version: None, path })
         };
-        Ok(Tools { tools: asked.iter().filter_map(|p| p.strip_prefix("tool:")).filter_map(find).collect() })
+        Ok(Tools { tools: asked.iter().filter_map(one).collect() })
     }
+}
+
+/// Answers with a part of a file, or all of it: with its type, length and range.
+fn streamed(h: &HeaderMap, all: axum::body::Bytes, kind: &str) -> Response {
+    let len = all.len();
+    let mut r = Response::builder().header(header::ACCEPT_RANGES, "bytes").header(header::CONTENT_TYPE, kind);
+    let (from, to) = match h.get(header::RANGE).and_then(|v| v.to_str().ok()).and_then(|v| v.strip_prefix("bytes=")) {
+        None => (0, len),
+        Some(range) => {
+            let (a, b) = range.split_once('-').unwrap_or((range, ""));
+            let fits = match (a.parse::<usize>(), b.parse::<usize>()) {
+                (Ok(a), Ok(b)) if a <= b && a < len => Some((a, b.min(len - 1))),
+                (Ok(a), Err(_)) if b.is_empty() && a < len => Some((a, len - 1)),
+                (Err(_), Ok(n)) if a.is_empty() && n > 0 && len > 0 => Some((len.saturating_sub(n), len - 1)),
+                _ => None,
+            };
+            let Some((a, b)) = fits else {
+                let r = r.status(StatusCode::RANGE_NOT_SATISFIABLE).header(header::CONTENT_RANGE, format!("bytes */{len}"));
+                return r.body(axum::body::Body::empty()).unwrap_or_default();
+            };
+            r = r.status(StatusCode::PARTIAL_CONTENT).header(header::CONTENT_RANGE, format!("bytes {a}-{b}/{len}"));
+            (a, b + 1)
+        }
+    };
+    // The host keeps an upload in memory; the module gets it as a stream all the same.
+    r.header(header::CONTENT_LENGTH, to - from).body(axum::body::Body::from(all.slice(from..to))).unwrap_or_default()
 }
 
 /// Answers with a part of a file, or all of it.
 fn ranged(h: &HeaderMap, all: Vec<u8>) -> Response {
     let kind = (header::CONTENT_TYPE, "application/octet-stream".to_owned());
     let takes = (header::ACCEPT_RANGES, "bytes".to_owned());
-    let Some(r) = h.get(header::RANGE).and_then(|v| v.to_str().ok()).and_then(|v| v.strip_prefix("bytes=")) else {
-        return ([kind, takes], all).into_response();
-    };
-    let (from, to) = r.split_once('-').unwrap_or((r, ""));
-    let len = all.len();
-    if len == 0 {
-        return (StatusCode::RANGE_NOT_SATISFIABLE, [(header::CONTENT_RANGE, "bytes */0")]).into_response();
+    match crate::disk::span(h, all.len() as u64) {
+        Err(refused) => refused,
+        Ok(None) => ([kind, takes], all).into_response(),
+        Ok(Some((from, to))) => {
+            let to = to.min(from + ITEM_READ_MOST as u64 - 1);
+            let range = (header::CONTENT_RANGE, format!("bytes {from}-{to}/{}", all.len()));
+            (StatusCode::PARTIAL_CONTENT, [kind, takes, range], all[from as usize..=to as usize].to_vec()).into_response()
+        }
     }
-    let (from, to) = match (from.parse::<usize>(), to.parse::<usize>()) {
-        (Ok(f), Ok(t)) => (f, t.min(len - 1)),
-        (Ok(f), Err(_)) => (f, len - 1),
-        (Err(_), Ok(last)) => (len.saturating_sub(last), len - 1),
-        _ => (1, 0),
-    };
-    if from > to || from >= len {
-        return (StatusCode::RANGE_NOT_SATISFIABLE, [(header::CONTENT_RANGE, format!("bytes */{len}"))]).into_response();
-    }
-    let range = (header::CONTENT_RANGE, format!("bytes {from}-{to}/{len}"));
-    (StatusCode::PARTIAL_CONTENT, [kind, takes, range], all[from..=to].to_vec()).into_response()
 }
 
 /// A play route, and the module that set it.

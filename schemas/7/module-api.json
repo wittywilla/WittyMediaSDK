@@ -383,6 +383,35 @@
         }
       }
     },
+    "/v1/diagnose": {
+      "post": {
+        "operationId": "diagnose",
+        "summary": "Start diagnosing a folder or file an administrator picked, as one of the kinds the manifest's extends.diagnose lists.",
+        "description": "The host makes a task on its Tasks page first, and sends its id. The module answers 202 at once and does the work after: it reports with patchTask (PATCH /v1/tasks/{task} of the Host API: progress and detail), and ends the task with {state: done, report: DiagnoseReport}, or failed with a result. Needs the capability diagnose, which gives read-only access to path for this task only. When the administrator cancels, the host sends task.cancelled with the task's id: the module stops, and patches {state: cancelled} within 10 seconds. A task that has had no patch for 60 seconds is failed by the host with WM4060.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "checks"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiagnoseRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Started."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/v1/scan/identify": {
       "post": {
         "operationId": "scanIdentify",
@@ -661,6 +690,32 @@
           }
         }
       }
+    },
+    "/v1/doctor": {
+      "get": {
+        "operationId": "doctor",
+        "summary": "What the module finds when it looks at itself and its surroundings.",
+        "description": "For a module whose manifest says extends.doctor: the host asks when an administrator opens its diagnostics, and waits 5 seconds. The module answers at most 32 checks. A module that doesn't answer in time is shown as one failed check.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "checks"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DoctorAnswer"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -930,13 +985,18 @@
           },
           "kind": {
             "type": "string"
+          },
+          "path": {
+            "type": "string",
+            "description": "Where the item is, relative to the library's folder, with / between names: its file, or the folder of an item made of several files."
           }
         },
         "additionalProperties": false,
         "required": [
           "item",
           "library",
-          "kind"
+          "kind",
+          "path"
         ]
       },
       "Described": {
@@ -1096,6 +1156,27 @@
           },
           "device": {
             "$ref": "#/components/schemas/Device"
+          },
+          "kind": {
+            "enum": [
+              "adult",
+              "kids",
+              "guest"
+            ],
+            "description": "What kind of profile asks. Left out without a person."
+          },
+          "confirmed": {
+            "type": "boolean",
+            "description": "The person gave their password with this request, and it was right: a route that says x-witty-confirm."
+          },
+          "away": {
+            "type": "boolean",
+            "description": "The request came from outside the server's own network."
+          },
+          "signIn": {
+            "type": "string",
+            "maxLength": 128,
+            "description": "A name for the sign-in the request came with, the same until the person signs out. It isn't the session's token and opens nothing."
           }
         },
         "additionalProperties": false,
@@ -1141,8 +1222,10 @@
         "type": "object",
         "properties": {
           "id": {
-            "type": "integer",
-            "format": "int64"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "The profile's id: a string the server keeps for the profile for as long as it exists."
           },
           "name": {
             "type": "string"
@@ -1163,6 +1246,24 @@
           "limited": {
             "type": "boolean",
             "description": "The profile has an age ceiling, or any kind (game, video, music, read) or parental switch turned off. A module that only needs to know whether to hide adult content can look at this."
+          },
+          "maxAge": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "The profile's age ceiling in years: the oldest rating it may see. Left out when the profile has none."
+          },
+          "kindsOff": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "game",
+                "video",
+                "music",
+                "read"
+              ]
+            },
+            "description": "The kinds of media (game, video, music, read) this profile may not use. Empty when none is off."
           }
         },
         "additionalProperties": false,
@@ -1170,6 +1271,7 @@
           "id",
           "name",
           "admin",
+          "kindsOff",
           "limited"
         ]
       },
@@ -1261,6 +1363,93 @@
         "required": [
           "results"
         ]
+      },
+      "DoctorCheck": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,31}$",
+            "description": "A name that stays the same, for what a person reports."
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "What was looked at, in a few words."
+          },
+          "status": {
+            "enum": [
+              "pass",
+              "warn",
+              "fail"
+            ]
+          },
+          "detail": {
+            "type": "string",
+            "maxLength": 2000,
+            "description": "What was found."
+          },
+          "fix": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "What to do about it, for warn and fail."
+          }
+        },
+        "additionalProperties": false,
+        "description": "One thing the module looked at."
+      },
+      "DoctorAnswer": {
+        "type": "object",
+        "required": [
+          "checks"
+        ],
+        "properties": {
+          "checks": {
+            "type": "array",
+            "maxItems": 32,
+            "items": {
+              "$ref": "#/components/schemas/DoctorCheck"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "description": "What the module found, at most 32 checks."
+      },
+      "DiagnoseRequest": {
+        "type": "object",
+        "properties": {
+          "task": {
+            "type": "string",
+            "description": "The id of the task the host made for it, to patch with patchTask."
+          },
+          "kind": {
+            "type": "string",
+            "description": "The name of one of extends.diagnose.kinds."
+          },
+          "path": {
+            "type": "string",
+            "description": "The absolute path of the folder or file the administrator picked, which the module may read for this task only."
+          },
+          "options": {
+            "type": "object",
+            "additionalProperties": {
+              "description": "Any JSON value."
+            },
+            "description": "What the administrator chose, as extends.diagnose.options describes it. Empty when it has none."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "task",
+          "kind",
+          "path"
+        ],
+        "description": "A diagnose to start."
       }
     },
     "responses": {

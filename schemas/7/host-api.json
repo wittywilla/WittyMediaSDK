@@ -258,6 +258,114 @@
         }
       }
     },
+    "/v1/libraries/{id}/files/{path}": {
+      "put": {
+        "operationId": "putLibraryFile",
+        "summary": "Write a new file into a library's folder, and have the host scan it.",
+        "description": "Writes a file that isn't there yet into the folder of a library this module holds (one made with createLibrary and folder: true) or one an administrator picked for it in a settings property of format library with x-witty-access write. The body is the file's bytes, sent as they come: the host writes them to disk as it reads them, and never holds the file in memory. Content-Length is required (411 and WM4047 without it) and may be at most libraryFiles.maxBytes of the manifest (4 GiB without it, and at most 64 GiB), or the call is refused with 413 and WM4046 before any of the body is read. path is the file's place in the library's folder, written as one path segment: / between folders is %2F. It has 1 to 8 names, each a plain name of 1 to 255 bytes, which is not . or .. and has no backslash or NUL; it is never absolute, and nothing in the way may be a link (400 and WM4010). The folders are made as needed. A file is never replaced: one that is there already is 409 and WM4043, and so is a library that is read-only or has no folder (WM4044). A library that isn't one this module holds or was given is 403 and WM4048, and one that isn't there is 404. A disk with no room for it is 507 and WM4045, and what was written is taken away. When the file is all there the host scans it, as a scan of the library would: if that takes 30 seconds or less the answer is 201 with the item (item), and if it takes longer 202 with pending: true, and the event library.item.added follows when it is done.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "library"
+        ],
+        "x-witty-capability": "library.files.write",
+        "x-witty-body": "stream",
+        "x-witty-chosen-status": true,
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "description": "The library.",
+            "required": true
+          },
+          {
+            "name": "path",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "description": "The file's path in the library's folder, as one segment: 1 to 8 names with %2F between them.",
+            "required": true
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "contentMediaType": "application/octet-stream"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The file is written and scanned: its item.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryFileWritten"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "The file is written, and the scan is still going: pending is true.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryFileWritten"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteLibraryFile",
+        "summary": "Take away a file this module wrote with putLibraryFile, and its item.",
+        "description": "Only a file this module wrote: the host records each. Any other file, or one that is gone, is 404 and WM4001, so a module can't learn what else is in the folder. The path is written as in putLibraryFile. The item the scan made of the file goes with it.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "library"
+        ],
+        "x-witty-capability": "library.files.write",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "description": "The library.",
+            "required": true
+          },
+          {
+            "name": "path",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "description": "The file's path, as in putLibraryFile.",
+            "required": true
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/v1/items": {
       "get": {
         "operationId": "listItems",
@@ -335,8 +443,20 @@
             "schema": {
               "type": "string"
             },
-            "description": "People's ids separated by commas, at most 50 (more is refused with 400): adds watched, what each of them has watched of the item, in the order asked. An unknown person is 404. Needs the capability history.read as well as library.read; without it the call is refused with 403 and WM2003.",
+            "description": "People's ids (strings) separated by commas, at most 50 (more is refused with 400): adds watched, what each of them has watched of the item, in the order asked. An unknown person is 404. Needs the capability history.read as well as library.read; without it the call is refused with 403 and WM2003.",
             "required": false
+          },
+          {
+            "name": "reaction",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": -1,
+              "maximum": 1
+            },
+            "required": false,
+            "description": "1 or -1: only the items the person the call acts for liked, or disliked (0 is refused with 400 and WM4051). Needs the capability reactions.read and a person: without the capability the call is refused with 403 and WM2003, without a person with 400 and WM4050."
           }
         ],
         "responses": {
@@ -389,7 +509,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "People's ids separated by commas, at most 50 (more is refused with 400): adds watched, what each of them has watched of the item, in the order asked. An unknown person is 404. Needs the capability history.read as well as library.read; without it the call is refused with 403 and WM2003.",
+            "description": "People's ids (strings) separated by commas, at most 50 (more is refused with 400): adds watched, what each of them has watched of the item, in the order asked. An unknown person is 404. Needs the capability history.read as well as library.read; without it the call is refused with 403 and WM2003.",
             "required": false
           }
         ],
@@ -522,10 +642,51 @@
         }
       }
     },
+    "/v1/items/{id}/reaction": {
+      "put": {
+        "operationId": "putItemReaction",
+        "summary": "Set the reaction of the person this call acts for to an item.",
+        "description": "1 likes the item, -1 dislikes it and 0 takes the reaction away. Needs a person: a call that acts for nobody (a job or an event) is refused with 400 and WM4050. A value other than -1, 0 or 1 is 400 and WM4051. An item that doesn't exist or that the person may not see is 404. The item then shows the value in reaction (with reactions.read), and a module with reactions.read hears item.reaction.changed.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "library"
+        ],
+        "x-witty-capability": "reactions.write",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ItemReaction"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/v1/items/{id}/files/{index}": {
       "get": {
         "operationId": "readItemFile",
-        "summary": "Read one of an item's files, by its index or its relative path. Supports Range.",
+        "summary": "Read one of an item's files, by its index or its relative path. Supports Range, at most 4 MiB a call.",
+        "description": "Without Range the answer is 200 with the whole file. With Range (bytes=a-b, bytes=a- or bytes=-n) it is 206 with Content-Range, and gives at most 4 MiB; a longer range is cut to 4 MiB, and Content-Range says what was given. A range that starts at or past the end of the file is 416.",
         "x-witty-since": "7.0",
         "tags": [
           "media"
@@ -557,11 +718,20 @@
             },
             "description": "The file by its relative path (see ItemFile.path), in place of index, which is then ignored (give 0). A path that leaves the item, with .. or a leading / or a drive, is refused with 400 and WM4010.",
             "required": false
+          },
+          {
+            "name": "Range",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "The bytes wanted: bytes=a-b, bytes=a- or bytes=-n. Without it the whole file is answered.",
+            "required": false
           }
         ],
         "responses": {
           "200": {
-            "description": "The bytes.",
+            "description": "The bytes: of the whole file with no Range, or with a Range 206 and Content-Range, at most 4 MiB.",
             "content": {
               "application/octet-stream": {
                 "schema": {
@@ -1215,44 +1385,6 @@
         }
       }
     },
-    "/v1/system-libraries/{name}": {
-      "get": {
-        "operationId": "findLibrary",
-        "summary": "Where a shared library the module listed in its libraries permission is installed on this machine.",
-        "description": "Answers the absolute path of the installed library file, to pass to your loader; never build library paths yourself. The host looks only in the system's library locations, and never takes a path from the module. A name that isn't in the module's granted libraries permission is refused with 403 and WM2003. A listed library that isn't installed is 404 with WM4024.",
-        "x-witty-since": "7.0",
-        "tags": [
-          "host"
-        ],
-        "x-witty-capability": "libraries",
-        "parameters": [
-          {
-            "name": "name",
-            "in": "path",
-            "schema": {
-              "type": "string"
-            },
-            "description": "The library's name, as the permission lists it, such as libbluray.",
-            "required": true
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/FoundLibrary"
-                }
-              }
-            }
-          },
-          "default": {
-            "$ref": "#/components/responses/Problem"
-          }
-        }
-      }
-    },
     "/v1/files/places": {
       "get": {
         "operationId": "listPlaces",
@@ -1821,7 +1953,7 @@
       "put": {
         "operationId": "putItemPicture",
         "summary": "Set a picture of an item of a library this module holds.",
-        "description": "The body is the picture, at most 2 MB: PNG, JPEG or WebP, checked by its first bytes, and Content-Type must agree. An item of another library is refused with 403 and WM4009.",
+        "description": "The body is the picture, at most 2 MB: PNG, JPEG or WebP, checked by its first bytes, and Content-Type must agree. For items of a library this module holds and items its scan hook identified; others are refused with 403 and WM4009. A picture an administrator set by hand stays: the module's PUT is refused with 409 and WM4025.",
         "x-witty-since": "7.0",
         "tags": [
           "library"
@@ -1877,6 +2009,7 @@
       "delete": {
         "operationId": "deleteItemPicture",
         "summary": "Remove a picture of an item of a library this module holds.",
+        "description": "For items of a library this module holds and items its scan hook identified; others are refused with 403 and WM4009. A picture an administrator set by hand stays: the module's DELETE is refused with 409 and WM4025.",
         "x-witty-since": "7.0",
         "tags": [
           "library"
@@ -2506,12 +2639,12 @@
       "patch": {
         "operationId": "patchTask",
         "summary": "Change a task: its progress, its line of detail, or end it.",
-        "description": "Only the fields given change. state done or failed ends the task, and result is the line the Tasks page keeps to show how it ended. A task that has ended, or one that isn't this module's, is 404 with WM4001, so a module can't learn another's tasks. Success is 204.",
+        "description": "Only the fields given change. state done, failed or cancelled ends the task, and result is the line the Tasks page keeps to show how it ended. A task that has ended, or one that isn't this module's, is 404 with WM4001, so a module can't learn another's tasks. A diagnose task (extends.diagnose) the host made is the module's to patch with the capability diagnose; it ends with {state: done, report}, or cancelled after task.cancelled. One that has had no patch for 60 seconds is failed by the host with WM4060, and a later patch of it is 409 with WM4060. Success is 204.",
         "x-witty-since": "7.0",
         "tags": [
           "jobs"
         ],
-        "x-witty-capability": "tasks",
+        "x-witty-capability": "tasks|diagnose",
         "parameters": [
           {
             "name": "id",
@@ -2535,6 +2668,240 @@
         "responses": {
           "204": {
             "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/v1/items/{id}/beside/{name}": {
+      "put": {
+        "operationId": "writeBeside",
+        "summary": "Write a small file beside an item, under a name the module's beside list allows.",
+        "description": "The body is the file, at most 8 MiB (more is 413). The item's folder is where the file lies. The name must match a pattern of the module's beside list (an exact name, or *. and an extension, matched without regard to ASCII case), else 403 with WM2010; it must be a plain file name, else 400 with WM4034. A module creates a file, and overwrites or deletes only a file it wrote itself: another file of that name, the user's own, is 409 with WM4035 and stays as it is. The host records which files a module wrote.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "media"
+        ],
+        "x-witty-capability": "files.writeBeside",
+        "x-witty-max-body": 8388608,
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "description": "The file's name: a plain name (not empty, not . or .., no / or \\, at most 255 bytes, no : and no control character) that matches one of the patterns in the permission's beside. Any other name is refused with 400 and WM4034, or 403 and WM2010."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "contentMediaType": "application/octet-stream"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Written."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "get": {
+        "operationId": "readBeside",
+        "summary": "Read a file the module wrote beside an item.",
+        "description": "Only a file this module wrote with writeBeside can be read: any other file, one that isn't there and a name that matches no pattern are all 404 with WM4001, so the answer tells a module nothing about what else is in the folder. A name that isn't a plain file name is 400 with WM4034.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "media"
+        ],
+        "x-witty-capability": "files.writeBeside",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "description": "The file's name: a plain name (not empty, not . or .., no / or \\, at most 255 bytes, no : and no control character) that matches one of the patterns in the permission's beside. Any other name is refused with 400 and WM4034, or 403 and WM2010."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The bytes.",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "contentMediaType": "application/octet-stream"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteBeside",
+        "summary": "Delete a file the module wrote beside an item.",
+        "description": "Only a file this module wrote: another file of that name is 409 with WM4035 and stays; a name with no file is 404 with WM4001. The item's folder is where the file lies. The name must match a pattern of the module's beside list (an exact name, or *. and an extension, matched without regard to ASCII case), else 403 with WM2010; it must be a plain file name, else 400 with WM4034.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "media"
+        ],
+        "x-witty-capability": "files.writeBeside",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "description": "The file's name: a plain name (not empty, not . or .., no / or \\, at most 255 bytes, no : and no control character) that matches one of the patterns in the permission's beside. Any other name is refused with 400 and WM4034, or 403 and WM2010."
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/v1/items/{id}/location": {
+      "get": {
+        "operationId": "getItemLocation",
+        "summary": "The absolute path of an item's file or folder, for a helper process that opens it directly.",
+        "description": "For a process of the module that says helper: true and holds the capability media.read.direct. Any other call is refused with 403 and WM2003. The path is the item's file, or its folder when the item is a disc or a set of files; the sandbox gives that process read-only access to the library folders, so a native library can open the path. An unknown item is 404 with WM4001.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "media"
+        ],
+        "x-witty-capability": "media.read.direct",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The path.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemLocation"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/v1/system/encoders": {
+      "get": {
+        "operationId": "getEncoders",
+        "summary": "The video encoders the host's FFmpeg can really open.",
+        "description": "Probed once by the host: an encoder that is built in but whose hardware isn't there is left out. A module chooses among them, or asks transcode for a profile and lets the host choose.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "system"
+        ],
+        "x-witty-capability": "transcode",
+        "responses": {
+          "200": {
+            "description": "The encoders, best first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EncoderList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/v1/uploads/{id}": {
+      "get": {
+        "operationId": "readUpload",
+        "summary": "Read a file a person uploaded for one of this module's page commands. Supports Range.",
+        "description": "An app uploads a file to the server for an action of a module's page (POST /api/v2/uploads?action=<screen>/<name>, at most the action's maxMb, which the server enforces as it takes the file in), and the server runs the module's command with params.upload set to the upload's id. Holding that id from its own command is the grant, so this needs no capability. Only the module whose command received the id may read it: for any other module, and for an id that is unknown or has expired, the answer is 404 with WM4001, so a module can't learn what others were sent. It can be read until 10 minutes after the command answered, and never more than 1 hour after the upload; then the host deletes it. The body is streamed, with Content-Type (what the app said the file is), Content-Length and Accept-Ranges: bytes. A Range of bytes=a-b, bytes=a- or bytes=-n is answered with 206 and Content-Range, and one that can't be satisfied with 416. The header witty-upload-name carries the file's original name, sanitised: no folders, no control characters, at most 255 characters, percent-encoded as UTF-8 where it isn't plain ASCII.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "media"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file, streamed, with witty-upload-name.",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "contentMediaType": "application/octet-stream"
+                }
+              }
+            }
           },
           "default": {
             "$ref": "#/components/responses/Problem"
@@ -2735,6 +3102,75 @@
                     "properties": {
                       "data": {
                         "$ref": "#/components/schemas/ItemChange"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Handled."
+          }
+        }
+      }
+    },
+    "library.items.changed": {
+      "post": {
+        "operationId": "on_library_items_changed",
+        "summary": "Items of one kind in a library were added, changed or removed, gathered into one event: at most one each 5 seconds for a library and kind, with at most 500 ids in each list (more come in the next). Subscribe to this one in place of library.item.added, changed and removed unless each item matters at once: a scan of a large library sends those thousands of times.",
+        "x-witty-since": "7.0",
+        "x-witty-event": "library.items.changed",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Event"
+                  },
+                  {
+                    "properties": {
+                      "data": {
+                        "$ref": "#/components/schemas/ItemsChange"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Handled."
+          }
+        }
+      }
+    },
+    "item.reaction.changed": {
+      "post": {
+        "operationId": "on_item_reaction_changed",
+        "summary": "A person liked, disliked or cleared an item (putItemReaction, or an app). Needs the capability reactions.read to subscribe.",
+        "x-witty-since": "7.0",
+        "x-witty-event": "item.reaction.changed",
+        "x-witty-capability": "reactions.read",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Event"
+                  },
+                  {
+                    "properties": {
+                      "data": {
+                        "$ref": "#/components/schemas/ItemReactionChanged"
                       }
                     }
                   }
@@ -3059,10 +3495,10 @@
     "task.cancelled": {
       "post": {
         "operationId": "on_task_cancelled",
-        "summary": "An administrator cancelled a task of this module from the Tasks page. The module stops the work, and must still end the task with patchTask (done or failed). Needs the capability tasks to subscribe.",
+        "summary": "An administrator cancelled a task of this module from the Tasks page, or a diagnose the host made. The module stops the work, and must still end the task with patchTask: state cancelled (or done or failed), within 10 seconds for a diagnose. Needs the capability tasks or diagnose to subscribe.",
         "x-witty-since": "7.0",
         "x-witty-event": "task.cancelled",
-        "x-witty-capability": "tasks",
+        "x-witty-capability": "tasks|diagnose",
         "requestBody": {
           "required": true,
           "content": {
@@ -3202,12 +3638,6 @@
             }
           },
           "programs": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "libraries": {
             "type": "array",
             "items": {
               "type": "string"
@@ -3394,6 +3824,13 @@
           "playRoute": {
             "type": "string",
             "description": "The route the item plays with, when a module set one (setPlayRoute). The server adds t=<resume seconds>."
+          },
+          "reaction": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": -1,
+            "maximum": 1,
+            "description": "The reaction of the person the call acts for: 1 liked, -1 disliked, 0 none. Only there with the capability reactions.read and a person on the call."
           }
         },
         "additionalProperties": false,
@@ -3447,6 +3884,11 @@
           },
           "mime": {
             "type": "string"
+          },
+          "modified": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the file was last changed, as its disk says. With size it tells whether the file is still the one a module looked at."
           }
         },
         "additionalProperties": false,
@@ -3584,6 +4026,15 @@
             "type": "number",
             "description": "Seconds into the input."
           },
+          "length": {
+            "type": "number",
+            "description": "How many seconds to play from start (or from 0), more than 0: the stream stops there. With item, input or media. The host ends the playlist at the cut with #EXT-X-ENDLIST, so a player sees the end there. Not with live, playout, stream, feature, route or still."
+          },
+          "copyVideo": {
+            "type": "boolean",
+            "default": false,
+            "description": "Copy the video stream as it is and make only the audio and container anew, when the client can play the source's video codec; the host falls back to a full transcode when it can't (or the stream needs burned-in subtitles, deinterlacing, a smaller maxHeight or an angle cut that can't be copied)."
+          },
           "playout": {
             "type": "array",
             "items": {
@@ -3654,8 +4105,8 @@
           "title": {
             "type": "integer",
             "format": "int64",
-            "description": "The title of a disc item to play: its index in the item's detail, disc.titles. With item; 400 when the item has no disc detail or no such title.",
-            "minimum": 1
+            "description": "The title of a disc item to play: the id of one of disc.titles in the item's detail, the module's stable title id (DVD title number, Blu-ray playlist number; 0 = main), never a position in the list. With item; 400 when the item has no disc detail or no title with that id.",
+            "minimum": 0
           }
         },
         "additionalProperties": false,
@@ -3697,11 +4148,26 @@
               "description": "Any JSON value."
             },
             "description": "What the person the call acts for has set, with the defaults of person-scoped properties filled in. Only there when the call carries a person."
+          },
+          "set": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The keys an administrator really set: not the ones whose value is only the default."
+          },
+          "personSet": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The keys the person the call acts for really set themselves: not the ones whose value is only the default. Only there when the call carries a person."
           }
         },
         "additionalProperties": false,
         "required": [
-          "values"
+          "values",
+          "set"
         ],
         "description": "The module's settings: what an admin set, validated against the module's settings schema. Person-scoped properties have their defaults in values too, so a call without a person still reads something."
       },
@@ -3865,8 +4331,9 @@
         "type": "object",
         "properties": {
           "id": {
-            "type": "integer",
-            "format": "int64"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           },
           "name": {
             "type": "string"
@@ -3979,13 +4446,15 @@
         "type": "object",
         "properties": {
           "name": {
-            "type": "string"
+            "type": "string",
+            "description": "The name the manifest's programs lists it by, without tool:."
           },
           "version": {
             "type": "string"
           },
           "path": {
-            "type": "string"
+            "type": "string",
+            "description": "The program's absolute path, to start it by."
           }
         },
         "additionalProperties": false,
@@ -4007,19 +4476,6 @@
         "additionalProperties": false,
         "required": [
           "tools"
-        ]
-      },
-      "FoundLibrary": {
-        "type": "object",
-        "properties": {
-          "path": {
-            "description": "The absolute path of the installed runtime file.",
-            "type": "string"
-          }
-        },
-        "additionalProperties": false,
-        "required": [
-          "path"
         ]
       },
       "ScanFinished": {
@@ -4073,8 +4529,9 @@
         "type": "object",
         "properties": {
           "user": {
-            "type": "integer",
-            "format": "int64"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "additionalProperties": false,
@@ -4089,8 +4546,9 @@
             "type": "string"
           },
           "user": {
-            "type": "integer",
-            "format": "int64"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           },
           "position": {
             "type": "number"
@@ -4771,8 +5229,9 @@
             "type": "string"
           },
           "userId": {
-            "type": "integer",
-            "format": "int64"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           },
           "user": {
             "type": "string"
@@ -4843,8 +5302,9 @@
             "type": "string"
           },
           "userId": {
-            "type": "integer",
-            "format": "int64"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           },
           "user": {
             "type": "string"
@@ -5410,8 +5870,9 @@
         "type": "object",
         "properties": {
           "userId": {
-            "type": "integer",
-            "format": "int64"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           },
           "user": {
             "type": "string"
@@ -5593,7 +6054,7 @@
           "mainTitle": {
             "type": "integer",
             "format": "int64",
-            "description": "The number of the title that is the film."
+            "description": "The id of the title that is the film (disc.titles[].id)."
           },
           "chapters": {
             "type": "integer",
@@ -5617,15 +6078,15 @@
           "format",
           "encrypted"
         ],
-        "description": "What a disc item is."
+        "description": "What a disc item is. The server fills it from the titles answer of the module providing the disc.playback feature: each title's n is its id here, and main is the main title. Modules don't report it at scan time."
       },
       "DiscTitle": {
         "type": "object",
         "properties": {
-          "index": {
+          "id": {
             "type": "integer",
             "format": "int64",
-            "description": "The title's number on the disc."
+            "description": "The module's stable title id (DVD title number, Blu-ray playlist number; 0 = main); never a position. The ids needn't be 0 to n in order. TranscodeRequest.title and PlayoutEntry.title name a title by it."
           },
           "duration": {
             "type": "number",
@@ -5634,7 +6095,7 @@
         },
         "additionalProperties": false,
         "required": [
-          "index",
+          "id",
           "duration"
         ],
         "description": "One title of a disc."
@@ -5815,9 +6276,10 @@
         "type": "object",
         "properties": {
           "person": {
-            "type": "integer",
-            "format": "int64",
-            "description": "The person's id."
+            "type": "string",
+            "description": "The person's id.",
+            "minLength": 1,
+            "maxLength": 128
           },
           "done": {
             "type": "boolean",
@@ -5870,8 +6332,8 @@
           "title": {
             "type": "integer",
             "format": "int64",
-            "description": "The title of a disc item to play, as in the transcode request's title.",
-            "minimum": 1
+            "description": "The title of a disc item to play: the id of one of disc.titles in the item's detail, the module's stable title id (DVD title number, Blu-ray playlist number; 0 = main), never a position in the list, as in the transcode request's title. 400 when the item has no title with that id.",
+            "minimum": 0
           }
         },
         "additionalProperties": false,
@@ -6080,9 +6542,10 @@
             "maximum": 21600
           },
           "person": {
-            "type": "integer",
-            "format": "int64",
-            "description": "The person the module's route then acts for. Only the person the call itself acts for, when it acts for one."
+            "type": "string",
+            "description": "The person the module's route then acts for. Only the person the call itself acts for, when it acts for one.",
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "additionalProperties": false,
@@ -6115,9 +6578,10 @@
         "type": "object",
         "properties": {
           "person": {
-            "type": "integer",
-            "format": "int64",
-            "description": "The person's id."
+            "type": "string",
+            "description": "The person's id.",
+            "minLength": 1,
+            "maxLength": 128
           },
           "items": {
             "type": "array",
@@ -6164,6 +6628,10 @@
             "type": "string",
             "description": "The library's kind, such as movies or commercials: any kind a module or the server declares.",
             "pattern": "^[a-z][a-z0-9-]{0,31}$"
+          },
+          "folder": {
+            "type": "boolean",
+            "description": "Give the library a folder, in the server's library storage, for putLibraryFile to write into. An administrator may move it. Without it the library has none, and no file can be written into it."
           }
         },
         "additionalProperties": false,
@@ -6219,6 +6687,10 @@
               "description": "Any JSON value."
             },
             "description": "Module-specific fields, namespaced <module>.<name>."
+          },
+          "rating": {
+            "$ref": "#/components/schemas/RatingValue",
+            "description": "The item's rating, such as {system: us-tv, value: TV-14}: the same value ratingsAllowed takes, so apps hold the item to each person's age limit."
           }
         },
         "additionalProperties": false,
@@ -6262,6 +6734,20 @@
         },
         "description": "Each entry's path, with its id."
       },
+      "LibraryFileWritten": {
+        "type": "object",
+        "properties": {
+          "item": {
+            "$ref": "#/components/schemas/Item"
+          },
+          "pending": {
+            "type": "boolean",
+            "description": "True when the scan hasn't finished: the item comes with the event library.item.added."
+          }
+        },
+        "additionalProperties": false,
+        "description": "What putLibraryFile made: the item when the scan was quick (201), or pending (202)."
+      },
       "PlayStart": {
         "type": "object",
         "properties": {
@@ -6282,9 +6768,10 @@
             "maxLength": 200
           },
           "person": {
-            "type": "integer",
-            "format": "int64",
-            "description": "Who plays."
+            "type": "string",
+            "description": "Who plays.",
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "additionalProperties": false,
@@ -6364,9 +6851,10 @@
             "maxLength": 2048
           },
           "person": {
-            "type": "integer",
-            "format": "int64",
-            "description": "Who did it, when it isn't the person the call acts for."
+            "type": "string",
+            "description": "Who did it, when it isn't the person the call acts for.",
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "additionalProperties": false,
@@ -6392,8 +6880,9 @@
             "type": "string"
           },
           "person": {
-            "type": "integer",
-            "format": "int64"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "additionalProperties": false,
@@ -6580,9 +7069,10 @@
         "type": "object",
         "properties": {
           "person": {
-            "type": "integer",
-            "format": "int64",
-            "description": "The person's id."
+            "type": "string",
+            "description": "The person's id.",
+            "minLength": 1,
+            "maxLength": 128
           },
           "position": {
             "type": "number",
@@ -6765,9 +7255,10 @@
         "type": "object",
         "properties": {
           "person": {
-            "type": "integer",
-            "format": "int64",
-            "description": "The person's id."
+            "type": "string",
+            "description": "The person's id.",
+            "minLength": 1,
+            "maxLength": 128
           },
           "ratings": {
             "type": "array",
@@ -6986,14 +7477,19 @@
             "enum": [
               "running",
               "done",
-              "failed"
+              "failed",
+              "cancelled"
             ],
-            "description": "done or failed ends the task, and it can't be changed afterwards."
+            "description": "done, failed or cancelled ends the task, and it can't be changed afterwards. cancelled is the answer to task.cancelled: the module stopped the work an administrator cancelled."
           },
           "result": {
             "type": "string",
             "maxLength": 200,
             "description": "How it ended, in a line, for the Tasks page."
+          },
+          "report": {
+            "$ref": "#/components/schemas/DiagnoseReport",
+            "description": "What a diagnose found (extends.diagnose), given with state done on the task the host made for it. Only for such a task: on any other it is 400 with WM3002."
           }
         },
         "additionalProperties": false,
@@ -7011,6 +7507,229 @@
         "additionalProperties": false,
         "required": [
           "id"
+        ]
+      },
+      "ItemLocation": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "An absolute path on the server's computer, with the system's own separators.",
+            "maxLength": 4096
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "path"
+        ],
+        "description": "Where an item's file or folder is."
+      },
+      "Encoder": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The encoder's name in FFmpeg, such as h264_nvenc or libx264.",
+            "maxLength": 64
+          },
+          "codec": {
+            "type": "string",
+            "description": "The codec it makes, such as h264, hevc or av1.",
+            "maxLength": 32
+          },
+          "api": {
+            "enum": [
+              "nvenc",
+              "qsv",
+              "vaapi",
+              "videotoolbox",
+              "amf",
+              "v4l2m2m",
+              "software"
+            ],
+            "description": "What does the work: a hardware interface, or software on the processor."
+          },
+          "hardware": {
+            "type": "boolean",
+            "description": "Whether a hardware encoder does the work: false only for software."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "codec",
+          "api",
+          "hardware"
+        ],
+        "description": "A video encoder the host can open."
+      },
+      "EncoderList": {
+        "type": "object",
+        "properties": {
+          "encoders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Encoder"
+            },
+            "maxItems": 64
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "encoders"
+        ],
+        "description": "The encoders of getEncoders."
+      },
+      "DiagnoseReport": {
+        "type": "object",
+        "properties": {
+          "summary": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "What was found, in a line."
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiagnoseCheck"
+            },
+            "maxItems": 500,
+            "description": "Each thing looked at, in the order to show them. At most 500."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "summary",
+          "checks"
+        ],
+        "description": "What a diagnose of a folder or file found, for an administrator: a line, and each check with how it went."
+      },
+      "DiagnoseCheck": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9.-]{0,63}$",
+            "description": "The check's id, the same for the same check on every run."
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "description": "What was looked at."
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "info",
+              "warn",
+              "fail"
+            ],
+            "description": "How it went."
+          },
+          "detail": {
+            "type": "string",
+            "maxLength": 1000,
+            "description": "More about it: what is wrong and what to do."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "title",
+          "status"
+        ],
+        "description": "One check of a diagnose."
+      },
+      "ItemReaction": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": -1,
+            "maximum": 1,
+            "description": "1 likes the item, -1 dislikes it, 0 takes the reaction away."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "value"
+        ],
+        "description": "The reaction of the person the call acts for to an item."
+      },
+      "ItemReactionChanged": {
+        "type": "object",
+        "properties": {
+          "item": {
+            "type": "string",
+            "description": "The item's id."
+          },
+          "person": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "The person's id."
+          },
+          "value": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": -1,
+            "maximum": 1,
+            "description": "The reaction now: 1, -1 or 0 (none)."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "item",
+          "person",
+          "value"
+        ],
+        "description": "A person's reaction to an item changed."
+      },
+      "ItemsChange": {
+        "type": "object",
+        "properties": {
+          "library": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "description": "The kind of all these items."
+          },
+          "added": {
+            "type": "array",
+            "maxItems": 500,
+            "items": {
+              "type": "string"
+            },
+            "description": "The ids of the items that are new."
+          },
+          "changed": {
+            "type": "array",
+            "maxItems": 500,
+            "items": {
+              "type": "string"
+            },
+            "description": "The ids of the items that changed, and aren't new."
+          },
+          "removed": {
+            "type": "array",
+            "maxItems": 500,
+            "items": {
+              "type": "string"
+            },
+            "description": "The ids of the items that went."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "library",
+          "kind",
+          "added",
+          "changed",
+          "removed"
         ]
       }
     },

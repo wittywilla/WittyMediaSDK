@@ -81,6 +81,11 @@ pub struct Capability {
     pub summary: String,
     /// The API minor it came in.
     pub since: String,
+    /// It is never granted with the rest: an administrator turns it on by itself, and a module
+    /// asks for it as optional.
+    pub opt_in: bool,
+    /// What consent says besides the summary, such as a warning.
+    pub consent: String,
 }
 
 /// How much a capability could do in the wrong hands.
@@ -109,6 +114,8 @@ pub fn capabilities() -> &'static [Capability] {
                 },
                 summary: text(c, "summary"),
                 since: text(c, "since"),
+                opt_in: c["optIn"] == true,
+                consent: text(c, "consent"),
             })
             .collect()
     });
@@ -245,15 +252,6 @@ pub fn storage_fits(kept: &std::collections::BTreeMap<String, Value>, key: &str,
 /// The most JSON, written out, that the `params` of the `hello` result may be.
 pub const MAX_VIEW_PARAMS: usize = 16 * 1024;
 
-/// The most ink (an annotation's `data`), in bytes, that a reader may keep in one annotation.
-pub const MAX_ANNOTATION_DATA: usize = 256 * 1024;
-
-/// How many annotations a person may have in one book.
-pub const MAX_ANNOTATIONS: usize = 10_000;
-
-/// The most JSON, written out, of the reader settings a person keeps.
-pub const MAX_READER_SETTINGS: usize = 16 * 1024;
-
 /// The longest message of `reader.report`, in characters.
 pub const MAX_REPORT_MESSAGE: usize = 200;
 
@@ -304,11 +302,7 @@ pub fn check_reader_result(method: &str, result: &Value) -> Vec<Mismatch> {
         "reader.page" | "reader.chapter" => "imageResult",
         "reader.file" => "readerFileResult",
         "reader.search" => "readerSearchResult",
-        "reader.annotations.list" => "readerAnnotationsResult",
-        "reader.annotations.add" => "readerAnnotationResult",
-        "reader.define" => "readerDefineResult",
-        "reader.settings.get" => "readerSettingsResult",
-        "reader.annotations.update" | "reader.annotations.remove" | "reader.progress" | "reader.settings.save" | "reader.report" => {
+        "reader.progress" | "reader.report" => {
             return if result.as_object().is_some_and(serde_json::Map::is_empty) {
                 vec![]
             } else {
@@ -321,22 +315,8 @@ pub fn check_reader_result(method: &str, result: &Value) -> Vec<Mismatch> {
 }
 
 /// Every call of the view bridge that is only for a reader view.
-pub const READER_METHODS: [&str; 14] = [
-    "reader.info",
-    "reader.page",
-    "reader.file",
-    "reader.chapter",
-    "reader.search",
-    "reader.annotations.list",
-    "reader.annotations.add",
-    "reader.annotations.update",
-    "reader.annotations.remove",
-    "reader.progress",
-    "reader.define",
-    "reader.settings.get",
-    "reader.settings.save",
-    "reader.report",
-];
+pub const READER_METHODS: [&str; 7] =
+    ["reader.info", "reader.page", "reader.file", "reader.chapter", "reader.search", "reader.progress", "reader.report"];
 
 /// Checks a document against one of the bridge's definitions.
 fn ref_to(def: &str, doc: &Value) -> Vec<Mismatch> {
@@ -460,6 +440,11 @@ mod tests {
             json!({"data":{"format":2,"migrations":"main"}}),
             json!({"uses":[{"name":"disc.analysis","range":"^1.0.0"}]}),
             json!({"build":{"main":{"kind":"rust","main":"hello"}}}),
+            // The ways a module is delivered: a program that stays or starts when asked, a helper, a
+            // view an app loads and screens files.
+            json!({"processes":{"main":{"run":"always","limits":{"memory":"8MB","cpu":0.1}},
+                "once":{"run":"on-demand","limits":{"memory":"8MB","cpu":0.1}},"nat":{"helper":true,"limits":{"memory":"8MB","cpu":0.1}}}}),
+            json!({"views":{"home":{"root":"web","fallback":false}},"ui":{"documents":["screens.json"]}}),
         ] {
             assert_eq!(check_manifest(&manifest(more.clone())), [], "{more}");
         }
@@ -642,11 +627,16 @@ mod tests {
             json!({"jsonrpc":"2.0","id":3,"method":"image","params":{"item":"1"}}),
             json!({"jsonrpc":"2.0","id":3,"method":"image","params":{"item":"1","kind":"thumbnail","width":4096}}),
             json!({"jsonrpc":"2.0","id":3,"method":"image","params":{"item":"1","kind":"motion"}}),
+            json!({"jsonrpc":"2.0","id":3,"method":"images","params":{"items":["1","2"],"kind":"thumbnail","width":300}}),
             json!({"jsonrpc":"2.0","id":4,"method":"close"}),
             json!({"jsonrpc":"2.0","id":6,"method":"socket","params":{"operationId":"live"}}),
             json!({"jsonrpc":"2.0","id":6,"method":"media","params":{"operationId":"clip"}}),
             json!({"jsonrpc":"2.0","id":6,"method":"media","params":{"operationId":"clip","path":{"id":4},"query":{"t":3,"hd":true,"q":"x"}}}),
             json!({"jsonrpc":"2.0","id":6,"method":"socket","params":{"operationId":"room","path":{"id":4},"query":{"since":"x","n":3,"all":true}}}),
+            json!({"jsonrpc":"2.0","id":8,"method":"copy","params":{"text":"hello"}}),
+            json!({"jsonrpc":"2.0","id":8,"method":"copy","params":{"text":"x".repeat(1 << 20)}}),
+            json!({"jsonrpc":"2.0","id":9,"method":"open","params":{"url":"https://example.com/a?b=1"}}),
+            json!({"jsonrpc":"2.0","id":9,"method":"open","params":{"url":"mailto:someone@example.com"}}),
             json!({"jsonrpc":"2.0","id":5,"method":"save","params":{"name":"stats-cpu.csv","type":"text/csv; charset=utf-8","data":"a,b\n1,2\n"}}),
             json!({"jsonrpc":"2.0","id":5,"method":"save","params":{"name":"x.json","type":"application/json","data":"x".repeat(MAX_SAVE - 2)}}),
             json!({"jsonrpc":"2.0","id":4,"method":"close","params":{}}),
@@ -664,6 +654,9 @@ mod tests {
             json!({"jsonrpc":"2.0","id":2,"result":1,"error":{"code":1,"message":"both"}}),
             json!({"jsonrpc":"2.0","id":3,"method":"image"}),
             json!({"jsonrpc":"2.0","id":3,"method":"image","params":{}}),
+            json!({"jsonrpc":"2.0","id":3,"method":"images","params":{"items":[]}}),
+            json!({"jsonrpc":"2.0","id":3,"method":"images","params":{"items":["1","1"]}}),
+            json!({"jsonrpc":"2.0","id":3,"method":"images","params":{"items":["1"],"kind":"motion"}}),
             json!({"jsonrpc":"2.0","id":3,"method":"image","params":{"item":"a","kind":"primary"}}),
             json!({"jsonrpc":"2.0","id":3,"method":"image","params":{"item":"a","kind":"video"}}),
             json!({"jsonrpc":"2.0","id":3,"method":"image","params":{"item":"a","width":4097}}),
@@ -679,6 +672,19 @@ mod tests {
             json!({"jsonrpc":"2.0","id":6,"method":"socket","params":{"operationId":"../x"}}),
             json!({"jsonrpc":"2.0","id":6,"method":"socket","params":{"operationId":"a","url":"ws://example.com"}}),
             json!({"jsonrpc":"2.0","id":6,"method":"socket","params":{"operationId":"a","path":{"id":[1]}}}),
+            json!({"jsonrpc":"2.0","id":8,"method":"copy"}),
+            json!({"jsonrpc":"2.0","id":8,"method":"copy","params":{}}),
+            json!({"jsonrpc":"2.0","id":8,"method":"copy","params":{"text":1}}),
+            json!({"jsonrpc":"2.0","id":8,"method":"copy","params":{"text":"x".repeat((1 << 20) + 1)}}),
+            json!({"jsonrpc":"2.0","id":8,"method":"copy","params":{"text":"a","html":"b"}}),
+            json!({"jsonrpc":"2.0","id":9,"method":"open"}),
+            json!({"jsonrpc":"2.0","id":9,"method":"open","params":{}}),
+            json!({"jsonrpc":"2.0","id":9,"method":"open","params":{"url":"javascript:alert(1)"}}),
+            json!({"jsonrpc":"2.0","id":9,"method":"open","params":{"url":"ftp://example.com/a"}}),
+            json!({"jsonrpc":"2.0","id":9,"method":"open","params":{"url":"/relative"}}),
+            json!({"jsonrpc":"2.0","id":9,"method":"open","params":{"url":"https://example.com/a b"}}),
+            json!({"jsonrpc":"2.0","id":9,"method":"open","params":{"url":format!("https://example.com/{}", "a".repeat(2048))}}),
+            json!({"jsonrpc":"2.0","id":9,"method":"open","params":{"url":"https://example.com","target":"_self"}}),
             json!({"jsonrpc":"2.0","id":5,"method":"save"}),
             json!({"jsonrpc":"2.0","id":5,"method":"save","params":{"name":"a.csv","type":"text/csv"}}),
             json!({"jsonrpc":"2.0","id":5,"method":"save","params":{"name":"../a.csv","type":"text/csv","data":""}}),
@@ -892,7 +898,6 @@ mod tests {
             }
             m
         };
-        let ann = json!({"kind":"highlight","chapter":2,"pos":0.4,"quote":"a made-up line","prefix":"before ","suffix":" after","color":"#ffd54f","note":"mine"});
         for (method, params) in [
             ("reader.info", Value::Null),
             ("reader.info", json!({})),
@@ -901,18 +906,7 @@ mod tests {
             ("reader.file", Value::Null),
             ("reader.chapter", json!({"path":"OEBPS/one.xhtml"})),
             ("reader.search", json!({"q":"lantern"})),
-            ("reader.annotations.list", Value::Null),
-            ("reader.annotations.add", json!({"annotation":{"kind":"bookmark"}})),
-            ("reader.annotations.add", json!({"annotation":ann})),
-            ("reader.annotations.add", json!({"annotation":{"kind":"ink","data":"x".repeat(MAX_ANNOTATION_DATA - 2)}})),
-            ("reader.annotations.update", json!({"id":3,"patch":{}})),
-            ("reader.annotations.update", json!({"id":3,"patch":{"note":"changed","color":"red"}})),
-            ("reader.annotations.remove", json!({"id":3})),
             ("reader.progress", json!({"position":2.5,"total":12})),
-            ("reader.define", json!({"word":"lantern"})),
-            ("reader.settings.get", Value::Null),
-            ("reader.settings.save", json!({"values":{}})),
-            ("reader.settings.save", json!({"values":{"font":"serif","size":18,"theme":{"bg":"#fff"}}})),
             ("reader.report", json!({"level":"warn","message":"a chapter could not be loaded"})),
             (
                 "reader.report",
@@ -926,8 +920,6 @@ mod tests {
             ("reader.thing", Value::Null),
             ("reader.info", json!({"item":"2"})),
             ("reader.file", json!({"item":"2"})),
-            ("reader.annotations.list", json!({"item":"2"})),
-            ("reader.settings.get", json!({"module":"other"})),
             ("reader.page", Value::Null),
             ("reader.page", json!({})),
             ("reader.page", json!({"n":-1})),
@@ -940,30 +932,9 @@ mod tests {
             ("reader.search", json!({})),
             ("reader.search", json!({"q":""})),
             ("reader.search", json!({"q":"x".repeat(201)})),
-            ("reader.annotations.add", json!({})),
-            ("reader.annotations.add", json!({"annotation":{}})),
-            ("reader.annotations.add", json!({"annotation":{"kind":"note"}})),
-            ("reader.annotations.add", json!({"annotation":{"kind":"ink","data":"x".repeat(MAX_ANNOTATION_DATA + 1)}})),
-            ("reader.annotations.add", json!({"annotation":{"kind":"highlight","id":4}})),
-            ("reader.annotations.add", json!({"annotation":{"kind":"highlight","created":4}})),
-            ("reader.annotations.add", json!({"annotation":{"kind":"highlight","note":"x".repeat(20001)}})),
-            ("reader.annotations.add", json!({"annotation":{"kind":"highlight","chapter":-1}})),
-            ("reader.annotations.update", json!({"id":3})),
-            ("reader.annotations.update", json!({"patch":{}})),
-            ("reader.annotations.update", json!({"id":0,"patch":{}})),
-            ("reader.annotations.update", json!({"id":3,"patch":{"id":4}})),
-            ("reader.annotations.update", json!({"id":3,"patch":{"kind":"ink"}})),
-            ("reader.annotations.update", json!({"id":3,"patch":{"data":"x".repeat(MAX_ANNOTATION_DATA + 1)}})),
-            ("reader.annotations.remove", json!({})),
-            ("reader.annotations.remove", json!({"id":"3"})),
             ("reader.progress", json!({"position":2})),
             ("reader.progress", json!({"position":-1,"total":3})),
             ("reader.progress", json!({"position":"2","total":3})),
-            ("reader.define", json!({"word":""})),
-            ("reader.define", json!({"word":"x".repeat(101)})),
-            ("reader.settings.save", json!({})),
-            ("reader.settings.save", json!({"values":[1]})),
-            ("reader.settings.save", json!({"values":{"x":"y".repeat(MAX_READER_SETTINGS)}})),
             ("reader.report", json!({"level":"error"})),
             ("reader.report", json!({"level":"fatal","message":"no"})),
             ("reader.report", json!({"level":"error","message":""})),
@@ -1029,7 +1000,6 @@ mod tests {
     #[test]
     fn what_a_reader_call_answers_has_a_shape() {
         let url = json!({"url":"http://127.0.0.1:8080/api/reader/9/page/0?ticket=t"});
-        let ann = json!({"id":1,"kind":"highlight","chapter":0,"pos":0.5,"quote":"q","prefix":"p","suffix":"s","color":"c","note":"n","created":1});
         for (method, answer) in [
             ("reader.info", json!({"pages":5})),
             ("reader.info", json!({"spine":["a.xhtml"],"toc":[{"title":"One","href":"a.xhtml"}],"words":[10]})),
@@ -1037,18 +1007,7 @@ mod tests {
             ("reader.chapter", url.clone()),
             ("reader.file", json!({"url":"http://127.0.0.1:8080/api/reader/10/file?ticket=t","size":412})),
             ("reader.search", json!({"hits":[{"chapter":1,"snippet":"s","quote":"q","prefix":"p"}]})),
-            ("reader.annotations.list", json!({"annotations":[ann.clone()]})),
-            ("reader.annotations.add", json!({"annotation":ann})),
-            ("reader.annotations.update", json!({})),
-            ("reader.annotations.remove", json!({})),
             ("reader.progress", json!({})),
-            ("reader.define", json!({"definitions":[]})),
-            (
-                "reader.define",
-                json!({"definitions":[{"word":"w","phonetic":"/w/","meanings":[{"partOfSpeech":"noun","definitions":[{"definition":"d","example":"e"}]}]}]}),
-            ),
-            ("reader.settings.get", json!({"values":{}})),
-            ("reader.settings.save", json!({})),
             ("reader.report", json!({})),
         ] {
             assert_eq!(check_reader_result(method, &answer), [], "{method} {answer}");
@@ -1062,12 +1021,6 @@ mod tests {
                 "reader.search",
                 json!({"hits":(0..201).map(|_| json!({"chapter":0,"snippet":"","quote":"","prefix":""})).collect::<Vec<_>>()}),
             ),
-            ("reader.annotations.list", json!({"annotations":[{"id":1}]})),
-            ("reader.annotations.add", json!({"annotation":{"id":1,"kind":"x"}})),
-            ("reader.annotations.update", json!({"ok":true})),
-            ("reader.define", json!({"definitions":[{"meanings":[{"partOfSpeech":"noun"}]}]})),
-            ("reader.settings.get", json!({"values":[]})),
-            ("reader.settings.get", json!({"values":{"x":"y".repeat(MAX_READER_SETTINGS)}})),
             ("reader.thing", json!({})),
         ] {
             assert_ne!(check_reader_result(method, &answer), [], "{method} {answer:.100}");
@@ -1124,6 +1077,11 @@ mod tests {
             with(&|d| d["calls"][0]["examples"] = json!([{"request": {"text": "x"}, "problem": {"status": 404, "code": "WM4001"}}])),
             []
         );
+        // An example may run as one of witty test's three people, and no other.
+        for who in ["admin", "adult", "kid"] {
+            assert_eq!(with(&|d| d["calls"][0]["examples"][0]["as"] = json!(who)), [], "{who}");
+        }
+        assert!(with(&|d| d["calls"][0]["examples"][0]["as"] = json!("owner")).iter().any(|m| m.pointer == "/calls/0/examples/0/as"));
         for (what, at) in [
             (with(&|d| drop(d.as_object_mut().unwrap().remove("calls"))), ""),
             (with(&|d| d["name"] = json!("Echo")), "/name"),
@@ -1172,7 +1130,15 @@ mod tests {
             &["createLibrary", "renameLibrary", "deleteLibrary", "putLibraryItems", "deleteItem", "putItemPicture", "deleteItemPicture"],
             "library.write",
         );
+        needs(&["putLibraryFile", "deleteLibraryFile"], "library.files.write");
         needs(&["itemsAllowed"], "library.read");
+        needs(&["writeBeside", "readBeside", "deleteBeside"], "files.writeBeside");
+        needs(&["getItemLocation"], "media.read.direct");
+        needs(&["getEncoders"], "transcode");
+        needs(&["putItemReaction"], "reactions.write");
+        let hook = &parse(HOST_API)["webhooks"]["item.reaction.changed"]["post"];
+        assert_eq!(hook["x-witty-capability"], "reactions.read", "hearing a reaction needs reactions.read");
+        assert_eq!(hook["x-witty-event"], "item.reaction.changed");
         needs(&["endTranscode"], "transcode");
         needs(&["startSession", "changeSession", "endSession"], "sessions");
         needs(&["addAudit", "listAudit"], "audit");
@@ -1190,6 +1156,33 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn a_person_has_a_string_id_an_age_ceiling_and_kinds_off() {
+        let api = parse(MODULE_API);
+        let person = &api["components"]["schemas"]["Person"];
+        assert_eq!(
+            (person["properties"]["id"]["type"].as_str(), person["properties"]["id"]["maxLength"].as_i64()),
+            (Some("string"), Some(128))
+        );
+        assert_eq!(person["properties"]["maxAge"]["type"], "integer");
+        assert_eq!(person["properties"]["kindsOff"]["items"]["enum"], json!(["game", "video", "music", "read"]));
+        let required: Vec<&str> = person["required"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
+        assert!(required.contains(&"kindsOff") && !required.contains(&"maxAge"), "{required:?}");
+        // No person id of the Host API is a number any more.
+        let host = parse(HOST_API);
+        for (name, schema) in host["components"]["schemas"].as_object().unwrap() {
+            for key in ["person", "user", "userId"] {
+                // (Settings.person is what the person set: an object.)
+                if let Some(p) = schema["properties"].get(key).filter(|p| p["type"] != "object") {
+                    assert_eq!(p["type"], "string", "{name}.{key}");
+                }
+            }
+        }
+        let set = &host["components"]["schemas"]["Settings"];
+        assert!(set["properties"]["set"].is_object() && set["properties"]["personSet"].is_object());
+        assert!(set["required"].as_array().unwrap().contains(&json!("set")));
     }
 
     #[test]

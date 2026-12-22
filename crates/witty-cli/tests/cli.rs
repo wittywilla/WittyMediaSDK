@@ -45,6 +45,16 @@ fn screens_are_checked_with_the_module() {
         assert_eq!((exit, v["diagnostics"][0]["code"].as_str()), (1, Some(code)), "{v}");
         assert!(v["diagnostics"][0]["line"].as_u64() > Some(1), "{v}");
     }
+    // A module of screens alone has nothing to answer a data source of its own.
+    let only = d.path().join("only");
+    json(d.path(), &["new", "only", "-t", "screens"]);
+    let at_only = only.join("screens.json");
+    let mut screens: Value = serde_json::from_str(&std::fs::read_to_string(&at_only).unwrap()).unwrap();
+    screens["sources"] = serde_json::json!([{"type": "onlyThings", "label": "Things", "description": "Some things of its own.",
+        "icon": "star", "yields": ["movie"], "cardStyle": "poster"}]);
+    std::fs::write(&at_only, screens.to_string()).unwrap();
+    let (exit, v) = json(&only, &["check"]);
+    assert_eq!((exit, v["diagnostics"][0]["code"].as_str()), (1, Some("WM1009")), "{v}");
     std::fs::write(&at, text).unwrap();
     assert_eq!(json(&m, &["screens", "lint", "screens.json", "--strict"]).0, 0);
     let (exit, svg, _) = witty(&m, &["screens", "draw", "screens.json", "--device", "tv"]);
@@ -294,7 +304,8 @@ fn check_can_ask_whether_a_server_is_in_the_range() {
     assert!(range.starts_with(">=0.10"), "{range}");
     assert_eq!(witty(&m, &["check", "--strict", "--server", "0.10.9-alpha"]).0, 0);
     let (code, v) = json(&m, &["check", "--server", "0.9.5-alpha"]);
-    let found = &v["diagnostics"][0];
+    // A new module also has the note that it is unfinished.
+    let found = v["diagnostics"].as_array().unwrap().iter().find(|d| d["severity"] == "error").unwrap();
     assert_eq!((code, found["code"].as_str(), found["pointer"].as_str()), (1, Some("WM6021"), Some("/server")), "{v}");
     // Without it nothing is asked, and a version that isn't one is a mistake in the command.
     assert_eq!(witty(&m, &["check"]).0, 0);
@@ -307,7 +318,7 @@ fn a_new_module_has_its_workflows_and_old_ones_can_be_given_them() {
     let (code, v) = json(d.path(), &["new", "fresh"]);
     assert_eq!(code, 0, "{v}");
     let files: Vec<&str> = v["files"].as_array().unwrap().iter().map(|f| f.as_str().unwrap()).collect();
-    for f in [".github/workflows/ci.yml", ".github/workflows/release.yml", ".gitignore"] {
+    for f in [".github/workflows/ci.yml", ".github/workflows/release.yml", ".github/workflows/withdraw.yml", ".gitignore"] {
         assert!(files.contains(&f), "{files:?}");
     }
     let m = d.path().join("fresh");
@@ -387,4 +398,105 @@ fn names(package: &Path) -> Vec<String> {
         .collect();
     all.sort();
     all
+}
+
+#[test]
+fn check_takes_several_module_folders() {
+    let d = tempfile::tempdir().unwrap();
+    for name in ["first", "second"] {
+        assert_eq!(witty(d.path(), &["new", name, "-t", "screens"]).0, 0);
+    }
+    assert_eq!(witty(d.path(), &["check", "first", "second"]).0, 0);
+    std::fs::write(d.path().join("second/witty.json"), "{}").unwrap();
+    let (code, _, text) = witty(d.path(), &["check", "first", "second"]);
+    assert_eq!(code, 1, "{text}");
+    assert!(text.contains("second/witty.json:1:1: error") && !text.contains("first/witty.json:1:1: error"), "{text}");
+}
+
+#[test]
+fn pack_puts_packages_where_asked_and_sign_takes_the_key_of_the_home_folder() {
+    let d = tempfile::tempdir().unwrap();
+    assert_eq!(witty(d.path(), &["new", "shelf", "-t", "screens"]).0, 0);
+    let (code, _, err) = witty(d.path(), &["-C", "shelf", "pack", "--all", "--out", "release"]);
+    assert_eq!(code, 0, "{err}");
+    let made: Vec<_> = std::fs::read_dir(d.path().join("release")).unwrap().map(|e| e.unwrap().path()).collect();
+    assert_eq!(made.len(), 1, "{made:?}");
+    assert!(made[0].to_string_lossy().ends_with("-any.wmod"));
+    let file = made[0].to_string_lossy().into_owned();
+    let home = d.path().join("home");
+    std::fs::create_dir_all(home.join(".witty")).unwrap();
+    let sign = || {
+        let o = Command::new(env!("CARGO_BIN_EXE_witty"))
+            .args(["sign", &file])
+            .current_dir(d.path())
+            .env_remove("WITTY_KEY")
+            .env("HOME", &home)
+            .env("USERPROFILE", &home)
+            .env("CI", "1")
+            .output()
+            .unwrap();
+        o.status.code().unwrap()
+    };
+    // A home with no key: said, and nothing is signed.
+    assert_eq!(sign(), 2);
+    assert_eq!(witty(d.path(), &["keygen", "home/.witty/release.key"]).0, 0);
+    assert_eq!(sign(), 0);
+    assert_eq!(witty(d.path(), &["verify", &file]).0, 0);
+}
+
+/// The names of the packages in a module's `dist/`.
+fn packages(module: &Path) -> Vec<String> {
+    let mut all: Vec<String> =
+        std::fs::read_dir(module.join("dist")).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
+    all.sort();
+    all
+}
+
+const HEAD: &str = r#""id":"shelf","name":"Shelf","version":"1.0.0","publisher":"someone","license":"MIT","status":"stable","api":"7","server":">=0.10.0-alpha""#;
+
+/// A view alone has no program, so one package is for every system.
+#[test]
+fn a_module_of_a_view_is_one_package_for_every_system() {
+    let d = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(d.path().join("web")).unwrap();
+    std::fs::write(d.path().join("web/index.html"), "<p>hi").unwrap();
+    std::fs::write(d.path().join("witty.json"), format!(r#"{{{HEAD},"views":{{"home":{{"root":"web","fallback":false}}}}}}"#)).unwrap();
+    let (code, _, err) = witty(d.path(), &["pack", "--all"]);
+    assert_eq!(code, 0, "{err}");
+    assert_eq!(packages(d.path()), ["shelf-1.0.0-any.wmod"]);
+}
+
+/// A program that something else than cargo builds is told what to build for and where to put it,
+/// and each system has its own package.
+#[cfg(unix)]
+#[test]
+fn a_command_build_makes_a_package_for_each_system_named() {
+    let d = tempfile::tempdir().unwrap();
+    let manifest = format!(
+        r#"{{{HEAD},"processes":{{"main":{{"limits":{{"memory":"8MB","cpu":0.1}}}}}},"build":{{"main":{{"kind":"command","command":["sh","-c","echo $WITTY_OS $WITTY_ARCH > \"$WITTY_OUT\""]}}}}}}"#
+    );
+    std::fs::write(d.path().join("witty.json"), manifest).unwrap();
+    let (code, _, err) = witty(d.path(), &["pack", "--platform", "linux-arm64,macos-x64,windows-x64"]);
+    assert_eq!(code, 0, "{err}");
+    assert_eq!(packages(d.path()), ["shelf-1.0.0-linux-arm64.wmod", "shelf-1.0.0-macos-x64.wmod", "shelf-1.0.0-windows-x64.wmod"]);
+}
+
+/// A helper that was built elsewhere has programs for some systems: `--all` leaves out the others,
+/// and naming one of them is refused.
+#[test]
+fn packing_every_system_leaves_out_those_with_no_program() {
+    let d = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(d.path().join("bundled/linux-x64")).unwrap();
+    std::fs::write(d.path().join("bundled/linux-x64/main"), b"\x7fELF program").unwrap();
+    std::fs::write(d.path().join("LICENCE.txt"), "Words.").unwrap();
+    let manifest = format!(
+        r#"{{{HEAD},"processes":{{"main":{{"helper":true,"limits":{{"memory":"8MB","cpu":0.1}}}}}},"bundled":[{{"name":"part","version":"1","license":"MIT",
+        "source":"https://example.org/part-1.tar.xz","text":"LICENCE.txt","files":{{"linux-x64":["bundled/linux-x64/main"]}}}}]}}"#
+    );
+    std::fs::write(d.path().join("witty.json"), manifest).unwrap();
+    assert_eq!(witty(d.path(), &["pack", "--platform", "windows-x64"]).0, 1);
+    let (code, _, err) = witty(d.path(), &["pack", "--all"]);
+    assert_eq!(code, 0, "{err}");
+    assert!(err.contains("Left out windows-x64"), "{err}");
+    assert_eq!(packages(d.path()), ["shelf-1.0.0-linux-x64.wmod"]);
 }

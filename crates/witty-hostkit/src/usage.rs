@@ -45,9 +45,126 @@ fn memory(_: u32) -> Option<(u64, u64)> {
 /// Measures a program and everything it started, looking only at those and never at the CPU and
 /// memory of the other processes of the computer.
 pub fn of(pid: u32) -> Usage {
-    let tree = tree(pid);
+    of_these(&tree(pid))
+}
+
+/// A run of a program that has limits of its own: the program and everything it started.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Run {
+    /// Which of the names it is.
+    pub program: usize,
+    /// Its process.
+    pub pid: u32,
+    /// All its processes, itself included.
+    pub members: Vec<u32>,
+}
+
+/// Splits a module's processes into its own and the runs of the named programs. `root` is the
+/// module's own process, and never one of them. A run inside another counts by itself.
+pub(crate) fn split(root: u32, members: &[u32], names: &[&str]) -> (Vec<u32>, Vec<Run>) {
+    if names.is_empty() {
+        return (members.to_vec(), Vec::new());
+    }
+    share(root, &who(members), names)
+}
+
+/// A process: its number, its parent's, and its program's name with no folder and no `.exe`.
+type Who = (u32, Option<u32>, String);
+
+fn share(root: u32, all: &[Who], names: &[&str]) -> (Vec<u32>, Vec<Run>) {
+    let program = |w: &Who| if w.0 == root { None } else { names.iter().position(|n| *n == w.2) };
+    let mut runs: Vec<Run> = all.iter().filter_map(|w| Some(Run { program: program(w)?, pid: w.0, members: Vec::new() })).collect();
+    let mut own = Vec::new();
+    for w in all {
+        // Up to the nearest program with limits. The count ends a walk round a reused number.
+        let (mut at, mut left) = (Some(w), all.len());
+        while let Some(x) = at.filter(|x| program(x).is_none() && left > 0) {
+            left -= 1;
+            at = x.1.filter(|p| *p != x.0).and_then(|p| all.iter().find(|y| y.0 == p));
+        }
+        match at.filter(|x| program(x).is_some()).and_then(|x| runs.iter_mut().find(|r| r.pid == x.0)) {
+            Some(r) => r.members.push(w.0),
+            None => own.push(w.0),
+        }
+    }
+    (own, runs)
+}
+
+/// The name of a program's file, with no folder and no `.exe`.
+fn stem(path: &std::path::Path) -> String {
+    // Linux says so of a file that was replaced while it runs.
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    let name = name.strip_suffix(" (deleted)").unwrap_or(&name);
+    name.strip_suffix(".exe").unwrap_or(name).to_owned()
+}
+
+#[cfg(target_os = "linux")]
+fn who(pids: &[u32]) -> Vec<Who> {
+    pids.iter()
+        .map(|p| {
+            let stat = std::fs::read_to_string(format!("/proc/{p}/stat")).unwrap_or_default();
+            // After the name, which may hold brackets: the state, then the parent.
+            let parent = stat.rsplit_once(')').and_then(|(_, r)| r.split_whitespace().nth(1)?.parse().ok());
+            (*p, parent, std::fs::read_link(format!("/proc/{p}/exe")).map(|e| stem(&e)).unwrap_or_default())
+        })
+        .collect()
+}
+
+#[cfg(any(target_os = "macos", windows))]
+fn who(pids: &[u32]) -> Vec<Who> {
+    use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
+    let ids: Vec<Pid> = pids.iter().map(|p| Pid::from_u32(*p)).collect();
+    let mut s = System::new();
+    let kind = ProcessRefreshKind::nothing().with_exe(UpdateKind::Always).without_tasks();
+    s.refresh_processes_specifics(ProcessesToUpdate::Some(&ids), true, kind);
+    pids.iter()
+        .zip(&ids)
+        .filter_map(|(p, id)| {
+            let q = s.process(*id)?;
+            // Windows lists each process with its file's whole name, also one that is ending, whose
+            // path can't be read any more. macOS cuts the name short.
+            let exe = q.exe().filter(|_| !cfg!(windows));
+            let name = exe.map_or_else(|| stem(q.name().as_ref()), stem);
+            Some((*p, q.parent().map(Pid::as_u32), name))
+        })
+        .collect()
+}
+
+/// Ends one process at once.
+#[cfg(unix)]
+pub(crate) fn end(pid: u32) {
+    if let Some(p) = i32::try_from(pid).ok().and_then(rustix::process::Pid::from_raw) {
+        let _ = rustix::process::kill_process(p, rustix::process::Signal::KILL);
+    }
+}
+
+/// Gives one process the lowest priority.
+#[cfg(unix)]
+pub(crate) fn lower(pid: u32) {
+    if let Some(p) = i32::try_from(pid).ok().and_then(rustix::process::Pid::from_raw) {
+        let _ = rustix::process::setpriority_process(Some(p), 19);
+    }
+}
+
+#[cfg(windows)]
+pub(crate) fn end(pid: u32) {
+    use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
+    let id = Pid::from_u32(pid);
+    let mut s = System::new();
+    s.refresh_processes_specifics(ProcessesToUpdate::Some(&[id]), true, ProcessRefreshKind::nothing());
+    if let Some(p) = s.process(id) {
+        p.kill();
+    }
+}
+
+#[cfg(windows)]
+pub(crate) fn lower(_: u32) {}
+
+/// Measures these processes together: a program and what it started, as the caller knows them
+/// (on Windows, the processes of its job).
+pub fn of_these(tree: &[u32]) -> Usage {
     let mut sum = Usage::default();
-    for (p, (cpu, held)) in tree.iter().zip(read(&tree)) {
+    for (p, (cpu, held)) in tree.iter().zip(read(tree)) {
         let Some((now, peak)) = memory(*p).or(held) else { continue };
         sum.memory += now;
         sum.peak += peak;
@@ -58,7 +175,7 @@ pub fn of(pid: u32) -> Usage {
 
 /// A program and everything it started, down to the last.
 #[cfg(any(target_os = "linux", target_os = "macos"))]
-fn tree(pid: u32) -> Vec<u32> {
+pub(crate) fn tree(pid: u32) -> Vec<u32> {
     let mut tree = vec![pid];
     let mut i = 0;
     while let Some(p) = tree.get(i).copied() {
@@ -72,10 +189,13 @@ fn tree(pid: u32) -> Vec<u32> {
     tree
 }
 
-/// Windows has no list of what a process started, only each one's parent. One listing of the
-/// processes gives those without looking into any of them.
+/// Windows has no list of what a process started, only each one's parent, and that is a number
+/// kept from when it started: Windows gives a number out again soon after its process ends, so a
+/// process whose parent ended long ago can name ours. A child counts only when it started after
+/// its parent did. The host measures a module by its job instead ([`of_these`]); this is for a
+/// program outside one.
 #[cfg(windows)]
-fn tree(pid: u32) -> Vec<u32> {
+pub(crate) fn tree(pid: u32) -> Vec<u32> {
     use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System};
     let mut s = System::new();
     s.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing().without_tasks());
@@ -84,10 +204,11 @@ fn tree(pid: u32) -> Vec<u32> {
     while let Some(p) = tree.get(i).copied() {
         i += 1;
         let of = sysinfo::Pid::from_u32(p);
+        let Some(born) = s.process(of).map(sysinfo::Process::start_time) else { continue };
         tree.extend(
             s.processes()
                 .iter()
-                .filter(|(id, q)| q.parent() == Some(of) && !tree.contains(&id.as_u32()))
+                .filter(|(id, q)| q.parent() == Some(of) && q.start_time() >= born && !tree.contains(&id.as_u32()))
                 .map(|(id, _)| id.as_u32())
                 .collect::<Vec<_>>(),
         );
@@ -156,6 +277,35 @@ fn read(pids: &[u32]) -> Vec<(Duration, Option<(u64, u64)>)> {
 mod tests {
     use super::*;
     use std::process::{Command, Stdio};
+
+    #[test]
+    fn a_programs_run_is_taken_out_of_the_modules_own_with_what_it_started() {
+        let w = |p: u32, of: u32, n: &str| (p, Some(of), n.to_owned());
+        // main(1) starts ffmpeg(2), a runner(3) that starts a core(4) and an ffmpeg(5), a shell(6) with a runner(7).
+        let all = [
+            w(1, 0, "runner"),
+            w(2, 1, "ffmpeg"),
+            w(3, 1, "runner"),
+            w(4, 3, "core"),
+            w(5, 3, "ffmpeg"),
+            w(6, 1, "sh"),
+            w(7, 6, "runner"),
+            w(8, 8, "loop"),
+        ];
+        let (own, runs) = share(1, &all, &["runner"]);
+        assert_eq!(own, [1, 2, 6, 8], "main itself never counts as a program, whatever its name");
+        let run = |pid, members: &[u32]| Run { program: 0, pid, members: members.to_vec() };
+        assert_eq!(runs, [run(3, &[3, 4, 5]), run(7, &[7])]);
+        let (own, runs) = share(1, &all, &["runner", "ffmpeg"]);
+        assert_eq!(own, [1, 6, 8]);
+        assert_eq!(
+            runs.iter().map(|r| (r.program, r.pid, r.members.len())).collect::<Vec<_>>(),
+            [(1, 2, 1), (0, 3, 2), (1, 5, 1), (0, 7, 1)]
+        );
+        assert_eq!(split(1, &[1, 2], &[]), (vec![1, 2], vec![]));
+        assert_eq!(stem("/a/b/game-runner (deleted)".as_ref()), "game-runner");
+        assert_eq!(stem("runner.exe".as_ref()), "runner");
+    }
 
     /// A parent that does nothing but wait, with a child that burns CPU: the parent's measure
     /// must hold the child's time.

@@ -272,6 +272,7 @@
         "admin": {"description": "The profile is, or isn't, an administrator.", "type": ["boolean", "null"]},
         "feature": {"description": "The server has this feature.", "type": "string"},
         "module": {"description": "This module is installed and on.", "type": "string"},
+        "tool": {"description": "The server can start this program: ffmpeg, djvulibre.", "type": "string"},
         "can": {"description": "The profile may use this.", "type": "string"},
         "hasLibrary": {"description": "The profile can open a library of this kind.", "type": "string"},
         "libraryKind": {"description": "The page's own library is of this kind.", "type": "string"},

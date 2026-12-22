@@ -7,10 +7,14 @@ use crate::usage::{self, Usage};
 use base64::prelude::{BASE64_URL_SAFE_NO_PAD, Engine};
 use jiff::Timestamp;
 use std::{
+    collections::HashMap,
     fmt,
     path::PathBuf,
     process::Stdio,
-    sync::{Arc, Mutex, MutexGuard},
+    sync::{
+        Arc, Mutex, MutexGuard,
+        atomic::{AtomicBool, Ordering},
+    },
     time::{Duration, Instant},
 };
 use tokio::{
@@ -63,8 +67,22 @@ pub struct Policy {
     pub memory: Option<u64>,
     /// The share of one core it may use for a minute or longer.
     pub cpu: Option<f64>,
+    /// The programs it starts that have limits of their own (`programLimits`), and so aren't
+    /// counted in its own.
+    pub programs: Vec<Program>,
     /// How often that is measured.
     pub measure: Duration,
+}
+
+/// What one run of a program the process starts may use.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Program {
+    /// Its file's name, with no folder and no `.exe`.
+    pub name: String,
+    /// The most memory a run may hold, in bytes, with what it started.
+    pub memory: Option<u64>,
+    /// The share of one core a run may use for a minute or longer.
+    pub cpu: Option<f64>,
 }
 
 impl Default for Policy {
@@ -81,20 +99,31 @@ impl Default for Policy {
             window: s(600),
             memory: None,
             cpu: None,
+            programs: Vec::new(),
             measure: s(5),
         }
     }
 }
 
 impl Policy {
-    /// What a manifest says of one of its processes.
-    pub fn of(p: &witty_manifest::Process) -> Self {
+    /// What a manifest says of one of its processes, and of the programs that process may start.
+    pub fn of(m: &witty_manifest::Manifest, name: &str) -> Self {
         let or = Self::default();
+        let Some(p) = m.processes.get(name) else { return or };
+        let may = m.capabilities(name).iter().any(|c| c == "programs");
+        let programs = m.permission("programs").filter(|_| may).map(|q| {
+            let one = |(n, l): (&String, &witty_manifest::Limits)| {
+                let file = n.strip_prefix("tool:").unwrap_or(n);
+                Program { name: file.rsplit('/').next().unwrap_or(file).to_owned(), memory: witty_manifest::size(&l.memory), cpu: l.cpu }
+            };
+            q.program_limits.iter().map(one).collect()
+        });
         Self {
             start: witty_manifest::duration(&p.start_timeout).unwrap_or(or.start),
             idle: witty_manifest::duration(&p.idle_stop).or(or.idle),
             memory: witty_manifest::size(&p.limits.memory),
             cpu: p.limits.cpu,
+            programs: programs.unwrap_or_default(),
             ..or
         }
     }
@@ -126,6 +155,8 @@ pub struct Config {
     pub unless: Option<String>,
     /// How it is treated.
     pub policy: Policy,
+    /// What a helper process (`helper: true`) gets besides; `None` for any other process.
+    pub helper: Option<Helper>,
     /// Makes its first token.
     pub token: Arc<dyn Fn() -> (String, Timestamp) + Send + Sync>,
     /// Gets each line it prints.
@@ -141,6 +172,69 @@ impl fmt::Debug for Config {
             .field("name", &self.name)
             .field("command", &self.command)
             .finish_non_exhaustive()
+    }
+}
+
+/// What a helper process is given: its bundled folder and, with `native.userLibrary`, the
+/// library an administrator supplied. No system library folder is ever added.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Helper {
+    /// The package's `bundled/<platform>/`: `WITTY_BUNDLED`, and on Linux all of
+    /// `LD_LIBRARY_PATH`.
+    pub dir: PathBuf,
+    /// The library an administrator set, when the process has `native.userLibrary`. It is given
+    /// as `WITTY_USER_LIBRARY` only when it is an absolute path to a file that is there, checked
+    /// at each start; otherwise the process gets nothing, and its log says why.
+    pub user_library: Option<PathBuf>,
+}
+
+/// The platform this host runs on, as a package names it: `linux-x64`, `macos-arm64`,
+/// `windows-x64`…
+pub fn platform() -> String {
+    let arch = if cfg!(target_arch = "aarch64") { "arm64" } else { "x64" };
+    let os = if cfg!(windows) { "windows" } else { std::env::consts::OS };
+    format!("{os}-{arch}")
+}
+
+/// The folder of a package's bundled native files for this platform: `<package>/bundled/<platform>`.
+pub fn bundled_dir(package: &std::path::Path) -> PathBuf {
+    package.join(witty_manifest::BUNDLED).join(platform())
+}
+
+/// Replaces the exact tokens `$WITTY_BUNDLED` and `$WITTY_DATA` in a helper's argument with the
+/// folders they stand for. A token ends where a name would go on (`$WITTY_DATAX` isn't one), and
+/// nothing else is expanded. `data` is `None` when the process has no data folder, and its token
+/// stays as it was written.
+pub fn expand_arg(arg: &str, bundled: &std::path::Path, data: Option<&std::path::Path>) -> String {
+    let (bundled, data) = (bundled.to_string_lossy(), data.map(|d| d.to_string_lossy()));
+    let mut out = String::with_capacity(arg.len());
+    let mut rest = arg;
+    while let Some(at) = rest.find('$') {
+        out.push_str(&rest[..at]);
+        rest = &rest[at..];
+        let name = rest[1..].find(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).map_or(rest.len(), |n| n + 1);
+        let by = match &rest[..name] {
+            "$WITTY_BUNDLED" => Some(&bundled),
+            "$WITTY_DATA" => data.as_ref(),
+            _ => None,
+        };
+        out.push_str(by.map_or(&rest[..name], |b| b.as_ref()));
+        rest = &rest[name..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Checks the library an administrator supplied: an absolute path to a regular file that is
+/// there. Gives it, or why not.
+pub fn user_library(path: &std::path::Path) -> Result<PathBuf, String> {
+    if !path.is_absolute() {
+        return Err(format!("{} isn't an absolute path", path.display()));
+    }
+    match std::fs::metadata(path) {
+        Ok(m) if m.is_file() => Ok(path.to_path_buf()),
+        Ok(_) => Err(format!("{} isn't a file", path.display())),
+        Err(e) => Err(format!("{}: {e}", path.display())),
     }
 }
 
@@ -185,6 +279,9 @@ struct Life {
     killed: Mutex<Option<String>>,
     /// How it ended, once it has.
     ended: watch::Receiver<Option<String>>,
+    /// It was told to end. Until its end is noticed it is still the running one, but no call is
+    /// sent to it.
+    ending: AtomicBool,
     #[cfg(windows)]
     job: Mutex<Option<win32job::Job>>,
 }
@@ -323,6 +420,9 @@ impl Process {
                 match s {
                     _ if now.closed => return Err(self.problem("WM5004", "The module is off", "")),
                     State::Disabled => return Err(self.problem("WM5003", "The module is turned off after crashing", &now.why)),
+                    // One that was ended, or ended by itself, isn't given out in the moment before
+                    // that is noticed: the call waits for the next one instead.
+                    State::Running if now.run.as_ref().is_some_and(|l| l.gone()) => Some(GONE),
                     State::Running => {
                         now.calls += 1;
                         let life = now.run.clone().expect("a running process has one");
@@ -387,7 +487,21 @@ impl Process {
         cmd.args(args).current_dir(&c.dir).env_clear().envs(basics()).envs(c.env.iter().cloned());
         cmd.env(witty_api::wire::env::HOST_SOCKET, &c.host)
             .env(witty_api::wire::env::MODULE_SOCKET, &c.socket)
-            .env(witty_api::wire::env::PROCESS, &c.name);
+            .env(witty_api::wire::env::PROCESS, &c.name)
+            .env(witty_api::wire::env::MODULE, &c.module);
+        if let Some(h) = &c.helper {
+            cmd.env(witty_api::wire::env::BUNDLED, &h.dir);
+            // Only the package's own folder: the system's are never added.
+            #[cfg(target_os = "linux")]
+            cmd.env("LD_LIBRARY_PATH", &h.dir);
+            match h.user_library.as_deref().map(user_library) {
+                Some(Ok(p)) => {
+                    cmd.env(witty_api::wire::env::USER_LIBRARY, p);
+                }
+                Some(Err(why)) => (c.log)(format!("The library an administrator supplied isn't given to {}: {why}", c.name)),
+                None => {}
+            }
+        }
         cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
         #[cfg(unix)]
         cmd.process_group(0);
@@ -433,6 +547,7 @@ impl Process {
             started: Instant::now(),
             killed: Mutex::default(),
             ended,
+            ending: AtomicBool::new(false),
             #[cfg(windows)]
             job: Mutex::new(job),
         }))
@@ -602,14 +717,47 @@ impl Process {
         }
     }
 
-    /// What it uses now, with everything it started.
+    /// What it uses now, with everything it started but the programs that have limits of their
+    /// own ([`programs`](Self::programs)).
     pub fn usage(&self) -> Option<Usage> {
-        self.pid().map(usage::of)
+        let l = self.now().run.clone()?;
+        Some(usage::of_these(&self.split(&l).0))
+    }
+
+    /// Each running program that has limits of its own, by name, and what it uses with everything
+    /// it started.
+    pub fn programs(&self) -> Vec<(String, Usage)> {
+        let Some(l) = self.now().run.clone() else { return Vec::new() };
+        let runs = self.split(&l).1;
+        runs.iter().map(|r| (self.0.c.policy.programs[r.program].name.clone(), usage::of_these(&r.members))).collect()
+    }
+
+    fn split(&self, l: &Life) -> (Vec<u32>, Vec<usage::Run>) {
+        let names: Vec<&str> = self.0.c.policy.programs.iter().map(|p| p.name.as_str()).collect();
+        usage::split(l.pid, &l.members(), &names)
     }
 }
 
-/// Holds a program to its budget.
+/// How often a call that came while its program was ending looks again.
+const GONE: Duration = Duration::from_millis(20);
+
+impl Life {
+    /// It was told to end, or has ended, though the host may not have noticed yet.
+    fn gone(&self) -> bool {
+        self.ending.load(Ordering::Relaxed) || self.ended.borrow().is_some()
+    }
+}
+
+/// Holds a process, and each run of a program with limits of its own, to its budget.
 struct Meter {
+    own: Budget,
+    programs: Vec<Program>,
+    /// The runs there were the last time, by process.
+    runs: HashMap<u32, Budget>,
+}
+
+/// What something may use, and how it has done.
+struct Budget {
     memory: Option<u64>,
     cpu: Option<f64>,
     over: bool,
@@ -620,34 +768,75 @@ struct Meter {
 /// How long CPU use is averaged over.
 const MINUTE: Duration = Duration::from_secs(60);
 
-impl Meter {
-    fn new(p: &Policy) -> Self {
-        Self { memory: p.memory, cpu: p.cpu, over: false, since: (Instant::now(), Duration::ZERO), lowered: false }
+impl Budget {
+    fn new(memory: Option<u64>, cpu: Option<f64>) -> Self {
+        Self { memory, cpu, over: false, since: (Instant::now(), Duration::ZERO), lowered: false }
     }
 
-    async fn read(&mut self, l: &Life, log: &Told<String>) {
-        let pid = l.pid;
-        let Ok(u) = tokio::task::spawn_blocking(move || usage::of(pid)).await else { return };
-        if let Some(most) = self.memory.filter(|m| u.memory > *m) {
-            // A short peak is let through, unless it is far over.
-            if self.over || u.memory > most + most / 2 {
-                l.kill_for(&format!("it held {} MB, over its budget of {} MB (WM5005)", u.memory >> 20, most >> 20), log);
-            }
-            self.over = true;
-        } else {
-            self.over = false;
-        }
+    /// The memory it may hold, when it is over that and has to end. A short peak is let through,
+    /// unless it is far over.
+    fn too_much(&mut self, u: &Usage) -> Option<u64> {
+        let most = self.memory.filter(|m| u.memory > *m);
+        let before = std::mem::replace(&mut self.over, most.is_some());
+        most.filter(|m| before || u.memory > m + m / 2)
+    }
+
+    /// The share of a core it used for a minute and the share it may, the first time it is over.
+    fn too_busy(&mut self, u: &Usage) -> Option<(f64, f64)> {
         let (start, before) = self.since;
-        if start.elapsed() >= MINUTE {
-            let share = u.cpu.saturating_sub(before).as_secs_f64() / start.elapsed().as_secs_f64();
-            if let Some(most) = self.cpu.filter(|c| share > *c && !self.lowered) {
+        if start.elapsed() < MINUTE {
+            return None;
+        }
+        let share = u.cpu.saturating_sub(before).as_secs_f64() / start.elapsed().as_secs_f64();
+        self.since = (Instant::now(), u.cpu);
+        let most = self.cpu.filter(|c| share > *c && !self.lowered)?;
+        self.lowered = true;
+        Some((share, most))
+    }
+}
+
+impl Meter {
+    fn new(p: &Policy) -> Self {
+        Self { own: Budget::new(p.memory, p.cpu), programs: p.programs.clone(), runs: HashMap::new() }
+    }
+
+    async fn read(&mut self, l: &Arc<Life>, log: &Told<String>) {
+        let (life, programs) = (l.clone(), self.programs.clone());
+        let measured = tokio::task::spawn_blocking(move || {
+            let names: Vec<&str> = programs.iter().map(|p| p.name.as_str()).collect();
+            let (own, runs) = usage::split(life.pid, &life.members(), &names);
+            let runs: Vec<(usage::Run, Usage)> = runs.into_iter().map(|r| (usage::of_these(&r.members), r)).map(|(u, r)| (r, u)).collect();
+            (usage::of_these(&own), runs)
+        });
+        let Ok((u, runs)) = measured.await else { return };
+        if let Some(most) = self.own.too_much(&u) {
+            l.kill_for(&format!("it held {} MB, over its budget of {} MB (WM5005)", u.memory >> 20, most >> 20), log);
+        }
+        if let Some((share, most)) = self.own.too_busy(&u) {
+            log(format!(
+                "this process used {share:.2} of a core for a minute, over its budget of {most} (WM5006): it now only gets what nothing else wants"
+            ));
+            lower(l.pid);
+        }
+        self.runs.retain(|pid, _| runs.iter().any(|(r, _)| r.pid == *pid));
+        for (r, u) in runs {
+            let p = &self.programs[r.program];
+            let b = self.runs.entry(r.pid).or_insert_with(|| Budget::new(p.memory, p.cpu));
+            if let Some(most) = b.too_much(&u) {
                 log(format!(
-                    "this process used {share:.2} of a core for a minute, over its budget of {most} (WM5006): it now only gets what nothing else wants"
+                    "the host ended the program {}: it held {} MB, over its budget of {} MB (WM5012)",
+                    p.name,
+                    u.memory >> 20,
+                    most >> 20
                 ));
-                lower(l.pid);
-                self.lowered = true;
+                r.members.iter().for_each(|m| usage::end(*m));
+            } else if let Some((share, most)) = b.too_busy(&u) {
+                log(format!(
+                    "the program {} used {share:.2} of a core for a minute, over its budget of {most} (WM5006): it now only gets what nothing else wants",
+                    p.name
+                ));
+                r.members.iter().for_each(|m| usage::lower(*m));
             }
-            self.since = (Instant::now(), u.cpu);
         }
     }
 }
@@ -660,6 +849,7 @@ impl Life {
     }
 
     fn kill(&self) {
+        self.ending.store(true, Ordering::Relaxed);
         kill_group(self.pid);
         #[cfg(windows)]
         drop(self.job.lock().expect("never held over a panic").take()); // closing it ends all in it
@@ -742,6 +932,21 @@ fn lower(_: u32) {}
 /// Windows has nothing to send: the closed standard input is how a process hears.
 #[cfg(windows)]
 fn terminate(_: u32) {}
+
+impl Life {
+    /// The program's processes: on Windows those of its job, which the system keeps, so no other
+    /// program is ever counted; elsewhere the program and what it started, as the system lists them.
+    fn members(&self) -> Vec<u32> {
+        #[cfg(windows)]
+        if let Some(list) = self.job.lock().expect("never held over a panic").as_ref().and_then(|j| j.query_process_id_list().ok()) {
+            let list: Vec<u32> = list.into_iter().filter_map(|p| u32::try_from(p).ok()).collect();
+            if !list.is_empty() {
+                return list;
+            }
+        }
+        usage::tree(self.pid)
+    }
+}
 
 /// On Windows the job ends with its [`Life`], and everything in it.
 #[cfg(windows)]

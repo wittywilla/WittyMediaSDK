@@ -23,7 +23,7 @@ let tab = 'overview'
 let entries = []
 let tests = null
 let draft = null
-let person = 1
+let person = '1'
 
 class Failed extends Error {}
 
@@ -88,13 +88,14 @@ const TABS = {
 }
 
 function problems(list) {
-  if (!list.length) return el('p', { className: 'good' }, 'Nothing is wrong.')
-  return list.map((p) =>
+  const fine = list.some((p) => p.severity !== 'info') ? [] : [el('p', { className: 'good' }, 'Nothing is wrong.')]
+  // A note, such as that the module is unfinished, is nothing wrong.
+  return fine.concat(list.map((p) =>
     el('div', { className: 'card' },
-      el('strong', { className: p.severity === 'error' ? 'bad' : 'warn' }, `${p.code} `),
+      el('strong', { className: { error: 'bad', info: 'quiet' }[p.severity] ?? 'warn' }, `${p.code} `),
       p.message,
       el('div', { className: 'quiet' }, [p.file, p.line && `line ${p.line}`, p.pointer].filter(Boolean).join(' · ')),
-      p.fix && el('div', {}, p.fix)))
+      p.fix && el('div', {}, p.fix))))
 }
 
 const mb = (b) => (b === undefined || b === null ? '' : `${(b / 1048576).toFixed(1)} MB`)
@@ -210,9 +211,9 @@ function manifest() {
 const json = (v) => el('pre', { tabIndex: 0 }, typeof v === 'string' ? v : JSON.stringify(v, null, 2))
 
 function who() {
-  return el('label', {}, 'As', el('select', { onchange: (e) => (person = Number(e.target.value)) },
+  return el('label', {}, 'As', el('select', { onchange: (e) => (person = e.target.value) },
     state.people.map((p) => el('option', { value: p.id, selected: p.id === person }, p.name)),
-    el('option', { value: 0, selected: person === 0 }, 'Nobody')))
+    el('option', { value: '', selected: person === '' }, 'Nobody')))
 }
 
 function tryIt() {
@@ -285,9 +286,9 @@ function settings() {
 }
 
 function yourSettings() {
-  const pick = el('label', {}, 'As', el('select', { onchange: (e) => { person = Number(e.target.value); draw() } },
+  const pick = el('label', {}, 'As', el('select', { onchange: (e) => { person = e.target.value; draw() } },
     state.people.map((p) => el('option', { value: p.id, selected: p.id === person }, p.name)),
-    el('option', { value: 0, selected: person === 0 }, 'Nobody')))
+    el('option', { value: '', selected: person === '' }, 'Nobody')))
   const mine = state.personSettings[person]
   if (!mine) return [pick, el('p', { className: 'quiet' }, 'Nobody has settings of their own: choose a person.')]
   const text = el('textarea', { rows: 5, value: JSON.stringify(mine, null, 2) })
@@ -318,7 +319,7 @@ const bytes = (v) => new TextEncoder().encode(JSON.stringify(v)).length
 const given = {}
 // The book each reader view is opened for in Studio (view name to item id), when it is opened as a reader.
 const reading = {}
-const READER_CALLS = ['info', 'page', 'file', 'chapter', 'search', 'annotations.list', 'annotations.add', 'annotations.update', 'annotations.remove', 'progress', 'define', 'settings.get', 'settings.save', 'report'].map((m) => `reader.${m}`)
+const READER_CALLS = ['info', 'page', 'file', 'chapter', 'search', 'progress', 'report'].map((m) => `reader.${m}`)
 let closed = null
 // The last file a view asked to save, which Studio downloads itself: a view's frame can't.
 const MAX_SAVE = 64 * 1024 * 1024
@@ -434,7 +435,7 @@ function views() {
       : el('label', {}, 'What it is given (JSON, at most 16 KB), by the page that places it', text),
     el('div', { className: 'stage' }, f),
     el('section', { id: 'closed' }),
-    el('p', { id: 'saved', className: 'quiet', role: 'status' }, saved ? `${saved.view} saved ${saved.name} (${saved.size} bytes, ${saved.type})` : ''),
+    el('p', { id: 'saved', className: 'quiet', role: 'status' }, saved ? `${saved.view} saved ${saved.name} (${typeof saved.size === 'number' ? `${saved.size} bytes` : saved.size}, ${saved.type})` : ''),
   ]
 }
 
@@ -454,7 +455,7 @@ function bridge(f, name) {
   const does = {
     hello: async () => {
       const p = state.people.find((p) => p.id === person)
-      const hello = { api: '7.0', module: state.manifest.id, view: name, person: { id: String(person), name: p?.name ?? '', ...(p?.profile && { profile: p.profile }), admin: !!p?.admin }, device, platform: PLATFORM[frame], theme: look, locale: navigator.language }
+      const hello = { api: '7.0', module: state.manifest.id, view: name, person: { id: person, name: p?.name ?? '', ...(p?.profile && { profile: p.profile }), admin: !!p?.admin }, device, platform: PLATFORM[frame], theme: look, locale: navigator.language }
       if (reading[name]) {
         try {
           hello.params = await ask('POST', '/api/reader/open', { person, view: name, item: reading[name] })
@@ -499,6 +500,7 @@ function bridge(f, name) {
     },
     theme: () => look,
     notify: (p) => toast(String(p.text)),
+    key: (p) => (toast(`The view handed back ${p.key}`), {}),
     navigate: (p) => {
       const why = needOne(p, 'view', 'page') ?? badParams(p.params)
       if (why) throw new Failed(`A host refuses this: ${why}`)
@@ -530,6 +532,16 @@ function bridge(f, name) {
       return a
     },
     image: (p) => ask('POST', '/api/image', { person, item: p.item, kind: p.kind, width: p.width }),
+    images: async (p) => ({
+      images: await Promise.all(
+        p.items.map((item) =>
+          ask('POST', '/api/image', { person, item, kind: p.kind, width: p.width }).then(
+            ({ url }) => ({ item, url }),
+            (e) => ({ item, error: { code: e.problem?.code ?? 'WM4001', message: e.message } }),
+          ),
+        ),
+      ),
+    }),
     pickImage: (p) => {
       // The same limits as witty-schemas' pickImageParams, which a host checks too.
       if (p.kind !== 'logo') throw new Failed('A host chooses only logos for now: kind is "logo"')
@@ -539,8 +551,31 @@ function bridge(f, name) {
     },
     media: (p) => ask('POST', '/api/media', { person, view: name, operationId: p.operationId, path: p.path ?? {}, query: p.query ?? {} }),
     socket: (p) => ask('POST', '/api/socket', { person, view: name, operationId: p.operationId, path: p.path ?? {}, query: p.query ?? {} }),
+    copy: async (p) => {
+      if (typeof p.text !== 'string' || new TextEncoder().encode(p.text).length > 1024 * 1024) throw new Failed('A host refuses this: text is a string of at most 1 MiB')
+      try { await navigator.clipboard.writeText(p.text); return { copied: true } } catch { return { copied: false } }
+    },
+    open: (p) => {
+      if (typeof p.url !== 'string' || p.url.length > 2048 || !/^(https?:\/\/|mailto:)\S+$/.test(p.url)) throw new Failed('A host refuses this: url is an http:, https: or mailto: address of at most 2 KiB')
+      window.open(p.url, '_blank', 'noopener')
+      return { opened: true }
+    },
     save: (p) => {
       // The same limits as witty-schemas' saveParams, which a host checks too.
+      if (p.operationId !== undefined) {
+        // A route of the module's own: the browser downloads it as it comes, with no size cap.
+        if (p.data !== undefined) throw new Failed('A host refuses this file: give data or operationId, not both')
+        if (!/^[^/\\:*?"<>|\u0000-\u001f]{1,120}$/.test(p.name) || p.name === '.' || p.name === '..') throw new Failed('A host refuses this file: the name has to be a file name with no folder, at most 120 characters')
+        const q = new URLSearchParams({ person, operation: p.operationId, path: JSON.stringify(p.path ?? {}), query: JSON.stringify(p.query ?? {}), name: p.name })
+        saved = { view: name, name: p.name, type: p.type, size: 'streamed' }
+        const a = el('a', { href: `/api/save?${q}`, download: p.name })
+        a.style.display = 'none'
+        document.body.append(a)
+        a.click()
+        a.remove()
+        toast(`It saves ${p.name} from ${p.operationId}`)
+        return { saved: true }
+      }
       const text = typeof p.data === 'string'
       const size = text ? new TextEncoder().encode(p.data).length : (p.data?.byteLength ?? p.data?.size)
       const why = !/^[^/\\:*?"<>|\u0000-\u001f]{1,120}$/.test(p.name) || p.name === '.' || p.name === '..' ? 'the name has to be a file name with no folder, at most 120 characters'

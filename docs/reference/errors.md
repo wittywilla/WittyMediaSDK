@@ -272,7 +272,7 @@ What to do: Add a process named main, or remove what needs one.
 
 **A job that never runs.** The job has no schedule, doesn't run at start and can't be started by hand.
 
-What to do: Give it every, at, atStart or byHand.
+What to do: Give it every, at, after, atStart or byHand.
 
 ## WM1011
 
@@ -336,9 +336,9 @@ What to do: Name a GET operation with x-witty-auth user or ticket whose item par
 
 ## WM1021
 
-**A request body that is too big to take.** x-witty-max-body says how many bytes a route takes in its request body, from 1 to 4294967296 (4 GB). A route that says none takes 1 MB.
+**A request body that is too big to take.** x-witty-max-body says how many bytes a route takes in its request body, from 1 to 4294967296 (4 GB). A route that says none takes 1 MB. A body of bytes with no cap says x-witty-body: stream in place of it: the host passes it on as it comes, and the module reads it piece by piece.
 
-What to do: Give a whole number of bytes from 1 to 4294967296.
+What to do: Give a whole number of bytes from 1 to 4294967296, or x-witty-body: stream (and no x-witty-max-body) for a body of bytes with no cap.
 
 ## WM1022
 
@@ -388,6 +388,12 @@ What to do: Name an optional permission of the module, list it in the process's 
 
 What to do: Give the route another path.
 
+## WM1033
+
+**A reader that takes books apart without the routes for it.** A reader entry says book: true, so the host asks the module for the book half of the reader bridge, and the module's routes document has to answer it with four operations, each with x-witty-auth host: readerInfo GET /reader/{item}/info, readerPage GET /reader/{item}/pages/{n}, readerChapter GET /reader/{item}/chapter with a query parameter path, and readerSearch GET /reader/{item}/search with a query parameter q.
+
+What to do: Add the operation the message names, with that operationId, method, path and x-witty-auth host, or take book out of the reader.
+
 ## WM1034
 
 **Batches that nothing sends.** The scan hook says batch, so the host would send each folder's files to scanIdentifyBatch, but it doesn't set identify, so no file is ever sent to the module.
@@ -399,6 +405,144 @@ What to do: Set identify to true, or take batch out. A module that says batch an
 **Hashes that nothing receives.** The scan hook lists hashes to send in Identify.hashes, but it doesn't set identify, so no file is ever sent to the module and nothing would be hashed.
 
 What to do: Set identify to true, or take hashes out. A hash is one of crc32, md5 and sha1, each at most once.
+
+## WM1036
+
+**A native file that nothing credits.** Every shared library (.dll, .so, .so.N, .dylib) in the package, and every file under bundled/, has to be listed in the files of an entry of bundled in witty.json, so it is credited with its licence. An entry that ends in / lists every file of that folder tree, and the folder has to hold one. A helper's own program under bundled/&lt;os>-&lt;arch>/ is the only exception. An entry also can't list a file that isn't there, or one outside bundled/&lt;os>-&lt;arch>/ of the platform it is listed for.
+
+What to do: Add the file to the files of its entry in bundled, under the platform it is for, or take it out of the module. Correct a path that names nothing.
+
+## WM1037
+
+**A bundled part without its credit.** An entry of bundled has to say the part's name, version, licence (an SPDX expression), source (where its source is) and text (its licence text, a file in the module), so the package's CREDITS.md and credits.json can credit it. A text or offer it names has to be in the module.
+
+What to do: Fill in what is missing, and add the licence text as a file of the module, such as licenses/&lt;name>.txt.
+
+## WM1038
+
+**A GPL part without its source.** A bundled part under a GPL, LGPL or AGPL licence is distributed with the module, so its source must be had: source has to be an https address of the source of this very version, or offer has to name a written offer of the source in the module.
+
+What to do: Set source to an https address with the version in it, such as the release's tarball, or add a written source offer and name it in offer.
+
+## WM1039
+
+**A linked crate without a licence text.** A Rust crate a program of the module links ships no licence file, and its licence isn't one whose standard text the SDK has, so its credit would have no text.
+
+What to do: Add the crate to bundled with its licence text in the module, ask its makers to publish their licence file, or use another crate.
+
+## WM1040
+
+**A helper or user library that can't work.** A helper process (helper: true) needs its program under bundled/&lt;os>-&lt;arch>/ for every platform the module is packed for. Its entry may be a path of folders inside that folder (jre/bin/java), never absolute, never with .. or an empty part. It takes at most 64 args of 1 to 1024 characters each, and only a helper takes args. A settings property that says x-witty-user-library holds the one library file an administrator supplies: it has to be a string the server sets, there can be only one, the module has to ask for native.userLibrary, and a helper has to be there to load it.
+
+What to do: Make the helper's program buildable for that platform (a build entry, or the module's Cargo.toml), or put it under bundled/&lt;os>-&lt;arch>/. Ask for native.userLibrary as optional, add a helper process, and make the setting {"type": "string", "x-witty-user-library": true} without x-witty-scope person.
+
+## WM1041
+
+**A file that can't be in a package.** A file whose path names dvdcss, aacs or bdplus, in any case and anywhere in the path, is never packed. It can't be waived. A library an administrator supplies (native.userLibrary) is outside the package and isn't affected.
+
+What to do: Take the file out of the module.
+
+## WM1042
+
+**A Windows program that needs the Visual C++ runtime.** A .exe or .dll in the package imports the Visual C++ runtime (vcruntime*.dll, msvcp*.dll, ucrtbase.dll or api-ms-win-crt-*.dll), so it doesn't start on a computer without the Visual C++ Redistributable, and people install nothing. witty pack builds Windows programs with the C runtime linked in (-C target-feature=+crt-static); a program built another way, or a bundled third-party DLL, must be too.
+
+What to do: Build it with the C runtime linked statically: for Rust, RUSTFLAGS="-C target-feature=+crt-static" (witty pack does it); for C and C++, /MT. Rebuild a third-party DLL so, or leave it out.
+
+## WM1043
+
+**files.writeBeside and beside go together.** The capability files.writeBeside lets a module write files beside an item, and only under the names its beside list gives, so a permission for it has to list at least one, and beside is for no other capability. Without a list nothing could be written, and a list on another permission would show people names that mean nothing.
+
+What to do: List the names in the files.writeBeside permission's beside, or take the capability out. Take beside off any other permission.
+
+## WM1044
+
+**A beside pattern that isn't one.** An entry of beside is an exact file name with no separator (cover.jpg), or *. and 1 to 16 letters or digits (*.nfo), and the list has at most 16 entries with none twice, without regard to ASCII case. Anything else, such as *, *.*, a path, .., or a pattern that is wider than a file name, is refused, because a module could then write over what isn't its own.
+
+What to do: Write each entry as *.ext or as one plain file name, and list a name once.
+
+## WM1050
+
+**A library setting that isn't one.** A settings property with format library is a library an administrator picks for the module, which it writes new files into (putLibraryFile). It must be a string the server sets, with x-witty-access write: a module doesn't read a library this way, and a person can't pick one for the server.
+
+What to do: Make it {"type": "string", "format": "library", "x-witty-access": "write"}, without x-witty-scope person, and ask for library.files.write.
+
+## WM1051
+
+**A job that waits too long, or not at all.** A job's after says how long after the module starts it first runs. It is a duration such as 90s, 10m or 2h, from 1ms to 24h: a job that waits longer than a day, or none, is a mistake, since a host that restarts often would never run it.
+
+What to do: Write a duration of at most 24h, such as 15m. For a job that runs when the module starts, say atStart.
+
+## WM1071
+
+**A workflow that brings back the Go tool.** A workflow in .github/workflows sets up Go or runs the wittymodule tool of module API 6. Modules of API 7 are made with the witty CLI alone, and the old tool can't check, pack or sign them.
+
+What to do: Delete the workflow, and run witty workflows --force for ci.yml, release.yml and withdraw.yml, which install only witty.
+
+## WM1072
+
+**A diagnose that can't be answered.** extends.diagnose has the host send POST /v1/diagnose of the module API (Module::diagnose) to the process it names, which reports with patchTask and stops when told task.cancelled. That process needs the capability diagnose among its own permissions, the module subscribes to task.cancelled, and options, when given, is a settings-like JSON Schema: an object with properties.
+
+What to do: Give the process the diagnose permission, subscribe to task.cancelled, and make options {"type": "object", "properties": {...}}, or take options out.
+
+## WM1073
+
+**Diagnose kinds that can't be offered.** extends.diagnose.kinds lists 1 to 32 kinds of folder or file an administrator may pick. A marker is the plain name of a folder or file directly inside a picked folder, such as VIDEO_TS or BDMV: not empty, with no / or \, and not . or ..; an extension is a dot and 1 to 10 lower case letters or digits, such as .iso.
+
+What to do: List 1 to 32 kinds, with plain names as markers and endings such as .iso as extensions.
+
+## WM1074
+
+**Limits for a program it doesn't start.** programLimits says what one run of a program may use, by the program's name as programs lists it. This name isn't there.
+
+What to do: Write the name as programs has it, or take the limits out.
+
+## WM1075
+
+**A test setup that can't be.** x-witty-test-setup names the operation witty test calls before this one, for a route that has nothing to give until then. witty test first expects one of the 4xx answers the route lists, then calls the setup with its example, then expects the good answer.
+
+What to do: Name another operation that changes something (not a GET) by its operationId, and list the 4xx this route answers before.
+
+## WM1076
+
+**Kinds for an event that has none.** A subscription's kinds let through only events about items (or a library) of those kinds. This event says no kind, so with kinds none of them would ever come.
+
+What to do: Take kinds out, or subscribe to library.items.changed, library.item.added, library.item.changed, library.item.removed or library.removed.
+
+## WM1077
+
+**Labels that don't fit a setting.** x-witty-enum-labels is what people read for each value of a setting's enum, in place of the value itself. Each value needs one, and nothing else may have one.
+
+What to do: Write {"enum": ["single", "double"], "x-witty-enum-labels": {"single": "One page", "double": "Two pages"}}.
+
+## WM1078
+
+**A route limit that can't be kept.** A route may say x-witty-timeout (such as 45s or 10m), x-witty-max-answer (such as 4MB), x-witty-csp: sandboxed-page (a ticket route only) and x-witty-confirm: true (a route for a person or an administrator only, which the server asks the person's password for).
+
+What to do: Write a time such as 45s, a size such as 4MB, or take the line out.
+
+## WM1079
+
+**A setup step that saves nothing there.** extends.setup[].saves names properties of the module's settings schema, the only things the step may change.
+
+What to do: Name a property of the settings, or take it out of saves.
+
+## WM1080
+
+**A hidden section with nothing in its place.** A settings page with hidden: true takes the server's own section with that id out of the menu, so it has to say in launch which page of the module opens instead.
+
+What to do: Add launch, or take hidden out.
+
+## WM1081
+
+**A description that is too long.** The Markdown file description names is what a store shows about a module, and what a release changes and what stays with it go there too. It may have at most 8000 characters.
+
+What to do: Shorten it, and link to the rest.
+
+## WM1082
+
+**An unfinished version.** status says experimental or incomplete. A server says so and installs it only when an administrator agrees. This is a note, and never fails a check.
+
+What to do: Set status to stable or beta when the version is finished.
 
 ## WM2001
 
@@ -453,6 +597,18 @@ What to do: Put the ports on a network.listen.lan permission, or ask for network
 **This address doesn't open that socket.** A view connected to a socket with an address that has run out (it works for a minute), was changed, was made for another route, module or person, or isn't one the host made.
 
 What to do: Ask the bridge for a new address with socket(), and connect at once.
+
+## WM2010
+
+**Not a name the module may write.** writeBeside and deleteBeside take a file name that matches one of the patterns in the beside list of the module's files.writeBeside permission: an exact name, or *. and an extension, matched without regard to ASCII case. This name matches none, so the module may not write it or delete it.
+
+What to do: Write a name the list allows, or list the name in the permission's beside in witty.json (the administrator sees the list at install).
+
+## WM2011
+
+**That password isn't right.** A route that says x-witty-confirm asks for the person's password with the request, and the one given is wrong. The module isn't called.
+
+What to do: Give the password of the account that is signed in.
 
 ## WM3000
 
@@ -552,7 +708,7 @@ What to do: Ask only for items that have a clip (a live photo's item says so), a
 
 ## WM4009
 
-**The module doesn't hold it.** A module changes, fills, empties and removes only the libraries it made with createLibrary, and the items in them. A library or item of the server's own, or of another module, is refused with 403.
+**The module doesn't hold it.** A module changes, fills, empties and removes only the libraries it made with createLibrary, and the items in them. A library or item of the server's own, or of another module, is refused with 403. A module may also set and remove the pictures of the items its scan hook identified.
 
 What to do: Make the library with createLibrary and change that one.
 
@@ -598,18 +754,6 @@ What to do: Name the view in extends.readers with the formats it reads, and open
 
 What to do: Ask reader.info what the book has, or look at the format in the view's hello params.
 
-## WM4017
-
-**The host has no dictionary.** A reader view called reader.define, and the host has no dictionary service to look words up in. A host that has none says so with this, and a word it doesn't know gets an empty list instead.
-
-What to do: Leave the define button out of the reader when the call is answered with this code.
-
-## WM4018
-
-**A reader's limit.** A person may have at most 10,000 annotations in one book, an annotation's ink is at most 256 KB, and the reader settings are at most 16 KB. A call that would go over is refused and changes nothing.
-
-What to do: Remove annotations, or keep less in them.
-
 ## WM4019
 
 **Not a book this reader reads.** A reader view was opened for an item that isn't a book, or whose format the reader's entry in extends.readers doesn't list, so the host has nothing for it to read.
@@ -646,6 +790,12 @@ What to do: Remove an activity that is over with deleteActivity, or show one lin
 
 What to do: Install the library on the server's computer, or let the module do without it.
 
+## WM4025
+
+**An administrator's picture stays.** An administrator set this picture of the item by hand, and a picture set by hand wins over a module's. putItemPicture and deleteItemPicture for it are refused with 409, and nothing changes.
+
+What to do: Leave the picture alone, or ask the administrator to remove theirs.
+
 ## WM4030
 
 **Not in the module's native list.** The module asked to make a file runnable (verifyNative), and its signed native.json has no entry with that name for this computer's os and arch. Only what the signed package lists can ever be run.
@@ -669,6 +819,72 @@ What to do: Download into the data folder (WITTY_DATA), and pass the path from t
 **Too many tasks.** A module may have at most 16 tasks open (running) on the host's Tasks page at once (createTask). A call that would make a 17th is refused with 429 and changes nothing. A task that has ended with done or failed no longer counts.
 
 What to do: End a task with patchTask (state done or failed) first, or show one task for several things.
+
+## WM4034
+
+**Not a plain file name.** A file beside an item is named by a plain file name: not empty, not . or .., at most 255 bytes, with no /, \ or : and no control character. The name in the request is another thing, such as a path.
+
+What to do: Give the file's name alone. A module writes beside an item, never in another folder.
+
+## WM4035
+
+**Not a file the module wrote.** A module may overwrite or delete only a file it wrote itself with writeBeside, which the host records. A file of that name is already there and the module didn't write it (a person's own file, or one another program made), or is no longer a plain file, so it stays as it is.
+
+What to do: Pick another name, or let the person move their file away.
+
+## WM4043
+
+**The file is there already.** putLibraryFile never replaces a file: the path names a file or folder that is there, or has a file where a folder would go. Nothing was written.
+
+What to do: Write the file under another name, or take the old one away first with deleteLibraryFile, which only takes away files this module wrote.
+
+## WM4044
+
+**The library takes no files.** putLibraryFile writes into the folder of a library, and this one is read-only or has no folder: a held library has one only when it was made with folder: true. Nothing was written.
+
+What to do: Make the library with createLibrary and folder: true, or ask the administrator for a library that isn't read-only.
+
+## WM4045
+
+**No room for the file.** The disk the library's folder is on has no room for the file. It is answered with 507, and what was written is taken away.
+
+What to do: Free some space, or write to a library on another disk.
+
+## WM4046
+
+**The file is over the module's limit.** The Content-Length of a putLibraryFile is more than libraryFiles.maxBytes of the manifest, which is 4 GiB when it says nothing and at most 64 GiB. It is refused before a byte of the body is read.
+
+What to do: Raise libraryFiles.maxBytes in witty.json, up to 64 GiB, or write a smaller file.
+
+## WM4047
+
+**A file with no length.** putLibraryFile needs Content-Length, so the host can say no to a file that is too big or won't fit before it takes any of it. A body sent in chunks, with no length, is refused with 411.
+
+What to do: Send the file's size in Content-Length. The SDK's client does.
+
+## WM4048
+
+**The module may not write there.** putLibraryFile writes only into a library the module holds (one it made with createLibrary) or one an administrator picked for it in a setting of format library with x-witty-access write. This library is neither.
+
+What to do: Write to a library of the module's own, or ask the administrator to pick this one in the module's settings.
+
+## WM4050
+
+**A reaction needs a person.** putItemReaction sets the reaction of the person the call acts for, and the reaction filter of listItems reads it, so a call that acts for nobody (a job or an event) can't use them. It is refused with 400 and changes nothing.
+
+What to do: Call it from a route a person called, with their token. A job that must react for someone can't: keep that in the module's own store.
+
+## WM4051
+
+**A reaction is -1, 0 or 1.** A reaction is 1 (likes the item), -1 (dislikes it) or 0 (none, which takes it away). The reaction filter of listItems is 1 or -1. Another value is refused with 400 and changes nothing.
+
+What to do: Send -1, 0 or 1, and ask for 1 or -1 when filtering.
+
+## WM4060
+
+**A diagnose went quiet.** The host made a task for a diagnose (extends.diagnose), and the module said nothing of it with patchTask for 60 seconds, or didn't end it within 10 seconds of task.cancelled. The host failed the task, and a later patch of it is refused with 409.
+
+What to do: Report progress with patchTask (Cx::task_progress) at least every minute, and stop and patch {state: cancelled} within 10 seconds of task.cancelled. The witty runtime does the second by itself.
 
 ## WM5001
 
@@ -735,6 +951,24 @@ What to do: Read the message for what it couldn't open. witty doctor checks this
 **A request body is more than the route takes.** A route says how much it takes in a request body: x-witty-max-body, in bytes, at most 4 GB, and 1 MB when it says none. The request said it is longer, or it sent more than that, so the host stopped it before the module read it all.
 
 What to do: Send less, or in pieces. A module that needs bigger bodies raises x-witty-max-body on the route.
+
+## WM5012
+
+**A program is over its memory budget.** A run of a program the module starts, with everything it started, held more memory than its programLimits in witty.json allow. The host ended that run alone: the process that started it goes on, and sees the program end.
+
+What to do: Raise the program's memory in programLimits with a reason, or start it with less to do. The process that started it should say what happened, and offer to try again.
+
+## WM5013
+
+**A route took longer than it may.** The route says x-witty-timeout, and the module didn't answer, or didn't finish its answer, within it.
+
+What to do: Do long work in a job and answer at once, or raise x-witty-timeout on the route.
+
+## WM5014
+
+**A route answered more than it may.** The route says x-witty-max-answer, and the answer is larger.
+
+What to do: Page the answer, or raise x-witty-max-answer on the route.
 
 ## WM6001
 
@@ -862,6 +1096,12 @@ What to do: Sign with the module's own key. Give witty.json a summary and a repo
 
 What to do: Widen server in witty.json, or release a version of the module that runs on that server.
 
+## WM6022
+
+**The package would be too large.** A host installs a package of at most 20,000 files and 4 GB opened up, so a larger one would be refused wherever it went.
+
+What to do: Leave out what the module doesn't need on that platform: files under bundled/ for other systems, debug symbols, test data.
+
 ## WM6030
 
 **Built for size, not speed.** The module's release profile sets opt-level "s" or "z", which makes a smaller program that runs slower. A small computer needs it fast more than small.
@@ -870,9 +1110,9 @@ What to do: Take opt-level out of [profile.release], or set it to 3. Keep lto = 
 
 ## WM7001
 
-**View reaches outside its package.** The view's page loads a script, style or frame from another address. Views run with a policy that blocks it, so that part would be missing.
+**View reaches outside its package.** The view's page loads a script, style or frame from another address, or by a path that starts with /. Views run with a policy that blocks other addresses, and the app opens a view at a signed address of its own files, where a path from / leads nowhere, so that part would be missing.
 
-What to do: Put the file in the view's folder and refer to it with a relative path.
+What to do: Put the file in the view's folder and refer to it with a relative path (witty.js, not /witty.js).
 
 ## WM7002
 

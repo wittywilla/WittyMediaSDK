@@ -106,6 +106,14 @@
     "maxLength": 64
   },
   {
+    "field": "tool",
+    "name": "tool",
+    "type": "string",
+    "label": "Tool present",
+    "help": "A program the server can start, as a module's programs list it without tool:, such as ffmpeg. With not, for a hint that it is missing.",
+    "maxLength": 32
+  },
+  {
     "field": "can",
     "name": "can",
     "type": "enum",

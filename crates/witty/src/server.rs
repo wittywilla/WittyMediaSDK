@@ -58,6 +58,7 @@ pub struct Module {
     features: HashMap<String, Handler<Value, Value>>,
     identify: Option<Handler<Identify, Identified>>,
     identify_batch: Option<Handler<IdentifyBatch, IdentifiedBatch>>,
+    diagnose: Option<Handler<DiagnoseRequest, crate::host::DiagnoseReport>>,
     describe: Option<Handler<Describe, Described>>,
     install: Option<Handler<Install, ()>>,
     upgrade: Option<Handler<Upgrade, ()>>,
@@ -66,6 +67,7 @@ pub struct Module {
     disable: Option<Handler<(), ()>>,
     quiesce: Option<Handler<(), ()>>,
     backup: Option<Handler<(), BackupPrepared>>,
+    doctor: Option<Handler<(), DoctorAnswer>>,
     restore: Option<Handler<(), ()>>,
     uninstall: Option<Handler<Uninstall, ()>>,
     export: Option<Handler<(), Body>>,
@@ -199,6 +201,11 @@ impl Module {
         quiesce => ();
         /// A backup is about to copy the data folder.
         backup => BackupPrepared;
+        /// Answers what an administrator's diagnostics ask of a module whose manifest says
+        /// `extends.doctor`: what the module finds when it looks at itself and its surroundings, as at most
+        /// 32 checks that pass, warn or fail, each with what to do. The host waits 5 seconds; a module that
+        /// is slower shows as one failed check.
+        doctor => DoctorAnswer;
         /// The data folder was restored from a backup.
         restore => ();
         /// Gives the module's data as a zip.
@@ -229,6 +236,22 @@ impl Module {
         R: Future<Output = Result<IdentifiedBatch, Problem>> + Send + 'static,
     {
         self.identify_batch = Some(boxed(f));
+        self
+    }
+
+    /// Diagnoses a folder or file an administrator picked, as one of the kinds of the manifest's
+    /// `extends.diagnose`, and answers what it found. The host has made a task for it on its Tasks
+    /// page (`DiagnoseRequest::task`): the runtime answers the host at once, runs this after, and
+    /// ends the task with the report (`state: done`), or as failed with the problem. Report how far
+    /// it has got with [`Cx::task_progress`] at least every minute, or the host fails the task
+    /// (WM4060). When the administrator cancels, the runtime stops this and ends the task as
+    /// cancelled; the manifest subscribes to `task.cancelled` for that.
+    pub fn diagnose<F, R>(mut self, f: F) -> Self
+    where
+        F: Fn(Cx, DiagnoseRequest) -> R + Send + Sync + 'static,
+        R: Future<Output = Result<crate::host::DiagnoseReport, Problem>> + Send + 'static,
+    {
+        self.diagnose = Some(boxed(f));
         self
     }
 
@@ -288,7 +311,7 @@ impl Module {
         let routes = std::mem::take(&mut self.routes);
         let handlers = std::mem::take(&mut self.sockets);
         let sockets = Arc::new(sockets::Sockets { handlers, ended });
-        let api = module::router(Arc::new(Answers { m: self, seen: Mutex::default() }), |_, p| {
+        let api = module::router(Arc::new(Answers { m: self, seen: Mutex::default(), diagnosing: Arc::default() }), |_, p| {
             Ok(p.extensions.get::<Cx>().cloned().expect("added for every request below"))
         });
         api.nest("/http", routes)
@@ -362,6 +385,31 @@ struct Seen {
 struct Answers {
     m: Module,
     seen: Mutex<Seen>,
+    /// The diagnoses going on, by task, to stop when one is cancelled.
+    diagnosing: Arc<Mutex<HashMap<String, tokio::task::AbortHandle>>>,
+}
+
+/// The most checks a diagnose report may have.
+const MOST_CHECKS: usize = 500;
+
+/// Ends a diagnose's task with what came of it.
+async fn end_diagnose(cx: &Cx, task: &str, found: Result<crate::host::DiagnoseReport, Problem>) {
+    use crate::host::{TaskPatch, TaskPatchState};
+    let line = |s: String| s.chars().take(200).collect::<String>();
+    let patch = match found {
+        Ok(r) if r.checks.len() > MOST_CHECKS => TaskPatch {
+            state: Some(TaskPatchState::Failed),
+            result: Some(line(format!("the report has {} checks, and holds at most {MOST_CHECKS}", r.checks.len()))),
+            ..Default::default()
+        },
+        Ok(r) => {
+            TaskPatch { state: Some(TaskPatchState::Done), result: Some(line(r.summary.clone())), report: Some(r), ..Default::default() }
+        }
+        Err(p) => TaskPatch { state: Some(TaskPatchState::Failed), result: Some(line(p.to_string())), ..Default::default() },
+    };
+    if let Err(p) = cx.host_as_module().patch_task(task, &patch).await {
+        eprintln!("{}", serde_json::json!({"level": "ERROR", "message": format!("the diagnose {task} couldn't be ended: {p}")}));
+    }
 }
 
 async fn optional<Q>(h: &Option<Handler<Q, ()>>, cx: Cx, q: Q) -> Result<(), Problem> {
@@ -382,7 +430,25 @@ impl ModuleApi for Answers {
         self.health(cx).await
     }
     async fn health(&self, _: Cx) -> Result<Health, Problem> {
-        Ok(Health { status: HealthStatus::Ok, busy: Some(self.m.busy.as_ref().is_some_and(|f| f())), note: None })
+        let diagnosing = !self.diagnosing.lock().expect("never held over a panic").is_empty();
+        Ok(Health { status: HealthStatus::Ok, busy: Some(diagnosing || self.m.busy.as_ref().is_some_and(|f| f())), note: None })
+    }
+    async fn diagnose(&self, cx: Cx, body: DiagnoseRequest) -> Result<(), Problem> {
+        let f = self.m.diagnose.clone().ok_or_else(|| Problem::not_answered("diagnose"))?;
+        let (task, running) = (body.task.clone(), self.diagnosing.clone());
+        // Held until the handle is in the map, so a quick diagnose can't end before it is there.
+        let mut all = self.diagnosing.lock().expect("never held over a panic");
+        let work = tokio::spawn({
+            let task = task.clone();
+            async move {
+                let found = f(cx.clone(), body).await;
+                if running.lock().expect("never held over a panic").remove(&task).is_some() {
+                    end_diagnose(&cx, &task, found).await;
+                }
+            }
+        });
+        all.insert(task, work.abort_handle());
+        Ok(())
     }
     async fn run_job(&self, cx: Cx, id: String, body: JobRun) -> Result<JobResult, Problem> {
         needed(self.m.jobs.get(&id), &format!("the job {id}"), cx, body).await.map(|()| JobResult::default())
@@ -410,6 +476,24 @@ impl ModuleApi for Answers {
         needed(self.m.features.get(&id), &format!("the feature call {id}"), cx, body).await
     }
     async fn deliver_event(&self, cx: Cx, body: Event) -> Result<(), Problem> {
+        if body.r#type == crate::events::TASK_CANCELLED {
+            // A diagnose the administrator cancelled is stopped here, and its task ended as cancelled.
+            let id = body.data["id"].as_str().unwrap_or_default();
+            let stopped = self.diagnosing.lock().expect("never held over a panic").remove(id);
+            if let Some(work) = stopped {
+                work.abort();
+                let patch = crate::host::TaskPatch {
+                    state: Some(crate::host::TaskPatchState::Cancelled),
+                    result: Some("Cancelled".into()),
+                    ..Default::default()
+                };
+                cx.host_as_module().patch_task(id, &patch).await?;
+            }
+            // One that ended already needs nothing more, unless the module hears these itself.
+            if self.m.diagnose.is_some() && !self.m.events.contains_key(&body.r#type) {
+                return Ok(());
+            }
+        }
         let f = self.m.events.get(&body.r#type).ok_or_else(|| Problem::not_answered(&format!("the event {}", body.r#type)))?;
         let id = body.id.clone();
         if self.seen.lock().expect("never held over a panic").ids.contains(&id) {
@@ -459,6 +543,9 @@ impl ModuleApi for Answers {
     }
     async fn lifecycle_uninstall(&self, cx: Cx, body: Uninstall) -> Result<(), Problem> {
         optional(&self.m.uninstall, cx, body).await
+    }
+    async fn doctor(&self, cx: Cx) -> Result<DoctorAnswer, Problem> {
+        needed(self.m.doctor.as_ref(), "doctor", cx, ()).await
     }
     async fn lifecycle_backup(&self, cx: Cx) -> Result<BackupPrepared, Problem> {
         match &self.m.backup {

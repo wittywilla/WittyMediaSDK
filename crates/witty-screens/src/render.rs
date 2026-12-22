@@ -4,7 +4,8 @@
 //! Rendering: a page, as it is written, becomes a document for one profile on one device.
 
 use crate::cards::{
-    clean_actions, clean_control, count_text, first_image, format_runtime, in_progress, round3, sound, titles_text, top_genres,
+    clean_actions, clean_control, count_text, first_image, format_runtime, in_progress, round3, sound, sound_actions, titles_text,
+    top_genres,
 };
 use crate::catalogue::{self, CardStyleSpec, SourceSpec, card_style, catalogue, component};
 use crate::experience::{merge_placements, object, shell_for, styled, zoned};
@@ -136,6 +137,8 @@ pub struct RenderContext<'a> {
     pub features: Vec<String>,
     /// The modules that are installed and on.
     pub modules: Vec<String>,
+    /// The programs the server can start for its modules, by name: ffmpeg.
+    pub tools: Vec<String>,
     /// What the profile may not use.
     pub cannot: Vec<String>,
     /// The kinds of library the profile can open.
@@ -189,6 +192,7 @@ impl Default for RenderContext<'_> {
             server_name: String::new(),
             features: Vec::new(),
             modules: Vec::new(),
+            tools: Vec::new(),
             cannot: Vec::new(),
             library_kinds: Vec::new(),
             flags: BTreeMap::new(),
@@ -1892,7 +1896,8 @@ impl<'a> Renderer<'a> {
         if !images.is_empty() {
             n.props.insert("images".into(), images.into());
         }
-        let buttons = header_buttons(&self.ctx.locale, &it, &list_or_default("DetailHeader", p, "actions"));
+        let mut buttons = header_buttons(&self.ctx.locale, &it, &list_or_default("DetailHeader", p, "actions"));
+        buttons.extend(sound_actions(&it.actions, MODULE_BUTTONS).iter().map(|a| json!(a)));
         // The first few buttons stand on their own; the rest go in a More menu.
         let menu = p.int("menuAfter", 0);
         if menu > 0 && (menu as usize) < buttons.len() {
@@ -2298,6 +2303,9 @@ fn play_label(loc: &str, it: &Item) -> (&'static str, &'static str) {
     };
     (words::word(loc, id), icon)
 }
+
+/// How many buttons modules can add to a title's page.
+const MODULE_BUTTONS: usize = 12;
 
 /// What an address of more items names itself; anything else is in its `query`.
 const MORE_NAMES: [&str; 11] = ["cursor", "season", "item", "show", "library", "collection", "person", "album", "artist", "name", "q"];
