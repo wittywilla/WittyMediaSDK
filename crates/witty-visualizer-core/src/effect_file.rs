@@ -490,11 +490,11 @@ fn loop_runs(tok: &[Tok], at: usize) -> Result<(u64, usize, String), String> {
         return Err(needs);
     }
     let runs = (span / step.abs()).ceil() as u64 + u64::from(cmp == "<=" || cmp == ">=");
-    if from.abs() > LOOP_REACH || to.abs() > LOOP_REACH || step.abs() < LOOP_STEP {
-        return Err(needs);
-    }
     if runs > MAX_ITERATIONS {
         return Err(format!("{where_} a loop can run at most {MAX_ITERATIONS} times, and this one runs {runs}."));
+    }
+    if from.abs() > LOOP_REACH || to.abs() > LOOP_REACH || step.abs() < LOOP_STEP {
+        return Err(needs);
     }
     Ok((runs, i, name))
 }
