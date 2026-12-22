@@ -337,6 +337,9 @@ impl<'m> Validator<'m> {
         if p.sections.is_empty() && p.variants.is_empty() {
             self.warn("/sections", "Add a section, or apply a preset.", "the page has no sections, so it will be empty");
         }
+        if let Some(c) = &p.when {
+            self.condition(c, "/when", 0);
+        }
         self.section_list(&p.sections, "/sections");
         if p.variants.len() > limits::VARIANTS {
             self.err("/variants", "Combine variants with any/all conditions.", format!("a page has at most {} variants", limits::VARIANTS));
@@ -413,8 +416,8 @@ impl<'m> Validator<'m> {
                         "SearchBox" => "search box",
                         _ => "filter bar",
                     };
-                    let fix = or(suggest(target, &ids()), "Set target to the ID of a Grid section on this page.");
-                    self.err(at, fix, format!("the {what}'s target {target:?} is not a Grid on this page"));
+                    let fix = or(suggest(target, &ids()), "Set target to the ID of a Grid or List section on this page.");
+                    self.err(at, fix, format!("the {what}'s target {target:?} is not a Grid or List on this page"));
                 }
                 ("FilterBar" | "SearchBox", Some(false)) => {
                     let fix = "Set \"filterable\": true on the grid's source (the browse source has it).";
@@ -467,7 +470,7 @@ impl<'m> Validator<'m> {
             } else if !module_of(&s.component).is_empty() {
                 self.missing_module(format!("{sp}/component"), "component", &s.component);
             } else if let Some(spec) = self.component(&s.component).filter(|c| c.authored) {
-                if s.component == "Grid" {
+                if matches!(s.component.as_str(), "Grid" | "List") {
                     grids.insert(s.id.clone(), s.source.flag("filterable", false));
                 }
                 // A dock stays put, whatever the page is scrolled to: what is above it is the end of the page.

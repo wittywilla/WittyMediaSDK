@@ -135,6 +135,80 @@
     ]
   },
   {
+    "op": "category.save",
+    "label": "Save the category",
+    "description": "Administrators: changes one category (params.category) of the library (item). What is left out stays: params.name (empty gives its own name back), params.hidden, params.place (from 1), params.mergeInto (the category to fold it into, empty takes it out again) and params.pictureItem (the title whose picture it shows).",
+    "params": [
+      {
+        "name": "category",
+        "type": "string",
+        "label": "Category",
+        "required": true
+      },
+      {
+        "name": "name",
+        "type": "string",
+        "label": "Name",
+        "required": false
+      },
+      {
+        "name": "hidden",
+        "type": "bool",
+        "label": "Hidden",
+        "required": false
+      },
+      {
+        "name": "place",
+        "type": "string",
+        "label": "Place",
+        "required": false
+      },
+      {
+        "name": "mergeInto",
+        "type": "string",
+        "label": "Fold into",
+        "required": false
+      },
+      {
+        "name": "pictureItem",
+        "type": "string",
+        "label": "Title",
+        "required": false
+      }
+    ]
+  },
+  {
+    "op": "categories.reset",
+    "label": "Start again",
+    "description": "Administrators: forgets every change to the library's (item) categories: names, places, hidden ones, pictures and what was folded together."
+  },
+  {
+    "op": "modules.channel",
+    "label": "Use this channel for all modules",
+    "description": "Administrators: sets the channel (params.channel: nightly, testing, alpha, beta or stable) of every module that has no choice of its own, and installs what that channel has for each.",
+    "params": [
+      {
+        "name": "channel",
+        "type": "string",
+        "label": "Channel",
+        "required": true
+      }
+    ]
+  },
+  {
+    "op": "module.channel",
+    "label": "Use this channel",
+    "description": "Administrators: sets one module's (item) own channel, params.channel: nightly, testing, alpha, beta or stable. Without it the module follows the choice for all modules again. It installs what the channel has; when that can't be done yet the choice stays, and the page says why it waits.",
+    "params": [
+      {
+        "name": "channel",
+        "type": "string",
+        "label": "Channel",
+        "required": false
+      }
+    ]
+  },
+  {
     "op": "meta.match",
     "label": "Match it",
     "description": "Administrators: matches the title params.target (item or show) params.title to params.ref at the source params.source.",
@@ -250,6 +324,19 @@
     "op": "history.clear",
     "label": "Clear my history",
     "description": "Forgets what the profile watched and listened to. It cannot be undone."
+  },
+  {
+    "op": "interface.save",
+    "label": "Save",
+    "description": "Saves the profile's own choices about how the app looks, on every device of its own: params.values, {name: value}, of posterTilt, canvases, keyLegend, legalNotes (shown or folded), guideBarOpen and updateLater. What is left out stays. A control's save on change sends its own {name: value} as params.values.",
+    "params": [
+      {
+        "name": "values",
+        "type": "object",
+        "label": "Values",
+        "required": true
+      }
+    ]
   },
   {
     "op": "rewind.open",

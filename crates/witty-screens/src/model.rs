@@ -46,6 +46,9 @@ wire! {
         matches: Option<Match>,
         /// The theme scope whose colours it takes: a module's ID, or a name of the theme's.
         scope: String,
+        /// Who and what the page is for. When it doesn't hold there is no such page, however it is opened:
+        /// a module's games page asks for `{"can": "games"}`.
+        when: Option<Condition>,
         /// Other lists of sections: the first whose condition holds replaces `sections`.
         variants: Vec<Variant>,
         /// What a profile may change about it. Left out: everything.

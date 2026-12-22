@@ -281,6 +281,9 @@ pub(crate) struct Renderer<'a> {
 /// A page should have passed [`crate::validate_page`]. One that hasn't is rendered without what
 /// makes no sense.
 pub fn render(page: &Page, ctx: &RenderContext<'_>) -> Result<Document, RenderError> {
+    if page.when.as_ref().is_some_and(|c| !evaluate(c, ctx)) {
+        return Err(RenderError::NotFound);
+    }
     let page = zoned(styled(expanded(page, ctx), ctx.experience), &ctx.profile.form_factor);
     let mut r = Renderer::new(&page, ctx);
     let (sections, variant) = r.sections();
@@ -376,6 +379,9 @@ wire! {
 /// Answers one page of a section's items. `node` is the ID the section had in the document,
 /// `offset` the cursor, and `season` chooses a season of a SeasonList.
 pub fn render_section(page: &Page, node: &str, offset: usize, season: &str, ctx: &RenderContext<'_>) -> Result<SectionItems, RenderError> {
+    if page.when.as_ref().is_some_and(|c| !evaluate(c, ctx)) {
+        return Err(RenderError::NotFound);
+    }
     let page = styled(expanded(page, ctx), ctx.experience);
     let mut r = Renderer::new(&page, ctx);
     let (sections, _) = r.sections();
@@ -524,6 +530,11 @@ fn copy(to: &mut Props, from: &Props, keys: &[&str]) {
 
 fn list_or_default(component_name: &str, p: &Props, key: &str) -> Vec<String> {
     p.texts(key).unwrap_or_else(|| component(component_name).map(|c| c.default_list(key)).unwrap_or_default())
+}
+
+/// Whether a tab is anywhere in these sections.
+fn holds_tab(list: &[Section], id: &str) -> bool {
+    !id.is_empty() && list.iter().any(|s| (s.component == "Tab" && s.id == id) || holds_tab(&s.children, id))
 }
 
 fn list_like(c: &str) -> bool {
@@ -1898,7 +1909,9 @@ impl<'a> Renderer<'a> {
         let Some(first) = tabs.first() else { return Ok(false) };
         let own = self.personal("defaultTab").and_then(|x| x.default_tab.get(&at.id)).map_or("", String::as_str);
         let wanted = [self.ctx.param("tab"), own, p.text("default")];
-        let selected = wanted.into_iter().find(|w| tabs.iter().any(|t| t.id == *w)).unwrap_or(&first.id).to_owned();
+        // A tab inside another opens the one that holds it too.
+        let of = |w: &str| tabs.iter().find(|t| t.id == w).or_else(|| tabs.iter().find(|t| holds_tab(&t.sec.children, w)));
+        let selected = wanted.into_iter().find_map(of).unwrap_or(first).id.clone();
         n.props = object(json!({"style": p.text_or("style", "tabs"), "selected": selected}));
         for mut t in tabs.into_iter().filter(|t| t.sec.component == "Tab") {
             let mut tab = Node { component: "Tab".into(), id: self.unique_id(&t.id), ..Node::default() };
@@ -2584,6 +2597,20 @@ mod tests {
         assert_eq!(query(&[("cursor", "48"), ("library", "1")]), "cursor=48&library=1");
         let filtered = query(&[("cursor", "48"), ("library", "1"), ("sort", "added"), ("genre", "A&B")]);
         assert_eq!(filtered, format!("cursor=48&library=1&query={}", query_escape(&format!("genre={}&sort=added", query_escape("A&B")))));
+    }
+
+    #[test]
+    fn a_page_that_isn_t_for_someone_isn_t_there_for_them() {
+        let page: Page = serde_json::from_value(json!({
+            "id": "arcade", "kind": "custom", "title": "Arcade", "when": {"can": "games"},
+            "sections": [{"id": "t", "component": "Text", "props": {"role": "body", "text": "Games"}}],
+        }))
+        .unwrap();
+        let may = RenderContext::default();
+        assert!(render(&page, &may).is_ok());
+        let not = RenderContext { cannot: vec!["games".into()], ..RenderContext::default() };
+        assert!(matches!(render(&page, &not), Err(RenderError::NotFound)));
+        assert!(matches!(render_section(&page, "t", 0, "", &not), Err(RenderError::NotFound)));
     }
 
     #[test]
