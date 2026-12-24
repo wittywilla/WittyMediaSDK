@@ -71,7 +71,7 @@ pub trait Host {
     fn close(&mut self, key: &str);
 }
 
-#[cfg(any(target_os = "android", target_os = "tvos"))]
+#[cfg(any(target_os = "android", target_os = "tvos", target_os = "visionos"))]
 impl Host for WebHost {
     fn attach(&mut self, window: RawWindowHandle) {
         WebHost::attach(self, window);
@@ -153,7 +153,7 @@ pub struct Bounds {
 }
 
 /// Whether this system has a web view a module's view can be shown in. Apple TV has none.
-pub const SUPPORTED: bool = cfg!(not(target_os = "tvos"));
+pub const SUPPORTED: bool = cfg!(not(any(target_os = "tvos", target_os = "visionos")));
 
 impl Theme {
     /// The page's background as the web view's own, behind a page that hasn't drawn yet.
