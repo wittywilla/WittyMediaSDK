@@ -77,7 +77,9 @@ impl<'d> Pen<'_, 'd> {
         // Larger than in a row, but there is room for its neighbours, and for its words in the same window.
         let (name, small, pad) = (self.style("heading").line, self.style("body").line, self.space("s"));
         let (high, upright) = (self.window.height, aspect(100.0, shape) / 100.0);
-        let most = (high * 0.46).min(high * 0.56 - 2.0 * pad - name - small).max(high * 0.2);
+        // On a television the page's name is over it and its keys are under it.
+        let room = high * if self.tv() { 0.48 } else { 0.56 };
+        let most = (high * 0.46).min(room - 2.0 * pad - name - small).max(high * 0.2);
         let w = (width * 1.3).max(high * 0.36 / upright).min(r.w * 0.56).min(most / upright);
         let w = w.round().max(1.0);
         let tall = aspect(w, shape).round();
