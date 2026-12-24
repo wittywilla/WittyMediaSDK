@@ -151,7 +151,8 @@ fn read_from_the_right_it_is_mirrored() {
         let (a, b) = (Stage::new(&doc, &window, &theme, &mut RoughMeasure), Stage::new(&doc, &turned, &theme, &mut RoughMeasure));
         let (a, b) = (a.scene(&View::default(), &mut RoughMeasure), b.scene(&View::default(), &mut RoughMeasure));
         assert_eq!(a.pieces.len(), b.pieces.len(), "{id}");
-        for (p, q) in a.pieces.iter().zip(&b.pieces) {
+        // The figures of a clock are read the same way everywhere.
+        for (p, q) in a.pieces.iter().zip(&b.pieces).filter(|(p, _)| p.part != "clock") {
             assert!((p.rect.x + p.rect.w + q.rect.x - window.width).abs() < 0.1, "{id}: {p:?} {q:?}");
         }
     }
@@ -515,7 +516,7 @@ fn a_guide_previews_the_highlighted_channel() {
 /// a stop inside the grid, every text inside its box, and the slot with the highlight filled.
 #[test]
 fn a_guide_is_whole_in_every_look() {
-    let looks = ["modern", "classic", "satellite", "teletext", "listings", "bigpicture", "outline", "compact", "custom"];
+    let looks = ["modern", "classic", "satellite", "teletext", "newspaper", "bigpicture", "outline", "compact", "custom"];
     let (_, tv, _) = documents().into_iter().find(|(id, ..)| id == "timegrid-guide-tv").expect("the guide case");
     let (_, phone, _) = documents().into_iter().find(|(id, ..)| id == "timegrid-full-phone").expect("the phone's");
     let (_, desktop, _) = documents().into_iter().find(|(id, ..)| id == "timegrid-look-desktop").expect("the desktop's");

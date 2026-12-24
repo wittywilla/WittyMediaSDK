@@ -1,27 +1,99 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! Draws a guide: a `TimeGrid`, in the look its page or its source chose for the person.
+//! Draws a guide: a `TimeGrid`, in the look its page or its source chose for the person. Everything about the
+//! look comes from [`tv_theme`]'s values.
 
 use super::{Pen, text_of};
-use crate::guide::{Edges, GuideShape, GuideTones, PREVIEW_BAR, guide_preview_width, guide_shape, guide_tones, legible, readable_on};
+use crate::guide::{
+    Badge, Clock, ClockStyle, Edges, FocusStyle, GuideParts, GuideShape, GuideTones, PREVIEW_BAR, ProgressStyle, Side, TvTheme,
+    guide_preview_width, legible, readable_on, tv_theme, tv_thumb,
+};
 use crate::live::ARRIVED;
 use crate::normalise::{objects, slot_label};
-use crate::scene::{Align, Colour, Family, Live, Paint, Rect, TextStyle, When};
-use crate::{Node, Props, PropsExt};
+use crate::scene::{Align, Colour, Family, Live, Paint, Piece, Rect, TextStyle, When};
+use crate::words;
+use crate::{Action, Node, Props, PropsExt};
 use serde_json::Value;
 use std::borrow::Cow;
 
+/// The colours the channels' numbers stand on in a look that gives them blocks: a teletext screen's.
+const NUMBERS: [Colour; 4] = [Colour(0x00ff_ffff), Colour(0xffff_00ff), Colour(0x00ff_00ff), Colour(0xff00_ffff)];
+/// The most room between what is above a guide and its times.
+const CLOSE: f32 = 8.0;
+/// How wide the words, the clock and the preview are together on a very wide screen.
+const GROUP: f32 = 1720.0;
+
 /// The look a guide is drawn in, worked out once for each drawing.
-struct Drawn<'d> {
-    shape: &'static GuideShape,
+struct Drawn {
+    shape: GuideShape,
     tones: GuideTones,
+    parts: GuideParts,
+    keys: [(Colour, Colour); 3],
     family: Family,
     numbers: Family,
-    look: &'d Props,
     corner: f32,
     column: f32,
     row: f32,
+    /// How high its buttons are.
+    hand: f32,
+    /// A ring's thickness on this screen.
+    ring: f32,
+    /// Its colours are its own, not the app theme's.
+    own: bool,
+    /// It is what the page is for: it has the page's width, and the menu says its name.
+    leads: bool,
+    /// The screen is twice as wide as it is high, and more.
+    wide: bool,
+    /// The window is as low as a phone's on its side.
+    low: bool,
+}
+
+/// Where the parts above a guide's times are.
+struct Top {
+    /// All of it, down to the times.
+    area: Rect,
+    pic: Rect,
+    clock: Option<Rect>,
+    words: Rect,
+    /// The preview's buttons are over the picture.
+    over: bool,
+    /// The words stand beside the picture.
+    beside: bool,
+    /// The sets of channels stand under the words.
+    sets: bool,
+    /// The grid itself.
+    grid: Rect,
+}
+
+impl Top {
+    /// All of it this much lower.
+    fn down(self, by: f32) -> Self {
+        let low = |r: Rect| Rect { y: r.y + by, ..r };
+        Self { area: low(self.area), pic: low(self.pic), clock: self.clock.map(low), words: low(self.words), grid: low(self.grid), ..self }
+    }
+}
+
+/// Where the day in view is said.
+#[derive(Clone, Copy, PartialEq)]
+enum Day {
+    Clock,
+    Ruler,
+    Words,
+    Above,
+}
+
+/// One of a guide's own buttons.
+struct Tool<'d> {
+    part: &'d str,
+    words: Cow<'d, str>,
+    spoken: Cow<'d, str>,
+    action: Option<Action>,
+    /// The colour of its key.
+    key: Option<usize>,
+    chosen: bool,
+    /// It is an arrow, not a word.
+    arrow: bool,
 }
 
 /// How a text of a guide is set.
@@ -30,6 +102,7 @@ struct Set {
     role: &'static str,
     family: Family,
     weight: Option<u16>,
+    size: Option<f32>,
     colour: Colour,
     align: Align,
     when: When,
@@ -37,11 +110,19 @@ struct Set {
 
 impl Set {
     fn new(role: &'static str, family: Family, colour: Colour) -> Self {
-        Self { role, family, weight: None, colour, align: Align::Start, when: When::Always }
+        Self { role, family, weight: None, size: None, colour, align: Align::Start, when: When::Always }
     }
 
     fn weight(self, weight: u16) -> Self {
         Self { weight: Some(weight), ..self }
+    }
+
+    fn sized(self, size: f32) -> Self {
+        Self { size: Some(size), ..self }
+    }
+
+    fn centred(self) -> Self {
+        Self { align: Align::Centre, ..self }
     }
 
     fn focused(self, colour: Colour) -> Self {
@@ -68,11 +149,59 @@ fn clock_at(label: &str, seconds: i64) -> Option<String> {
     })
 }
 
+/// The bars of a receiver's figure that are lit: top, upper right, lower right, foot, lower left, upper left, middle.
+fn lit(figure: char) -> Option<[bool; 7]> {
+    let on = match figure {
+        '0' => "abcdef",
+        '1' => "bc",
+        '2' => "abged",
+        '3' => "abgcd",
+        '4' => "fgbc",
+        '5' => "afgcd",
+        '6' => "afgedc",
+        '7' => "abc",
+        '8' => "abcdefg",
+        '9' => "abcdfg",
+        _ => return None,
+    };
+    Some(std::array::from_fn(|i| on.contains(char::from(b'a' + i as u8))))
+}
+
+/// A figure in three by five blocks, a row to a number.
+fn blocks(figure: char) -> Option<[u8; 5]> {
+    Some(match figure {
+        '0' => [7, 5, 5, 5, 7],
+        '1' => [2, 6, 2, 2, 7],
+        '2' => [7, 1, 7, 4, 7],
+        '3' => [7, 1, 7, 1, 7],
+        '4' => [5, 5, 7, 1, 1],
+        '5' => [7, 4, 7, 1, 7],
+        '6' => [7, 4, 7, 5, 7],
+        '7' => [7, 1, 1, 2, 2],
+        '8' => [7, 5, 7, 5, 7],
+        '9' => [7, 5, 7, 1, 7],
+        _ => return None,
+    })
+}
+
+/// The outline of what has focus.
+fn is_ring(p: &Piece<'_>) -> bool {
+    p.when == When::Focused && matches!(p.paint, Paint::Box { fill, .. } if fill == Colour::default())
+}
+
+/// How much of the line of times its rule takes.
+fn shape_rule(d: &Drawn) -> f32 {
+    if d.shape.rule > 1.0 { d.shape.rule } else { 0.0 }
+}
+
 static NO_LOOK: std::sync::LazyLock<Props> = std::sync::LazyLock::new(Props::new);
 
 impl<'d> Pen<'_, 'd> {
     fn set_style(&self, s: &Set) -> TextStyle {
-        let own = self.style(s.role);
+        let own = match s.size {
+            Some(size) => TextStyle { size, line: (size * 1.1).round(), ..self.style(s.role) },
+            None => self.style(s.role),
+        };
         let weight = s.weight.map_or(own.weight, |w| w.saturating_add(if self.window.bold_text { 200 } else { 0 }).min(900));
         TextStyle { family: s.family, weight, ..own }
     }
@@ -83,10 +212,24 @@ impl<'d> Pen<'_, 'd> {
             return 0.0;
         }
         let style = self.set_style(&s);
+        // A narrow cell shows as many letters as it holds, not whole words alone.
+        let text = if lines == 1 && r.w < style.size * 9.0 { self.cut(text, &style, r.w) } else { text };
         let count = if lines == 1 { 1 } else { self.measure.measure(&text, &style, r.w, lines).lines };
         let h = style.line * count as f32;
         self.put(Rect { h, ..r }, s.when, Paint::Text { text, style, colour: s.colour, lines, align: s.align });
         h
+    }
+
+    /// A text of one line with as many of its letters as fit, ending in an ellipsis when some don't.
+    fn cut(&mut self, text: Cow<'d, str>, style: &TextStyle, w: f32) -> Cow<'d, str> {
+        let mut wide = |said: &str| self.measure.measure(said, style, f32::INFINITY, 1).width;
+        if wide(&text) <= w {
+            return text;
+        }
+        let cuts: Vec<usize> = text.char_indices().map(|(at, _)| at).skip(1).collect();
+        let fits = cuts.partition_point(|cut| wide(&format!("{}…", text[..*cut].trim_end())) <= w);
+        let kept = fits.checked_sub(1).map_or("", |last| text[..cuts[last]].trim_end());
+        if kept.is_empty() { Cow::Borrowed("") } else { Cow::Owned(format!("{kept}…")) }
     }
 
     fn set_wide(&mut self, text: &str, s: &Set) -> f32 {
@@ -94,44 +237,66 @@ impl<'d> Pen<'_, 'd> {
         self.measure.measure(text, &style, f32::INFINITY, 1).width.ceil()
     }
 
-    fn drawn(&self, n: &'d Node, r: Rect) -> Drawn<'d> {
+    /// Whether the page is a guide's: it is the first thing on it.
+    pub(super) fn guide_leads(&self) -> bool {
+        let first = self.doc.root.children.iter().find(|n| n.component != "Dock" && !n.hidden);
+        first.is_some_and(|n| n.component == "TimeGrid" && n.state.is_empty())
+    }
+
+    fn drawn(&self, n: &'d Node, r: Rect) -> Drawn {
         let look = n.props.object("look").unwrap_or(&NO_LOOK);
-        let shape = guide_shape(look);
+        let TvTheme { shape, mut tones, parts, panel, .. } = tv_theme(look, &self.theme);
+        let low = !self.compact() && self.window.height < 500.0;
         let device = if self.tv() {
             2
-        } else if self.compact() {
+        } else if self.compact() || low {
             0
         } else {
             1
         };
-        let family = match look.text("typeface") {
-            "plain" => Some(Family::Body),
-            "narrow" => Some(Family::Narrow),
-            "mono" => Some(Family::Mono),
-            "serif" => Some(Family::Serif),
-            _ => None,
-        };
-        let density = match look.text("density") {
-            "compact" => 0.8,
-            "large" => 1.25,
-            _ => 1.0,
-        };
-        // Never too low for a title in the size of text the person reads.
-        let least = self.style("body").line + 2.0 * self.space("xs");
-        let mut tones = guide_tones(look, &self.theme);
+        let small = self.style("caption").line;
+        // Never too low for a title in the size of text the person reads, nor for a finger.
+        let least = (self.style("body").line + 2.0 * self.space("xs")).max(if self.touch() { 44.0 } else { 0.0 });
         if self.window.high_contrast {
             (tones.soft, tones.cell_soft, tones.live_soft) = (tones.text, tones.cell_text, tones.live_text);
         }
+        let key = |i: usize| (panel.keys[i], panel.key_text[i]);
+        let hand = if self.tv() {
+            small + 18.0
+        } else if self.touch() {
+            44.0
+        } else {
+            32.0
+        };
         Drawn {
             shape,
             tones,
-            family: family.unwrap_or(shape.family),
-            numbers: family.unwrap_or(shape.numbers),
-            look,
+            parts,
+            keys: [key(0), key(1), key(2)],
+            family: shape.family,
+            numbers: shape.numbers,
             corner: if shape.corner.is_empty() { 0.0 } else { self.theme.corner(shape.corner) },
-            column: shape.column[device].min(r.w * 0.4),
-            row: (shape.rows[device] * density).round().max(least).max(self.window.min_target),
+            // On its side a phone shows logos and numbers, as it does upright.
+            column: if low {
+                if parts.logos { 84.0 } else { 120.0 }
+            } else {
+                (shape.column[device] * self.window.text_scale.clamp(1.0, 1.5)).min(r.w * 0.4)
+            },
+            row: shape.rows[device].max(least).max(self.window.min_target),
+            hand: hand.max(small + 12.0).max(self.window.min_target),
+            ring: shape.focus_width * if self.tv() { 1.5 } else { 1.0 } + if self.window.high_contrast { 1.0 } else { 0.0 },
+            own: tones.background != self.theme.colour("bg"),
+            leads: self.guide_leads(),
+            wide: self.window.height >= 600.0 && self.window.width >= 2.2 * self.window.height,
+            low,
         }
+    }
+
+    /// The page's whole width, which a guide that leads it has: more of the day fits.
+    fn guide_room(&self, r: Rect) -> Rect {
+        let [_, right, _, left] = self.insets();
+        let margin = r.x - left;
+        Rect { w: (self.window.width - left - right - 2.0 * margin).max(r.w), ..r }
     }
 
     /// A schedule: times along the top, then a row per channel, its name in a column of its own
@@ -143,69 +308,334 @@ impl<'d> Pen<'_, 'd> {
         if end <= start {
             return 0.0;
         }
-        let head = self.guide_head(p, r);
+        let r = if self.guide_leads() { self.guide_room(r) } else { r };
         let d = self.drawn(n, r);
-        let (shape, t) = (d.shape, d.tones);
-        let r = Rect { y: r.y + head, ..r };
-        let (pad, line, rows) = (self.space("s"), self.style("caption").line, n.children.len());
-        // The app's own buttons stand in the ruler, before the hours.
-        let header = (line + 2.0 * pad).max(self.least_with(2.0));
-        let top_h = self.guide_top(n, &d, r, false);
-        let h = top_h + header + rows as f32 * d.row;
-        if self.drawing() {
-            // A look with colours of its own brings its own ground.
-            if t.background != self.theme.colour("bg") {
-                let edge = if self.tv() { self.space("m") } else { pad };
-                let ground = Rect::new(r.x - edge, r.y - edge, r.w + 2.0 * edge, h + 2.0 * edge);
-                self.fill(ground, t.background, self.theme.corner("card"));
-            }
-            self.guide_top(n, &d, r, true);
-        }
-        let top = r.y + top_h;
-        let per_second = (r.w - d.column).max(1.0) / (end - start) as f32;
-        let x_of = |at: i64| r.x + d.column + (at.clamp(start, end) - start) as f32 * per_second;
-        if self.drawing() && self.near(top, header) {
-            let under = if shape.name == "box" { t.header } else { t.background };
-            self.fill(Rect::new(r.x, top, r.w, header), under, 0.0);
-            let times = Set::new("caption", d.numbers, if matches!(shape.name, "receiver" | "box") { t.accent } else { t.soft });
-            for tick in objects(p, "ticks") {
-                let x = x_of(tick.int("at", 0));
-                if shape.rule > 0.0 {
-                    self.fill(Rect::new(x, top, 1.0, header), t.line, 0.0);
+        let t = d.tones;
+        let first = objects(p, "ticks").next();
+        let time = first.and_then(|k| clock_at(k.text("label"), now - k.int("at", 0)));
+        let top = self.guide_plan(n, &d, r, time.as_deref());
+        let (pad, line, rows) = (self.space("s").min(12.0), self.style("caption").line, n.children.len());
+        // The day is under the clock when there is one, else at the end of the times, else above it all.
+        let per_second = |grid: Rect| (grid.w - d.column).max(1.0) / (end - start) as f32;
+        let grid = top.as_ref().map_or(r, |t| t.grid);
+        let day = match &top {
+            _ if p.text("day").is_empty() => Day::Clock,
+            Some(Top { clock: Some(_), .. }) => Day::Clock,
+            _ => {
+                let s = Set::new("caption", d.family, t.soft);
+                let last = objects(p, "ticks").last();
+                let taken = last.map_or(0.0, |k| (k.int("at", 0) - start) as f32 * per_second(grid) + self.set_wide(k.text("label"), &s));
+                let room = grid.w - d.column - taken - 5.0 * pad;
+                let fits = room >= self.set_wide(&self.cased(&d, text_of(p, "day")), &s);
+                if fits {
+                    Day::Ruler
+                } else if top.is_some() && !self.compact() {
+                    Day::Words
+                } else {
+                    Day::Above
                 }
-                let room = Rect::new(x + pad, top + pad, (1800.0 * per_second - 2.0 * pad).max(0.0), line);
-                self.set(self.cased(&d, text_of(tick, "label")), times, room, 1);
             }
-            if shape.rule > 0.0 {
-                self.fill(Rect::new(r.x, top + header - shape.rule, r.w, shape.rule), t.line, 0.0);
+        };
+        // The day is known from the times themselves while now is in view on a screen with little room.
+        let day = if day == Day::Above && self.compact() && (start..end).contains(&now) { Day::Clock } else { day };
+        let sets = top.as_ref().is_some_and(|t| t.sets);
+        let head = {
+            let out = self.out.take();
+            let h = self.guide_head(p, &d, r, day, sets);
+            self.out = out;
+            h
+        };
+        let top = top.map(|t| t.down(head));
+        let grid = top.as_ref().map_or(Rect { y: r.y + head, ..r }, |t| t.grid);
+        let header =
+            (line + 2.0 * pad).max(if p.contains_key("shift") { d.hand + 4.0 } else { 0.0 }).max(self.least_with(2.0)) + shape_rule(&d);
+        let under = grid.y + header + rows as f32 * d.row;
+        let foot = top.as_ref().map_or(under, |t| under.max(t.area.bottom()));
+        if self.drawing() {
+            // A look with colours of its own brings its own ground, under all of the page it is.
+            if d.own {
+                let edge = if self.tv() { self.space("m") } else { pad };
+                let mut ground = Rect::new(r.x - edge, r.y - edge, r.w + 2.0 * edge, foot - r.y + 2.0 * edge);
+                if d.leads && self.tv() {
+                    ground = Rect::new(0.0, ground.y, self.window.width, ground.h.max(self.window.height - ground.y));
+                } else if d.leads {
+                    let [_, right, _, left] = self.insets();
+                    ground = Rect::new(left, r.y - self.space("m"), self.window.width - left - right, ground.h + self.space("m"));
+                    if self.doc.root.children.iter().filter(|n| n.component != "Dock" && !n.hidden).count() == 1 {
+                        ground.h = ground.h.max(self.window.height - ground.y);
+                    }
+                }
+                self.fill(ground, t.background, if d.leads { 0.0 } else { self.theme.corner("card") });
+            }
+            self.guide_head(p, &d, r, day, sets);
+            if let Some(top) = &top {
+                self.guide_top(n, &d, top, time.as_deref(), day);
+            } else if let Some(set) = n.props.object("preview")
+                && let Some(row) = self.guide_row(n).or(n.children.first())
+                && let Some(shown) = row.props.object("preview")
+            {
+                self.guide_live(row, shown, set, Rect::default(), Rect::default(), true);
+            }
+        }
+        let second = per_second(grid);
+        let x_of = |at: i64| grid.x + d.column + (at.clamp(start, end) - start) as f32 * second;
+        if self.drawing() && self.near(grid.y, header) {
+            let shown = (start..end).contains(&now) && d.parts.now_line;
+            let chip = time.as_deref().filter(|_| shown && !self.tv()).map(|said| {
+                let s = Set::new("caption", d.numbers, t.highlight_text).weight(700);
+                let w = self.set_wide(said, &s) + 2.0 * pad;
+                Rect::new(x_of(now) - w / 2.0, grid.y + (header - shape_rule(&d) - line - 8.0) / 2.0, w, line + 8.0)
+            });
+            self.guide_ruler(p, &d, Rect { h: header, ..grid }, &x_of, [start, end, now], day, chip);
+            if let Some((chip, said)) = chip.zip(time.as_deref()) {
+                let s = Set::new("caption", d.numbers, t.highlight_text).weight(700).centred();
+                self.fill(chip, t.highlight, if d.corner > 0.0 { chip.h / 2.0 } else { 0.0 });
+                self.set(Cow::Owned(said.to_owned()), s, Rect { y: chip.y + 4.0, h: line, ..chip }, 1);
             }
         }
         let current = self.guide_row(n).map(|row| row.id.as_str());
-        let mut y = top + header;
+        let mut y = grid.y + header;
+        let from = self.out.as_ref().map_or(0, |o| o.pieces.len());
         for (i, row) in n.children.iter().enumerate() {
             if self.drawing() && self.near(y, d.row) {
                 let on = current == Some(row.id.as_str());
-                self.time_row(row, &d, Rect::new(r.x, y, r.w, d.row), &x_of, now, [i, rows], on);
+                self.time_row(row, &d, Rect::new(grid.x, y, grid.w, d.row), &x_of, now, [i, rows], on);
             }
             y += d.row;
         }
-        if self.drawing() && (start..end).contains(&now) && d.look.flag("nowLine", true) {
+        // The ring around a cell lies over the rows it reaches into.
+        if let Some(out) = self.out.as_mut() {
+            let (rings, rest): (Vec<_>, Vec<_>) = out.pieces.split_off(from).into_iter().partition(is_ring);
+            out.pieces.extend(rest);
+            out.pieces.extend(rings);
+        }
+        if self.drawing() && (start..end).contains(&now) && d.parts.now_line {
             // Faint, since it crosses the names of what is on; the time itself stands on the ruler. A
             // television says it in the frame's bar.
             let x = x_of(now);
-            self.fill(Rect::new(x - 1.0, top, 2.0, y - top), Colour(t.accent.0 & !255 | 0x73), 1.0);
-            let tick = objects(p, "ticks").next().filter(|_| !self.tv());
-            if let Some(said) = tick.and_then(|k| clock_at(k.text("label"), now - k.int("at", 0))) {
-                let s = Set { align: Align::Centre, ..Set::new("caption", d.numbers, t.highlight_text).weight(700) };
-                let w = self.set_wide(&said, &s) + 2.0 * pad;
-                let chip = Rect::new(x - w / 2.0, top + pad / 2.0, w, line + pad);
-                self.fill(chip, t.highlight, chip.h / 2.0);
-                self.set(Cow::Owned(said), s, Rect { y: chip.y + pad / 2.0, h: line, ..chip }, 1);
+            self.fill(Rect::new(x - 1.0, grid.y + header, 2.0, y - grid.y - header), Colour(t.accent.0 & !255 | 0x73), 1.0);
+            if self.tv() {
+                self.fill(Rect::new(x - 4.0, grid.y + header - 8.0, 8.0, 8.0), t.accent, 4.0);
             }
         }
         self.again_in(30);
         self.want(p);
-        head + h
+        foot - r.y
+    }
+
+    /// What stands over a guide in a line of its own: its title where the page has another, the day in view
+    /// where the times have no room for it, and the sets of channels where the words have none.
+    fn guide_head(&mut self, p: &'d Props, d: &Drawn, r: Rect, day: Day, placed: bool) -> f32 {
+        let (gap, t) = (self.space("s"), d.tones);
+        let mut y = r.y;
+        let title = p.text("title");
+        if !title.is_empty() {
+            let line = self.style("heading").line;
+            if d.leads {
+                // The menu says where one is, and the guide has the room. A screen reader still hears it.
+                self.say("", "heading 2", title, Rect { h: 1.0, ..r }, None, None);
+            } else {
+                self.set(Cow::Borrowed(title), Set::new("heading", Family::Display, t.text), r, 1);
+                self.say("", "heading 2", title, Rect { h: line, ..r }, None, None);
+                y += line + gap;
+            }
+        }
+        if day == Day::Above {
+            y += self.set(self.cased(d, text_of(p, "day")), Set::new("body", d.family, t.soft), Rect { y, ..r }, 1) + gap;
+        }
+        if !placed && p.contains_key("sets") {
+            y += self.guide_sets(p, d, Rect { y, ..r }, false) + gap;
+        }
+        y - r.y
+    }
+
+    /// The sets of channels to choose from, one after another, on more lines where they need them. With
+    /// `measure`: how wide they are on one.
+    fn guide_sets(&mut self, p: &'d Props, d: &Drawn, r: Rect, measure: bool) -> f32 {
+        let gap = self.space("s").min(12.0);
+        let (mut x, mut y) = (r.x, r.y);
+        for s in objects(p, "sets") {
+            let tool = Tool {
+                part: s.text("value"),
+                words: self.cased(d, text_of(s, "label")),
+                spoken: text_of(s, "label"),
+                action: super::action_in(s, "action").map(Cow::into_owned),
+                key: None,
+                chosen: s.flag("selected", false),
+                arrow: false,
+            };
+            let w = self.tool_wide(d, &tool).min(r.w);
+            if !measure {
+                if x > r.x && x + w > r.x + r.w {
+                    (x, y) = (r.x, y + d.hand + gap);
+                }
+                self.tool(d, tool, Rect::new(x, y, w, d.hand));
+            }
+            x += w + gap;
+        }
+        if measure { (x - r.x - gap).max(0.0) } else { y + d.hand - r.y }
+    }
+
+    fn tool_wide(&mut self, d: &Drawn, tool: &Tool<'_>) -> f32 {
+        if tool.arrow {
+            return d.hand;
+        }
+        let s = Set::new("caption", d.family, d.tones.text).weight(600);
+        (self.set_wide(&tool.words, &s) + 2.0 * (d.hand * 0.32).round()).max(d.hand)
+    }
+
+    /// One of the guide's own buttons, in its look.
+    fn tool(&mut self, d: &Drawn, tool: Tool<'d>, r: Rect) {
+        if !self.drawing() {
+            return;
+        }
+        let t = d.tones;
+        let before = std::mem::replace(&mut self.part, tool.part);
+        let corner = if d.corner > 0.0 { self.theme.corner("button").min(r.h / 2.0) } else { 0.0 };
+        let (fill, ink) = match tool.key {
+            Some(i) => d.keys[i],
+            None if tool.chosen => (t.accent, t.accent_text),
+            None if d.shape.edges == Edges::Bevel => (t.second_panel, t.text),
+            None => (Colour::default(), t.text),
+        };
+        if d.shape.edges == Edges::Bevel {
+            self.guide_box(d, r, fill, fill, t.line);
+        } else {
+            let thick = if fill == Colour::default() { 1.0 } else { 0.0 };
+            self.put(r, When::Always, Paint::Box { fill, line: t.line, thick, corner });
+        }
+        self.tints(r, corner);
+        let s = if tool.arrow { Set::new("title", Family::Body, ink) } else { Set::new("caption", d.family, ink).weight(600) }.centred();
+        let line = self.set_style(&s).line;
+        // An arrow's shape stands low in its line.
+        let up = if tool.arrow { (line * 0.06).round() } else { 0.0 };
+        self.set(tool.words, s, Rect::new(r.x, r.y + (r.h - line) / 2.0 - up, r.w, line), 1);
+        self.say(tool.part, "button", &tool.spoken, r, None, None);
+        self.part = before;
+        if tool.action.is_some() {
+            self.guide_stop(d, tool.part, r, corner, tool.action.map(Cow::Owned), true);
+        }
+    }
+
+    /// Something of a guide that can be selected: with the app's own ring in a look that follows the app's
+    /// theme, else with one in the look's highlight. A cell in a look that rings its cells has only that.
+    fn guide_stop(&mut self, d: &Drawn, part: &'d str, r: Rect, corner: f32, action: Option<Cow<'d, Action>>, ring: bool) {
+        let from = self.out.as_ref().map_or(0, |o| o.pieces.len());
+        self.stop(part, r, corner, action);
+        let Some(out) = self.out.as_mut() else { return };
+        if !ring && d.shape.focus == FocusStyle::Ring {
+            let new = out.pieces.split_off(from);
+            out.pieces.extend(new.into_iter().filter(|p| !is_ring(p)));
+        } else if d.own {
+            for p in out.pieces[from..].iter_mut().filter(|p| is_ring(p)) {
+                if let Paint::Box { line, corner, .. } = &mut p.paint {
+                    *line = d.tones.highlight;
+                    *corner = if d.corner > 0.0 { *corner } else { 0.0 };
+                }
+            }
+        }
+    }
+
+    /// The one line over the rows: the ways through time over the channels, and the times over their cells.
+    #[allow(clippy::too_many_arguments)]
+    fn guide_ruler(
+        &mut self,
+        p: &'d Props,
+        d: &Drawn,
+        r: Rect,
+        x_of: &dyn Fn(i64) -> f32,
+        [start, end, now]: [i64; 3],
+        day: Day,
+        chip: Option<Rect>,
+    ) {
+        let (shape, t, pad) = (d.shape, d.tones, self.space("s").min(12.0));
+        let line = self.style("caption").line;
+        let tone = if shape.edges == Edges::Bevel || shape.number_blocks { t.header } else { t.background };
+        self.fill(r, tone, 0.0);
+        let mut free = r.right();
+        // The buttons: all three over the channels where they fit, else one at each end of the line.
+        let tools = self.guide_tools(p, d, start, end);
+        let mut held = Vec::new();
+        if !tools.is_empty() {
+            let widths: Vec<f32> = tools.iter().map(|b| self.tool_wide(d, b)).collect();
+            let (gap, y) = (4.0, r.y + (r.h - shape_rule(d) - d.hand) / 2.0);
+            let all = widths.iter().sum::<f32>() + 2.0 * gap;
+            if all + gap <= d.column {
+                let mut x = r.x;
+                for (b, w) in tools.into_iter().zip(widths) {
+                    held.push((b, Rect::new(x, y, w, d.hand)));
+                    x += w + gap;
+                }
+            } else {
+                for (i, (b, w)) in tools.into_iter().zip(widths).enumerate().rev() {
+                    match i {
+                        0 => held.push((b, Rect::new(r.x, y, w.min(d.column - gap), d.hand))),
+                        // Now is where one is.
+                        1 if (start..end).contains(&now) => {}
+                        _ => {
+                            free -= w;
+                            held.push((b, Rect::new(free, y, w, d.hand)));
+                            free -= gap;
+                        }
+                    }
+                }
+                held.reverse();
+            }
+        }
+        if day == Day::Ruler {
+            let s = Set { align: Align::End, ..Set::new("caption", d.family, t.soft) };
+            let said = self.cased(d, text_of(p, "day"));
+            let w = self.set_wide(&said, &s);
+            self.set(said, s, Rect::new(free - w - pad, r.y + (r.h - shape_rule(d) - line) / 2.0, w, line), 1);
+            free -= w + 2.0 * pad;
+        }
+        let times = Set::new("caption", d.numbers, if shape.accent_words || shape.edges == Edges::Bevel { t.accent } else { t.soft });
+        let times = if shape.edges == Edges::Bevel { times.weight(700) } else { times };
+        let ticks: Vec<&'d Props> = objects(p, "ticks").collect();
+        for (i, tick) in ticks.iter().enumerate() {
+            let x = x_of(tick.int("at", 0));
+            let next = ticks.get(i + 1).map_or(r.right(), |k| x_of(k.int("at", 0)));
+            if shape.edges == Edges::Bevel {
+                self.guide_box(d, Rect::new(x, r.y, next - x, r.h - shape.rule), t.header, t.second_panel, t.line);
+            } else if shape.rule > 0.0 {
+                self.fill(Rect::new(x, r.y + r.h * 0.25, 1.0, r.h * 0.75), t.line, 0.0);
+            }
+            let said = self.cased(d, text_of(tick, "label"));
+            let to = x + pad + self.set_wide(&said, &times);
+            // One the time now stands over is left out.
+            let under = chip.is_some_and(|c| x + pad < c.right() + 2.0 && to + 2.0 > c.x);
+            if to <= next.min(free + 1.0) && !under {
+                self.set(said, times, Rect::new(x + pad, r.y + (r.h - shape_rule(d) - line) / 2.0, next - x - pad, line), 1);
+            }
+        }
+        if shape.rule > 0.0 {
+            self.fill(Rect::new(r.x, r.bottom() - shape.rule, r.w, shape.rule), t.line, 0.0);
+        }
+        for (b, at) in held {
+            self.tool(d, b, at);
+        }
+    }
+
+    /// Earlier, now and later.
+    fn guide_tools(&self, p: &'d Props, d: &Drawn, start: i64, end: i64) -> Vec<Tool<'d>> {
+        let Some(shift) = super::action_in(p, "shift") else { return Vec::new() };
+        let turned = self.window.right_to_left;
+        let arrows = if turned { ["\u{203a}", "\u{2039}"] } else { ["\u{2039}", "\u{203a}"] };
+        let one = |part, word: &str, arrow: Option<&'static str>, at: Value, key| Tool {
+            part,
+            words: self.cased(d, Cow::Borrowed(arrow.unwrap_or(self.word(word)))),
+            spoken: Cow::Borrowed(self.word(word)),
+            action: Some(crate::keys::given(shift.clone().into_owned(), "at", at)),
+            key,
+            chosen: false,
+            arrow: arrow.is_some(),
+        };
+        let key = |i: usize| d.shape.key_colours.then_some(i);
+        vec![
+            one("shift.earlier", "guideEarlier", Some(arrows[0]), (start - (end - start)).into(), key(0)),
+            one("shift.now", "guideNow", None, "now".into(), key(1)),
+            one("shift.later", "guideLater", Some(arrows[1]), end.into(), key(2)),
+        ]
     }
 
     /// The row the highlight is on, or was last on.
@@ -221,8 +651,8 @@ impl<'d> Pen<'_, 'd> {
     }
 
     /// A channel's logo as the look has it, or one drawn from its name. `ground`: what is behind it.
-    fn logo(&mut self, p: &'d Props, d: &Drawn<'_>, r: Rect, ground: Colour, drawn: bool) -> bool {
-        let look = d.look.text("logoLook");
+    fn logo(&mut self, p: &'d Props, d: &Drawn, r: Rect, ground: Colour, drawn: bool) -> bool {
+        let look = d.parts.logo_look;
         if let Some(url) = p.object("logo").map(|m| m.text("url")).filter(|u| !u.is_empty()) {
             let (mut at, mut tint) = (r, None);
             if look == "plate" {
@@ -252,78 +682,257 @@ impl<'d> Pen<'_, 'd> {
         true
     }
 
-    fn cased(&self, d: &Drawn<'_>, text: Cow<'d, str>) -> Cow<'d, str> {
+    fn cased(&self, d: &Drawn, text: Cow<'d, str>) -> Cow<'d, str> {
         if d.shape.capitals { Cow::Owned(text.to_uppercase()) } else { text }
     }
 
-    /// What is above a guide's times: the highlighted channel's picture and what is on, and the box
-    /// its live stream plays in once the highlight settles. The same height whatever is highlighted,
-    /// so moving the highlight never moves the grid. Only measures unless `draw`.
-    fn guide_top(&mut self, n: &'d Node, d: &Drawn<'d>, r: Rect, draw: bool) -> f32 {
-        let Some(set) = n.props.object("preview") else { return 0.0 };
-        let (shape, t, gap) = (d.shape, d.tones, self.space("m"));
+    /// Where everything above a guide's times is, and the grid under or beside it, with the top of `r` as its
+    /// own. The same whatever is highlighted, so moving the highlight never moves the grid. `None`: there is no
+    /// preview, or the app plays it in the frame's corner, and the guide has it all.
+    fn guide_plan(&mut self, n: &'d Node, d: &Drawn, r: Rect, time: Option<&str>) -> Option<Top> {
+        let set = n.props.object("preview").filter(|p| !p.flag("corner", false))?;
+        let (shape, narrow, low) = (d.shape, self.compact(), d.low);
+        let asked = Some(set.int("width", 0)).filter(|w| *w > 0).map(|w| w as f32);
+        // Beside the grid it may be large; over it, it is as low as the rows need. A low window has no room over it.
+        let split = !narrow && (low || shape.split && r.w >= 1000.0);
+        let shape = GuideShape { split, high: if shape.split && !split { 0.186 } else { shape.high }, ..shape };
+        let mut wide = guide_preview_width(&shape, asked, [r.w, self.window.height], narrow);
+        let over = set.text("bar") == "over" || narrow;
+        let bar = if over { 0.0 } else { PREVIEW_BAR.max(self.window.min_target) };
+        let space = self.space(if narrow { "m" } else { "l" }).min(36.0);
+        let (title, body, caption) = (self.style(self.guide_title(d)).line, self.style("body").line, self.style("caption").line);
+        let sets = d.leads && !narrow && n.props.contains_key("sets");
+        let sets_w = if sets { self.guide_sets(&n.props, d, r, true) } else { 0.0 };
+        let foot = d.hand + CLOSE;
+        if split {
+            wide = match asked {
+                _ if low => (r.w * 0.26).round(),
+                None => wide.min(1200.0),
+                Some(_) => wide,
+            };
+            let pic_h = (wide * 9.0 / 16.0).round();
+            let sets = sets && sets_w <= wide;
+            let least = pic_h + bar + CLOSE + body + 2.0 * title + caption + if sets { foot } else { 0.0 };
+            // The words have the rest of the window's height.
+            let h = least.max((self.window.height - r.y - self.foot() - self.space("m")).min(pic_h + 420.0));
+            let x = if shape.left { r.x } else { r.right() - wide };
+            let grid_x = if shape.left { r.x + wide + space } else { r.x };
+            let pic = Rect::new(x, r.y, wide, pic_h);
+            let y = pic.bottom() + bar + CLOSE;
+            return Some(Top {
+                area: Rect { x, w: wide, h, ..r },
+                pic,
+                clock: None,
+                words: Rect::new(x, y, wide, r.y + h - y),
+                over,
+                beside: true,
+                sets,
+                grid: Rect { x: grid_x, w: r.w - wide - space, ..r },
+            });
+        }
+        // On a very wide screen all of it stands together in the middle.
+        let g = if d.wide && r.w > GROUP { Rect { x: r.x + (r.w - GROUP) / 2.0, w: GROUP, ..r } } else { r };
+        let pic_h = (wide * 9.0 / 16.0).round();
+        let beside = g.w - wide - space >= 160.0;
+        let clock = time.filter(|_| shape.clock == Clock::Big && beside && !narrow).map(|t| self.clock_wide(n, d, t, pic_h));
+        let clock = clock.filter(|w| g.w - wide - w - 2.0 * space >= 320.0);
+        let block = wide + clock.map_or(0.0, |w| w + space);
+        let under = if beside { 0.0 } else { title + body + caption + self.space("s") };
+        let words_h = body + title * if narrow { 2.0 } else { 1.0 } + caption;
+        let sets = sets && beside && sets_w <= g.w - block - space && pic_h + bar >= words_h + foot;
+        let h = (pic_h + bar + under).max(words_h);
+        let left = if shape.left || !beside { g.x } else { g.right() - block };
+        let (mut pic, mut face) = (Rect::new(left, r.y, wide, pic_h), None);
+        if let Some(w) = clock {
+            let first = shape.clock_side == Side::Start;
+            pic.x = if first { left + w + space } else { left };
+            face = Some(Rect::new(if first { left } else { left + wide + space }, r.y, w, pic_h));
+        }
+        let words = if !beside {
+            Rect::new(g.x, r.y + pic_h + bar, g.w, under)
+        } else {
+            Rect::new(if shape.left { g.x + block + space } else { g.x }, r.y, g.w - block - space, h)
+        };
+        let area = Rect { h: h + CLOSE, ..r };
+        Some(Top { area, pic, clock: face, words, over, beside, sets, grid: Rect { y: area.bottom(), ..r } })
+    }
+
+    /// The type of the highlighted title: smaller where there is little room.
+    fn guide_title(&self, d: &Drawn) -> &'static str {
+        if self.compact() || d.low { "title" } else { d.shape.title }
+    }
+
+    /// What the page's insets and dock cover at the window's foot.
+    fn foot(&self) -> f32 {
+        self.insets()[2] + if self.dock_bar() { self.l.dock.height as f32 } else { 0.0 }
+    }
+
+    /// How high a clock's figures are beside a preview this high.
+    fn clock_high(&self, d: &Drawn, pic_h: f32) -> f32 {
+        let day = 2.0 * self.style("caption").line;
+        let most = (pic_h - day - 3.0 * CLOSE).max(24.0);
+        match d.shape.clock_style {
+            ClockStyle::Type => (pic_h * 0.42).min(most / 1.1),
+            ClockStyle::Digits => (pic_h * 0.4).min(most),
+            ClockStyle::Blocks => ((pic_h * 0.4).min(most) / 5.0).floor() * 5.0,
+        }
+        .round()
+    }
+
+    /// How wide the clock is, whatever time it says.
+    fn clock_wide(&mut self, n: &'d Node, d: &Drawn, time: &str, pic_h: f32) -> f32 {
+        let high = self.clock_high(d, pic_h);
+        let (figures, half) = time.split_once(' ').unwrap_or((time, ""));
+        let count = if half.is_empty() { figures.chars().filter(char::is_ascii_digit).count() } else { 4 } as f32;
+        let face = match d.shape.clock_style {
+            ClockStyle::Type => {
+                let s = Set::new("display", d.numbers, d.tones.text).weight(700).sized(high);
+                self.set_wide(if count > 3.0 { "00:00" } else { "0:00" }, &s)
+            }
+            ClockStyle::Digits => high * (0.56 * count + 0.16 * count + 0.3),
+            ClockStyle::Blocks => high / 5.0 * (4.0 * count + 1.0),
+        };
+        let small = Set::new("caption", d.family, d.tones.soft);
+        let half = if half.is_empty() { 0.0 } else { self.set_wide(half, &small) + CLOSE };
+        // The day's longest word stands under it whole.
+        let day = self.cased(d, text_of(&n.props, "day"));
+        let word = day.split_whitespace().map(|w| self.set_wide(w, &small)).fold(0.0, f32::max);
+        (face + half).max(word).ceil() + 2.0 * self.space("m").min(24.0)
+    }
+
+    /// The big clock: its figures, and the day under them.
+    fn clock_face(&mut self, n: &'d Node, d: &Drawn, r: Rect, time: &str) {
+        let (shape, t) = (d.shape, d.tones);
+        let mut ink = t.text;
+        if shape.edges == Edges::Bevel {
+            self.guide_box(d, r, t.second_panel, t.panel, t.line);
+            ink = t.accent;
+        } else if shape.clock_style == ClockStyle::Digits {
+            self.put(r, When::Always, Paint::Box { fill: t.panel, line: t.second_panel, thick: 1.0, corner: d.corner });
+            ink = t.accent;
+        } else if shape.double_rule {
+            for x in [r.x, r.right() - 1.0] {
+                self.fill(Rect::new(x, r.y, 1.0, r.h), t.line, 0.0);
+            }
+        }
+        let high = self.clock_high(d, r.h);
+        let small = Set::new("caption", d.family, t.soft).centred();
+        let (line, day) = (self.style("caption").line, self.cased(d, text_of(&n.props, "day")));
+        let style = self.set_style(&small);
+        let pad = self.space("s").min(12.0);
+        let days = if day.is_empty() { 0 } else { self.measure.measure(&day, &style, r.w - 2.0 * pad, 2).lines };
+        let figures_h = if shape.clock_style == ClockStyle::Type { (high * 1.1).round() } else { high + CLOSE };
+        let y = r.y + ((r.h - figures_h - line * days as f32) / 2.0).max(0.0);
+        let (figures, half) = time.split_once(' ').unwrap_or((time, ""));
+        let half_w = if half.is_empty() { 0.0 } else { self.set_wide(half, &small) + CLOSE };
+        let face = Set::new("display", d.numbers, ink).weight(700).sized(high);
+        let wide = match shape.clock_style {
+            ClockStyle::Type => self.set_wide(figures, &face),
+            ClockStyle::Digits => self.figures(figures, d, high, None, ink),
+            ClockStyle::Blocks => self.figures(figures, d, high, None, ink),
+        };
+        let x = r.x + (r.w - wide - half_w) / 2.0;
+        if shape.clock_style == ClockStyle::Type {
+            self.set(Cow::Owned(figures.to_owned()), face, Rect::new(x, y, wide + 1.0, 0.0), 1);
+        } else {
+            self.figures(figures, d, high, Some((x, y)), ink);
+        }
+        if !half.is_empty() {
+            let at = Rect::new(x + wide + CLOSE, y + figures_h - line - CLOSE, half_w, line);
+            self.set(Cow::Owned(half.to_owned()), Set { colour: ink, align: Align::Start, ..small }, at, 1);
+        }
+        self.set(day, small, Rect::new(r.x + pad, y + figures_h, r.w - 2.0 * pad, 0.0), 2);
+        self.say("clock", "text", time, r, None, None);
+    }
+
+    /// A time in drawn figures, at a place or only measured, from left to right in every language.
+    fn figures(&mut self, time: &str, d: &Drawn, high: f32, at: Option<(f32, f32)>, ink: Colour) -> f32 {
+        let bars = d.shape.clock_style == ClockStyle::Digits;
+        let cell = high / 5.0;
+        let (wide, colon) = if bars { (high * 0.56, high * 0.3) } else { (3.0 * cell, cell) };
+        let gap = if bars { high * 0.16 } else { cell };
+        let thick = (high * 0.13).round().max(2.0);
+        let count = time.chars().count() as f32;
+        let all: f32 = time.chars().map(|c| if c == ':' { colon } else { wide }).sum::<f32>() + gap * (count - 1.0).max(0.0);
+        let Some((x0, y)) = at else { return all };
+        let dark = Colour(d.tones.accent.0 & !255 | 0x1c);
+        let mut x = 0.0;
+        // The page is turned for a language read from the right, and a time is not.
+        let turned = self.window.right_to_left;
+        let before = std::mem::replace(&mut self.part, "clock");
+        let put = |pen: &mut Self, r: Rect, fill: Colour| {
+            let x = if turned { all - r.x - r.w } else { r.x };
+            pen.fill(Rect::new(x0 + x, y + r.y, r.w, r.h), fill, if bars { 1.0 } else { 0.0 });
+        };
+        for c in time.chars() {
+            if c == ':' {
+                let dot = if bars { thick } else { cell };
+                for up in [0.3, 0.7] {
+                    put(self, Rect::new(x + (colon - dot) / 2.0, high * up - dot / 2.0, dot, dot), ink);
+                }
+                x += colon + gap;
+                continue;
+            }
+            if let Some(on) = lit(c).filter(|_| bars) {
+                let (half, gap) = (high / 2.0, 1.0);
+                let up = half - 1.5 * thick - 2.0 * gap + thick / 2.0;
+                let places = [
+                    Rect::new(thick + gap, 0.0, wide - 2.0 * (thick + gap), thick),
+                    Rect::new(wide - thick, thick / 2.0 + gap, thick, up),
+                    Rect::new(wide - thick, half + gap, thick, up),
+                    Rect::new(thick + gap, high - thick, wide - 2.0 * (thick + gap), thick),
+                    Rect::new(0.0, half + gap, thick, up),
+                    Rect::new(0.0, thick / 2.0 + gap, thick, up),
+                    Rect::new(thick + gap, half - thick / 2.0, wide - 2.0 * (thick + gap), thick),
+                ];
+                for (r, on) in places.into_iter().zip(on) {
+                    put(self, Rect { x: x + r.x, ..r }, if on { ink } else { dark });
+                }
+            } else if let Some(rows) = blocks(c).filter(|_| !bars) {
+                for (j, row) in rows.into_iter().enumerate() {
+                    for i in (0..3).filter(|i| row & (4 >> i) != 0) {
+                        // A hair over the next one, so that no line shows between them.
+                        put(self, Rect::new(x + i as f32 * cell, j as f32 * cell, cell + 0.5, cell + 0.5), ink);
+                    }
+                }
+            }
+            x += wide + gap;
+        }
+        self.part = before;
+        all
+    }
+
+    /// What is above a guide's times: the words of what is highlighted, the clock, and the box the channel's
+    /// live stream plays in once the highlight settles.
+    fn guide_top(&mut self, n: &'d Node, d: &Drawn, top: &Top, time: Option<&str>, day: Day) {
+        let Some(set) = n.props.object("preview") else { return };
+        let (shape, t, area, pic) = (d.shape, d.tones, top.area, top.pic);
         let row = self.guide_row(n).or(n.children.first());
         let shown = row.and_then(|row| Some((row, row.props.object("preview")?)));
-        let live = shown.filter(|(_, p)| !p.flag("slate", false) && !p.text("live").is_empty());
-        let play = |rect: Rect, controls: Rect, corner: bool| {
-            live.map(|(row, p)| Live {
-                node: row.id.as_str(),
-                rect,
-                controls,
-                corner,
-                route: p.text("live"),
-                muted: !set.flag("sound", false),
-                settle_ms: set.int("settleMs", 600),
-                keep: set.text("mode") == "last",
-            })
-        };
-        if set.flag("corner", false) {
-            // The guide has the whole page, and the app plays the channel in the frame's corner.
-            if let Some(out) = self.out.as_mut().filter(|_| draw) {
-                out.live.extend(play(Rect::default(), Rect::default(), true));
-            }
-            return 0.0;
-        }
-        let asked = Some(set.int("width", 0)).filter(|w| *w > 0).map(|w| w as f32);
-        let mut wide = guide_preview_width(shape, asked, [r.w, self.window.height], self.compact());
-        if self.tv() && asked.is_none() {
-            wide = wide.min((self.window.height * 0.183 * 16.0 / 9.0).round());
-        }
-        // On a phone the picture is small: its buttons are on it.
-        let over = set.text("bar") == "over" || self.compact();
-        let pic_h = (wide * 9.0 / 16.0).round();
-        let tall = PREVIEW_BAR.max(self.window.min_target);
-        let bar = if over { 0.0 } else { tall };
-        // Words with no room beside the picture go under it.
-        let space = self.space(if self.compact() { "m" } else { "l" });
-        let beside = r.w - wide - space >= 160.0;
-        let (title, body, caption) = (self.style(shape.title).line, self.style("body").line, self.style("caption").line);
-        let under = if beside { 0.0 } else { title + body + caption + self.space("s") };
-        let least = if self.compact() { title + body + caption } else { 0.0 };
-        let h = (pic_h + bar + under).max(least);
-        if !draw || !self.near(r.y, h) {
-            return h + gap;
-        }
-        let Some((row, p)) = shown else { return h + gap };
-        let left = d.look.text_or("side", if shape.left { "left" } else { "right" }) == "left";
-        let area = Rect { h: h + gap, ..r };
-        if shape.edges == Edges::Bevel || shape.name == "receiver" {
+        if shape.plate {
             self.fill(area, t.panel, 0.0);
         }
-        if shape.rule > 0.0 {
-            let ink = if shape.name == "receiver" { t.accent } else { t.line };
-            self.fill(Rect::new(r.x, r.y + area.h - shape.rule, r.w, shape.rule), ink, 0.0);
+        if shape.rule > 0.0 && top.grid.y > area.y {
+            let ink = if shape.accent_words { t.accent } else { t.line };
+            self.fill(Rect::new(area.x, area.bottom() - shape.rule, area.w, shape.rule), ink, 0.0);
+            if shape.double_rule {
+                self.fill(Rect::new(area.x, area.bottom() - shape.rule - 3.0, area.w, 1.0), ink, 0.0);
+            }
         }
-        if d.look.flag("art", shape.art) && shape.art && self.picture(p, "picture", area, 0.0, true) {
+        if let Some((face, time)) = top.clock.zip(time) {
+            self.clock_face(n, d, face, time);
+        }
+        let Some((row, p)) = shown else { return };
+        if shape.art && self.picture(p, "picture", area, 0.0, true) {
             let veil = |alpha: u32| Colour(t.background.0 & !255 | alpha);
             self.fill(area, veil(0xd0), 0.0);
             self.put(area, When::Always, Paint::Fade { from: veil(0), to: t.background, down: true, corner: 0.0 });
         }
-        let pic = Rect::new(if left || !beside { r.x } else { r.x + r.w - wide }, r.y, wide, pic_h);
         self.fill(pic, t.second_panel, d.corner);
-        if p.flag("slate", false) {
-            let words = Set { align: Align::Centre, ..Set::new("title", d.family, t.soft) };
-            let y = pic.y + (pic_h - self.style("title").line) / 2.0;
+        let slate = p.flag("slate", false);
+        if slate {
+            let words = Set::new("title", d.family, t.soft).centred();
+            let y = pic.y + (pic.h - self.style("title").line) / 2.0;
             self.set(self.cased(d, text_of(p, "slateText")), words, Rect { y, ..pic }, 1);
         } else {
             self.picture(p, "picture", pic, d.corner, true);
@@ -336,77 +945,174 @@ impl<'d> Pen<'_, 'd> {
         if frame > 0.0 {
             self.put(pic, When::Always, Paint::Box { fill: Colour::default(), line: t.line, thick: frame, corner: d.corner });
         }
-        let controls = Rect::new(pic.x, pic.y + pic_h - if over { tall } else { 0.0 }, wide, tall);
-        if let Some(out) = self.out.as_mut() {
-            out.live.extend(play(pic, controls, false));
-        }
+        let bar = PREVIEW_BAR.max(self.window.min_target);
+        let controls = Rect::new(pic.x, pic.bottom() - if top.over { bar } else { 0.0 }, pic.w, bar);
+        self.guide_live(row, p, set, pic, controls, false);
 
-        let mut words = if !beside {
-            Rect::new(r.x, r.y + pic_h + bar, r.w, under)
-        } else if left {
-            Rect::new(r.x + wide + space, r.y, r.w - wide - space, h)
-        } else {
-            Rect::new(r.x, r.y, r.w - wide - space, h)
-        };
-        if shape.edges == Edges::Bevel || shape.name == "receiver" {
+        let mut words = top.words;
+        if shape.plate {
             words = Rect { x: words.x + self.space("s"), w: (words.w - 2.0 * self.space("s")).max(0.0), ..words };
         }
-        let foot = words.y + words.h;
-        let number = text_of(&row.props, "number");
+        if top.sets {
+            let y = words.bottom() - d.hand;
+            words.h -= d.hand + CLOSE;
+            self.guide_sets(&n.props, d, Rect { y, ..words }, false);
+        }
+        self.guide_words(n, d, row, p, words, top, day);
+    }
+
+    /// Asks the app for a channel's live stream.
+    fn guide_live(&mut self, row: &'d Node, p: &'d Props, set: &'d Props, rect: Rect, controls: Rect, corner: bool) {
+        if p.flag("slate", false) || p.text("live").is_empty() {
+            return;
+        }
+        let (rect, controls) = if corner { (rect, controls) } else { (self.turned(rect), self.turned(controls)) };
+        let Some(out) = self.out.as_mut() else { return };
+        out.live.push(Live {
+            node: row.id.as_str(),
+            rect,
+            controls,
+            corner,
+            route: p.text("live"),
+            muted: !set.flag("sound", false),
+            settle_ms: set.int("settleMs", 600),
+            keep: set.text("mode") == "last",
+        });
+    }
+
+    /// The words above a guide: of the highlighted programme, which may be a later one than what plays.
+    #[allow(clippy::too_many_arguments)]
+    fn guide_words(&mut self, n: &'d Node, d: &Drawn, row: &'d Node, p: &'d Props, words: Rect, top: &Top, day: Day) {
+        let (shape, t, body) = (d.shape, d.tones, self.style("body").line);
+        let split = top.grid.y == top.area.y;
+        let (foot, beside) = (words.bottom(), top.beside || split);
+        let title = self.guide_title(d);
         let mut x = words.x;
+        if shape.page_number {
+            let place = n.children.iter().position(|c| std::ptr::eq(c, row)).unwrap_or(0) + 1;
+            let s = Set::new("body", d.numbers, t.text).weight(shape.weight);
+            let said = format!("P{}", 100 + place);
+            let w = self.set_wide(&said, &s);
+            self.set(Cow::Owned(said), s, Rect { x, w, ..words }, 1);
+            x += w + 2.0 * self.space("s");
+        }
+        let number = text_of(&row.props, "number");
         if !number.is_empty() {
             let s = Set::new("body", d.numbers, t.accent).weight(shape.weight);
             let w = self.set_wide(&number, &s);
-            self.set(number, s, Rect { w: w.min(words.w), ..words }, 1);
+            self.set(number, s, Rect { x, w: w.min(words.w), ..words }, 1);
             x += w + self.space("s");
         }
-        // The words are of the highlighted programme, which may be a later one than what plays.
         let slot = self.guide_slot(row).map(|s| &s.props).filter(|s| s.text("kind") != "gap");
         let (about, text) = slot.map_or((p, "text"), |s| (s, "subtitle"));
         let when = match (about.text("time"), about.text("rating")) {
             (time, "") => Cow::Borrowed(time),
             ("", rating) => Cow::Borrowed(rating),
+            (time, _) if shape.badges => Cow::Borrowed(time),
             (time, rating) => Cow::Owned(format!("{time} · {rating}")),
         };
         // The channel and the time share a line where there is one long enough.
         let shared = beside && !self.compact() && !when.is_empty();
         let name = text_of(&row.props, "title");
         let name = self.cased(d, if shared { Cow::Owned(format!("{name} · {when}")) } else { name });
-        self.set(name, Set::new("body", d.family, t.soft), Rect { x, w: words.x + words.w - x, ..words }, 1);
-        let when = if shared { Cow::Borrowed("") } else { when };
-        let mut y = words.y + body;
-        let ink = if shape.name == "teletext" { t.accent } else { t.text };
-        let lines = if beside && !self.compact() { 2 } else { 1 };
-        let heading = self.cased(d, text_of(about, "title"));
-        y += self.set(heading, Set::new(shape.title, d.family, ink), Rect { y, ..words }, lines);
-        let next = if slot.is_none_or(|s| s.contains_key("progress")) { text_of(p, "next") } else { Cow::Borrowed("") };
-        let told = about.contains_key("description");
-        for (said, role, colour, most) in [
-            (when, "caption", t.soft, 1),
-            (text_of(about, text), "body", t.soft, if beside && !told { 3 } else { 1 }),
-            (next, "caption", t.soft, 1),
-            (text_of(about, "description"), "body", t.soft, if beside { 4 } else { 1 }),
-        ] {
-            let room = ((foot - y) / self.style(role).line).floor() as u32;
-            if room > 0 {
-                y += self.set(self.cased(d, said), Set::new(role, d.family, colour), Rect { y, ..words }, most.min(room));
+        let ink = Set::new("body", d.family, t.soft);
+        let mut end = x + self.set_wide(&name, &ink) + self.space("s");
+        self.set(name, ink, Rect { x, w: words.x + words.w - x, ..words }, 1);
+        if shape.badges && shared {
+            let lang = self.doc.meta.language.clone();
+            let flags = about.get("flags").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str);
+            let marks = flags.filter_map(|f| match f {
+                "new" => Some(words::word(&lang, "slotNew")),
+                "live" => Some(words::word(&lang, "slotLive")),
+                "recording" => Some(words::word(&lang, "slotRecording")),
+                _ => None,
+            });
+            for said in [about.text("rating")].into_iter().filter(|r| !r.is_empty()).chain(marks).collect::<Vec<&'d str>>() {
+                end += self.badge(d, said, end, words, body);
             }
         }
-        h + gap
+        // The day at the end of the line, or under the title.
+        let mut said_day = Cow::Borrowed("");
+        if day == Day::Words {
+            let s = Set { align: Align::End, ..Set::new("caption", d.family, t.soft) };
+            let (said, line) = (self.cased(d, text_of(&n.props, "day")), self.style("caption").line);
+            let w = self.set_wide(&said, &s);
+            if end + w <= words.right() {
+                self.set(said, s, Rect::new(words.right() - w, words.y + (body - line) / 2.0, w, line), 1);
+            } else {
+                said_day = said;
+            }
+        }
+        let when = if shared { Cow::Borrowed("") } else { when };
+        let mut y = words.y + body;
+        let ink = if shape.accent_words { t.accent } else { t.text };
+        let roomy = beside && y + 2.0 * self.style(title).line <= foot;
+        let heading = self.cased(d, text_of(about, "title"));
+        y += self.set(heading, Set::new(title, d.family, ink), Rect { y, ..words }, if roomy { 2 } else { 1 });
+        let current = slot.is_none_or(|s| s.contains_key("progress"));
+        let next = if current { text_of(p, "next") } else { Cow::Borrowed("") };
+        let told = about.contains_key("description");
+        let small = self.style("caption").line;
+        let kept = if next.is_empty() { 0.0 } else { small };
+        for (said, role, most, kept) in [
+            (when, "caption", 1, 0.0),
+            (said_day, "caption", 1, 0.0),
+            (text_of(about, text), "body", if beside && !told { 3 } else { 1 }, 0.0),
+            // What it is about leaves a line for what follows.
+            (text_of(about, "description"), "body", if beside { 12 } else { 1 }, kept),
+            (next, "caption", 1, 0.0),
+        ] {
+            let room = ((foot - kept - y) / self.style(role).line).floor() as u32;
+            if room > 0 {
+                y += self.set(self.cased(d, said), Set::new(role, d.family, t.soft), Rect { y, ..words }, most.min(room));
+            }
+        }
+        // Then what comes after that, while there is room.
+        let tick = objects(&n.props, "ticks").next();
+        let from = slot.map_or(n.props.int("now", 0), |s| s.int("end", 0));
+        let later = row.children.iter().map(|c| &c.props).filter(|s| s.int("start", 0) >= from && s.text("kind") != "gap");
+        for s in later.skip(usize::from(current && kept > 0.0)).take(if split { 8 } else { 3 }) {
+            if y + small > foot {
+                break;
+            }
+            let at = tick.and_then(|k| clock_at(k.text("label"), s.int("start", 0) - k.int("at", 0))).unwrap_or_default();
+            let said = self.cased(d, Cow::Owned(super::join_words(&[&at, s.text("title")])));
+            y += self.set(said, Set::new("caption", d.family, t.soft), Rect { y, ..words }, 1);
+        }
+    }
+
+    /// A small picture of a look, in its own colours.
+    pub(super) fn guide_thumb(&mut self, look: &'d Props, r: Rect) {
+        let values = tv_theme(look, &self.theme);
+        for b in tv_thumb(&values, r.w, r.h) {
+            let at = Rect::new(r.x + b.rect.x, r.y + b.rect.y, b.rect.w, b.rect.h);
+            self.put(at, When::Always, Paint::Box { fill: b.fill, line: b.line, thick: b.thick, corner: b.corner });
+        }
+        self.line(r, self.role("outline"), 0.0);
+    }
+
+    /// A mark in words, in the look's own box, after `x`; answers how much of the line it took.
+    fn badge(&mut self, d: &Drawn, said: &'d str, x: f32, line: Rect, high: f32) -> f32 {
+        let t = d.tones;
+        let solid = d.shape.badge == Badge::Solid;
+        let s = Set::new("badge", d.family, if solid { t.accent_text } else { t.soft }).weight(700).centred();
+        let said = self.cased(d, Cow::Borrowed(said));
+        let w = self.set_wide(&said, &s) + 12.0;
+        if x + w > line.right() {
+            return 0.0;
+        }
+        let h = (self.style("badge").line + 2.0).min(high);
+        let r = Rect::new(x, line.y + (high - h) / 2.0, w, h);
+        let (fill, edge, thick) = if solid { (t.accent, Colour::default(), 0.0) } else { (Colour::default(), t.soft, 1.0) };
+        self.put(r, When::Always, Paint::Box { fill, line: edge, thick, corner: d.corner.min(4.0) });
+        let l = self.style("badge").line;
+        self.set(said, s, Rect::new(r.x, r.y + (r.h - l) / 2.0, r.w, l), 1);
+        w + 6.0
     }
 
     /// One row of a guide: its number, logo and name, then its slots.
     #[allow(clippy::too_many_arguments)]
-    fn time_row(
-        &mut self,
-        row: &'d Node,
-        d: &Drawn<'d>,
-        r: Rect,
-        x_of: &dyn Fn(i64) -> f32,
-        now: i64,
-        [at, of]: [usize; 2],
-        current: bool,
-    ) {
+    fn time_row(&mut self, row: &'d Node, d: &Drawn, r: Rect, x_of: &dyn Fn(i64) -> f32, now: i64, [at, of]: [usize; 2], current: bool) {
         let before = (self.node, self.inside);
         self.node = row;
         let (p, shape, t, pad) = (&row.props, d.shape, d.tones, self.space("s"));
@@ -424,7 +1130,7 @@ impl<'d> Pen<'_, 'd> {
             (t.second_panel, t.text, t.accent)
         } else if striped {
             (t.panel, t.text, t.accent)
-        } else if shape.edges == Edges::Bevel || shape.name == "modern" {
+        } else if matches!(shape.edges, Edges::Bevel | Edges::Space) {
             (t.channel, t.text, t.accent)
         } else {
             (t.background, t.text, t.accent)
@@ -439,17 +1145,27 @@ impl<'d> Pen<'_, 'd> {
         }
         if !number.is_empty() {
             let s = Set::new("caption", d.numbers, quiet).weight(shape.weight);
-            let w = self.set_wide(&number, &s).min(d.column / 3.0);
             let line = self.style("caption").line;
-            self.set(number, s, Rect::new(x, r.y + (r.h - line) / 2.0, w, line), 1);
-            x += w + pad;
+            if shape.number_blocks {
+                // Each in the next of the screen's colours, a block as high as the row.
+                let block = NUMBERS[at % NUMBERS.len()];
+                let w = (self.set_wide("000", &s) + 2.0 * pad).max(self.set_wide(&number, &s) + pad).min(d.column / 2.0);
+                self.fill(Rect::new(r.x, r.y + 1.0, w, r.h - 2.0), block, 0.0);
+                let s = Set { colour: readable_on(block), ..s }.centred();
+                self.set(number, s, Rect::new(r.x, r.y + (r.h - line) / 2.0, w, line), 1);
+                x = r.x + w + pad;
+            } else {
+                let w = self.set_wide(&number, &s).min(d.column / 3.0);
+                self.set(number, s, Rect::new(x, r.y + (r.h - line) / 2.0, w, line), 1);
+                x += w + pad;
+            }
         }
         // Under the logo, or not at all; else beside it.
-        let names = d.look.get("names").and_then(Value::as_bool);
+        let names = d.parts.names;
         let small = self.style("caption").line;
         let foot = if names == Some(true) { small } else { 0.0 };
         let wide = (d.column - (x - r.x) - pad).max(0.0);
-        let logos = d.look.flag("logos", true);
+        let logos = d.parts.logos;
         let tall = r.h - 2.0 * pad.min(6.0) - foot;
         let mut told = false;
         if let Some(under) = names.filter(|_| logos && wide > 8.0 && tall > 8.0) {
@@ -467,7 +1183,7 @@ impl<'d> Pen<'_, 'd> {
         }
         let room = r.x + d.column - pad - x;
         if room > 24.0 && !told {
-            let role = if self.compact() || shape.name == "compact" { "caption" } else { "body" };
+            let role = if self.compact() || d.row < 48.0 { "caption" } else { "body" };
             let line = self.style(role).line;
             let s = Set::new(role, d.family, ink);
             self.set(self.cased(d, name), s, Rect::new(x, r.y + (r.h - line) / 2.0, room, line), 1);
@@ -482,7 +1198,7 @@ impl<'d> Pen<'_, 'd> {
     }
 
     /// The box of a cell or a channel, with the edges its shape has; answers where its words may be.
-    fn guide_box(&mut self, d: &Drawn<'_>, r: Rect, from: Colour, to: Colour, line: Colour) -> Rect {
+    fn guide_box(&mut self, d: &Drawn, r: Rect, from: Colour, to: Colour, line: Colour) -> Rect {
         let t = d.tones;
         let edge = |fill, line, thick, corner| Paint::Box { fill, line, thick, corner };
         match d.shape.edges {
@@ -507,9 +1223,8 @@ impl<'d> Pen<'_, 'd> {
             }
             Edges::Rules => {
                 self.fill(r, from, 0.0);
-                let ink = if d.shape.name == "listings" { t.line } else { t.second_panel };
-                self.fill(Rect::new(r.x, r.y + r.h - 1.0, r.w, 1.0), ink, 0.0);
-                self.fill(Rect::new(r.x + r.w - 1.0, r.y, 1.0, r.h), ink, 0.0);
+                self.fill(Rect::new(r.x, r.y + r.h - 1.0, r.w, 1.0), if d.shape.double_rule { t.line } else { t.second_panel }, 0.0);
+                self.fill(Rect::new(r.x + r.w - 1.0, r.y, 1.0, r.h), t.second_panel, 0.0);
                 r
             }
             Edges::None => {
@@ -521,7 +1236,7 @@ impl<'d> Pen<'_, 'd> {
 
     /// One slot: a box as wide as it lasts, its title and what follows, its marks, and how much
     /// of it has gone by while it is on now. With the highlight on it, all of it in its colour.
-    fn time_slot(&mut self, slot: &'d Node, d: &Drawn<'d>, r: Rect, now: i64, striped: bool) {
+    fn time_slot(&mut self, slot: &'d Node, d: &Drawn, r: Rect, now: i64, striped: bool) {
         let before = self.node;
         self.node = slot;
         let (p, shape, t) = (&slot.props, d.shape, d.tones);
@@ -535,7 +1250,7 @@ impl<'d> Pen<'_, 'd> {
             (t.dimmed, t.dimmed, t.soft, t.soft)
         } else if on {
             (t.live, t.live_end, t.live_text, t.live_soft)
-        } else if shape.name == "compact" {
+        } else if shape.flat {
             let ground = if striped { t.panel } else { t.background };
             (ground, ground, t.text, t.soft)
         } else {
@@ -543,15 +1258,22 @@ impl<'d> Pen<'_, 'd> {
         };
         let r = self.guide_box(d, r, from, to, if on { t.accent } else { t.line });
         self.tints(r, d.corner);
+        // A ring keeps the words as they are, on a ground they read on.
+        let ring = shape.focus == FocusStyle::Ring;
+        let (mark, focused, focused_soft) =
+            if ring { (t.second_panel, t.text, t.soft) } else { (t.highlight, t.highlight_text, t.highlight_text) };
         if slot.action.is_some() {
-            self.put(r, When::Focused, Paint::Box { fill: t.highlight, line: Colour::default(), thick: 0.0, corner: d.corner });
+            let (line, thick) = if ring { (t.highlight, d.ring) } else { (Colour::default(), 0.0) };
+            self.put(r, When::Focused, Paint::Box { fill: mark, line, thick, corner: d.corner });
         }
         let pad = self.space("s").min(r.w / 4.0);
         let marks: Vec<&str> =
             p.get("flags").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).filter_map(super::slot_mark).collect();
         let small = self.style("caption").line;
+        // A narrow cell has room for its title alone; its marks are said over the guide and to a screen reader.
+        let marks = if r.w < small * (6.0 + marks.len() as f32) { Vec::new() } else { marks };
         let room = r.w - 2.0 * pad - marks.len() as f32 * (small + 2.0);
-        let role = if self.compact() || (shape.name == "compact" && !self.tv()) { "caption" } else { "body" };
+        let role = if self.compact() || (d.row < 48.0 && !self.tv()) { "caption" } else { "body" };
         let line = self.style(role).line;
         let second = if d.shape.details {
             // The ruler says the times, and the words above the grid in full: a slot repeats them only
@@ -560,7 +1282,7 @@ impl<'d> Pen<'_, 'd> {
             let mut said = vec![if roomy { p.text("time") } else { "" }, p.text("details")];
             said.retain(|s| !s.is_empty());
             Cow::Owned(said.join(" · "))
-        } else if d.look.flag("episodes", true) {
+        } else if d.parts.episodes {
             text_of(p, "subtitle")
         } else {
             Cow::Borrowed("")
@@ -578,7 +1300,8 @@ impl<'d> Pen<'_, 'd> {
         for (words, set, at) in texts {
             if slot.action.is_some() {
                 self.set(words.clone(), set, at, 1);
-                self.set(words, set.focused(t.highlight_text), at, 1);
+                let ink = if set.role == "caption" && role != "caption" { focused_soft } else { focused };
+                self.set(words, set.focused(ink), at, 1);
             } else {
                 self.set(words, set, at, 1);
             }
@@ -589,13 +1312,13 @@ impl<'d> Pen<'_, 'd> {
                 let at = Rect::new(x, r.y + pad, small, small);
                 self.put(at, When::Always, Paint::Icon { name, colour: soft });
                 if slot.action.is_some() {
-                    self.put(at, When::Focused, Paint::Icon { name, colour: t.highlight_text });
+                    self.put(at, When::Focused, Paint::Icon { name, colour: focused_soft });
                 }
                 x -= small + 2.0;
             }
         }
         if on
-            && d.look.flag("progress", true)
+            && d.parts.progress
             && let Some(f) = if self.view.elapsed > 0 {
                 let (from, to) = (p.int("start", 0), p.int("end", 0));
                 Some((now - from) as f64 / (to - from).max(1) as f64)
@@ -603,19 +1326,47 @@ impl<'d> Pen<'_, 'd> {
                 p.num("progress")
             }
         {
-            // Under the words, however low the row is.
-            let thick = if two && line + small > r.h - 14.0 { 2.0 } else { 3.0 };
-            let at = Rect::new(r.x + pad, r.y + r.h - thick - if thick < 3.0 { 0.0 } else { 2.0 }, (r.w - 2.0 * pad).max(0.0), thick);
+            let f = f.clamp(0.0, 1.0) as f32;
             let ink = if bare { t.accent } else { t.progress };
-            self.fill(at, Colour(ink.0 & !255 | 0x40), 1.5);
-            self.fill(Rect { w: at.w * f.clamp(0.0, 1.0) as f32, ..at }, ink, 1.5);
+            self.guide_progress(d, r, pad, f, two && line + small > r.h - 14.0, ink, When::Always);
+            // On the highlight's own colour it is seen in the words'.
+            if slot.action.is_some() && ink.contrast(mark) < 3.0 {
+                self.guide_progress(d, r, pad, f, two && line + small > r.h - 14.0, focused, When::Focused);
+            }
         }
         let label = slot_label(&self.doc.meta.language, p, on);
         self.say("", "gridcell", &label, r, None, None);
         if slot.action.is_some() {
-            self.stop("", r, d.corner, slot.action.as_deref().map(Cow::Borrowed));
+            self.guide_stop(d, "", r, d.corner, slot.action.as_deref().map(Cow::Borrowed), false);
         }
         self.node = before;
+    }
+
+    /// How much of a programme has gone by, at the foot of its cell. `tight`: its words leave little room.
+    #[allow(clippy::too_many_arguments)]
+    fn guide_progress(&mut self, d: &Drawn, r: Rect, pad: f32, f: f32, tight: bool, ink: Colour, when: When) {
+        let mut put = |r: Rect, fill: Colour, corner: f32| {
+            self.put(r, when, Paint::Box { fill, line: Colour::default(), thick: 0.0, corner });
+        };
+        let track = Colour(ink.0 & !255 | 0x40);
+        let thick = if tight { 2.0 } else { 3.0 };
+        // Inside the ring of a look that has one.
+        let up = if d.shape.focus == FocusStyle::Ring { d.ring } else { 0.0 };
+        let at = Rect::new(r.x + pad, r.bottom() - thick - up - if tight { 0.0 } else { 2.0 }, (r.w - 2.0 * pad).max(0.0), thick);
+        match d.shape.progress {
+            ProgressStyle::Bar => {
+                put(at, track, 1.5);
+                put(Rect { w: at.w * f, ..at }, ink, 1.5);
+            }
+            ProgressStyle::Line => put(Rect::new(r.x, r.bottom() - 2.0, r.w * f, 2.0), ink, 0.0),
+            ProgressStyle::Blocks => {
+                let step = (at.w / 10.0).min(14.0);
+                for i in 0..10 {
+                    let lit = f * 10.0 >= i as f32 + 0.5;
+                    put(Rect::new(at.x + i as f32 * step, at.y, (step - 2.0).max(1.0), at.h), if lit { ink } else { track }, 0.0);
+                }
+            }
+        }
     }
 }
 

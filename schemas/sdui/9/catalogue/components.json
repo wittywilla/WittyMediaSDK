@@ -3546,7 +3546,7 @@
         "name": "span",
         "type": "int",
         "label": "Minutes shown",
-        "help": "How much of the timeline is in view at once. Else 120 (90 on a phone).",
+        "help": "How much of the timeline is in view at once. Else 120 (90 on a phone). A screen more than twice as wide as it is high shows more, with now near the middle.",
         "min": 30,
         "max": 360
       },
@@ -3586,7 +3586,7 @@
         "name": "look",
         "type": "enum",
         "label": "Look",
-        "help": "How the guide looks. Modern, Big picture, Outline, Compact and Custom take their colours from the app's theme; the others have their own. Left out, it is the one the chosen theme goes with, else the app's look.",
+        "help": "How the guide looks, and with it whatever else shows channels. Modern, Big picture, Outline, Compact and Custom take their colours from the app's theme; the others have their own. The person's own choice comes first, then the look the chosen theme goes with, then this one or the source's ownerLook, then the app look's, then Modern.",
         "options": [
           {
             "value": "modern",
@@ -3605,7 +3605,7 @@
             "label": "Teletext"
           },
           {
-            "value": "listings",
+            "value": "newspaper",
             "label": "Newspaper"
           },
           {
@@ -3630,7 +3630,7 @@
         "name": "shape",
         "type": "enum",
         "label": "Layout",
-        "help": "Proportions, corners and rules, when they aren't the look's own.",
+        "help": "Proportions, corners, rules, clock and focus, when they aren't the look's own.",
         "default": "auto",
         "options": [
           {
@@ -3654,7 +3654,7 @@
             "label": "Teletext"
           },
           {
-            "value": "listings",
+            "value": "newspaper",
             "label": "Newspaper"
           },
           {
@@ -3723,8 +3723,206 @@
         "name": "colors",
         "type": "object",
         "label": "Colours",
-        "help": "Any of background, programmes, onNow, highlight, accent and text, each as #rrggbb, over the look's own. Everything else is worked out from them, and words are moved until they can be read.",
+        "help": "Any of background, programmes, onNow, highlight, accent, text and panel (behind what lies over a picture), each as #rrggbb, over the look's own. Everything else is worked out from them, and words are moved until they can be read.",
         "shape": "GuideColors"
+      },
+      {
+        "name": "clock",
+        "type": "enum",
+        "label": "Clock",
+        "help": "A big clock with the day under it, between the words and the preview. Left out on a phone and where there is no room.",
+        "default": "auto",
+        "options": [
+          {
+            "value": "auto",
+            "label": "As the look has it"
+          },
+          {
+            "value": "none",
+            "label": "None"
+          },
+          {
+            "value": "big",
+            "label": "Big"
+          }
+        ]
+      },
+      {
+        "name": "clockSide",
+        "type": "enum",
+        "label": "Clock side",
+        "help": "Which side of the preview it stands on, as the language is read.",
+        "default": "auto",
+        "options": [
+          {
+            "value": "auto",
+            "label": "As the look has it"
+          },
+          {
+            "value": "start",
+            "label": "Before the preview"
+          },
+          {
+            "value": "end",
+            "label": "After the preview"
+          }
+        ]
+      },
+      {
+        "name": "clockStyle",
+        "type": "enum",
+        "label": "Clock figures",
+        "default": "auto",
+        "options": [
+          {
+            "value": "auto",
+            "label": "As the look has it"
+          },
+          {
+            "value": "type",
+            "label": "The look's type"
+          },
+          {
+            "value": "digits",
+            "label": "Lit bars"
+          },
+          {
+            "value": "blocks",
+            "label": "Blocks"
+          }
+        ]
+      },
+      {
+        "name": "focusStyle",
+        "type": "enum",
+        "label": "Highlight",
+        "help": "How the highlighted programme is marked.",
+        "default": "auto",
+        "options": [
+          {
+            "value": "auto",
+            "label": "As the look has it"
+          },
+          {
+            "value": "ring",
+            "label": "A ring"
+          },
+          {
+            "value": "fill",
+            "label": "Filled"
+          },
+          {
+            "value": "invert",
+            "label": "Words and ground change places"
+          }
+        ]
+      },
+      {
+        "name": "focusWidth",
+        "type": "int",
+        "label": "Ring width",
+        "help": "In points, at a desk; a television's is half as thick again.",
+        "min": 1,
+        "max": 8
+      },
+      {
+        "name": "progressStyle",
+        "type": "enum",
+        "label": "Progress",
+        "help": "How much of what is on has gone by, where showProgress is on.",
+        "default": "auto",
+        "options": [
+          {
+            "value": "auto",
+            "label": "As the look has it"
+          },
+          {
+            "value": "bar",
+            "label": "A bar"
+          },
+          {
+            "value": "blocks",
+            "label": "Blocks"
+          },
+          {
+            "value": "line",
+            "label": "A line"
+          }
+        ]
+      },
+      {
+        "name": "badge",
+        "type": "enum",
+        "label": "Badges",
+        "help": "How marks such as New and the certificate are drawn.",
+        "default": "auto",
+        "options": [
+          {
+            "value": "auto",
+            "label": "As the look has it"
+          },
+          {
+            "value": "outline",
+            "label": "Outlined"
+          },
+          {
+            "value": "solid",
+            "label": "Filled"
+          }
+        ]
+      },
+      {
+        "name": "pageNumber",
+        "type": "bool",
+        "label": "Page number",
+        "help": "Said before the channel, as on a teletext screen. Else as the look has it."
+      },
+      {
+        "name": "keyColours",
+        "type": "bool",
+        "label": "Coloured keys",
+        "help": "The guide's buttons have the colours of a remote's keys. Else as the look has it."
+      },
+      {
+        "name": "banner",
+        "type": "enum",
+        "label": "Banner",
+        "help": "The shape of a channel's banner over a picture.",
+        "default": "auto",
+        "options": [
+          {
+            "value": "auto",
+            "label": "As the look has it"
+          },
+          {
+            "value": "bar",
+            "label": "As wide as the picture"
+          },
+          {
+            "value": "box",
+            "label": "A box"
+          },
+          {
+            "value": "strip",
+            "label": "A low strip"
+          }
+        ]
+      },
+      {
+        "name": "panelOpacity",
+        "type": "int",
+        "label": "Panels over a picture",
+        "help": "How much of the picture they hide, in percent; never so little that their words can't be read. Else as the look has it.",
+        "min": 0,
+        "max": 100
+      },
+      {
+        "name": "motionMs",
+        "type": "int",
+        "label": "Movement",
+        "help": "How long a movement takes, in milliseconds; 0 is none. Else as the look has it. A person who asked for less movement gets none.",
+        "min": 0,
+        "max": 600
       },
       {
         "name": "nowLine",
@@ -3874,7 +4072,7 @@
         "name": "previewBar",
         "type": "enum",
         "label": "Preview's buttons",
-        "default": "under",
+        "default": "over",
         "options": [
           {
             "value": "under",
@@ -3972,8 +4170,8 @@
       }
     ],
     "renders": {
-      "desktop": "A header of times over the grid; the rows below, each a column of its number, logo and name, then its slots as boxes as wide as they last. The now line crosses every row. The slot with the highlight is filled in the highlight's colour. The rows scroll down; moving past the right or left edge runs shift.",
-      "phone": "The same, with the channel column only its logo and number, and 90 minutes in view.",
+      "desktop": "The words of what is highlighted, a clock in the looks that have one, and the preview; then one line with Earlier, Now and Later over the channels and the times over their cells; then the rows, each a column of its number, logo and name, and its slots as boxes as wide as they last. Big picture has the preview and its words beside the grid. The now line crosses every row. The slot with the highlight is marked as the look has it. On a very wide screen what is above the times stands in the middle, and the grid has the whole width. A guide that is the first thing on its page has the page's title only for screen readers. The rows scroll down; moving past the right or left edge runs shift.",
+      "phone": "The same, with the preview as a strip with its words beside it, no clock, the channel column only its logo and number, and 90 minutes in view.",
       "tv": "The same at ten feet. Left and right move slot by slot along a row and run shift at the edges; up and down keep to the same time."
     },
     "states": {
@@ -5941,6 +6139,25 @@
         "label": "Goes back",
         "help": "Closes the page: Back.",
         "default": false
+      },
+      {
+        "name": "onHighlight",
+        "type": "action",
+        "label": "While it is highlighted",
+        "help": "What runs once the highlight rests on the row, before it is chosen: showing what it would do."
+      },
+      {
+        "name": "onLeave",
+        "type": "action",
+        "label": "When it is left",
+        "help": "What runs when the highlight goes elsewhere, or the page is closed, without the row having been chosen: taking back what onHighlight did."
+      },
+      {
+        "name": "guideLook",
+        "type": "object",
+        "label": "Picture of a TV look",
+        "help": "A small drawn picture of a guide's look in place of an icon: its name in name, and what is changed in it by a TimeGrid's own names.",
+        "shape": "GuideLook"
       }
     ],
     "rendered": [
