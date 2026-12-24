@@ -74,12 +74,12 @@ impl Setup {
     /// said in words for whoever starts the app.
     pub fn open(dir: &Path, data: Option<PathBuf>) -> Result<Self, String> {
         let dir = crate::config::whole(dir).map_err(|e| format!("There is no module in {}: {e}", dir.display()))?;
-        let checked = witty_manifest::check(&dir, None);
+        let platform = witty_hostkit::process::platform();
+        let checked = witty_manifest::check_packed(&dir, &platform, None);
         let wrong: Vec<String> = checked.found.iter().filter(|d| d.severity == Severity::Error).map(ToString::to_string).collect();
         let manifest =
             checked.manifest.filter(|_| wrong.is_empty()).ok_or_else(|| format!("The module can't be read.\n{}", wrong.join("\n")))?;
         let mut commands = BTreeMap::new();
-        let platform = witty_hostkit::process::platform();
         for (name, p) in manifest.processes.iter().filter(|(_, p)| !p.helper) {
             let mut file = dir.join(p.path(name, &platform));
             if cfg!(windows) {

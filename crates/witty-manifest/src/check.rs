@@ -322,8 +322,18 @@ pub fn check(dir: &Path, ui: Option<UiCheck>) -> Checked {
     check_with(dir, CheckOptions { views: true, ui })
 }
 
+/// Reads and checks an unpacked package made for one platform, as [`check`] does for a module's own folder: the files
+/// other platforms bundle aren't in it, so only those of `platform` have to be.
+pub fn check_packed(dir: &Path, platform: &str, ui: Option<UiCheck>) -> Checked {
+    checked(dir, CheckOptions { views: true, ui }, Some(platform))
+}
+
 /// Reads and checks the module in a folder, with what `o` says.
 pub fn check_with(dir: &Path, o: CheckOptions) -> Checked {
+    checked(dir, o, None)
+}
+
+fn checked(dir: &Path, o: CheckOptions, platform: Option<&str>) -> Checked {
     let ui = o.ui;
     let none = |found| Checked { manifest: None, routes: None, found };
     let text = match std::fs::read_to_string(dir.join(FILE)) {
@@ -343,7 +353,7 @@ pub fn check_with(dir: &Path, o: CheckOptions) -> Checked {
     c.beside();
     c.native();
     c.rooms();
-    c.bundled();
+    c.bundled(platform);
     c.helpers();
     let routes = c.routes();
     let ops = routes.iter().flat_map(|d| &d.ops).map(|o| o.id.clone()).collect();
@@ -895,8 +905,9 @@ impl Checker<'_> {
         }
     }
 
-    /// The bundled native parts: their credits, their files, and what may be packed at all.
-    fn bundled(&mut self) {
+    /// The bundled native parts: their credits, their files, and what may be packed at all. In a package, only the
+    /// files of its own platform are looked for.
+    fn bundled(&mut self, only: Option<&str>) {
         let m = self.m;
         let mut listed: HashSet<String> = HashSet::new();
         for (i, b) in m.bundled.iter().enumerate() {
@@ -926,6 +937,8 @@ impl Checker<'_> {
                     let at = pointer!["bundled", i, "files", platform, j];
                     if !f.starts_with(&format!("{BUNDLED}/{platform}/")) {
                         self.bad(&WM1036, &at, format!("{f} isn't under {BUNDLED}/{platform}/"));
+                    } else if only.is_some_and(|p| p != platform) {
+                        // In another platform's package.
                     } else if f.ends_with('/') {
                         // A folder: every file under it is listed.
                         let tree = files(self.dir, &format!("{f}**"));
@@ -1996,7 +2009,12 @@ mod tests {
         let d = module(more);
         put(d.path(), "licenses/libpart.txt", "t");
         assert_eq!(codes(d.path()), ["WM1036 /bundled/0/files/linux-x64/0", "WM1036 /bundled/0/files/windows-x64/0"], "not there");
+        let packed = |platform: &str| -> Vec<String> {
+            check_packed(d.path(), platform, None).found.iter().filter(|x| x.code == "WM1036").map(|x| x.pointer.clone()).collect()
+        };
+        assert_eq!(packed("linux-x64"), ["/bundled/0/files/linux-x64/0"], "a package has its own platform's files");
         put(d.path(), "bundled/linux-x64/libpart.so.2", "elf");
+        assert!(packed("linux-x64").is_empty(), "and not another's");
         put(d.path(), "bundled/windows-x64/part.dll", "pe");
         put(d.path(), "bundled/linux-x64/conv", "the helper");
         put(d.path(), "bundled/windows-x64/conv.exe", "the helper");

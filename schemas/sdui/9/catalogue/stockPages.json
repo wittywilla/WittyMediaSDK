@@ -2637,7 +2637,7 @@
     "kind": "library",
     "title": "{library}",
     "icon": "book",
-    "description": "Books and comics: what you were reading, then the bookshelf: every book, each series and each author.",
+    "description": "Books and comics: what you were reading, then the bookshelf: every book, each series and each author. A library of comics alone opens on its series.",
     "match": {
       "libraryKind": "books"
     },
@@ -2762,7 +2762,125 @@
               }
             ]
           }
-        ]
+        ],
+        "when": {
+          "not": {
+            "flag": "comicsOnly"
+          }
+        }
+      },
+      {
+        "id": "comics",
+        "component": "Tabs",
+        "props": {
+          "style": "segments"
+        },
+        "children": [
+          {
+            "id": "comics-series",
+            "component": "Tab",
+            "props": {
+              "icon": "list",
+              "label": "Series"
+            },
+            "children": [
+              {
+                "id": "comics-in-series",
+                "component": "Shelf",
+                "props": {
+                  "cardStyle": "book",
+                  "title": "{each}"
+                },
+                "source": {
+                  "library": "$library",
+                  "series": "$each",
+                  "type": "books"
+                },
+                "repeat": {
+                  "over": "bookSeries"
+                }
+              }
+            ]
+          },
+          {
+            "id": "comics-books",
+            "component": "Tab",
+            "props": {
+              "icon": "comic",
+              "label": "Comics"
+            },
+            "children": [
+              {
+                "id": "comics-filters",
+                "component": "FilterBar",
+                "props": {
+                  "fields": [
+                    "reading",
+                    "format"
+                  ],
+                  "sorts": [
+                    "title",
+                    "added"
+                  ],
+                  "target": "comics-all"
+                }
+              },
+              {
+                "id": "comics-all",
+                "component": "Grid",
+                "props": {
+                  "cardStyle": "book",
+                  "empty": "message",
+                  "emptyAction": {
+                    "item": "$library",
+                    "label": "Scan for changes",
+                    "op": "library.scan",
+                    "when": {
+                      "admin": true
+                    }
+                  },
+                  "emptyHint": "Change the filters, or add comics to the library's folders.",
+                  "emptyText": "No comics match."
+                },
+                "source": {
+                  "filterable": true,
+                  "library": "$library",
+                  "type": "books"
+                }
+              }
+            ]
+          },
+          {
+            "id": "comics-authors",
+            "component": "Tab",
+            "props": {
+              "icon": "user",
+              "label": "Authors"
+            },
+            "children": [
+              {
+                "id": "comics-by-author",
+                "component": "Shelf",
+                "props": {
+                  "cardStyle": "book",
+                  "title": "{each}"
+                },
+                "source": {
+                  "author": "$each",
+                  "library": "$library",
+                  "sort": "series",
+                  "type": "books"
+                },
+                "repeat": {
+                  "over": "bookAuthors"
+                }
+              }
+            ]
+          }
+        ],
+        "when": {
+          "flag": "comicsOnly"
+        }
       }
     ]
   },

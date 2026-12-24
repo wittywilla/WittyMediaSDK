@@ -162,6 +162,7 @@ pub fn detail(item: &Item) -> ItemDetail {
     match item.kind.as_str() {
         "movie" => {
             d.runtime = Some(5400.0 + n as f64 * 60.0);
+            d.overview = Some("Two people share a boat for a summer.".into());
             d.studio = Some("Sample Studio".into());
             d.brand = Some("Sample Brand".into());
             d.aired = Some(format!("{}-01-0{n}", item.year.unwrap_or(2000)));

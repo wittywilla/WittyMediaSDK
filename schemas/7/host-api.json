@@ -6818,6 +6818,11 @@
           "studio": {
             "type": "string"
           },
+          "overview": {
+            "type": "string",
+            "maxLength": 10000,
+            "description": "What it is about, in plain text, in the server's metadata language. Left out when there is none."
+          },
           "aired": {
             "type": "string",
             "description": "The air date, as YYYY-MM-DD.",

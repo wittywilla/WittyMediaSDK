@@ -77,6 +77,18 @@ impl Cx {
         self.request.reached.as_ref()
     }
 
+    /// The time zone the person goes by, as an IANA name such as `Europe/London`. `None` when the server doesn't know
+    /// it: then the server's own is the best guess.
+    pub fn time_zone(&self) -> Option<&str> {
+        self.request.time_zone.as_deref()
+    }
+
+    /// Whether the person reads times on a 12-hour or a 24-hour clock. `None` when it isn't known: then as is usual
+    /// for the locale.
+    pub fn clock(&self) -> Option<module::RequestContextClock> {
+        self.request.clock
+    }
+
     /// A name for the sign-in behind the request, the same until the person signs out, to keep
     /// things per sign-in. It isn't a token and opens nothing.
     pub fn sign_in(&self) -> Option<&str> {

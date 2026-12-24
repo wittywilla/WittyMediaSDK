@@ -1493,6 +1493,9 @@ pub struct ItemDetail {
     /// studio
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub studio: Option<String>,
+    /// What it is about, in plain text, in the server's metadata language. Left out when there is none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub overview: Option<String>,
     /// The air date, as YYYY-MM-DD.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub aired: Option<String>,

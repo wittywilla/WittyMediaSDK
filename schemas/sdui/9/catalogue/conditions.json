@@ -339,6 +339,10 @@
         "label": "There are no libraries"
       },
       {
+        "value": "comicsOnly",
+        "label": "The page's library has comics and no other books"
+      },
+      {
         "value": "hasQuery",
         "label": "Something was searched for"
       },

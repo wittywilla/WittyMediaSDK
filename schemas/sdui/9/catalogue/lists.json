@@ -379,6 +379,7 @@
     "setupIncomplete",
     "scanning",
     "librariesEmpty",
+    "comicsOnly",
     "hasQuery",
     "screenTimeUp",
     "hasRecentSearches",
