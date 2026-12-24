@@ -329,10 +329,13 @@ impl<'a> Drawing<'a> {
         let whole = self.doc.is_some_and(|d| d.page.frame == "fullscreen");
         let shell = self.doc.and_then(|d| d.layout.as_ref()).and_then(|l| l.shell.clone()).or_else(|| self.menu.shell.clone());
         let shell: Shell = shell.unwrap_or_default();
-        let frame = (!self.layer && !whole).then(|| Frame::new(self.menu, &shell, &window, &theme, server, text));
+        // The frame of a module's world is in the world's look.
+        let own = self.doc.and_then(|d| d.theme.as_ref()).filter(|_| shell.world.is_some());
+        let framed = own.map_or_else(|| theme.clone(), |scope| theme.scoped(scope));
+        let frame = (!self.layer && !whole).then(|| Frame::new(self.menu, &shell, &window, &framed, server, text));
         let inner = frame.as_ref().map_or_else(|| window.clone(), |f| f.page(self.doc));
         let stage = self.doc.map(|d| Stage::new(d, &inner, &theme, text));
-        Laid { frame, window: inner, theme, stage }
+        Laid { frame, window: inner, theme: framed, stage }
     }
 
     /// Lays out everything the window paints, and gives it to `with`.
@@ -422,6 +425,11 @@ impl<'a> Drawing<'a> {
         match area {
             "frame" => {
                 let i = at(&frame)?;
+                if l.frame.as_ref()?.leaves(&frame, i, towards)
+                    && let Some(there) = onto(&page, frame.stops[i].rect, view.page)
+                {
+                    return Some(to("page", &page, there));
+                }
                 if let Some(n) = frame.next(i, towards, &menu) {
                     return Some(to("frame", &frame, n));
                 }
@@ -465,10 +473,10 @@ impl<'a> Drawing<'a> {
                 if towards == Towards::Down && !dock.stops.is_empty() {
                     return Some(to("dock", &dock, 0));
                 }
-                let f = l.frame.as_ref().filter(|f| f.edge() == Some(towards))?;
+                let f = l.frame.as_ref().filter(|f| f.leads(towards))?;
                 let r = page.stops[i].rect;
                 let from = Rect { y: r.y - view.page, ..r };
-                f.enter(&frame, &self.seen.frame, from, &menu).map(|n| to("frame", &frame, n))
+                f.enter_towards(&frame, &self.seen.frame, from, towards, &menu).map(|n| to("frame", &frame, n))
             }
         }
     }

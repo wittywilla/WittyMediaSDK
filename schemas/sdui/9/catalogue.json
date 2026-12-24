@@ -623,10 +623,56 @@
         "overlay": {"description": "The menu lies over the page.", "type": "boolean"},
         "open": {"description": "How wide the menu is while it is open.", "type": "integer"},
         "drawer": {"description": "How wide its library drawer is.", "type": "integer"},
-        "placements": {"description": "Where every region is.", "type": "object", "additionalProperties": {"$ref": "#/$defs/Placement"}}
+        "placements": {"description": "Where every region is.", "type": "object", "additionalProperties": {"$ref": "#/$defs/Placement"}},
+        "world": {
+          "description": "The module's world the page is in: the frame is that world's, and not the server's.",
+          "anyOf": [{"$ref": "#/$defs/WorldShell"}, {"type": "null"}]
+        }
       },
       "additionalProperties": false,
       "required": ["experience", "nav", "size"]
+    },
+    "WorldShell": {
+      "description": "The world a document's page is in, as the frame draws it.",
+      "type": "object",
+      "properties": {
+        "module": {"description": "The module it is of.", "type": "string"},
+        "id": {"description": "Its name.", "type": "string"},
+        "title": {"description": "What it is called.", "type": "string"},
+        "icon": {"description": "Its icon.", "type": "string"},
+        "home": {"description": "The route of its first page.", "type": "string"},
+        "width": {"description": "The widest its content gets, in points.", "type": "integer"},
+        "atHome": {"description": "This is its first page: Back leaves the world.", "type": "boolean"},
+        "current": {"description": "The entry of the menu the page is, or belongs under.", "type": "string"},
+        "menu": {"description": "What is in the menu for this person.", "type": "array", "items": {"$ref": "#/$defs/DockEntry"}},
+        "back": {
+          "description": "The way back to the server. None: the app has no server.",
+          "anyOf": [{"$ref": "#/$defs/WorldBack"}, {"type": "null"}]
+        }
+      },
+      "additionalProperties": false,
+      "required": ["module", "id", "title", "icon", "home"]
+    },
+    "DockEntry": {
+      "description": "One destination of the system dock.",
+      "type": "object",
+      "properties": {
+        "id": {"description": "Its name.", "type": "string"},
+        "label": {"description": "What it is called.", "type": "string"},
+        "icon": {"description": "Its icon.", "type": "string"},
+        "route": {"description": "The place it opens.", "type": "string"},
+        "as": {"description": "\"layer\" shows the place over the screen.", "type": "string"},
+        "current": {"description": "Marks the entry a page belongs under when none opens it.", "type": "boolean"}
+      },
+      "additionalProperties": false,
+      "required": ["id", "label", "icon", "route"]
+    },
+    "WorldBack": {
+      "description": "The way back to the server.",
+      "type": "object",
+      "properties": {"label": {"description": "What it says, the server's name in it: \"Back to Riverside\".", "type": "string"}},
+      "additionalProperties": false,
+      "required": ["label"]
     },
     "ThemeSet": {
       "description": "The themes part of the catalogue: the house type and shadow, the design tables every theme shares, and the built-in themes.",
@@ -957,6 +1003,15 @@
         "frame": {
           "description": "app (the usual) or fullscreen: drawn without the app's bars, which are the menu, the status bar and the dock.",
           "type": "string"
+        },
+        "world": {
+          "description": "In a module's file: the world of the module's it is in, which gives it its menu, its look and its way back to the server. With `frame` fullscreen it has the look alone.",
+          "type": "string"
+        },
+        "keys": {
+          "description": "What keys of a remote, a controller and a keyboard do on the page: {\"key\", \"label\"} and where it goes or what it runs, as a guide's `keys`.",
+          "type": "array",
+          "items": true
         },
         "parental": {
           "description": "In a module's file: the switch of its `declares.parental` that guards this. A host leaves it out while the switch is off for the person.",
@@ -1327,20 +1382,6 @@
       "additionalProperties": false,
       "required": ["id", "kind"]
     },
-    "DockEntry": {
-      "description": "One destination of the system dock.",
-      "type": "object",
-      "properties": {
-        "id": {"description": "Its name.", "type": "string"},
-        "label": {"description": "What it is called.", "type": "string"},
-        "icon": {"description": "Its icon.", "type": "string"},
-        "route": {"description": "The place it opens.", "type": "string"},
-        "as": {"description": "\"layer\" shows the place over the screen.", "type": "string"},
-        "current": {"description": "Marks the entry a page belongs under when none opens it.", "type": "boolean"}
-      },
-      "additionalProperties": false,
-      "required": ["id", "label", "icon", "route"]
-    },
     "Navigation": {
       "description": "The app's main menu as it is written.",
       "type": "object",
@@ -1460,11 +1501,15 @@
       "description": "A large rotating spotlight of a few titles: backdrop, title or logo, a line of facts, a synopsis and buttons.",
       "type": "object",
       "properties": {
-        "title": {"type": "string", "description": "Named to assistive technology; not drawn.", "maxLength": 120},
+        "title": {
+          "type": "string",
+          "description": "Named to assistive technology; drawn only with the style continue, as the small line over the name: \"Go on where you stopped\".",
+          "maxLength": 120
+        },
         "style": {
           "type": "string",
-          "enum": ["billboard", "banner"],
-          "description": "A full billboard, or a shorter banner.",
+          "enum": ["billboard", "banner", "continue"],
+          "description": "A full billboard, a shorter banner, or one wide piece that goes on with the first title: its cover in its form, the title prop as a small line over its name, what the source says of it, its buttons, and what was on the screen when it was left.",
           "default": "billboard"
         },
         "autoAdvanceSec": {
@@ -1506,6 +1551,12 @@
           "enum": ["plain", "band", "underline"],
           "description": "How the title is drawn: plain, a coloured band across the row, or underlined. Left plain, the experience chooses.",
           "default": "plain"
+        },
+        "layout": {
+          "type": "string",
+          "enum": ["row", "flow"],
+          "description": "A row, or a cover flow: the card with focus large in the middle with its name and facts under it, the others turned aside and overlapping. It moves with keys, wheel, drag and a controller; with reduced motion it jumps.",
+          "default": "row"
         },
         "cardStyle": {
           "type": "string",

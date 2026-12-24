@@ -95,14 +95,14 @@
         "name": "title",
         "type": "text",
         "label": "Title",
-        "help": "Named to assistive technology; not drawn.",
+        "help": "Named to assistive technology; drawn only with the style continue, as the small line over the name: \"Go on where you stopped\".",
         "maxLength": 120
       },
       {
         "name": "style",
         "type": "enum",
         "label": "Style",
-        "help": "A full billboard, or a shorter banner.",
+        "help": "A full billboard, a shorter banner, or one wide piece that goes on with the first title: its cover in its form, the title prop as a small line over its name, what the source says of it, its buttons, and what was on the screen when it was left.",
         "default": "billboard",
         "options": [
           {
@@ -112,6 +112,10 @@
           {
             "value": "banner",
             "label": "Banner"
+          },
+          {
+            "value": "continue",
+            "label": "Go on"
           }
         ]
       },
@@ -217,9 +221,11 @@
         "background": "bg",
         "badge": "scrim",
         "badgeText": "onImage",
+        "border": "border",
         "focus": "focus",
         "hintText": "fg3",
         "hover": "hover",
+        "link": "accentText",
         "onAccent": "accentFg",
         "onImage": "onImage",
         "outline": "onImage",
@@ -289,6 +295,23 @@
           {
             "value": "underline",
             "label": "Underline"
+          }
+        ]
+      },
+      {
+        "name": "layout",
+        "type": "enum",
+        "label": "Layout",
+        "help": "A row, or a cover flow: the card with focus large in the middle with its name and facts under it, the others turned aside and overlapping. It moves with keys, wheel, drag and a controller; with reduced motion it jumps.",
+        "default": "row",
+        "options": [
+          {
+            "value": "row",
+            "label": "Row"
+          },
+          {
+            "value": "flow",
+            "label": "Cover flow"
           }
         ]
       },
@@ -1113,6 +1136,60 @@
         "name": "console",
         "type": "string",
         "label": "A game's console"
+      },
+      {
+        "name": "form",
+        "type": "enum",
+        "label": "The form its cover is drawn in",
+        "options": [
+          {
+            "value": "cartridge",
+            "label": "Cartridge"
+          },
+          {
+            "value": "cartridge-wide",
+            "label": "Cartridge with wide shoulders"
+          },
+          {
+            "value": "cartridge-notched",
+            "label": "Cartridge with a notch"
+          },
+          {
+            "value": "card",
+            "label": "Small card"
+          },
+          {
+            "value": "disc",
+            "label": "Disc case"
+          },
+          {
+            "value": "box",
+            "label": "Big box"
+          },
+          {
+            "value": "tape",
+            "label": "Tape"
+          },
+          {
+            "value": "marquee",
+            "label": "Arcade cabinet"
+          },
+          {
+            "value": "floppy",
+            "label": "Floppy disk"
+          }
+        ]
+      },
+      {
+        "name": "formColour",
+        "type": "string",
+        "label": "The colour of that form, #rrggbb"
+      },
+      {
+        "name": "screen",
+        "type": "object",
+        "label": "What was on the screen when it was left",
+        "shape": "Picture"
       },
       {
         "name": "image",

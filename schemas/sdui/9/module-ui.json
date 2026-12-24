@@ -42,6 +42,7 @@
       "type": "array",
       "items": {"$ref": "#/$defs/RouteSpec"}
     },
+    "worlds": {"description": "Its own full-screen worlds.", "type": "array", "items": {"$ref": "#/$defs/World"}},
     "corner": {
       "description": "The view of its own that keeps playing in a corner when its page is left.",
       "anyOf": [{"$ref": "#/$defs/ModuleCorner"}, {"type": "null"}]
@@ -128,6 +129,15 @@
         "frame": {
           "description": "app (the usual) or fullscreen: drawn without the app's bars, which are the menu, the status bar and the dock.",
           "type": "string"
+        },
+        "world": {
+          "description": "In a module's file: the world of the module's it is in, which gives it its menu, its look and its way back to the server. With `frame` fullscreen it has the look alone.",
+          "type": "string"
+        },
+        "keys": {
+          "description": "What keys of a remote, a controller and a keyboard do on the page: {\"key\", \"label\"} and where it goes or what it runs, as a guide's `keys`.",
+          "type": "array",
+          "items": true
         },
         "parental": {
           "description": "In a module's file: the switch of its `declares.parental` that guards this. A host leaves it out while the switch is off for the person.",
@@ -786,6 +796,123 @@
       "additionalProperties": false,
       "required": ["pattern"]
     },
+    "World": {
+      "description": "A module's own full-screen world.",
+      "type": "object",
+      "properties": {
+        "id": {"description": "Its name.", "type": "string"},
+        "title": {"description": "What it is called.", "type": "string"},
+        "icon": {"description": "Its icon.", "type": "string"},
+        "home": {"description": "The route of its first page.", "type": "string"},
+        "menu": {"description": "Its menu: up to eight places inside it.", "type": "array", "items": {"$ref": "#/$defs/WorldEntry"}},
+        "nav": {
+          "description": "How the menu is drawn on each device (tv, web, desktop, tablet, phone, headset): dock, bottomTabs, topTabs, rail or sidebar. Left out: bottomTabs on a phone, dock elsewhere.",
+          "type": "object",
+          "additionalProperties": {"type": "string"}
+        },
+        "width": {
+          "description": "The widest its content gets, in points, in the middle of a wide window: 960 to 1600. 0: 1600. A television's fills the screen.",
+          "type": "integer"
+        },
+        "themes": {"description": "Its looks, the first of which a person starts with.", "type": "array", "items": {"$ref": "#/$defs/WorldTheme"}},
+        "themeSetting": {
+          "description": "The module's own setting, one each person sets, that holds the ID of the theme they chose.",
+          "type": "string"
+        },
+        "accentSetting": {"description": "The one that holds the accent they chose, `#rrggbb`.", "type": "string"},
+        "backgroundSetting": {
+          "description": "The one that holds the background they chose: a theme's ID for that theme's, or still, moving or plain.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": ["id", "title", "icon", "home"]
+    },
+    "WorldEntry": {
+      "description": "One entry of a world's menu.",
+      "type": "object",
+      "properties": {
+        "id": {"description": "Its name.", "type": "string"},
+        "label": {"description": "What it is called.", "type": "string"},
+        "icon": {"description": "Its icon.", "type": "string"},
+        "route": {"description": "The place it opens, inside the world.", "type": "string"},
+        "when": {
+          "description": "Who and what it is for. It is also left out when the page it opens isn't for them.",
+          "anyOf": [{"$ref": "#/$defs/Condition"}, {"type": "null"}]
+        },
+        "parental": {
+          "description": "The switch of the module's `declares.parental` that guards it: it is left out while the switch is off for the person.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": ["id", "label", "icon", "route"]
+    },
+    "WorldTheme": {
+      "description": "One look of a world, made as the server's own are.",
+      "type": "object",
+      "properties": {
+        "id": {"description": "Its name.", "type": "string"},
+        "label": {"description": "What it is called.", "type": "string"},
+        "seeds": {"description": "The colours it is made from, each `#rrggbb`: every other is worked out from these.", "$ref": "#/$defs/Seeds"},
+        "scheme": {"description": "dark or light.", "$ref": "#/$defs/Scheme"},
+        "overrides": {"description": "Colours it sets itself instead, by token.", "type": "object", "additionalProperties": {"type": "string"}},
+        "radius": {"description": "The medium corner, in points, which the others follow. Left out: 10.", "type": ["number", "null"]},
+        "controlRadius": {"description": "The corner of buttons and fields.", "type": ["number", "null"]},
+        "focusWidth": {"description": "How thick the ring around what has focus is.", "type": ["number", "null"]},
+        "body": {"description": "What is read in: plain, narrow, mono or serif.", "type": "string"},
+        "heading": {"description": "What headings are in.", "type": "string"},
+        "background": {"description": "What is behind its pages.", "$ref": "#/$defs/WorldBackground"},
+        "values": {
+          "description": "Up to 40 plain words, numbers and switches for the module's own views and drawings.",
+          "type": "object",
+          "additionalProperties": true
+        }
+      },
+      "additionalProperties": false,
+      "required": ["id", "label", "seeds"]
+    },
+    "Seeds": {
+      "description": "The colours a theme is made from: everything else is worked out from these.",
+      "type": "object",
+      "properties": {
+        "bg": {"description": "The page.", "type": "string"},
+        "bg2": {"description": "Side menus, panels and dialogs.", "type": "string"},
+        "bg3": {"description": "Fields, cards and hovered rows.", "type": "string"},
+        "bg4": {"description": "Pressed buttons and scroll bars.", "type": "string"},
+        "fg": {"description": "Main text.", "type": "string"},
+        "fg2": {"description": "Secondary text.", "type": "string"},
+        "fg3": {"description": "Hints and captions.", "type": "string"},
+        "accent": {"description": "Buttons, highlights, progress and what is selected.", "type": "string"},
+        "danger": {"description": "Errors and what can't be undone.", "type": "string"},
+        "ok": {"description": "What went well.", "type": "string"},
+        "warn": {"description": "What needs a look.", "type": "string"}
+      },
+      "additionalProperties": false,
+      "required": ["bg", "bg2", "bg3", "bg4", "fg", "fg2", "fg3", "accent", "danger", "ok", "warn"]
+    },
+    "Scheme": {
+      "description": "Dark or light: which way text and outlines move to stay readable, and which a device that follows its own setting picks.",
+      "oneOf": [
+        {"description": "Light text on dark surfaces.", "type": "string", "const": "dark"},
+        {"description": "Dark text on light surfaces.", "type": "string", "const": "light"}
+      ]
+    },
+    "WorldBackground": {
+      "description": "What is behind a world's pages, the whole window wide.",
+      "type": "object",
+      "properties": {
+        "kind": {"description": "plain (the page's colour), gradient, glow or picture.", "type": "string"},
+        "colours": {
+          "description": "The colours of a gradient, from the top (two), or of a glow (up to three), each `#rrggbb`.",
+          "type": "array",
+          "items": {"type": "string"}
+        },
+        "picture": {"description": "The file of the module's package a picture is.", "type": "string"},
+        "moves": {"description": "It moves, slowly, where the person and the device let it.", "type": "boolean"}
+      },
+      "additionalProperties": false
+    },
     "ModuleCorner": {
       "description": "A module's view that keeps playing in a corner of the screen when the page it was on is left: a channel, a call. The frame places it; the app draws the view there.",
       "type": "object",
@@ -800,11 +927,15 @@
       "description": "A large rotating spotlight of a few titles: backdrop, title or logo, a line of facts, a synopsis and buttons.",
       "type": "object",
       "properties": {
-        "title": {"type": "string", "description": "Named to assistive technology; not drawn.", "maxLength": 120},
+        "title": {
+          "type": "string",
+          "description": "Named to assistive technology; drawn only with the style continue, as the small line over the name: \"Go on where you stopped\".",
+          "maxLength": 120
+        },
         "style": {
           "type": "string",
-          "enum": ["billboard", "banner"],
-          "description": "A full billboard, or a shorter banner.",
+          "enum": ["billboard", "banner", "continue"],
+          "description": "A full billboard, a shorter banner, or one wide piece that goes on with the first title: its cover in its form, the title prop as a small line over its name, what the source says of it, its buttons, and what was on the screen when it was left.",
           "default": "billboard"
         },
         "autoAdvanceSec": {
@@ -846,6 +977,12 @@
           "enum": ["plain", "band", "underline"],
           "description": "How the title is drawn: plain, a coloured band across the row, or underlined. Left plain, the experience chooses.",
           "default": "plain"
+        },
+        "layout": {
+          "type": "string",
+          "enum": ["row", "flow"],
+          "description": "A row, or a cover flow: the card with focus large in the middle with its name and facts under it, the others turned aside and overlapping. It moves with keys, wheel, drag and a controller; with reduced motion it jumps.",
+          "default": "row"
         },
         "cardStyle": {
           "type": "string",

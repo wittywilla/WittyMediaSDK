@@ -22,7 +22,7 @@ async function bridge(answer = () => ({}), device = 'phone') {
   globalThis.removeEventListener = () => {}
   const page = new Map()
   globalThis.document = {
-    documentElement: { style: { setProperty: (k, v) => style.set(k, v) }, setAttribute: (k, v) => page.set(k, v) },
+    documentElement: { style: { setProperty: (k, v) => style.set(k, v), removeProperty: (k) => style.delete(k) }, setAttribute: (k, v) => page.set(k, v) },
   }
   const { port1, port2 } = new MessageChannel()
   const toHost = []
@@ -51,6 +51,20 @@ async function bridge(answer = () => ({}), device = 'phone') {
   return { witty, asked, press, tell, style, page, answers, close: () => (port1.close(), port2.close()) }
 }
 
+test('a world’s values are CSS variables when they are plain, and go with the look they came with', async () => {
+  const b = await bridge()
+  const values = { rows: 7, clock: 'left', bad: 'red; } body { display: none', 'no name': 1 }
+  b.tell({ method: 'theme.changed', params: { mode: 'dark', tokens: TOKENS, values } })
+  await new Promise((r) => setTimeout(r, 20))
+  assert.equal(b.style.get('--v-rows'), '7')
+  assert.equal(b.style.get('--v-clock'), 'left')
+  assert.deepEqual([b.style.has('--v-bad'), b.style.has('--v-no name')], [false, false])
+  b.tell({ method: 'theme.changed', params: { mode: 'dark', tokens: TOKENS } })
+  await new Promise((r) => setTimeout(r, 20))
+  assert.deepEqual([b.style.has('--v-rows'), b.style.has('--v-clock')], [false, false])
+  b.close()
+})
+
 test('the theme tokens are CSS variables in kebab-case, on hello and on theme.changed', async () => {
   const b = await bridge()
   assert.equal(b.style.get('--surface-raised'), '#222')
@@ -61,7 +75,8 @@ test('the theme tokens are CSS variables in kebab-case, on hello and on theme.ch
   assert.equal(b.style.get('--heading-end'), '0px')
   assert.equal(b.style.get('--control-radius'), '8px', 'the tokens’ own, as the look says no other')
   assert.equal(b.style.get('--heading-font'), 'system-ui', 'the tokens’ own, as the look says no other')
-  assert.equal(b.style.size, 15)
+  // The 12 tokens, the look's heading-end, control-radius and heading-font, and color-scheme.
+  assert.equal(b.style.size, 16)
   assert.deepEqual([b.page.get('data-mode'), b.style.get('color-scheme')], ['dark', 'dark'])
   b.tell({ method: 'theme.changed', params: { mode: 'light', tokens: { ...TOKENS, surface: '#fff', radius: 12 } } })
   await new Promise((r) => setTimeout(r, 20))

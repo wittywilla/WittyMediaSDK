@@ -46,6 +46,11 @@ pub mod limits {
     pub const MODULE_COMMANDS: usize = 256;
     /// The data sources one module adds.
     pub const MODULE_SOURCES: usize = 128;
+    /// The worlds one module has, the entries of a world's menu, its themes, and a theme's values.
+    pub const WORLDS: usize = 4;
+    pub const WORLD_MENU: usize = 8;
+    pub const WORLD_THEMES: usize = 16;
+    pub const WORLD_VALUES: usize = 40;
 }
 
 /// How much an [`Issue`] matters.

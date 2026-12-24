@@ -86,7 +86,7 @@ export function connect(frame, o) {
   const does = {
     hello: async () => {
       const hello = {
-        api: '7.0', module: o.state.module, view: name,
+        api: '7.0', module: o.state.module, app: o.state.module, view: name,
         person: { id: person, name: o.state.person.name, ...(o.state.person.profile && { profile: o.state.person.profile }), admin: true },
         device: 'desktop', platform: 'web', theme: o.theme(), locale: navigator.language,
       }

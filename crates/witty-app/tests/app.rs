@@ -69,3 +69,64 @@ async fn what_is_kept_goes_to_another_app_and_waits_there_for_its_file() {
     assert_eq!(two.host().history(&two.person().id)[item(&there)].position, Some(12.0));
     assert_eq!(two.import(Kept::default()).await.unwrap_err().status, 400, "what isn't the format is refused");
 }
+
+/// An app of a module with these screens, which has folders when it `scans`.
+async fn own(at: &Path, scans: bool, ui: serde_json::Value) -> App {
+    let (dir, data) = (at.join("module"), at.join("data"));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("screens.json"), ui.to_string()).unwrap();
+    let mut m = json!({"$schema": "https://witty.example/manifest.json", "id": "sample", "name": "Sample", "version": "1.0.0", "publisher": "Someone",
+        "license": "MIT", "ui": {"documents": ["screens.json"]}});
+    if scans {
+        m["declares"] = json!({"mediaKinds": [{"id": "letter", "label": "Letter"}]});
+        m["extends"] = json!({"scan": {"libraryKinds": ["letters"], "extensions": [".letter"], "identify": false, "describe": false}});
+    }
+    let setup = Setup::with(dir, serde_json::from_value(m).unwrap(), None, BTreeMap::new(), BTreeMap::new(), Some(data)).unwrap();
+    App::start(setup).unwrap()
+}
+
+fn world() -> serde_json::Value {
+    let docs = include_str!("../../../docs/screens/README.md");
+    let text = docs.split_once("```json world\n").and_then(|(_, rest)| rest.split_once("```")).unwrap().0;
+    let mut ui: serde_json::Value = serde_json::from_str(&text.replace("wittyplay", "sample")).unwrap();
+    // The first page of the file isn't the world's home.
+    ui["pages"].as_array_mut().unwrap().rotate_left(1);
+    ui
+}
+
+fn look() -> Look {
+    Look { width: 1280.0, height: 800.0, text_scale: 1.0, ..Look::default() }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_app_opens_on_the_home_of_the_modules_world() {
+    let t = tempfile::tempdir().unwrap();
+    let a = own(t.path(), false, world()).await;
+    let doc = a.visit("/", &look()).await.unwrap().document().expect("it is a page");
+    assert_eq!(doc.page.id, "sample");
+    let world = doc.layout.unwrap().shell.unwrap().world.expect("it has the world's frame");
+    assert!(world.at_home && world.back.is_none(), "there is no server to go back to");
+    assert_eq!(world.current, "home");
+    assert!(doc.theme.unwrap().world.is_some(), "and its theme");
+    a.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_app_that_reads_folders_asks_for_them_first() {
+    let t = tempfile::tempdir().unwrap();
+    let a = own(t.path(), true, world()).await;
+    let id = |p: witty_app::Place| p.document().map(|d| d.page.id);
+    assert_eq!(id(a.visit("/", &look()).await.unwrap()).as_deref(), Some("wittyapp-welcome"));
+    // What a view opens with navigate({page: "folders"}).
+    let folders = a.visit("/page/folders", &look()).await.unwrap();
+    assert_eq!(
+        folders.document().unwrap().root.children[0].id,
+        a.visit("/settings", &look()).await.unwrap().document().unwrap().root.children[0].id
+    );
+    assert_eq!(id(folders).as_deref(), Some("wittyapp-settings"));
+    let done = a.visit("/", &look()).await.unwrap().act(&look(), &witty_screens::Action::command("wittyapp:start", ""), "start").await;
+    assert!(done.note.is_none());
+    let home = a.visit("/", &look()).await.unwrap().document().unwrap();
+    assert_eq!((home.page.id.as_str(), home.layout.unwrap().shell.unwrap().world.is_some()), ("sample", true));
+    a.stop().await;
+}

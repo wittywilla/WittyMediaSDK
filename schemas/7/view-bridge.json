@@ -1028,6 +1028,10 @@
         "module": {
           "type": "string"
         },
+        "app": {
+          "type": "string",
+          "description": "The module's id when it runs as an app of its own, without a server. Left out on a server. navigate({page: \"folders\"}) opens such an app's own settings of its folders."
+        },
         "view": {
           "type": "string"
         },
@@ -2491,6 +2495,22 @@
           "minimum": 0,
           "maximum": 2000,
           "description": "How much room, in pixels, the app's own buttons for the page take at the end of the view's first row, for a view that draws the page's heading itself (ownHeading). The view keeps that room free there. Left out when there are none, or for any other view."
+        },
+        "values": {
+          "type": "object",
+          "maxProperties": 40,
+          "propertyNames": {
+            "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,39}$"
+          },
+          "additionalProperties": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ],
+            "maxLength": 80
+          },
+          "description": "The values of the theme of the world the view's page is in, as the module's own file gives them: plain words, numbers and switches. Left out anywhere else."
         }
       },
       "additionalProperties": false

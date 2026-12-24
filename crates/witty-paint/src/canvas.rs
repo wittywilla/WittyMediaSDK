@@ -27,6 +27,8 @@ pub trait Canvas {
     fn transform(&mut self, transform: Affine);
     fn solid(&mut self, color: AlphaColor<Srgb>);
     fn gradient(&mut self, gradient: Gradient);
+    /// A gradient of its own points, which `place` puts on the screen's.
+    fn placed_gradient(&mut self, gradient: Gradient, place: Affine);
     /// Fills a path with a picture, if it's there: as it is, or in one colour where it has any.
     fn picture(&mut self, url: &str, pictures: &Pictures, path: &BezPath, tint: Ink, place: Place);
     /// Fills a path with the film's picture, which `place` puts on the screen's points.
@@ -61,6 +63,11 @@ macro_rules! canvas {
 
             fn gradient(&mut self, gradient: Gradient) {
                 self.context.reset_paint_transform();
+                self.context.set_paint(gradient);
+            }
+
+            fn placed_gradient(&mut self, gradient: Gradient, place: Affine) {
+                self.context.set_paint_transform(place);
                 self.context.set_paint(gradient);
             }
 

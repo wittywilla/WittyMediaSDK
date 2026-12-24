@@ -67,6 +67,12 @@ wire! {
         /// app (the usual) or fullscreen: drawn without the app's bars, which are the menu, the
         /// status bar and the dock.
         frame: String,
+        /// In a module's file: the world of the module's it is in, which gives it its menu, its look
+        /// and its way back to the server. With `frame` fullscreen it has the look alone.
+        world: String,
+        /// What keys of a remote, a controller and a keyboard do on the page: {"key", "label"} and
+        /// where it goes or what it runs, as a guide's `keys`.
+        keys: Vec<Value>,
         /// In a module's file: the switch of its `declares.parental` that guards this. A host leaves
         /// it out while the switch is off for the person.
         parental: String,
@@ -406,8 +412,11 @@ wire! {
         params: BTreeMap<String, String>,
         /// How much of it a television offers.
         tv: String,
-        /// app or fullscreen. A fullscreen page is drawn without the app's bars.
+        /// app, fullscreen or world. A fullscreen page is drawn without the app's bars; one in a
+        /// world has the world's (`layout.shell.world`).
         frame: String,
+        /// The world it is in.
+        world: String,
     }
 }
 
@@ -417,8 +426,10 @@ wire! {
         /// Its name.
         scope: String,
         ;
-        /// Token to colour.
+        /// Token to colour. In a world, every colour of its theme.
         tokens: BTreeMap<String, String>,
+        /// The look of the world the page is in, besides its colours.
+        world: Option<crate::WorldLook>,
     }
 }
 
@@ -846,7 +857,8 @@ wire! {
         now: Option<Programme>,
         /// What is on it next.
         next: Option<Programme>,
-        /// Its pictures on this server by kind: poster, backdrop, square, logo.
+        /// Its pictures on this server by kind: poster, backdrop, square, logo, and screen: what was on the screen when
+        /// the person left it, for a Hero that goes on.
         images: BTreeMap<String, String>,
         /// Its place in the app.
         route: String,
@@ -868,6 +880,12 @@ wire! {
         next_id: String,
         /// A game's console.
         console: String,
+        /// What a game came on, for the form its cover is drawn in with the card style `case`, in a cover flow and in a
+        /// Hero that goes on: `cartridge`, `cartridge-wide`, `cartridge-notched`, `card`, `disc`, `box`, `tape`,
+        /// `marquee` or `floppy`. Any other, or none, is drawn as a plain picture.
+        form: String,
+        /// The colour of that form, `#rrggbb`.
+        form_colour: String,
         /// A game's other names.
         titles: Option<Titles>,
         /// What it is grouped under: the part of a title's credits a person is in, and in a Grid with
@@ -951,7 +969,8 @@ wire! {
 wire! {
     /// What a key of a remote or a keyboard does on a page, besides moving and selecting.
     KeyAction {
-        /// red, green, yellow, blue (a remote's colour keys, A to D), play, info or menu.
+        /// red, green, yellow, blue (a remote's colour keys, A to D), play, info or menu; and a
+        /// controller's x (left of its four buttons), y (the top one), l1, r1, start and select.
         key: String,
         ;
         /// What it says in the key legend. Without one it isn't in the legend.

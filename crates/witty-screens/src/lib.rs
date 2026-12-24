@@ -59,6 +59,7 @@ mod tvlook;
 #[cfg(feature = "tools")]
 mod validate;
 pub mod words;
+mod world;
 
 pub use cards::{format_runtime, remaining};
 pub use condition::evaluate;
@@ -71,7 +72,7 @@ pub use frame::{
     CornerAt, Frame, FrameCorner, FrameState, NameColour, NameHue, NamePart, NameRun, NormalisedEntry, NormalisedFrame, NormalisedPart,
     ServerName,
 };
-pub use keys::{GuideGo, GuideMove, PAGE_KEYS};
+pub use keys::{GuideGo, GuideMove, Held, PAGE_KEYS, key_cap, letter_key};
 pub use layout::*;
 pub use live::{Again, Rereads};
 pub use look::*;
@@ -100,6 +101,7 @@ pub use tvlook::{TV_LOOKS, tv_look};
 pub use validate::*;
 pub use wire::to_readable;
 pub use words::{Words, fill as fill_word, language, word};
+pub use world::*;
 
 /// The version of SDUI: of the schemas, the catalogue and every document. It is the only one: a
 /// server and an app work together when it is the same on both.

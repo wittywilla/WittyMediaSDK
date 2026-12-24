@@ -114,6 +114,16 @@ pub fn tv_look(mine: &str, theme: &str, owner: &str, experience: &str) -> String
     witty_screens::tv_look(mine, theme, owner, experience).into()
 }
 
+fn way(towards: &str) -> Option<Towards> {
+    Some(match towards {
+        "up" => Towards::Up,
+        "down" => Towards::Down,
+        "left" => Towards::Left,
+        "right" => Towards::Right,
+        _ => return None,
+    })
+}
+
 /// The frame of one menu, look and window.
 #[wasm_bindgen]
 pub struct Frame {
@@ -162,6 +172,36 @@ impl Frame {
     pub fn golden(case: &str, measure: js_sys::Function) -> Result<Frame, JsError> {
         let c: FrameCase = read("the golden frame", case)?;
         Ok(Frame { menu: c.menu(), shell: c.shell(), window: c.window(), theme: Theme::sample(), server: c.server, measure })
+    }
+
+    /// The same frame in the colours, corners and type of a document's `theme`, as JSON: what a page
+    /// in a module's world is drawn in, its frame too.
+    #[wasm_bindgen(js_name = withScope)]
+    pub fn with_scope(&self, scope: &str) -> Result<Frame, JsError> {
+        let scope: witty_screens::ThemeScope = read("the document's theme", scope)?;
+        Ok(Frame {
+            menu: self.menu.clone(),
+            shell: self.shell.clone(),
+            window: self.window.clone(),
+            theme: self.theme.scoped(&scope),
+            server: self.server.clone(),
+            measure: self.measure.clone(),
+        })
+    }
+
+    /// Whether focus that can go no further this way ("up", "down", "left", "right") on the page goes
+    /// into the frame: towards the menu, and in a module's world also up, to the way back to the server.
+    pub fn leads(&self, towards: &str) -> bool {
+        way(towards).is_some_and(|t| self.laid().leads(t))
+    }
+
+    /// Whether focus goes this way from a stop of the frame's onto the page, though the frame has a stop further on: in a
+    /// module's world the page lies between the way back and the menu.
+    pub fn leaves(&self, state: &str, doc: &str, stop: u32, towards: &str) -> Result<bool, JsError> {
+        let (state, doc): (FrameState, _) = (read("the state", state)?, document(doc)?);
+        let frame = self.laid();
+        let scene = frame.scene(&state, doc.as_ref(), &mut PageMeasure(&self.measure));
+        Ok(way(towards).is_some_and(|t| frame.leaves(&scene, stop as usize, t)))
     }
 
     fn laid(&self) -> witty_screens::Frame<'_> {
@@ -247,6 +287,19 @@ impl Frame {
         let frame = self.laid();
         let scene = frame.scene(&state, doc.as_ref(), &mut PageMeasure(&self.measure));
         Ok(frame.enter(&scene, &state, Rect::new(x, y, w, h), &view).map_or(-1, |i| i as i32))
+    }
+
+    /// [`Frame::enter`] for focus that comes this way ("up", "down", "left", "right"), where `leads` says it may.
+    #[wasm_bindgen(js_name = enterTowards)]
+    pub fn enter_towards(&self, state: &str, doc: &str, from: &str, towards: &str, view: &str) -> Result<i32, JsError> {
+        let (state, doc): (FrameState, _) = (read("the state", state)?, document(doc)?);
+        let [x, y, w, h]: [f32; 4] = read("where focus comes from", from)?;
+        let v: ViewIn = read("the view", if view.is_empty() { "{}" } else { view })?;
+        let view = View { page: v.page, rows: v.rows, remembered: v.remembered, ..View::default() };
+        let frame = self.laid();
+        let scene = frame.scene(&state, doc.as_ref(), &mut PageMeasure(&self.measure));
+        let towards = way(towards).ok_or_else(|| JsError::new("towards is up, down, left or right"))?;
+        Ok(frame.enter_towards(&scene, &state, Rect::new(x, y, w, h), towards, &view).map_or(-1, |i| i as i32))
     }
 
     /// Selecting a stop: `{"state": …, "action": …}`, the action left out when selecting it only

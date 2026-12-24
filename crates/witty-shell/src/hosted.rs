@@ -683,7 +683,11 @@ impl<A: App> Hosted<A> {
 
     /// A button of a controller.
     pub fn button(&mut self, button: Button) {
-        if button == Button::Options && self.focused.is_some_and(|id| self.app.offers(id)) && self.context() {
+        if button == Button::Options
+            && !self.app.uses_button(button)
+            && self.focused.is_some_and(|id| self.app.offers(id))
+            && self.context()
+        {
             return;
         }
         if !self.tell(Event::Button(button)) {

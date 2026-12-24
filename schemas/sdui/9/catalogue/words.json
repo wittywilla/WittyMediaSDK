@@ -3020,6 +3020,35 @@
       "uk": "Зараз",
       "vi": "Bây giờ",
       "zh": "现在"
+    },
+    "backTo": {
+      "en": "Back to {name}",
+      "ar": "العودة إلى {name}",
+      "cs": "Zpět na {name}",
+      "da": "Tilbage til {name}",
+      "de": "Zurück zu {name}",
+      "el": "Πίσω στο {name}",
+      "es": "Volver a {name}",
+      "fi": "Takaisin: {name}",
+      "fr": "Retour à {name}",
+      "he": "חזרה אל {name}",
+      "hi": "{name} पर वापस",
+      "hu": "Vissza ide: {name}",
+      "it": "Torna a {name}",
+      "ja": "{name}に戻る",
+      "ko": "{name}(으)로 돌아가기",
+      "nl": "Terug naar {name}",
+      "no": "Tilbake til {name}",
+      "pl": "Wróć do: {name}",
+      "pt-BR": "Voltar para {name}",
+      "pt-PT": "Voltar a {name}",
+      "ru": "Назад: {name}",
+      "sv": "Tillbaka till {name}",
+      "th": "กลับไปที่ {name}",
+      "tr": "{name} sunucusuna dön",
+      "uk": "Назад: {name}",
+      "vi": "Quay lại {name}",
+      "zh": "返回{name}"
     }
   }
 }

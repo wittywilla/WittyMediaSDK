@@ -1,7 +1,9 @@
 //! What WittyScreens draws, brought to the web app's look, the one place for it: the web's CSS is the reference for
 //! the page's margins, the shape and fill of buttons, the focus ring on a television and the keys in the hint bar.
 
-use witty_screens::{Document, Node, PropsExt, scene as screens};
+use std::borrow::Cow;
+
+use witty_screens::{Document, Held, Node, PropsExt, scene as screens};
 
 use crate::{Space, controls, window};
 
@@ -31,7 +33,7 @@ pub(crate) fn tv(document: &Document) -> bool {
 pub(crate) fn page_window(space: &Space, document: &Document) -> screens::Window {
     let mut window = window(space);
     let layout = document.layout.as_ref();
-    if tv(document) || layout.is_some_and(|layout| layout.safe_area.left > 0) {
+    if tv(document) || in_world(document) || layout.is_some_and(|layout| layout.safe_area.left > 0) {
         return window;
     }
     let (least, share, most) = GUTTER;
@@ -55,6 +57,28 @@ pub(crate) fn theme(theme: &screens::Theme, tv: bool) -> screens::Theme {
         theme.shape.insert(part.to_owned(), points);
     }
     theme
+}
+
+/// The theme a page is in: in a module's world that world's, else the app's.
+pub(crate) fn scoped<'t>(theme: &'t screens::Theme, document: &Document) -> Cow<'t, screens::Theme> {
+    match document.theme.as_ref().filter(|scope| scope.world.is_some()) {
+        Some(scope) => Cow::Owned(theme.scoped(scope)),
+        None => Cow::Borrowed(theme),
+    }
+}
+
+/// [`theme`] for a document. A world's corners and ring are its own.
+pub(crate) fn theme_of(from: &screens::Theme, document: &Document) -> screens::Theme {
+    match scoped(from, document) {
+        Cow::Owned(own) => own,
+        Cow::Borrowed(from) => theme(from, tv(document)),
+    }
+}
+
+/// Whether a page is drawn in the frame of a module's world.
+pub(crate) fn in_world(document: &Document) -> bool {
+    let shell = document.layout.as_ref().and_then(|layout| layout.shell.as_ref());
+    shell.is_some_and(|shell| shell.world.is_some())
 }
 
 fn taller_by(at: screens::Rect, by: f32) -> screens::Rect {
@@ -190,7 +214,9 @@ fn slideshow<'d>(
     let rtl = window.right_to_left;
     let margin = layout.safe_area.left as f32;
     let corner = theme.shape.get("card").copied().unwrap_or(10.0) * LARGE_CORNER;
-    for hero in document.root.children.iter().filter(|node| node.component == "Hero") {
+    for hero in
+        document.root.children.iter().filter(|node| node.component == "Hero" && node.props.text("style") != "continue")
+    {
         let id = hero.id.as_str();
         // The picture is as wide as the window.
         let Some(whole) = scene
@@ -404,7 +430,12 @@ pub(crate) fn buttons<'d>(
 
 /// The key, button or remote key for what a page's hint bar names: the web's `keyGlyph`, for a remote on a television
 /// and a keyboard everywhere else.
-fn glyph(action: &str, remote: bool) -> &'static str {
+fn glyph(action: &str, own: bool, remote: bool, held: Held) -> &'static str {
+    // A key the page names itself: `select` is a controller's then, not OK.
+    let cap = if own { witty_screens::key_cap(action, held) } else { "" };
+    if !cap.is_empty() {
+        return cap;
+    }
     let (on_remote, on_keys) = match action {
         "select" => ("OK", "Enter"),
         "back" => ("Back", "Esc"),
@@ -433,8 +464,11 @@ pub(crate) fn legend<'d>(
     document: &'d Document,
     theme: &screens::Theme,
     window: &screens::Window,
+    held: Option<Held>,
+    from: f32,
     measure: &mut dyn screens::TextMeasure,
 ) {
+    let held = held.unwrap_or(if tv(document) { Held::Remote } else { Held::Keyboard });
     let dock = document.root.children.iter().find(|node| node.component == "Dock");
     let Some(legend) = dock.and_then(|dock| dock.children.iter().find(|node| node.component == "KeyLegend")) else {
         return;
@@ -470,7 +504,8 @@ pub(crate) fn legend<'d>(
         }
         _ => false,
     });
-    let buttons = scene.stops.iter().map(|stop| ltr(stop.rect)).fold(0.0_f32, |most, at| most.max(at.x + at.w));
+    let own = scene.stops.iter().filter(|stop| stop.node != legend.id);
+    let buttons = own.map(|stop| ltr(stop.rect)).fold(0.0_f32, |most, at| most.max(at.x + at.w));
     let remote = tv(document);
     let (inner, between, pad) = if remote { (12.0, 28.0, 12.0) } else { (6.0, 16.0, 5.0) };
     let colour = theme.colour("fg2");
@@ -478,7 +513,7 @@ pub(crate) fn legend<'d>(
     let entries = legend.props.get("entries").and_then(serde_json::Value::as_array);
     for entry in entries.into_iter().flatten().rev() {
         let field = |name: &'static str| entry.get(name).and_then(serde_json::Value::as_str).unwrap_or_default();
-        let (label, key) = (field("label"), glyph(field("action"), remote));
+        let (label, key) = (field("label"), glyph(field("action"), entry.get("run").is_some(), remote, held));
         // A hint is of use only with the key to press: the colour keys are a remote's.
         if key.is_empty() {
             continue;
@@ -491,8 +526,18 @@ pub(crate) fn legend<'d>(
         let cap = (letters + pad * 2.0).max(style.size * 1.5);
         let gap = if label.is_empty() { 0.0 } else { inner };
         let start = end - wide - gap - cap;
-        if start < buttons + between {
+        if start < (buttons + between).max(from) {
             break;
+        }
+        // A key of the page's own can be pressed here, so what is pressed goes with its words.
+        let action = field("action");
+        let run = |node: &str, part: &str| node == legend.id && part == action;
+        if let Some(stop) = scene.stops.iter_mut().find(|stop| run(stop.node, stop.part)) {
+            let was = stop.rect;
+            stop.rect = ltr(screens::Rect::new(start - 4.0, ltr(was).y, end - start + 8.0, was.h));
+            for access in scene.access.iter_mut().filter(|access| run(access.node, access.part)) {
+                access.rect = stop.rect;
+            }
         }
         if cap > 0.0 {
             let high = style.line + pad;

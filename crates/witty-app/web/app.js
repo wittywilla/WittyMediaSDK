@@ -13,6 +13,10 @@ const dark = matchMedia('(prefers-color-scheme: dark)')
 const still = matchMedia('(prefers-reduced-motion: reduce)')
 const contrast = matchMedia('(prefers-contrast: more)')
 const touch = matchMedia('(pointer: coarse)')
+/** Whether the device has power to spare for a background that moves. */
+const strong = (navigator.hardwareConcurrency ?? 4) > 2 && (navigator.deviceMemory ?? 4) > 2
+/** How long the lights behind a world's pages take to drift there and back, as `.drifts` has it. */
+const DRIFT_MS = 96000
 
 /** What the app is, from /app/state. */
 let state
@@ -36,6 +40,8 @@ function el(tag, props = {}, ...children) {
   n.append(...children.flat().filter((c) => c !== null && c !== undefined && c !== false))
   return n
 }
+/** How many fades were made for shapes: each has a name of its own. */
+let shapes = 0
 const svg = (box, d, colour) => {
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
   s.setAttribute('viewBox', box)
@@ -572,13 +578,21 @@ class Place {
       const inside = el('div', { className: 'in' })
       const n = el('div', { className: `row${r.down ? ' down' : ''}`, tabIndex: -1 }, inside)
       // A carousel rests with a card in the middle: at every multiple of its step.
-      const every = s.snaps?.find((x) => s.scrollers[x.scroller] === r)?.every
+      const { every, apart } = s.snaps?.find((x) => s.scrollers[x.scroller] === r) ?? {}
       if (every) {
         n.classList.add('snaps')
         for (let at = 0; at <= r.content - r.rect.w + 1; at += every) {
           const rest = el('div', { className: 'rest' })
           rest.style.insetInlineStart = `${at}px`
           inside.append(rest)
+        }
+        // Where the row is for a stop to be in the middle: beside that one in a cover flow, they stand further out.
+        if (apart) n.restOf = (stop) => {
+          const left = stop.offsetLeft - 12 + stop.offsetWidth / 2
+          const at = (r.from_right ? Math.max(r.content, r.rect.w) - left : left) - r.rect.w / 2
+          const by = at - Math.round(Math.abs(n.scrollLeft) / every) * every
+          const to = Math.round((at - (Math.abs(by) > apart ? Math.sign(by) * apart : 0)) / every) * every
+          return r.from_right ? -to : to
         }
       }
       put(n, { x: r.rect.x - 12, y: r.rect.y - 12, w: r.rect.w + 24, h: r.rect.h + 24 })
@@ -609,7 +623,21 @@ class Place {
       row.inside.append(n)
     }
     const pictures = new Map()
-    for (const p of s.pieces) {
+    // Some pieces are turned together: a cover that leans, and those of a cover flow, which stand by where their row is.
+    const turns = new Map()
+    for (const t of s.turns ?? []) for (let i = t.pieces[0]; i < t.pieces[1]; i++) turns.set(i, t)
+    const turned = []
+    const turn = () => {
+      for (const { n, p, t, last } of turned) {
+        const row = rows[p.scroller]?.r
+        const at = row ? Math.abs(rows[p.scroller].n.scrollLeft) * (row.from_right ? -1 : 1) : 0
+        const by = t.flow ? Math.max(-1, Math.min(1, (t.about[0] - (row.rect.x + row.rect.w / 2 + at)) / t.flow.every)) : 0
+        n.style.transformOrigin = `${t.about[0] - p.rect.x}px ${t.about[1] - p.rect.y}px`
+        n.style.transform = (t.flow ? `translateX(${by * t.flow.apart}px) perspective(${t.flow.eye}px) rotateY(${-by * t.flow.yaw}deg) scale(${1 - (1 - t.flow.size) * Math.abs(by)}) ` : '') + `rotate(${t.tilt ?? 0}deg)`
+        if (last) n.style.opacity = Math.abs(by)
+      }
+    }
+    for (const [i, p] of s.pieces.entries()) {
       if (p.paint.kind === 'view') continue
       const n = this.piece(p, pictures)
       if (!n) continue
@@ -619,7 +647,10 @@ class Place {
       }
       n.dataset.node = p.node
       place(n, p.rect, p.scroller, paint)
+      const t = turns.get(i)
+      if (t) turned.push({ n, p, t, last: t.shaded && i === t.pieces[1] - 1 })
     }
+    for (const i of new Set(turned.filter((x) => x.t.flow).map((x) => x.p.scroller))) rows[i].n.addEventListener('scroll', turn, { passive: true })
     if (area === 'page') this.pictures = pictures
     // The rows hold what is painted in them and what is selected in them, so neither is hidden from a
     // screen reader as a whole: what is painted is, piece by piece.
@@ -640,6 +671,7 @@ class Place {
     host.replaceChildren(...[paint, told, stops].map((x) => x))
     // A row was put where its first piece is, and what is selected in it lies over what is painted.
     for (const { n, r, at } of rows) if (at) r.down ? (n.scrollTop = at) : (n.scrollLeft = r.from_right ? -at : at)
+    turn()
     this[`${area}Stops`] = byKey
   }
 
@@ -656,6 +688,40 @@ class Place {
         n.style.background = `linear-gradient(${paint.down ? 'to bottom' : isRtl() ? 'to left' : 'to right'}, ${paint.from}, ${paint.to})`
         n.style.borderRadius = `${paint.corner}px`
         return n
+      case 'glow': {
+        const [r, g, b, a] = [1, 3, 5, 7].map((i) => parseInt(paint.colour.slice(i, i + 2), 16))
+        const stops = [[0, 1], [25, 0.78], [50, 0.4], [75, 0.11], [100, 0]].map(([at, part]) => `rgb(${r} ${g} ${b} / ${((a / 255) * part).toFixed(3)}) ${at}%`)
+        n.style.background = `radial-gradient(closest-side, ${stops.join(', ')})`
+        if (this.d?.world?.background?.moves && strong) {
+          n.classList.add('drifts')
+          // Where it would be by now, so painting the page again doesn't start it anew.
+          n.style.animationDelay = `${-(performance.now() % DRIFT_MS)}ms`
+        }
+        return n
+      }
+      case 'shape': {
+        const s = svg(`0 0 ${rect.w} ${rect.h}`, paint.path, paint.fill)
+        s.style.overflow = 'visible'
+        const path = s.lastChild
+        if (paint.to) {
+          const id = `to${++shapes}`
+          const make = (name, more) => {
+            const x = document.createElementNS('http://www.w3.org/2000/svg', name)
+            for (const [k, v] of Object.entries(more)) x.setAttribute(k, v)
+            return x
+          }
+          const fade = make('linearGradient', { id, gradientUnits: 'userSpaceOnUse', x2: paint.down ? 0 : rect.w, y2: paint.down ? rect.h : 0 })
+          fade.append(make('stop', { 'stop-color': paint.fill }), make('stop', { offset: 1, 'stop-color': paint.to }))
+          s.prepend(fade)
+          path.setAttribute('fill', `url(#${id})`)
+        }
+        if (paint.thick > 0) {
+          path.setAttribute('stroke', paint.line)
+          path.setAttribute('stroke-width', paint.thick)
+        }
+        n.append(s)
+        return n
+      }
       case 'text': {
         const { size, line, weight, font, italic } = paint.style
         Object.assign(n.style, { color: paint.colour, font: `${italic ? 'italic ' : ''}${weight} ${size}px/${line}px "${font}", sans-serif` })
@@ -825,7 +891,11 @@ class Place {
     if (!n) return false
     n.focus({ preventScroll: true, focusVisible: true })
     const row = n.closest('.row')
-    row && n.scrollIntoView({ block: 'nearest', inline: row.classList.contains('snaps') ? 'center' : 'nearest', behavior: still.matches ? 'auto' : 'smooth' })
+    if (row?.restOf) {
+      const behavior = still.matches ? 'auto' : 'smooth'
+      row.scrollTo({ left: row.restOf(n), behavior })
+      row.scrollIntoView({ block: 'nearest', behavior })
+    } else row && n.scrollIntoView({ block: 'nearest', inline: row.classList.contains('snaps') ? 'center' : 'nearest', behavior: still.matches ? 'auto' : 'smooth' })
     return true
   }
 
@@ -1239,13 +1309,20 @@ function colours(d) {
   s.fontSize = ''
 }
 
+/** The families a world's theme may name. */
+const FAMILIES = { plain: '"Inter", system-ui, sans-serif', narrow: '"Witty Narrow", sans-serif', mono: '"Witty Mono", monospace', serif: '"Witty Serif", serif' }
+
 function viewLook() {
+  const world = top()?.d?.world ?? base?.d?.world
   const c = top()?.d?.colours ?? base?.d?.colours ?? {}
   return {
-    mode: isDark() ? 'dark' : 'light',
+    mode: world?.scheme ?? (isDark() ? 'dark' : 'light'),
+    ...(world?.values && { values: world.values }),
+    ...(world?.shape && { controlRadius: world.shape.button }),
+    ...(world?.heading && { headingFont: FAMILIES[world.heading] }),
     tokens: {
       surface: c.bg, surfaceRaised: c.bg2, text: c.fg, textMuted: c.fg2, accent: c.accent, onAccent: c.accentFg, border: c.border, field: c.bg3,
-      danger: c.danger, focus: c.focus, radius: base?.d?.corners?.field ?? 8, font: '"Inter", system-ui, sans-serif',
+      danger: c.danger, focus: c.focus, radius: world?.shape?.field ?? base?.d?.corners?.field ?? 8, font: FAMILIES[world?.body] ?? FAMILIES.plain,
     },
   }
 }
@@ -1396,6 +1473,9 @@ const PAGE_KEYS = {
   MediaPlay: 'play', MediaPlayPause: 'play', Info: 'info', ContextMenu: 'menu',
 }
 
+/** The letters that stand for a controller's keys, where the page has a use for them and nobody types. */
+const LETTER_KEYS = { x: 'x', y: 'y', '[': 'l1', ']': 'r1', m: 'start', i: 'select' }
+
 /** The keys that go through a guide by pages, by days and to now, which the app knows the way of. */
 const GUIDE_KEYS = ['PageUp', 'PageDown', 'ChannelUp', 'ChannelDown', 'Home', 'End', 'MediaRewind', 'MediaFastForward', 'MediaTrackPrevious', 'MediaTrackNext', 'Guide']
 
@@ -1430,6 +1510,13 @@ addEventListener('keydown', (e) => {
     const p = top()
     const at = p.focus ?? { area: 'page', node: '', part: '' }
     p.say('key', { node: at.area === 'page' ? at.node : '', key: own }).then((action) => action && p.act(action, at)).catch(failed)
+    return
+  }
+  const letter = !typing && !e.altKey && !e.ctrlKey && !e.metaKey && !e.repeat && LETTER_KEYS[e.key.toLowerCase()]
+  if (letter) {
+    const p = top()
+    const at = p.focus ?? { area: 'page', node: '', part: '' }
+    p.say('key', { node: at.area === 'page' ? at.node : '', key: letter }).then((action) => action && p.act(action, at)).catch(failed)
     return
   }
   const guided = GUIDE_KEYS.includes(e.key) || (e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight'))

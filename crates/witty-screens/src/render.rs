@@ -114,6 +114,23 @@ pub trait Resolver {
     fn seasons(&self, show: &str) -> Result<Vec<Item>, SourceError>;
     /// The choices of each filter for a library.
     fn facets(&self, library: &str, fields: &[String]) -> Result<Vec<Facet>, SourceError>;
+    /// What the person set for one of a module's own settings, one each person sets. None: nothing,
+    /// or it isn't one: the setting's default then is the answer, if it has one.
+    fn setting(&self, module: &str, key: &str) -> Option<Value> {
+        let _ = (module, key);
+        None
+    }
+    /// Whether there is a server around the module's worlds to go back to. An app that is a module
+    /// on its own says no.
+    fn has_server(&self) -> bool {
+        true
+    }
+    /// Where the app gets a picture of a module's package from, for the background of a world.
+    /// Empty: it can't, and the page's colour alone is behind it.
+    fn world_picture(&self, module: &str, file: &str) -> String {
+        let _ = (module, file);
+        String::new()
+    }
 }
 
 /// Who a page is rendered for, on what, with what.
@@ -315,7 +332,7 @@ pub fn render(page: &Page, ctx: &RenderContext<'_>) -> Result<Document, RenderEr
     if page.when.as_ref().is_some_and(|c| !evaluate(c, ctx)) {
         return Err(RenderError::NotFound);
     }
-    let page = zoned(styled(expanded(page, ctx), ctx.experience, &ctx.placements), &ctx.profile.form_factor);
+    let page = zoned(dressed(page, ctx), &ctx.profile.form_factor);
     let mut r = Renderer::new(&page, ctx);
     let (sections, variant) = r.sections();
     let top = r.expand(sections, true)?;
@@ -342,6 +359,10 @@ pub fn render(page: &Page, ctx: &RenderContext<'_>) -> Result<Document, RenderEr
     if !buttons.is_empty() {
         root.props.insert("actions".into(), buttons.into());
     }
+    let keys = r.keys(&object(json!({"keys": page.keys})), None);
+    if !keys.is_empty() {
+        root.props.insert("keys".into(), keys.into());
+    }
     r.finish_filters(&mut root);
     r.finish_docks(&mut root);
     join_docks(&mut root);
@@ -356,6 +377,7 @@ pub fn render(page: &Page, ctx: &RenderContext<'_>) -> Result<Document, RenderEr
     for s in info.iter_mut().flat_map(|i| &mut i.sections) {
         s.empty = !s.hidden && !shown.contains(s.id.as_str());
     }
+    let own = world_of(&page, ctx);
     let mut doc = Document {
         version: VERSION,
         page: PageInfo {
@@ -367,14 +389,14 @@ pub fn render(page: &Page, ctx: &RenderContext<'_>) -> Result<Document, RenderEr
             variant,
             params: r.page_params(),
             tv: page.tv.clone(),
-            frame: page.frame.clone(),
+            frame: if own.is_some() && !r.fullscreen() { "world".into() } else { page.frame.clone() },
+            world: own.map_or_else(String::new, |(_, w)| w.id.clone()),
         },
         root,
         layout: Some(Layout { truncated, ..(*r.l).clone() }),
-        theme: (!page.scope.is_empty())
-            .then(|| ThemeScope { scope: page.scope.clone(), tokens: ctx.scopes.get(&page.scope).cloned().unwrap_or_default() }),
+        theme: scope_of(&page, ctx),
         personal: info,
-        regions: page.regions.as_ref().filter(|_| !r.fullscreen()).and_then(|x| r.regions(x)),
+        regions: page.regions.as_ref().filter(|_| own.is_none() && !r.fullscreen()).and_then(|x| r.regions(x)),
         screen_time: ctx.screen_time.clone(),
         meta: Meta {
             source: ctx.source.clone(),
@@ -387,6 +409,33 @@ pub fn render(page: &Page, ctx: &RenderContext<'_>) -> Result<Document, RenderEr
     doc.meta.etag = crate::etag(&doc);
     doc.meta.generated_at = Some(ctx.now.timestamp());
     Ok(doc)
+}
+
+/// The world of a module's the page is in.
+fn world_of<'c>(page: &Page, ctx: &RenderContext<'c>) -> Option<(&'c str, &'c crate::World)> {
+    ctx.ui.and_then(|ui| ui.world_of(page))
+}
+
+/// The page with its presets and rows written out, as the server's look changes it. In a world it is as its module wrote it.
+fn dressed(page: &Page, ctx: &RenderContext<'_>) -> Page {
+    let whole = expanded(page, ctx);
+    if world_of(page, ctx).is_some() { whole } else { styled(whole, ctx.experience, &ctx.placements) }
+}
+
+/// The scope a page is in: its module's colours, or in a world every colour and the look of the theme the person chose.
+fn scope_of(page: &Page, ctx: &RenderContext<'_>) -> Option<ThemeScope> {
+    let look = world_of(page, ctx).and_then(|(module, world)| {
+        let picture = |file: &str| ctx.resolver.map_or_else(String::new, |r| r.world_picture(module, file));
+        world.look(&crate::world::choice(module, world, ctx), &picture)
+    });
+    match look {
+        Some((tokens, look)) => Some(ThemeScope { scope: page.scope.clone(), tokens, world: Some(look) }),
+        None => (!page.scope.is_empty()).then(|| ThemeScope {
+            scope: page.scope.clone(),
+            tokens: ctx.scopes.get(&page.scope).cloned().unwrap_or_default(),
+            world: None,
+        }),
+    }
 }
 
 fn expanded(page: &Page, ctx: &RenderContext<'_>) -> Page {
@@ -476,7 +525,7 @@ pub fn render_section(page: &Page, node: &str, offset: usize, season: &str, ctx:
     if page.when.as_ref().is_some_and(|c| !evaluate(c, ctx)) {
         return Err(RenderError::NotFound);
     }
-    let page = styled(expanded(page, ctx), ctx.experience, &ctx.placements);
+    let page = dressed(page, ctx);
     let mut r = Renderer::new(&page, ctx);
     let (sections, _) = r.sections();
     let found = r.find(sections, node).ok_or(RenderError::NotFound)?;
@@ -681,7 +730,9 @@ fn list_like(c: &str) -> bool {
 impl<'a> Renderer<'a> {
     fn new(page: &'a Page, ctx: &'a RenderContext<'a>) -> Self {
         let mut l = ctx.profile.clone().with_viewport(&ctx.viewport);
-        if let Some(look) = ctx.experience {
+        let own = world_of(page, ctx);
+        let look = ctx.experience.filter(|_| own.is_none());
+        if let Some(look) = look {
             l = l.with_density(look.pages.density.trim());
         }
         // The profile's spacing for every page, then this page's own choice over it.
@@ -702,13 +753,19 @@ impl<'a> Renderer<'a> {
         if let Some(p) = r.personal("density") {
             l = l.with_density(&p.density);
         }
-        l.shell = ctx
-            .experience
-            .filter(|_| page.frame != "fullscreen")
-            .map(|look| shell_for(look, &l.form_factor).arranged(&ctx.placements, &l.form_factor));
+        l.shell = match own {
+            _ if page.frame == "fullscreen" => None,
+            Some((module, world)) => Some(crate::world::shell(module, world, page, &r.address(), ctx)),
+            None => look.map(|look| shell_for(look, &l.form_factor).arranged(&ctx.placements, &l.form_factor)),
+        };
         l.reduced_motion |= ctx.capabilities.iter().any(|c| c == "reducedMotion");
         r.l = Rc::new(l);
         r
+    }
+
+    /// The server's look, which a page in a module's world has nothing of.
+    fn look(&self) -> Option<&'a Experience> {
+        self.ctx.experience.filter(|_| world_of(self.page, self.ctx).is_none())
     }
 
     /// Whether the page is drawn without the app's bars.
@@ -1506,7 +1563,7 @@ impl<'a> Renderer<'a> {
             _ => {}
         }
         // A look with cards of its own draws films and shows in them.
-        let look = self.ctx.experience.map_or("", |l| &l.pages.card_style);
+        let look = self.look().map_or("", |l| &l.pages.card_style);
         let wide = spec.yields.iter().any(|y| matches!(y.as_str(), "movie" | "show" | "episode" | "video" | "recording"));
         if !look.is_empty() && wide { look.into() } else { spec.card_style.clone() }
     }
@@ -1587,6 +1644,9 @@ impl<'a> Renderer<'a> {
             self.card_props(n, &style, &size);
             if !p.flag("showTitles", true) {
                 n.props.insert("showTitles".into(), false.into());
+            }
+            if shelf && p.text("layout") == "flow" {
+                n.props.insert("layout".into(), "flow".into());
             }
             for k in ["numbered", "focusGrow", "detail"] {
                 if p.flag(k, false) && (shelf || k == "numbered") {
@@ -1698,7 +1758,7 @@ impl<'a> Renderer<'a> {
         match p.text("seeAllCard") {
             "always" => true,
             "never" => false,
-            _ => self.l.form_factor == "tv" || self.ctx.experience.is_some_and(|l| l.pages.see_all_card),
+            _ => self.l.form_factor == "tv" || self.look().is_some_and(|l| l.pages.see_all_card),
         }
     }
 
@@ -1786,7 +1846,9 @@ impl<'a> Renderer<'a> {
     /// Fills a Hero: each title a card with its backdrop, facts, synopsis and buttons.
     fn hero(&mut self, n: &mut Node, at: &Instance<'_>) -> Result<bool, RenderError> {
         let (s, p, l) = (at.sec, &at.sec.props, self.l.clone());
-        let limit = (p.int("maxItems", 5).max(0) as usize).min(l.budget.hero_items);
+        // One that goes on is about one title.
+        let goes_on = p.text("style") == "continue";
+        let limit = if goes_on { 1 } else { (p.int("maxItems", 5).max(0) as usize).min(l.budget.hero_items) };
         let Ok((res, _)) = or_missing(self.ask(&s.source, at.each.as_ref(), 0, limit))? else { return Ok(false) };
         if res.items.is_empty() {
             return Ok(false);
@@ -1798,7 +1860,7 @@ impl<'a> Renderer<'a> {
             n.props.insert("title".into(), title.into());
         }
         let advance = p.int("autoAdvanceSec", 8);
-        if advance > 0 && !l.reduced_motion {
+        if advance > 0 && !l.reduced_motion && !goes_on {
             n.props.insert("autoAdvanceSec".into(), advance.into());
         }
         n.props.insert("size".into(), json!({"width": l.hero.width, "height": l.hero.height}));
@@ -1819,7 +1881,14 @@ impl<'a> Renderer<'a> {
             if let Some((_, src)) = first_image(it, &["logo"]).filter(|_| p.flag("showLogo", true)) {
                 c.props.insert("logo".into(), self.picture(src, l.hero.width / 3, "", "logo"));
             }
-            let facts = facts(&self.ctx.locale, it, &["year", "runtime", "contentRating", "genres"]);
+            let mut facts = facts(&self.ctx.locale, it, &["year", "runtime", "contentRating", "genres"]);
+            if goes_on {
+                self.goes_on(&mut c, it);
+                // What the source says of it, such as where and when it was played, comes in place of what it is.
+                if !it.subtitle.is_empty() {
+                    facts = vec![json!({"id": "subtitle", "value": truncate(&it.subtitle, l.text_limits.synopsis)})];
+                }
+            }
             if !facts.is_empty() {
                 c.props.insert("facts".into(), facts.into());
             }
@@ -1841,6 +1910,13 @@ impl<'a> Renderer<'a> {
                     _ => {}
                 }
             }
+            // The source's own buttons come in place of the usual ones.
+            if goes_on {
+                let own = sound_actions(&it.actions, 3);
+                if !own.is_empty() {
+                    buttons = own.iter().filter_map(|a| Some(button(&a.id, &a.label, &a.icon, a.action.clone()?))).collect();
+                }
+            }
             set_buttons(&mut c, buttons);
             if !it.route.is_empty() {
                 c.action = Some(Box::new(Action::navigate(&it.route)));
@@ -1848,6 +1924,21 @@ impl<'a> Renderer<'a> {
             n.children.push(c);
         }
         Ok(true)
+    }
+
+    /// What the slide of a Hero that goes on has besides: the cover and its form, and what was on the screen.
+    fn goes_on(&self, c: &mut Node, it: &Item) {
+        c.props.remove("image");
+        if let Some((kind, src)) = first_image(it, &["poster", "square"]) {
+            c.props.insert("image".into(), self.picture(src, self.l.cards["case"].width["l"], "7/10", kind));
+        }
+        if let Some((kind, src)) = first_image(it, &["screen", "backdrop"]) {
+            c.props.insert("screen".into(), self.picture(src, self.l.hero.width / 3, "4/3", kind));
+        }
+        crate::cards::form(it, |k, v| drop(c.props.insert(k.into(), v)));
+        if in_progress(it.progress) {
+            c.props.insert("progress".into(), round3(it.progress));
+        }
     }
 
     /// Fills a SeasonList: the show's seasons, and the chosen one's episodes.

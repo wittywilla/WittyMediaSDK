@@ -13,9 +13,10 @@ use std::sync::Arc;
 use canvas::Canvas;
 use qrcodegen::{QrCode, QrCodeEcc};
 use vello_cpu::color::AlphaColor;
-use vello_cpu::kurbo::{Affine, BezPath, Circle, RoundedRect, Shape, Stroke};
+use vello_cpu::kurbo::{Affine, BezPath, Circle, PathEl, Point, RoundedRect, Shape, Stroke};
 use vello_cpu::peniko::{Gradient, ImageAlphaType};
-use witty_scene::{Fill, NodeId, Paint, Rect, Rgba, Scene, Shadow, When};
+use witty_scene::{Fill, Flow, NodeId, Paint, Rect, Rgba, Scene, Shadow, Turn, When};
+use witty_screens::scene::{self as screens, Pose};
 
 pub use gpu::{Gpu, Handles};
 pub use vello_cpu::Pixmap;
@@ -239,6 +240,61 @@ fn rounded(rect: Rect, radius: f32) -> BezPath {
     }
 }
 
+/// How the scene's turns stand, with each row where it is scrolled to.
+fn poses(scene: &Scene) -> Vec<Pose> {
+    let one = |turn: &Turn| {
+        let (x, y) = scene.frame(turn.scroller).0;
+        let middle = turn.scroller.and_then(|at| scene.scrollers.get(at)).map_or(0.0, |row| {
+            let left = scene.frame(row.parent).0.0;
+            left + row.viewport.x + row.viewport.w / 2.0
+        });
+        let flow =
+            turn.flow.map(|Flow { every, apart, yaw, size, eye }| screens::Flow { every, apart, yaw, size, eye });
+        Pose::new((x + turn.about.0, y + turn.about.1), turn.tilt, flow, middle)
+    };
+    scene.turns.iter().map(one).collect()
+}
+
+/// A path as a turn shows it: every point of it where it is seen, so edges run together as they go away.
+fn posed(path: BezPath, pose: Option<&Pose>) -> BezPath {
+    let Some(pose) = pose else { return path };
+    let at = |p: Point| {
+        let (x, y) = pose.point(p.x as f32, p.y as f32);
+        Point::new(x.into(), y.into())
+    };
+    path.into_iter()
+        .map(|part| match part {
+            PathEl::MoveTo(a) => PathEl::MoveTo(at(a)),
+            PathEl::LineTo(a) => PathEl::LineTo(at(a)),
+            PathEl::QuadTo(a, b) => PathEl::QuadTo(at(a), at(b)),
+            PathEl::CurveTo(a, b, c) => PathEl::CurveTo(at(a), at(b), at(c)),
+            PathEl::ClosePath => PathEl::ClosePath,
+        })
+        .collect()
+}
+
+/// The turn of a whole box at once, for a picture, made as much larger as it takes to reach every corner of the box as
+/// it is seen.
+fn covering(pose: &Pose, rect: Rect) -> Affine {
+    let whole = matrix(pose, rect);
+    let middle = (rect.x + rect.w / 2.0, rect.y + rect.h / 2.0);
+    let back = whole.inverse();
+    let corners = [(rect.x, rect.y), (rect.right(), rect.y), (rect.right(), rect.bottom()), (rect.x, rect.bottom())];
+    let most = corners.iter().fold(1.0_f64, |most, (x, y)| {
+        let (x, y) = pose.point(*x, *y);
+        let at = back * Point::new(x.into(), y.into());
+        let across = (at.x - f64::from(middle.0)).abs() / f64::from(rect.w / 2.0).max(1e-3);
+        let down = (at.y - f64::from(middle.1)).abs() / f64::from(rect.h / 2.0).max(1e-3);
+        most.max(across).max(down)
+    });
+    let middle = (f64::from(middle.0), f64::from(middle.1));
+    whole * Affine::translate(middle) * Affine::scale(most) * Affine::translate((-middle.0, -middle.1))
+}
+
+fn matrix(pose: &Pose, rect: Rect) -> Affine {
+    Affine::new(pose.matrix(screens::Rect::new(rect.x, rect.y, rect.w, rect.h)).map(f64::from))
+}
+
 /// What may be drawn on for something that grows by `out` to every side: where it was whole before it grew, it isn't cut
 /// for having grown.
 fn opened(clip: Rect, rect: Rect, out: (f32, f32)) -> Rect {
@@ -250,8 +306,8 @@ fn opened(clip: Rect, rect: Rect, out: (f32, f32)) -> Rect {
 }
 
 #[expect(clippy::too_many_arguments, reason = "each is owned by a different part of the app")]
-fn paint(
-    canvas: &mut impl Canvas,
+fn paint<C: Canvas>(
+    canvas: &mut C,
     scene: &Scene,
     scale: f32,
     marks: Marks,
@@ -279,6 +335,8 @@ fn paint(
         lifted.is_some_and(|lifted| {
             let (on, under) = (&node.rect, &lifted.rect);
             node.scroller == lifted.scroller
+                // A cover of a flow lies over its neighbours, and a leaning one over nothing that has focus.
+                && (node.look.turn.is_none() || node.look.turn == lifted.look.turn)
                 && on.x >= under.x - 1.0
                 && on.y >= under.y - 1.0
                 && on.right() <= under.right() + 1.0
@@ -315,6 +373,7 @@ fn paint(
         opened(clip, rect, reach(&rect))
     });
     let mut ring = None;
+    let poses = poses(scene);
     // The shadow under what is lifted, laid before the first thing that is on it. What casts it is a surface as wide as
     // that: a card's picture, not the words under it, and nothing of an entry that has no ground.
     let mut shadow = lifted.and_then(|lifted| {
@@ -340,7 +399,9 @@ fn paint(
         // Edges between pixels would let what's behind show through where two things meet.
         let snap = |points: f32| (points * scale).round() / scale;
         let rect = match &node.paint {
-            Paint::Box { .. } | Paint::Image { .. } if rect.w * scale >= 2.0 && rect.h * scale >= 2.0 => {
+            Paint::Box { .. } | Paint::Image { .. }
+                if node.look.turn.is_none() && rect.w * scale >= 2.0 && rect.h * scale >= 2.0 =>
+            {
                 let (x, y) = (snap(rect.x), snap(rect.y));
                 Rect::new(x, y, snap(rect.right()) - x, snap(rect.bottom()) - y)
             }
@@ -368,8 +429,55 @@ fn paint(
         {
             shade(canvas, rect, *radius, under);
         }
-        // What stands for something still coming is only partly seen, as its pulse goes.
-        let color = |rgba: Rgba| color(if node.look.pulses { rgba.with_opacity(seen) } else { rgba });
+        let pose = node.look.turn.and_then(|turn| poses.get(turn));
+        // What stands for something still coming is only partly seen, as its pulse goes; a shade, as its turn does.
+        let seen = match pose.filter(|_| node.look.shades) {
+            Some(pose) => pose.turned,
+            None if node.look.pulses => seen,
+            None => 1.0,
+        };
+        let color = |rgba: Rgba| color(if seen < 1.0 { rgba.with_opacity(seen) } else { rgba });
+        if let (Some(pose), Paint::Text { .. } | Paint::Icon { .. } | Paint::Code { .. }) = (pose, &node.paint) {
+            canvas.transform(up.unwrap_or(base) * matrix(pose, rect));
+        }
+        let shaped = |path: BezPath| posed(path, pose);
+        // What a fill is seen from and to.
+        let ground = |canvas: &mut C, fill: &Fill| {
+            let at = |x: f32, y: f32| {
+                let (x, y) = pose.map_or((x, y), |pose| pose.point(x, y));
+                (f64::from(x), f64::from(y))
+            };
+            let (from, to, line) = match fill {
+                Fill::Solid(solid) => return canvas.solid(color(*solid)),
+                Fill::Glow(middle) => {
+                    // Softer than a straight fade: no ring shows where it begins or ends.
+                    let part = |share: f32| {
+                        let [r, g, b, a] = middle.0;
+                        color(Rgba([r, g, b, (f32::from(a) * share).round() as u8]))
+                    };
+                    let stops = witty_scene::GLOW_STOPS.map(|(at, share)| (at, part(share)));
+                    let place = Affine::translate((f64::from(rect.x + rect.w / 2.0), f64::from(rect.y + rect.h / 2.0)))
+                        * Affine::scale_non_uniform(f64::from(rect.w / 2.0), f64::from(rect.h / 2.0));
+                    return canvas.placed_gradient(Gradient::new_radial((0.0, 0.0), 1.0).with_stops(stops), place);
+                }
+                // Upright, a fade goes by its height alone, wherever it is.
+                Fill::Vertical(from, to) if pose.is_none() => {
+                    (from, to, ((0.0, f64::from(rect.y)), (0.0, f64::from(rect.bottom()))))
+                }
+                Fill::Horizontal(from, to) if pose.is_none() => {
+                    (from, to, ((f64::from(rect.x), 0.0), (f64::from(rect.right()), 0.0)))
+                }
+                Fill::Vertical(from, to) => {
+                    let x = rect.x + rect.w / 2.0;
+                    (from, to, (at(x, rect.y), at(x, rect.bottom())))
+                }
+                Fill::Horizontal(from, to) => {
+                    let y = rect.y + rect.h / 2.0;
+                    (from, to, (at(rect.x, y), at(rect.right(), y)))
+                }
+            };
+            canvas.gradient(Gradient::new_linear(line.0, line.1).with_stops([color(*from), color(*to)]));
+        };
         let mut radius = 0.0;
         match &node.paint {
             Paint::None => {}
@@ -452,30 +560,33 @@ fn paint(
             },
             Paint::Box { fill, radius: corner, border } => {
                 radius = *corner;
-                match fill {
-                    Fill::Solid(solid) => canvas.solid(color(*solid)),
-                    Fill::Vertical(from, to) => {
-                        let line = ((0.0, f64::from(rect.y)), (0.0, f64::from(rect.bottom())));
-                        canvas.gradient(Gradient::new_linear(line.0, line.1).with_stops([color(*from), color(*to)]));
-                    }
-                    Fill::Horizontal(from, to) => {
-                        let line = ((f64::from(rect.x), 0.0), (f64::from(rect.right()), 0.0));
-                        canvas.gradient(Gradient::new_linear(line.0, line.1).with_stops([color(*from), color(*to)]));
-                    }
-                }
+                ground(canvas, fill);
                 if *fill != Fill::Solid(Rgba::TRANSPARENT) {
-                    canvas.fill(&rounded(rect, *corner));
+                    canvas.fill(&shaped(rounded(rect, *corner)));
                 }
                 if let Some((width, line)) = border {
                     canvas.solid(color(*line));
                     let half = width / 2.0;
                     let inside = Rect::new(rect.x + half, rect.y + half, rect.w - width, rect.h - width);
-                    canvas.stroke(&rounded(inside, corner - half), Stroke::new(f64::from(*width)));
+                    canvas.stroke(&shaped(rounded(inside, corner - half)), Stroke::new(f64::from(*width)));
+                }
+            }
+            Paint::Shape { path, fill, line } => {
+                let Ok(path) = BezPath::from_svg(path) else { continue };
+                let path = shaped(Affine::translate((f64::from(rect.x), f64::from(rect.y))) * path);
+                if *fill != Fill::Solid(Rgba::TRANSPARENT) {
+                    ground(canvas, fill);
+                    canvas.fill(&path);
+                }
+                if let Some((width, line)) = line {
+                    canvas.solid(color(*line));
+                    canvas.stroke(&path, Stroke::new(f64::from(*width)));
                 }
             }
             Paint::Image { url, fill, radius: corner, placeholder } => {
                 radius = *corner;
-                let path = rounded(rect, *corner);
+                let path = shaped(rounded(rect, *corner));
+                let turned = pose.map_or(Affine::IDENTITY, |pose| covering(pose, rect));
                 if placeholder.0[3] > 0 {
                     canvas.solid(color(*placeholder));
                     canvas.fill(&path);
@@ -484,14 +595,15 @@ fn paint(
                     if !fill {
                         let fit = (rect.w / w).min(rect.h / h);
                         let middle = (rect.x + (rect.w - w * fit) / 2.0, rect.y + (rect.h - h * fit) / 2.0);
-                        return Affine::translate((f64::from(middle.0), f64::from(middle.1)))
+                        return turned
+                            * Affine::translate((f64::from(middle.0), f64::from(middle.1)))
                             * Affine::scale(f64::from(fit));
                     }
                     let fit = (rect.w / w).max(rect.h / h);
                     let x = rect.x + (rect.w - w * fit) / 2.0;
                     // Faces and titles are near the top of artwork, so when it's too tall, more comes off the bottom.
                     let y = rect.y + (rect.h - h * fit) / 3.0;
-                    Affine::translate((f64::from(x), f64::from(y))) * Affine::scale(f64::from(fit))
+                    turned * Affine::translate((f64::from(x), f64::from(y))) * Affine::scale(f64::from(fit))
                 });
             }
             Paint::Icon { name, color: ink } => {
@@ -541,7 +653,7 @@ fn paint(
                 }
             }
         }
-        if up.is_some() {
+        if up.is_some() || pose.is_some() {
             canvas.transform(base);
         }
         if clipped {

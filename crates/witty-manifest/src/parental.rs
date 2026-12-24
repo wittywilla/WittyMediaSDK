@@ -159,6 +159,11 @@ pub fn findings(m: &Manifest, routes: Option<&witty_doc::Doc>, screens: &[Screen
                 found.extend(said(file, format!("/{key}/{i}/{FIELD}"), text(x, FIELD)));
             }
         }
+        for (i, w) in list(s, "worlds") {
+            for (j, x) in list(w, "menu") {
+                found.extend(said(file, format!("/worlds/{i}/menu/{j}/{FIELD}"), text(x, FIELD)));
+            }
+        }
     }
     for (place, id) in g.declared().iter().enumerate() {
         if !used.contains(id) {

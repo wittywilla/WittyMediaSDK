@@ -28,9 +28,12 @@ use std::rc::Rc;
 use std::sync::LazyLock;
 
 mod carousel;
+mod casing;
 mod form;
 mod guide;
 mod parts;
+mod resume;
+mod world;
 
 /// The name of the weight each type role is set in, read from the catalogue once.
 static TYPE_WEIGHTS: LazyLock<HashMap<&'static str, &'static str>> = LazyLock::new(|| {
@@ -75,6 +78,10 @@ pub struct DockScene<'d> {
     pub side: bool,
     /// How wide it is: the window's width, or the column's.
     pub width: f32,
+    /// Where its keys may begin, from the side reading starts: after the menu of a module's world that is in the middle
+    /// of the same band. An app that draws the keys its own way leaves out those before it.
+    #[serde(skip_serializing_if = "nowhere")]
+    pub keys_from: f32,
     /// What is in it.
     pub scene: Scene<'d>,
 }
@@ -83,7 +90,7 @@ impl<'d> Stage<'d> {
     /// Measures a page for a window.
     pub fn new(doc: &'d Document, window: &Window, theme: &Theme, measure: &mut dyn TextMeasure) -> Self {
         let layout = doc.layout.as_ref().map_or_else(|| Cow::Owned(profile_for("web", "")), Cow::Borrowed);
-        let theme = Rc::new(doc.theme.as_ref().map_or_else(|| theme.clone(), |t| theme.with(&t.tokens)));
+        let theme = Rc::new(doc.theme.as_ref().map_or_else(|| theme.clone(), |t| theme.scoped(t)));
         let mut s = Self {
             doc,
             layout,
@@ -106,6 +113,8 @@ impl<'d> Stage<'d> {
             y += if h > 0.0 { h + pen.section_gap() } else { 0.0 };
         }
         let bar = match doc.dock() {
+            // The frame of a world has counted a page's keys already.
+            Some(_) if pen.in_world() && pen.dock_bar() && !doc.dock_has_buttons() => 0.0,
             Some(n) if pen.dock_bar() && !(pen.dock_side() && doc.dock_has_buttons()) => pen.dock(n, false, false).1,
             Some(_) if pen.dock_bar() => pen.l.dock.height as f32,
             _ => 0.0,
@@ -168,6 +177,7 @@ impl<'d> Stage<'d> {
             part: "",
             scroller: None,
             inside: None,
+            steady: None,
         }
     }
 
@@ -210,9 +220,14 @@ impl<'d> Stage<'d> {
         let mut scene = Scene::default();
         let mut pen = Pen { window: if side { &narrow } else { &self.window }, ..self.pen(view, measure, Some(&mut scene)) };
         let (width, h) = pen.dock(n, sheet, side);
+        let keys_from = pen.band().filter(|_| !sheet && !self.doc.dock_has_buttons()).map_or(0.0, |[_, from]| from);
         (scene.height, scene.covers) = (h, [0.0, 0.0]);
-        Some(DockScene { sheet, side, width, scene })
+        Some(DockScene { sheet, side, width, keys_from, scene })
     }
+}
+
+fn nowhere(from: &f32) -> bool {
+    *from <= 0.0
 }
 
 /// How wide a dock at the side is: three times a bar's height, so its buttons have room for words.
@@ -246,6 +261,8 @@ enum Style {
     OnImage,
     /// One of a row of round-ended links, such as the libraries.
     Chip,
+    /// Beside the main one on a panel: only a quiet line around its words.
+    Lined,
 }
 
 /// One button to draw.
@@ -275,6 +292,8 @@ struct Pen<'a, 'd> {
     scroller: Option<usize>,
     /// The entry of the accessibility tree that holds what is drawn now.
     inside: Option<usize>,
+    /// What is drawn now is a picture in this box: it is where it is in it, whichever way the language is read.
+    steady: Option<Rect>,
 }
 
 fn text_of<'d>(p: &'d Props, key: &str) -> Cow<'d, str> {
@@ -357,12 +376,11 @@ impl<'d> Pen<'_, 'd> {
 
     fn page_top(&self) -> f32 {
         // A picture at the head of a page reaches the window's edge.
-        let first = self.doc.root.children.first().map_or("", |n| n.component.as_str());
-        if self.bleeds(first) { 0.0 } else { self.insets()[0] + self.space("m") }
+        if self.doc.root.children.first().is_some_and(|n| self.bleeds(n)) { 0.0 } else { self.insets()[0] + self.space("m") }
     }
 
-    fn bleeds(&self, component: &str) -> bool {
-        matches!(component, "Hero" | "DetailHeader")
+    fn bleeds(&self, n: &Node) -> bool {
+        matches!(n.component.as_str(), "Hero" | "DetailHeader") && n.props.text("style") != "continue"
     }
 
     fn dock_bar(&self) -> bool {
@@ -413,7 +431,7 @@ impl<'d> Pen<'_, 'd> {
                 .max(if button { 600 } else { 0 })
                 .saturating_add(if self.window.bold_text { 200 } else { 0 })
                 .min(900),
-            family: if heading { Family::Display } else { Family::Body },
+            family: self.theme.family(heading),
             italic: false,
         }
     }
@@ -426,7 +444,11 @@ impl<'d> Pen<'_, 'd> {
 
     /// The same place as it is for a language read from the right.
     fn turned(&self, r: Rect) -> Rect {
-        if self.window.right_to_left { Rect { x: self.window.width - r.x - r.w, ..r } } else { r }
+        if !self.window.right_to_left {
+            return r;
+        }
+        let mirrored = |r: Rect| self.window.width - r.x - r.w;
+        Rect { x: self.steady.map_or_else(|| mirrored(r), |all| mirrored(all) + r.x - all.x), ..r }
     }
 
     fn put(&mut self, rect: Rect, when: When, paint: Paint<'d>) {
@@ -709,6 +731,7 @@ impl<'d> Pen<'_, 'd> {
             Style::Primary => (self.role("accent"), Colour::default(), "onAccent"),
             Style::Secondary => (Colour::default(), self.role("outline"), "text"),
             Style::Ghost => (Colour::default(), Colour::default(), "text"),
+            Style::Lined => (Colour::default(), Colour(self.role("hintText").0 & !255 | 150), "text"),
             Style::Chosen => (self.role("selected"), self.role("selectedBorder"), "selectedText"),
             Style::OnImage => (self.role("scrim"), self.role("outline"), "onImage"),
         };
@@ -812,10 +835,11 @@ impl<'d> Pen<'_, 'd> {
     /// The page's title and its buttons, in one row where there is room for both.
     fn page_title(&mut self, x: f32, w: f32) -> f32 {
         let root = &self.doc.root;
-        let first = root.children.first().map_or("", |n| n.component.as_str());
+        // A page that opens with a title's own has no other over it.
+        let headed = root.children.first().is_some_and(|n| matches!(n.component.as_str(), "Hero" | "DetailHeader"));
         // A page with a title of its own, such as Home's greeting, has no second one over it.
         let own = |n: &Node| n.component == "Text" && n.props.text("role") == "pageTitle" && !n.hidden;
-        if self.bleeds(first) || self.doc.page.title.is_empty() || root.children.iter().any(own) {
+        if headed || self.doc.page.title.is_empty() || root.children.iter().any(own) {
             return 0.0;
         }
         let y = self.page_top();
@@ -862,6 +886,7 @@ impl<'d> Pen<'_, 'd> {
         self.node = &self.doc.root;
         let ground = self.role("background");
         self.fill(all, ground, 0.0);
+        self.backdrop(all);
         self.inside = self.say("", "main", &self.doc.page.title, all, None, None);
         if self.near(0.0, 200.0) {
             self.page_title(x, w);
@@ -1220,6 +1245,8 @@ impl<'d> Pen<'_, 'd> {
         }
         let pic = Rect { h: aspect(r.w, &s.aspect).round(), ..r };
         let corner = if s.shape == "circle" { pic.w / 2.0 } else { self.theme.corner("card") };
+        // A game's case is the form the game came on, when the module says which.
+        let formed = if style == "case" { self.in_form(p, pic) } else { None };
         // A book without a cover of its own gets one drawn, with its title.
         let bare = style == "book" && p.object("image").is_none_or(|m| m.text("url").is_empty()) && !p.text("title").is_empty();
         let logo = style == "logo";
@@ -1229,7 +1256,7 @@ impl<'d> Pen<'_, 'd> {
             let ground = self.role("surface");
             self.fill(pic, ground, corner);
         }
-        let pictured = !bare && self.picture(p, "image", inside, if logo { 0.0 } else { corner }, !logo);
+        let pictured = formed.is_some() || !bare && self.picture(p, "image", inside, if logo { 0.0 } else { corner }, !logo);
         // One with no logo is its name, in the middle of the tile.
         let named = logo && !pictured;
         if bare {
@@ -1250,7 +1277,7 @@ impl<'d> Pen<'_, 'd> {
                 "hintText",
             );
         }
-        self.marks(p, pic, corner);
+        self.marks(p, formed.unwrap_or(pic), corner);
         let over = over_picture(style);
         let pad = self.space("s");
         if over && titles {
@@ -1285,13 +1312,20 @@ impl<'d> Pen<'_, 'd> {
                 // A synopsis is read, not looked at: it breaks as any text does.
                 at.y += if show == "synopsis" {
                     self.text(text, role, colour, at, lines, align)
+                } else if show == "title" && formed.is_some() {
+                    let least = self.style(role).size * 0.8;
+                    self.name(text, role, least, at, align)
                 } else {
                     self.title(text, role, colour, at, lines, align)
                 };
             }
         }
         if n.focus.is_some() {
-            self.stop("", pic, corner, n.action.as_deref().map(Cow::Borrowed));
+            let action = n.action.as_deref().map(Cow::Borrowed);
+            match formed {
+                Some(_) => self.formed_stop(p, pic, pic, corner, action),
+                None => self.stop("", pic, corner, action),
+            }
         }
     }
 
@@ -1427,6 +1461,7 @@ impl<'d> Pen<'_, 'd> {
             _ if n.component == "Grid" => self.grid(n, &n.children, style, width, titles, at),
             _ if n.component == "Carousel" && style != "chip" => self.carousel(n, style, width, titles, at),
             _ if style == "chip" => self.chips(n, at),
+            _ if p.text("layout") == "flow" => self.flow(n, style, width, titles, at),
             _ => self.shelf(n, &n.children, style, width, titles, at),
         }
     }
@@ -1829,6 +1864,9 @@ impl<'d> Pen<'_, 'd> {
     // Larger sections.
 
     fn hero(&mut self, n: &'d Node, r: Rect) -> f32 {
+        if n.props.text("style") == "continue" {
+            return self.resume(n, r);
+        }
         let full = Rect { x: 0.0, w: self.window.width, ..r };
         let size = n.props.object("size").map_or((16, 9), |s| (s.int("width", 16).max(1), s.int("height", 9)));
         let most = self.window.height * if self.compact() { 0.7 } else { 0.8 };
@@ -2557,12 +2595,15 @@ impl<'d> Pen<'_, 'd> {
             }
             self.node = n;
         }
+        let band = self.band().filter(|_| places.is_empty() && !sheet);
         let h = if sheet {
             (pad + buttons.clone().count() as f32 * (bh + pad) + self.insets()[2]).max(bh + 2.0 * pad)
         } else if places.is_empty() {
-            // Keys alone: a bar as high as they are.
+            // Keys alone: a bar as high as they are, or as the menu they stand beside.
             let run = n.children.iter().any(|c| objects(&c.props, "entries").any(|e| e.contains_key("run")));
-            (self.style("caption").line + 2.0 * pad).max(if run { self.window.min_target } else { 0.0 })
+            (self.style("caption").line + 2.0 * pad)
+                .max(if run { self.window.min_target } else { 0.0 })
+                .max(band.map_or(0.0, |[high, _]| high))
         } else {
             let rows = (row + 1) as f32;
             (self.l.dock.height as f32).max(rows * bh + (rows + 1.0) * pad)
@@ -2571,8 +2612,18 @@ impl<'d> Pen<'_, 'd> {
         let ground = if self.tv() { self.theme.colour("bg") } else { self.role("background") };
         let edge = self.role("border");
         let whole = Rect::new(0.0, 0.0, self.window.width, h);
-        self.fill(whole, ground, 0.0);
-        self.fill(Rect { h: 1.0, ..whole }, edge, 0.0);
+        if self.in_world() && places.is_empty() && !sheet {
+            // Keys alone at a world's foot: the page fades out above them, so their words are on its colour.
+            let ground = self.theme.colour("bg");
+            // Beside the menu it does so in the room the page keeps from it, never over what is in view.
+            let high = if band.is_some() { self.space("s") } else { h };
+            let fade = Rect { y: -high, h: high, ..whole };
+            self.put(fade, When::Always, Paint::Fade { from: Colour(ground.0 & !255), to: ground, down: true, corner: 0.0 });
+            self.fill(Rect { h: h + self.l.safe_area.bottom as f32, ..whole }, ground, 0.0);
+        } else {
+            self.fill(whole, ground, 0.0);
+            self.fill(Rect { h: 1.0, ..whole }, edge, 0.0);
+        }
         self.inside = self.say("", "toolbar", n.props.text_or("title", self.word("options")), whole, None, None);
         let rows = places.last().map_or(1, |p| p.1 + 1) as f32;
         let first = (h - rows * bh - (rows - 1.0) * pad) / 2.0;
@@ -2593,6 +2644,7 @@ impl<'d> Pen<'_, 'd> {
         if let Some(k) = n.children.iter().find(|c| c.component == "KeyLegend").filter(|_| !sheet) {
             self.node = k;
             let mut end = x + w;
+            let bx = band.map_or(bx, |[_, from]| from);
             let line = self.style("caption").line;
             let entries: Vec<_> = objects(&k.props, "entries").collect();
             let count = entries.len();
