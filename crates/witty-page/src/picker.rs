@@ -163,7 +163,9 @@ pub(crate) fn draw(
     let size = (height / 45.0).clamp(16.0, 30.0) * space.text_scale;
     let free = width - insets.left - insets.right;
     let wide = (free - size * 2.0).min(size * 26.0);
-    let (pad, gap, line) = (size, size * 0.4, size * 2.8);
+    let (pad, gap, line) = (size, size * 0.4, (size * 2.8).max(space.min_target));
+    // How high a field is, and how large a gauge's two buttons are.
+    let tall = (size * 2.6).max(space.min_target);
     let inner = wide - pad * 2.0;
 
     let title = style(size * 1.25, theme.text, 700).lines(3);
@@ -180,9 +182,9 @@ pub(crate) fn draw(
                 let words = text.measure(label, &style(size, theme.text, 400).lines(3), inner - mark - size * 2.0);
                 (words.height + size * 1.4).max(line)
             }
-            Item::Field { .. } => size * 4.0,
+            Item::Field { .. } => size * 1.4 + tall,
             Item::Button { .. } => line,
-            Item::Gauge { .. } => size * 4.6,
+            Item::Gauge { .. } => size * 2.0 + tall,
         })
         .collect();
     let content = heights.iter().sum::<f32>() + gap * card.items.len().saturating_sub(1) as f32;
@@ -319,7 +321,7 @@ pub(crate) fn draw(
                     true => ("•".repeat(count), format!("{count} characters")),
                     false => (value.clone(), value.clone()),
                 };
-                let field = Rect::new(rect.x, rect.y + size * 1.4, rect.w, size * 2.6);
+                let field = Rect::new(rect.x, rect.y + size * 1.4, rect.w, tall);
                 let ground = Fill::Solid(theme.background);
                 let paint = Paint::Box { fill: ground, radius: size * 0.5, border: Some((1.0, border)) };
                 let node = scene.push(&key, field, list, paint);
@@ -327,7 +329,12 @@ pub(crate) fn draw(
                 let keyboard = if *secret { Keyboard::Password } else { Keyboard::Plain };
                 let access = Access::new(Role::TextField, label.as_str()).typing(keyboard, Enter::Done);
                 node.access = within(access.value(spoken));
-                let inside = Rect::new(field.x + size * 0.8, field.y + size * 0.65, field.w - size * 1.6, size * 1.3);
+                let inside = Rect::new(
+                    field.x + size * 0.8,
+                    field.y + (tall - size * 1.3) / 2.0,
+                    field.w - size * 1.6,
+                    size * 1.3,
+                );
                 let paint = Paint::Text { text: shown, style: style(size, theme.text, 400) };
                 scene.push(&format!("{key}/value"), inside, list, paint);
             }
@@ -347,7 +354,7 @@ pub(crate) fn draw(
                 said.align = Align::Center;
                 let told = with_unit(*now, unit);
                 scene.push(&format!("{key}/now"), words, list, Paint::Text { text: told.clone(), style: said });
-                let (side, foot) = (size * 2.6, rect.y + size * 1.8);
+                let (side, foot) = (tall, rect.y + size * 1.8);
                 let track = Rect::new(rect.x + side + gap, foot, rect.w - (side + gap) * 2.0, side);
                 let ends = [("-", "−", rect.x), ("+", "+", rect.right() - side)];
                 for (part, sign, left) in ends {
@@ -379,13 +386,10 @@ pub(crate) fn draw(
         if item.stops() {
             // What has focus wears a ring, as every stop of the page does.
             let around = match item {
-                Item::Field { .. } => Rect::new(rect.x, rect.y + size * 1.4, rect.w, size * 2.6),
-                Item::Gauge { .. } => Rect::new(
-                    rect.x + size * 2.6 + gap,
-                    rect.y + size * 1.8,
-                    rect.w - (size * 2.6 + gap) * 2.0,
-                    size * 2.6,
-                ),
+                Item::Field { .. } => Rect::new(rect.x, rect.y + size * 1.4, rect.w, tall),
+                Item::Gauge { .. } => {
+                    Rect::new(rect.x + tall + gap, rect.y + size * 1.8, rect.w - (tall + gap) * 2.0, tall)
+                }
                 _ => rect,
             };
             let radius = if matches!(item, Item::Button { .. }) { around.h / 2.0 } else { size * 0.5 };
@@ -395,4 +399,40 @@ pub(crate) fn draw(
         }
     }
     scene.default_focus = Some(card.first());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn everything_pressed_in_a_card_has_the_least_size_an_app_asks_for() {
+        let gauge = Item::Gauge { label: "Size".into(), min: 0.0, max: 9.0, step: 1.0, now: 4.0, unit: String::new() };
+        let field = Item::Field { label: "Name".into(), value: String::new(), secret: false };
+        let card =
+            Card::new("Card", vec![Item::choice("One", true), field, gauge, Item::main("Save"), Item::button("No")]);
+        let theme = crate::app_theme(&witty_screens::scene::Theme::sample());
+        let space = Space { size: (900.0, 700.0), min_target: 60.0, ..Space::default() };
+        let mut scene = Scene::new("Page", space.size, &theme);
+        draw(&card, &mut scene, None, (&space, &theme), &mut witty_text::Text::default());
+        let pressed: Vec<Rect> = scene
+            .nodes
+            .iter()
+            .filter(|node| node.action.is_some() && node.scroller.is_some())
+            .map(|node| node.rect)
+            .collect();
+        assert!(pressed.len() >= 5, "{pressed:?}");
+        for (at, a) in pressed.iter().enumerate() {
+            assert!(a.w >= 59.9 && a.h >= 59.9, "{a:?}");
+            for b in &pressed[at + 1..] {
+                let apart = a.right() <= b.x + 0.5
+                    || b.right() <= a.x + 0.5
+                    || a.bottom() <= b.y + 0.5
+                    || b.bottom() <= a.y + 0.5;
+                // The gauge itself is pressed between and around its two buttons.
+                let within = |a: &Rect, b: &Rect| a.y >= b.y - 0.5 && a.bottom() <= b.bottom() + 0.5 && a.w < b.w;
+                assert!(apart || within(a, b) || within(b, a), "{a:?} {b:?}");
+            }
+        }
+    }
 }

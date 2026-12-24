@@ -130,7 +130,7 @@ impl<'d> Pen<'_, 'd> {
             look,
             corner: if shape.corner.is_empty() { 0.0 } else { self.theme.corner(shape.corner) },
             column: shape.column[device].min(r.w * 0.4),
-            row: (shape.rows[device] * density).round().max(least),
+            row: (shape.rows[device] * density).round().max(least).max(self.window.min_target),
         }
     }
 
@@ -148,7 +148,8 @@ impl<'d> Pen<'_, 'd> {
         let (shape, t) = (d.shape, d.tones);
         let r = Rect { y: r.y + head, ..r };
         let (pad, line, rows) = (self.space("s"), self.style("caption").line, n.children.len());
-        let header = line + 2.0 * pad;
+        // The app's own buttons stand in the ruler, before the hours.
+        let header = (line + 2.0 * pad).max(self.least_with(2.0));
         let top_h = self.guide_top(n, &d, r, false);
         let h = top_h + header + rows as f32 * d.row;
         if self.drawing() {
@@ -291,7 +292,8 @@ impl<'d> Pen<'_, 'd> {
         // On a phone the picture is small: its buttons are on it.
         let over = set.text("bar") == "over" || self.compact();
         let pic_h = (wide * 9.0 / 16.0).round();
-        let bar = if over { 0.0 } else { PREVIEW_BAR };
+        let tall = PREVIEW_BAR.max(self.window.min_target);
+        let bar = if over { 0.0 } else { tall };
         // Words with no room beside the picture go under it.
         let space = self.space(if self.compact() { "m" } else { "l" });
         let beside = r.w - wide - space >= 160.0;
@@ -334,7 +336,7 @@ impl<'d> Pen<'_, 'd> {
         if frame > 0.0 {
             self.put(pic, When::Always, Paint::Box { fill: Colour::default(), line: t.line, thick: frame, corner: d.corner });
         }
-        let controls = Rect::new(pic.x, pic.y + pic_h - if over { PREVIEW_BAR } else { 0.0 }, wide, PREVIEW_BAR);
+        let controls = Rect::new(pic.x, pic.y + pic_h - if over { tall } else { 0.0 }, wide, tall);
         if let Some(out) = self.out.as_mut() {
             out.live.extend(play(pic, controls, false));
         }

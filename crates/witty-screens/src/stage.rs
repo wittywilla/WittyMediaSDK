@@ -578,7 +578,12 @@ impl<'d> Pen<'_, 'd> {
         } else {
             40.0
         };
-        (self.style("body").line + 14.0).max(least)
+        (self.style("body").line + 14.0).max(least).max(self.window.min_target)
+    }
+
+    /// The least a thing that is pressed measures with this much around it, where the app sets one.
+    fn least_with(&self, around: f32) -> f32 {
+        if self.window.min_target > 0.0 { self.window.min_target + around } else { 0.0 }
     }
 
     /// The room beside a button's words.
@@ -587,6 +592,11 @@ impl<'d> Pen<'_, 'd> {
     }
 
     fn button_width(&mut self, b: &Press<'d>) -> f32 {
+        self.button_words(b).max(self.window.min_target)
+    }
+
+    /// How wide a button's icon and words are, with the room beside them.
+    fn button_words(&mut self, b: &Press<'d>) -> f32 {
         let (h, text) = (self.button_height(), self.wide(&b.label, "button"));
         let icon = if b.icon.is_empty() { 0.0 } else { self.style("body").line + h * 0.2 };
         (text + icon).ceil() + 2.0 * self.button_side()
@@ -617,7 +627,7 @@ impl<'d> Pen<'_, 'd> {
         }
         let line = self.style("body").line;
         // In a button wider than it needs, the icon and the words are in its middle together.
-        let spare = if b.icon.is_empty() { 0.0 } else { (r.w - self.button_width(&b)) / 2.0 };
+        let spare = if b.icon.is_empty() { 0.0 } else { (r.w - self.button_words(&b)) / 2.0 };
         let side = self.button_side() + if spare > 1.0 { spare } else { 0.0 };
         let mut inner = Rect::new(r.x + side, r.y + (r.h - line) / 2.0, (r.w - 2.0 * side).max(0.0), line);
         if !b.icon.is_empty() {
@@ -883,7 +893,7 @@ impl<'d> Pen<'_, 'd> {
         if title.is_empty() && pause.is_none() {
             return 0.0;
         }
-        let (mut w, mut least) = (r.w, 0.0);
+        let (mut w, mut least, mut down) = (r.w, 0.0f32, 0.0);
         if let Some(b) = pause {
             let (wide, high) = (self.button_width(&b).min(r.w), self.button_height());
             self.button(b, Rect::new(r.x + r.w - wide, r.y, wide, high));
@@ -891,19 +901,26 @@ impl<'d> Pen<'_, 'd> {
         }
         if let Some(all) = p.object("seeAll").filter(|_| !p.flag("seeAllCard", false)) {
             let label = text_of(all, "label");
-            let (wide, line) = (self.wide(&label, "body"), self.style("body").line);
-            let at = Rect::new(r.x + w - wide, r.y + self.style("heading").line - line, wide, line);
-            self.text(label.clone(), "body", "link", at, 1, Align::End);
+            let (heading, line, target) = (self.style("heading").line, self.style("body").line, self.window.min_target);
+            let wide = self.wide(&label, "body").max(target);
+            // In a row higher than its words, the title and the link are in the middle of it together.
+            down = ((target - heading) / 2.0).max(0.0);
+            let words = Rect::new(r.x + w - wide, r.y + down + heading - line, wide, line);
+            self.text(label.clone(), "body", "link", words, 1, Align::End);
             if self.drawing() {
+                let at = if target > 0.0 { Rect { y: r.y, h: heading.max(target), ..words } } else { words };
                 self.say("seeAll", "link", &format!("{label}, {title}"), at, None, None);
                 self.stop("seeAll", at, 2.0, Some(Cow::Owned(Action::navigate(all.text("route")))));
             }
             w -= wide + self.space("m");
+            least = least.max(target);
         }
-        let mut h = self.text(title, "heading", "text", Rect { w, ..r }, 1, Align::Start);
+        let named = Rect { y: r.y + down, w, ..r };
+        let mut h = self.text(title, "heading", "text", named, 1, Align::Start);
         if !title.is_empty() {
-            self.say("", "heading 2", title, Rect { w, h, ..r }, None, None);
+            self.say("", "heading 2", title, Rect { h, ..named }, None, None);
         }
+        h += down;
         h += self.text(text_of(p, "subtitle"), "caption", "secondaryText", Rect { y: r.y + h, w, ..r }, 1, Align::Start);
         h.max(least) + self.space("s") + self.space("xs")
     }
@@ -1263,7 +1280,7 @@ impl<'d> Pen<'_, 'd> {
         let mut x = r.x;
         let mut places = Vec::with_capacity(n.children.len());
         for c in &n.children {
-            let w = self.wide(c.props.text("title"), "button").ceil() + 2.0 * self.button_side();
+            let w = (self.wide(c.props.text("title"), "button").ceil() + 2.0 * self.button_side()).max(self.window.min_target);
             places.push(Rect::new(x, r.y, w, h));
             x += w + gap;
         }
@@ -1315,7 +1332,7 @@ impl<'d> Pen<'_, 'd> {
         } else {
             56.0
         };
-        (self.style("body").line + self.style("caption").line + 12.0).max(least)
+        (self.style("body").line + self.style("caption").line + 12.0).max(least).max(self.window.min_target)
     }
 
     fn list(&mut self, n: &'d Node, r: Rect) -> f32 {
@@ -1365,7 +1382,7 @@ impl<'d> Pen<'_, 'd> {
         let (mut x, mut end) = (r.x + pad, r.x + r.w - pad);
         let middle = |h: f32| r.y + (r.h - h) / 2.0;
         if let Some(set) = p.get("checked").and_then(Value::as_bool).filter(|_| track) {
-            x += self.tick(n, set, x, r) + pad;
+            x = self.tick(n, set, x, r) + pad;
         }
         if let Some(c) = control.filter(|c| matches!(c.text("type"), "check" | "radio")) {
             x += self.mark(c.text("type") == "radio", c.flag("value", false), on, x, r) + pad;
@@ -1475,9 +1492,15 @@ impl<'d> Pen<'_, 'd> {
         r.h
     }
 
-    /// A track's tick box, at `x`: a stop of its own, which toggles it. Answers its width.
+    /// Where a tick box is that would be at `x`: in the middle of the room a press on it needs, in a row from `r.x` on.
+    fn tick_at(&self, x: f32, r: Rect) -> f32 {
+        let side = (self.style("body").line * 1.1).round();
+        x.max(r.x + (self.window.min_target - side) / 2.0)
+    }
+
+    /// A track's tick box, at `x`: a stop of its own, which toggles it. Answers where it ends.
     fn tick(&mut self, n: &'d Node, on: bool, x: f32, r: Rect) -> f32 {
-        let p = &n.props;
+        let (p, x) = (&n.props, self.tick_at(x, r));
         let before = std::mem::replace(&mut self.part, "tick");
         let side = self.mark(false, on, true, x, r);
         self.part = before;
@@ -1489,8 +1512,10 @@ impl<'d> Pen<'_, 'd> {
             o.access[i].checked = Some(on);
         }
         // As tall as the row, so it is as easy to press as the row is.
-        self.stop("tick", Rect::new(at.x - 4.0, r.y, side + 8.0, r.h), corner, action_in(p, "toggle"));
-        side
+        let around = ((self.window.min_target - side) / 2.0).max(4.0);
+        self.stop("tick", Rect::new(at.x - around, r.y, side + 2.0 * around, r.h), corner, action_in(p, "toggle"));
+        // What comes after it begins where a press on it ends.
+        (at.x + side).max(at.x + side + around - self.space("s"))
     }
 
     /// A row's control, which ends at `end`: dimmed when it can't be changed now. Answers its width.
@@ -1651,7 +1676,7 @@ impl<'d> Pen<'_, 'd> {
         let before = std::mem::replace(&mut self.node, n);
         let pad = self.space("s");
         let row = Rect::new(r.x, r.y, r.w, h);
-        let (x, corner) = (r.x + pad, self.theme.corner("row"));
+        let (x, corner) = (self.tick_at(r.x + pad, row), self.theme.corner("row"));
         self.tints(row, corner);
         let side = self.mark(false, all, true, x, row);
         let at = Rect::new(x, row.y + (h - side) / 2.0, side, side);
@@ -1663,7 +1688,7 @@ impl<'d> Pen<'_, 'd> {
             self.fill(Rect::new(at.x + side * 0.22, at.y + (side - bar) / 2.0, side * 0.56, bar), self.role("onAccent"), bar / 2.0);
         }
         let label = n.props.text_or("tickAllLabel", self.word("selectEveryTrack"));
-        let words = Rect { x: at.x + side + pad, w: (r.w - side - 3.0 * pad).max(0.0), ..row };
+        let words = Rect { x: at.x + side + pad, w: (r.w - (x - r.x) - side - 2.0 * pad).max(0.0), ..row };
         self.text(Cow::Borrowed(label), "body", "text", Rect { y: row.y + (h - self.style("body").line) / 2.0, ..words }, 1, Align::Start);
         if let Some(i) = self.say("tickAll", "checkbox", label, row, None, None)
             && let Some(o) = self.out.as_mut()
@@ -1706,10 +1731,18 @@ impl<'d> Pen<'_, 'd> {
         let under = if r.y <= 0.0 { (self.window.insets[0] - self.l.safe_area.top as f32).max(0.0) } else { 0.0 };
         let count = n.children.len();
         let w = if self.compact() { r.w } else { (r.w * 0.5).max(420.0).min(r.w) };
-        let below = self.space("l") + if count > 1 { 16.0 } else { 0.0 };
+        let mut below = self.space("l") + if count > 1 { 16.0 } else { 0.0 };
+        // The app's buttons for the slides stand at the head of a narrow one, and at the foot of a wide one, beside
+        // what the slide says or, with no room there, under it.
+        let (target, mut head) = (if count > 1 { self.window.min_target } else { 0.0 }, 0.0);
+        if target > 0.0 && self.window.width <= 700.0 {
+            head = target + 16.0;
+        } else if target > 0.0 && r.w - w < (count + 1) as f32 * (target + 4.0) + 16.0 {
+            below = below.max(target + 56.0);
+        }
         // With large letters it grows, so what a slide says and its buttons never run out of it.
         let words = n.children.iter().map(|c| self.hero_words(&c.props, Rect::new(r.x, 0.0, w, 0.0), false)).fold(0.0, f32::max);
-        let h = (full.w * size.1 as f32 / size.0 as f32).min(most).max(words + below + self.space("m")).round() + under;
+        let h = (full.w * size.1 as f32 / size.0 as f32).min(most).max(words + below + head + self.space("m")).round() + under;
         if !self.drawing() || count == 0 {
             return h;
         }
@@ -1917,14 +1950,14 @@ impl<'d> Pen<'_, 'd> {
     fn tabs(&mut self, n: &'d Node, r: Rect) -> f32 {
         let line = self.style("title").line;
         let (cross, gap) = (n.component == "CrossBar", self.space("m"));
-        let bar = (line + 20.0).max(if self.tv() { 66.0 } else { 44.0 }) + if cross { line * 1.5 } else { 0.0 };
+        let bar = (line + 20.0).max(if self.tv() { 66.0 } else { 44.0 }).max(self.window.min_target) + if cross { line * 1.5 } else { 0.0 };
         if self.drawing() {
             let mut x = r.x;
             let places: Vec<Rect> = n
                 .children
                 .iter()
                 .map(|t| {
-                    let w = self.wide(t.props.text("label"), "title") + 24.0;
+                    let w = (self.wide(t.props.text("label"), "title") + 24.0).max(self.window.min_target);
                     let at = Rect::new(x, r.y, w, bar);
                     x += w + gap / 2.0;
                     at
@@ -1957,7 +1990,7 @@ impl<'d> Pen<'_, 'd> {
         let corner = self.theme.corner("segment");
         self.tints(r, corner);
         let ink = if on { "selectedText" } else { "text" };
-        let mut y = r.y + 10.0;
+        let mut y = r.y + (r.h - line - if cross { line * 1.5 } else { 0.0 }).min(20.0f32.max(self.window.min_target - line)) / 2.0;
         if cross {
             let side = line * 1.3;
             self.icon(t.props.text_or("icon", "library"), Rect::new(r.x + (r.w - side) / 2.0, y, side, side), ink);
@@ -2451,7 +2484,8 @@ impl<'d> Pen<'_, 'd> {
             (pad + buttons.clone().count() as f32 * (bh + pad) + self.insets()[2]).max(bh + 2.0 * pad)
         } else if places.is_empty() {
             // Keys alone: a bar as high as they are.
-            self.style("caption").line + 2.0 * pad
+            let run = n.children.iter().any(|c| objects(&c.props, "entries").any(|e| e.contains_key("run")));
+            (self.style("caption").line + 2.0 * pad).max(if run { self.window.min_target } else { 0.0 })
         } else {
             let rows = (row + 1) as f32;
             (self.l.dock.height as f32).max(rows * bh + (rows + 1.0) * pad)
@@ -2486,7 +2520,10 @@ impl<'d> Pen<'_, 'd> {
             let entries: Vec<_> = objects(&k.props, "entries").collect();
             let count = entries.len();
             for (i, e) in entries.into_iter().enumerate().rev() {
-                let wide = self.wide(e.text("label"), "caption");
+                let run = action_in(e, "run");
+                // One that can be pressed has the room for it.
+                let least = if run.is_some() { self.window.min_target } else { 0.0 };
+                let wide = self.wide(e.text("label"), "caption").max(least - line - 12.0);
                 if end - wide - line - pad < bx {
                     break;
                 }
@@ -2498,9 +2535,10 @@ impl<'d> Pen<'_, 'd> {
                     When::Always,
                     Paint::View { name: "key", library: e.text("action") },
                 );
-                if let Some(run) = action_in(e, "run") {
+                if let Some(run) = run {
                     // The page's own key, which a pointer can press here.
-                    let at = Rect::new(end - wide - line - 8.0, y - 4.0, wide + line + 12.0, line + 8.0);
+                    let high = (line + 8.0).max(least);
+                    let at = Rect::new(end - wide - line - 8.0, y + (line - high) / 2.0, wide + line + 12.0, high);
                     self.tints(at, 4.0);
                     self.say(e.text("action"), "button", e.text("label"), at, Some([i + 1, count]), None);
                     self.stop(e.text("action"), at, 4.0, Some(run));

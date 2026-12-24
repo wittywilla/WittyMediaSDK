@@ -165,8 +165,9 @@ impl<'d> Pen<'_, 'd> {
     fn columns(&mut self, n: &'d Node, r: Rect) -> f32 {
         let (heads, pad) = (self.heads(n), self.space("s"));
         let (small, body) = (self.style("caption").line, self.style("body").line);
-        let head_h = small + 2.0 * pad;
-        let row_h = (body + 2.0 * pad).max(if self.tv() { 90.0 } else { 44.0 });
+        let target = self.window.min_target;
+        let head_h = (small + 2.0 * pad).max(if heads.iter().any(|c| c.contains_key("action")) { target } else { 0.0 });
+        let row_h = (body + 2.0 * pad).max(if self.tv() { 90.0 } else { 44.0 }).max(self.least_with(4.0));
         let all = head_h + n.children.len() as f32 * row_h;
         if !self.drawing() {
             return all;
@@ -174,7 +175,8 @@ impl<'d> Pen<'_, 'd> {
         // One that can be sorted by has room for its arrow, so that sorting moves no column.
         let mut head = |c: &&Props| {
             let arrow = if c.contains_key("action") { " \u{2193}" } else { "" };
-            self.wide(&format!("{}{arrow}", c.text("label")), "caption") + 2.0 * pad
+            let wide = self.wide(&format!("{}{arrow}", c.text("label")), "caption") + 2.0 * pad;
+            if arrow.is_empty() { wide } else { wide.max(target) }
         };
         let least: Vec<f32> = heads.iter().map(&mut head).collect();
         let mut want = least.clone();
@@ -191,7 +193,7 @@ impl<'d> Pen<'_, 'd> {
             let mut x = r.x;
             for (c, w) in heads.iter().zip(&widths) {
                 let at = Rect::new(x, r.y, *w, head_h);
-                let words = Rect::new(x + pad, r.y + pad, (w - 2.0 * pad).max(1.0), small);
+                let words = Rect::new(x + pad, r.y + (head_h - small) / 2.0, (w - 2.0 * pad).max(1.0), small);
                 let ink = if c.text("sorted").is_empty() { "secondaryText" } else { "text" };
                 let action = action_of(c);
                 if action.is_some() {
@@ -245,7 +247,7 @@ impl<'d> Pen<'_, 'd> {
         top += if top > 0.0 { pad } else { 0.0 };
         let (small, body) = (self.style("caption").line, self.style("body").line);
         let words = body + small * heads.len().saturating_sub(1) as f32;
-        let row_h = (words + 2.0 * pad).max(56.0);
+        let row_h = (words + 2.0 * pad).max(56.0).max(self.least_with(4.0));
         let all = top + n.children.len() as f32 * row_h;
         if !self.drawing() {
             return all;
@@ -297,9 +299,10 @@ impl<'d> Pen<'_, 'd> {
             let lines =
                 self.measure.measure(name, &body, names, FACT_LINES).lines.max(self.measure.measure(&value, &body, room, FACT_LINES).lines);
             // One that can be pressed is as high as a finger needs.
-            let least = match (c.action.is_some() || !list.is_empty(), self.tv()) {
-                (true, true) => 66.0,
-                (true, false) => 44.0,
+            let usual: f32 = if self.tv() { 66.0 } else { 44.0 };
+            let least = match (list.is_empty(), c.action.is_some()) {
+                (false, _) => usual.max(self.least_with(4.0)),
+                (true, true) => usual.max(self.window.min_target),
                 _ => 0.0,
             };
             let h = (lines.max(1) as f32 * line + 2.0 * pad).max(least);

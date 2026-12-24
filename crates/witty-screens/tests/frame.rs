@@ -8,8 +8,8 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 use witty_screens::canned::FrameCase;
-use witty_screens::scene::{Rect, RoughMeasure, Scene, TextMeasure, TextSize, TextStyle, Theme, Towards, View};
-use witty_screens::{Document, Frame, Stage};
+use witty_screens::scene::{Rect, RoughMeasure, Scene, Stop, TextMeasure, TextSize, TextStyle, Theme, Towards, View, Window};
+use witty_screens::{Document, Frame, FrameCorner, FrameState, Stage};
 
 const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../schemas/sdui/9");
 
@@ -534,4 +534,52 @@ fn choosing_another_entry_moves_nothing_and_cuts_nothing() {
             assert_eq!(places(&e.id), first, "{}: {} is current", case.id, e.id);
         }
     }
+}
+
+#[test]
+fn everything_pressed_in_a_frame_has_the_least_size_an_app_asks_for() {
+    let mut wrong = BTreeSet::new();
+    for (case, doc) in &cases() {
+        let (menu, shell, theme) = (case.menu(), case.shell(), Theme::sample());
+        let mut states = vec![case.state.clone()];
+        states.push(FrameState { more: true, ..case.state.clone() });
+        states.push(FrameState { open: true, ..case.state.clone() });
+        states.push(FrameState {
+            corner: Some(FrameCorner { label: "Live TV".into(), to: "/live".into(), ..FrameCorner::default() }),
+            ..case.state.clone()
+        });
+        for e in &menu.items {
+            if !e.group.is_empty() {
+                states.push(FrameState { group: e.group.clone(), ..case.state.clone() });
+            }
+            if let Some(library) = e.drawer.as_ref().and_then(|_| e.params.get("library")?.parse().ok()) {
+                states.push(FrameState { drawer: Some(library), ..case.state.clone() });
+            }
+        }
+        for right_to_left in [false, true] {
+            let window = Window { min_target: 44.0, right_to_left, ..case.window() };
+            let frame = Frame::new(&menu, &shell, &window, &theme, &case.server, &mut RoughMeasure);
+            for state in &states {
+                let scene = frame.scene(state, doc.as_ref(), &mut RoughMeasure);
+                let group = |s: &Stop| s.focus.map(|f| f.group.clone()).unwrap_or_default();
+                // What opens over the frame, and what stands over the page.
+                let above = |g: &str| {
+                    state.open || g.ends_with(".more") || g.ends_with(".group") || g.ends_with(".drawer") || g.ends_with(".corner")
+                };
+                for (i, a) in scene.stops.iter().enumerate() {
+                    if a.rect.w < 43.9 || a.rect.h < 43.9 {
+                        wrong.insert(format!("small: {}: {} {:?} {:?}", case.id, a.node, a.part, a.rect));
+                    }
+                    for b in &scene.stops[i + 1..] {
+                        let apart = group(a) != group(b) && (above(&group(a)) || above(&group(b)));
+                        if !apart && a.scroller == b.scroller && overlap(a.rect, b.rect) {
+                            wrong.insert(format!("over: {}: {} and {}: {:?} {:?}", case.id, a.node, b.node, a.rect, b.rect));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let told: Vec<_> = wrong.iter().take(60).cloned().collect();
+    assert!(wrong.is_empty(), "{} are wrong:\n{}", wrong.len(), told.join("\n"));
 }

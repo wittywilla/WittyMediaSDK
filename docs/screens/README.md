@@ -114,6 +114,9 @@ let scene = stage.scene(&view, &mut measure);
    `switch`, `checkbox`, `radio`, `combobox`, `slider` or `textbox`. Read the person's system settings into the
    `Window` you lay out in: `text_scale`, `bold_text`, `high_contrast` and `reduce_motion`. The layout
    measures and draws with them, so no app changes weights, colours or rings in its own painting.
+   An app whose people point from afar, as in a headset, also sets `min_target`, in points (44 there): nothing
+   that is pressed is then smaller either way, and the layout makes the room. Only a programme in a guide is
+   still as wide as it is long. 0, as it is unless set, leaves every device its own sizes.
 7. Draw a module's own view in the rectangle of its `View` piece. Never run its code in your process.
 8. Controls, actions and what a command answers are in [admin-screens.md](admin-screens.md). An app
    works out conditions with `witty_screens::shown` and `enabled` (the stage already draws by them),

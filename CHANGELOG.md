@@ -26,6 +26,7 @@ What changed in WittyMediaSDK (WittyModule before), newest first. What changed b
 - **A page opens** on a row itself, never on a button in it; a card without a picture shows the icon of its kind.
 - **An app's folder libraries** and their titles have whole numbers for ids, as a server's have. An app's own data from before starts anew.
 - **`witty check`** accepts `$name` in a source when a route of the module gives its page that name.
+- **A least size for what is pressed:** an app sets `min_target` (`Comfort`, `Space`, `Window`; 44 in a headset), and every button, link, dot, tab, row and menu entry of a page and its frame is at least that high and wide.
 - **`cx.time_zone()` and `cx.clock()`** say how the person reads times, and an item's detail has its `overview`.
 - **A module's socket in an app that draws it itself:** `App::socket` opens a route that says `x-witty-socket` with no view, and gives a `Socket` for text and bytes, held to all a view's is. A host has `WittyHost::socket_for` and `Opened::here`. A socket's route may be answered by another process of the module than the main one, and a socket ends when its switch goes off also while its view is slow to read. See [APP.md](docs/APP.md#sockets).
 - **Variables for the module's own processes:** `Setup::env` and `Options::env`. The host's own are refused.

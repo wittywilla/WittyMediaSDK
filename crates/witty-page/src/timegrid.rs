@@ -258,7 +258,7 @@ impl Page {
         let slots = scene.access.iter().filter(|entry| entry.role == "gridcell");
         let left = slots.map(|entry| entry.rect.x).min_by(f32::total_cmp)?;
         let top = first.y - *at as f32 * first.h;
-        let high = (16.0 * self.space.text_scale * 1.9).max(26.0);
+        let high = (16.0 * self.space.text_scale * 1.9).max(26.0).max(self.space.min_target);
         Some(Places {
             head: Rect::new(first.x, top - high - 2.0, left - first.x, high),
             rows: Rect::new(first.x, top, first.w, first.h * grid.children.len() as f32),

@@ -676,3 +676,65 @@ fn everything_can_lead_somewhere() {
         assert!(drawn > 0, "{id}");
     }
 }
+
+/// How a page is looked at: usual, read from the right, with larger letters, and on a narrower screen.
+fn seen_as(window: &Window) -> [Window; 4] {
+    let far = Window { min_target: 44.0, ..window.clone() };
+    [
+        Window { right_to_left: true, ..far.clone() },
+        Window { text_scale: 1.3, ..far.clone() },
+        Window { width: if far.width > 1900.0 { far.width } else { far.width * 0.7 }, ..far.clone() },
+        far,
+    ]
+}
+
+#[test]
+fn everything_pressed_has_the_least_size_an_app_asks_for() {
+    let mut wrong = BTreeSet::new();
+    for (id, doc, window) in documents() {
+        let mut parts = std::collections::BTreeMap::new();
+        let mut todo = vec![&doc.root];
+        while let Some(n) = todo.pop() {
+            parts.insert(n.id.as_str(), n.component.as_str());
+            todo.extend(&n.children);
+        }
+        for window in seen_as(&window) {
+            let stage = Stage::new(&doc, &window, &Theme::sample(), &mut RoughMeasure);
+            let mut look = |s: &Scene, start: bool| {
+                for (i, a) in s.stops.iter().enumerate() {
+                    let what = parts.get(a.node).copied().unwrap_or(a.node);
+                    // In a guide a programme is as wide as it is long.
+                    let timed = what == "TimeSlot" && a.rect.h >= 43.9;
+                    if a.rect.h < 43.9 || a.rect.w < 43.9 && !timed {
+                        wrong.insert(format!("small: {what} {:?} {:.0} x {:.0} ({id})", a.part, a.rect.w, a.rect.h));
+                    }
+                    for b in &s.stops[i + 1..] {
+                        // A part of a row is in the row, which is pressed all around it.
+                        if a.node == b.node && (a.part.is_empty() || b.part.is_empty()) {
+                            continue;
+                        }
+                        // A row's cards are where the page has them while it isn't scrolled.
+                        let across = |s: &Scene, i: Option<usize>| i.is_none_or(|i| !s.scrollers[i].down && !s.scrollers[i].from_right);
+                        if a.scroller != b.scroller && (!start || !across(s, a.scroller) || !across(s, b.scroller)) {
+                            continue;
+                        }
+                        let (x, y) = (a.rect, b.rect);
+                        if x.x + 0.5 < y.x + y.w && y.x + 0.5 < x.x + x.w && x.y + 0.5 < y.y + y.h && y.y + 0.5 < x.y + x.h {
+                            let other = parts.get(b.node).copied().unwrap_or(b.node);
+                            wrong.insert(format!(
+                                "over: {what} {:?} and {other} {:?} ({id}, {:.0}) {x:?} {y:?}",
+                                a.part, b.part, window.width
+                            ));
+                        }
+                    }
+                }
+            };
+            everywhere(&stage, &window, |s, view| look(s, view.rows.values().all(|at| *at == 0.0)));
+            if let Some(dock) = stage.dock(&View::default(), &mut RoughMeasure) {
+                look(&dock.scene, true);
+            }
+        }
+    }
+    let told: Vec<_> = wrong.iter().take(60).cloned().collect();
+    assert!(wrong.is_empty(), "{} are wrong:\n{}", wrong.len(), told.join("\n"));
+}

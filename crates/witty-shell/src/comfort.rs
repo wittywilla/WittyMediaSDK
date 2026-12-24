@@ -16,6 +16,8 @@ const LEAST_TEXT: f32 = 0.5;
 pub struct Comfort {
     /// How much larger text is wanted. 1 is usual.
     pub text_scale: f32,
+    /// The least a thing that is pressed measures either way, in points. No system asks for it: a headset's app sets 44.
+    pub min_target: f32,
     /// Nothing moves that doesn't have to: no animated scrolls, no fades.
     pub reduce_motion: bool,
     /// Stronger borders, plain text colours and a heavier focus ring.
@@ -50,6 +52,7 @@ impl Comfort {
     /// Nothing asked for.
     pub const USUAL: Self = Self {
         text_scale: 1.0,
+        min_target: 0.0,
         reduce_motion: false,
         high_contrast: false,
         bold_text: false,

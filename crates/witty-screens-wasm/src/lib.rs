@@ -46,6 +46,7 @@ struct WindowIn {
     height: f32,
     insets: [f32; 4],
     text_scale: Option<f32>,
+    min_target: f32,
     right_to_left: bool,
     reduce_motion: bool,
     high_contrast: bool,
@@ -122,6 +123,7 @@ impl Frame {
         let window = Window {
             insets: w.insets,
             text_scale: w.text_scale.filter(|s| *s > 0.0).unwrap_or(1.0),
+            min_target: w.min_target,
             right_to_left: w.right_to_left,
             reduce_motion: w.reduce_motion,
             high_contrast: w.high_contrast,

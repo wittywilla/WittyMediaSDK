@@ -178,6 +178,9 @@ pub struct Window {
     pub insets: [f32; 4],
     /// How much larger a person wants text: 1 is usual.
     pub text_scale: f32,
+    /// The least a thing that is pressed measures either way, in points: 44 in a headset, where a hand or a look points
+    /// from afar. 0 leaves each device its own sizes.
+    pub min_target: f32,
     /// The language is read from right to left.
     pub right_to_left: bool,
     /// The person asked for less motion: the page jumps to what it reveals, and nothing slides.
@@ -198,6 +201,7 @@ impl Window {
             height,
             insets: [0.0; 4],
             text_scale: 1.0,
+            min_target: 0.0,
             right_to_left: false,
             reduce_motion: false,
             high_contrast: false,

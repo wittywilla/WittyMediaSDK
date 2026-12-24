@@ -708,7 +708,7 @@ impl<'d> Frame<'d> {
         } else {
             36.0
         };
-        let bh = ((ty.label.line + 14.0).max(least) * control).round();
+        let bh = ((ty.label.line + 14.0).max(least) * control).round().max(window.min_target);
         let size = (shell.size as f32 * control).round();
         let xs = l.space("xs") as f32;
         let ts = window.text_scale.max(1.0);
@@ -898,10 +898,11 @@ impl<'d> Frame<'d> {
     /// The width of a tab with a label.
     fn tab_w(&self, label: f32, icon: bool) -> f32 {
         let side = (self.bh * 0.4).round();
-        match self.finish {
+        let wide = match self.finish {
             Finish::Tele | Finish::Cross => (label + 2.0 * side).ceil(),
             _ => (label + 2.0 * side + if icon { self.ty.label.line + self.bh * 0.2 } else { 0.0 }).ceil(),
-        }
+        };
+        wide.max(self.window.min_target)
     }
 
     /// Lays the frame out, with the status bar or without.
@@ -1321,7 +1322,7 @@ impl<'d> Frame<'d> {
                 let you = main.iter().copied().find(|i| self.is_profile(*i));
                 let tabs: Vec<usize> = main.iter().copied().filter(|i| Some(*i) != you).collect();
                 if self.kind == Kind::Tabs {
-                    let bar_h = self.size.max(self.ty.tab_icon + self.ty.tab.line + 2.0 * self.pad);
+                    let bar_h = self.size.max(self.ty.tab_icon + self.ty.tab.line + 2.0 * self.pad).max(self.window.min_target);
                     let margin = if at_top { 0.0 } else { self.gap };
                     let bw = w - ss - se - 2.0 * margin;
                     let by = if at_top { g.strip.map_or(top + safe_top, |s| s.y + s.h) } else { h - sb - self.pad - bar_h };

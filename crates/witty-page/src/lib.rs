@@ -51,6 +51,9 @@ pub struct Space {
     pub insets: Insets,
     /// How much larger a person wants text. 1 is usual.
     pub text_scale: f32,
+    /// The least a thing that is pressed measures either way, in points: 44 in a headset, where a hand or a look points
+    /// from afar. 0 leaves each device its own sizes.
+    pub min_target: f32,
     pub right_to_left: bool,
     /// What the person asked of their system: WittyScreens lays pages out and draws them for these.
     pub reduce_motion: bool,
@@ -67,6 +70,7 @@ impl Default for Space {
             size: (0.0, 0.0),
             insets: Insets::default(),
             text_scale: 1.0,
+            min_target: 0.0,
             right_to_left: false,
             reduce_motion: false,
             high_contrast: false,
@@ -269,7 +273,11 @@ impl Page {
 
     /// How much higher the page is for them.
     fn foot_height(&self) -> f32 {
-        if self.foot.is_empty() { 0.0 } else { 16.0 * self.space.text_scale * 5.0 }
+        if self.foot.is_empty() {
+            return 0.0;
+        }
+        let size = 16.0 * self.space.text_scale;
+        (size * 5.0).max(self.space.min_target + size * 2.0)
     }
 
     pub fn new(
@@ -790,6 +798,8 @@ impl Page {
             .map_or("Options", |dock| dock.props.text_or("title", "Options"));
         let size = 16.0 * self.space.text_scale;
         let button = Rect::new(0.0, 0.0, title.chars().count() as f32 * size * 0.6 + size * 2.5, size * 2.75);
+        let least = self.space.min_target;
+        let button = Rect { w: button.w.max(least), h: button.h.max(least), ..button };
         let gap = size;
         let x = if rtl { gap } else { width - button.w - gap };
         let button = Rect { x, y: height - self.space.insets.bottom - button.h - gap, ..button };
@@ -879,9 +889,16 @@ impl Page {
         let by_itself = hero.props.num("autoAdvanceSec").is_some_and(|sec| sec > 0.0) && !self.space.reduce_motion;
         let held = self.hand.held.iter().any(|id| *id == hero.id);
         let now = self.view.slides.get(&hero.id).copied().unwrap_or(0) % count;
-        let (side, gap) = (if tv { 48.0 } else { 24.0 }, 2.0);
+        let usual: f32 = if tv { 48.0 } else { 24.0 };
+        let (side, gap) = (usual.max(self.space.min_target), 2.0);
+        // Where a press needs more room, what is drawn in it is larger too.
+        let larger = side / usual;
         let pause = if by_itself { side + 4.0 + gap } else { 0.0 };
-        let mut x = end - pause - count as f32 * (side + gap) + gap;
+        // Of more dots than there is room for, those around the slide that is shown.
+        let room = if larger > 1.0 { end - whole.x - 16.0 - pause + gap } else { f32::MAX };
+        let dots = count.min(((room / (side + gap)) as usize).max(1));
+        let first = now.saturating_sub(dots / 2).min(count - dots);
+        let mut x = end - pause - dots as f32 * (side + gap) + gap;
         // A narrow hero has its words at the foot, so these stand at its head.
         let y = if !tv && self.space.size.0 <= 700.0 {
             whole.y.max(self.space.insets.top) + 8.0
@@ -911,25 +928,28 @@ impl Page {
             let at = Rect::new(mirrored(x, side), y, side, side);
             let label = if held { "Let the slides change by themselves" } else { "Hold the slides still" };
             add(scene, controls::SLIDE_HOLD.into(), label.into(), at, true);
-            let mark = Rect::new(at.x + (side - 16.0) / 2.0, at.y + (side - 16.0) / 2.0, 16.0, 16.0);
+            let high = 16.0 * larger;
+            let mark = Rect::new(at.x + (side - high) / 2.0, at.y + (side - high) / 2.0, high, high);
             if held {
                 scene.push("", mark, Some(0), Paint::Icon { name: "play".into(), color: quiet }).id = UNNAMED;
             } else {
                 for left in [0.25, 0.6] {
-                    let bar = Rect::new(mark.x + mark.w * left, mark.y + 2.0, 3.0, mark.h - 4.0);
+                    let bar =
+                        Rect::new(mark.x + mark.w * left, mark.y + 2.0 * larger, 3.0 * larger, mark.h - 4.0 * larger);
                     let fill = Paint::Box { fill: Fill::Solid(quiet), radius: 1.0, border: None };
                     scene.push("", bar, Some(0), fill).id = UNNAMED;
                 }
             }
             x += pause;
         }
-        for slide in 0..count {
+        for slide in first..first + dots {
             let at = Rect::new(mirrored(x, side), y, side, side);
             let part = format!("{}{slide}", controls::SLIDE_TO);
             add(scene, part, format!("Show featured title {}", slide + 1), at, true);
             let (wide, colour) = if slide == now { (18.0, ink) } else { (8.0, ink.with_opacity(0.45)) };
-            let dot = Rect::new(at.x + (side - wide) / 2.0, at.y + (side - 8.0) / 2.0, wide, 8.0);
-            let fill = Paint::Box { fill: Fill::Solid(colour), radius: 4.0, border: None };
+            let (wide, high) = (wide * larger, 8.0 * larger);
+            let dot = Rect::new(at.x + (side - wide) / 2.0, at.y + (side - high) / 2.0, wide, high);
+            let fill = Paint::Box { fill: Fill::Solid(colour), radius: high / 2.0, border: None };
             scene.push("", dot, Some(0), fill).id = UNNAMED;
             x += side + gap;
         }
@@ -939,16 +959,19 @@ impl Page {
     fn add_foot(&self, scene: &mut Scene, top: f32) {
         let size = 16.0 * self.space.text_scale;
         let colour = |token: &str| rgba(self.theme.colour(token));
-        let insets = &self.space.insets;
-        let widths: Vec<f32> =
-            self.foot.iter().map(|(words, _)| words.chars().count() as f32 * size * 0.6 + size * 2.5).collect();
+        let (insets, least) = (&self.space.insets, self.space.min_target);
+        let widths: Vec<f32> = self
+            .foot
+            .iter()
+            .map(|(words, _)| (words.chars().count() as f32 * size * 0.6 + size * 2.5).max(least))
+            .collect();
         let whole = widths.iter().sum::<f32>() + size * widths.len().saturating_sub(1) as f32;
         let free = self.space.size.0 - insets.left - insets.right;
         let mut x = insets.left + ((free - whole) / 2.0).max(0.0);
         // The page ends with the room its frame needs, so they stand in that and the room they add.
         let y = top - insets.bottom + size * 0.5;
         for ((words, key), width) in self.foot.iter().zip(widths) {
-            let at = Rect::new(x, y, width, size * 2.75);
+            let at = Rect::new(x, y, width, (size * 2.75).max(least));
             x += width + size;
             let radius = at.h / 2.0;
             let ground = Paint::Box { fill: Fill::Solid(colour("bg3")), radius, border: Some((1.0, colour("border"))) };
@@ -1306,6 +1329,7 @@ pub(crate) fn window(space: &Space) -> screens::Window {
         height: space.size.1,
         insets: [top, right, bottom, left],
         text_scale: space.text_scale,
+        min_target: space.min_target,
         right_to_left: space.right_to_left,
         reduce_motion: space.reduce_motion,
         high_contrast: space.high_contrast,
