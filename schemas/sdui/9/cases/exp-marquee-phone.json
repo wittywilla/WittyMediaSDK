@@ -2070,33 +2070,39 @@
           {
             "type": "Shelf",
             "id": "libraries",
-            "props": {"title": "Your libraries", "cardStyle": "chip", "cardSize": "l", "card": {"width": 0, "shape": "chip"}, "total": 4},
+            "props": {
+              "title": "Your libraries",
+              "cardStyle": "tile",
+              "cardSize": "l",
+              "card": {"width": 186, "shape": "landscape", "height": 105, "aspect": "16/9"},
+              "total": 4
+            },
             "children": [
               {
                 "type": "Card",
                 "id": "libraries:lib1",
-                "props": {"style": "chip", "shape": "chip", "title": "Films", "itemId": "lib1", "kind": "library", "icon": "movie"},
+                "props": {"style": "tile", "shape": "landscape", "title": "Films", "itemId": "lib1", "kind": "library", "count": 120, "icon": "movie"},
                 "action": {"type": "navigate", "to": "/library/1"},
                 "focus": {"order": 7, "group": "libraries"}
               },
               {
                 "type": "Card",
                 "id": "libraries:lib2",
-                "props": {"style": "chip", "shape": "chip", "title": "Shows", "itemId": "lib2", "kind": "library", "icon": "show"},
+                "props": {"style": "tile", "shape": "landscape", "title": "Shows", "itemId": "lib2", "kind": "library", "count": 14, "icon": "show"},
                 "action": {"type": "navigate", "to": "/library/2"},
                 "focus": {"order": 8, "group": "libraries"}
               },
               {
                 "type": "Card",
                 "id": "libraries:lib3",
-                "props": {"style": "chip", "shape": "chip", "title": "Music", "itemId": "lib3", "kind": "library", "icon": "music"},
+                "props": {"style": "tile", "shape": "landscape", "title": "Music", "itemId": "lib3", "kind": "library", "count": 9, "icon": "music"},
                 "action": {"type": "navigate", "to": "/library/3"},
                 "focus": {"order": 9, "group": "libraries"}
               },
               {
                 "type": "Card",
                 "id": "libraries:lib4",
-                "props": {"style": "chip", "shape": "chip", "title": "Photos", "itemId": "lib4", "kind": "library", "icon": "photo"},
+                "props": {"style": "tile", "shape": "landscape", "title": "Photos", "itemId": "lib4", "kind": "library", "count": 5, "icon": "photo"},
                 "action": {"type": "navigate", "to": "/library/4"},
                 "focus": {"order": 10, "group": "libraries"}
               }
@@ -2483,7 +2489,7 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-d8ad3567f6c1332ca0d329c99e95a9ad\"",
+        "etag": "W/\"sha256-7e11705db76f108cf50247eeef95a911\"",
         "source": "builtin",
         "ttlSeconds": 60
       }
@@ -2612,7 +2618,9 @@
           "lines": {"title": 1},
           "textSize": 17,
           "cards": 4,
-          "cardStyle": "chip",
+          "cardStyle": "tile",
+          "cardWidth": 186,
+          "cardHeight": 105,
           "peek": 0.12
         },
         {
@@ -2620,11 +2628,11 @@
           "type": "Card",
           "depth": 2,
           "role": "button",
-          "label": "Films",
-          "text": {"title": "Films"},
+          "label": "Films, 120 items",
+          "text": {"count": "120", "title": "Films"},
           "lines": {"title": 1},
           "image": "icon movie",
-          "shows": ["title"],
+          "shows": ["title", "count"],
           "action": "navigate /library/1"
         },
         {
@@ -2632,11 +2640,11 @@
           "type": "Card",
           "depth": 2,
           "role": "button",
-          "label": "Shows",
-          "text": {"title": "Shows"},
+          "label": "Shows, 14 items",
+          "text": {"count": "14", "title": "Shows"},
           "lines": {"title": 1},
           "image": "icon show",
-          "shows": ["title"],
+          "shows": ["title", "count"],
           "action": "navigate /library/2"
         },
         {
@@ -2644,11 +2652,11 @@
           "type": "Card",
           "depth": 2,
           "role": "button",
-          "label": "Music",
-          "text": {"title": "Music"},
+          "label": "Music, 9 items",
+          "text": {"count": "9", "title": "Music"},
           "lines": {"title": 1},
           "image": "icon music",
-          "shows": ["title"],
+          "shows": ["title", "count"],
           "action": "navigate /library/3"
         },
         {
@@ -2656,11 +2664,11 @@
           "type": "Card",
           "depth": 2,
           "role": "button",
-          "label": "Photos",
-          "text": {"title": "Photos"},
+          "label": "Photos, 5 items",
+          "text": {"count": "5", "title": "Photos"},
           "lines": {"title": 1},
           "image": "icon photo",
-          "shows": ["title"],
+          "shows": ["title", "count"],
           "action": "navigate /library/4"
         },
         {

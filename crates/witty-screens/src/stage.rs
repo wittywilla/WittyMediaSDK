@@ -2707,8 +2707,9 @@ impl<'d> Pen<'_, 'd> {
         fn bar(n: &Node) -> Option<&Node> {
             if n.component == "FilterBar" { Some(n) } else { n.children.iter().find_map(bar) }
         }
-        let count = bar(&self.doc.root).filter(|_| !places.is_empty()).and_then(|b| self.docked_count(b)).unwrap_or("");
-        if !count.is_empty() {
+        let counted = bar(&self.doc.root).filter(|_| !places.is_empty()).and_then(|b| Some((b, self.docked_count(b)?)));
+        if let Some((from, count)) = counted.filter(|(_, count)| !count.is_empty()) {
+            self.node = from;
             let (line, wide) = (self.style("caption").line, self.wide(count, "caption"));
             if bx + wide <= x + w {
                 let y = first + (rows - 1.0) * (bh + pad) + (bh - line) / 2.0;
