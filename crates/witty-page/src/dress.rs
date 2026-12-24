@@ -163,7 +163,7 @@ fn headings<'d>(
             {
                 let line = (title * 1.2).round();
                 (style.size, style.line) = (title, line);
-                let lines = if *lines > 1 { measure.measure(&**text, &*style, piece.rect.w, *lines).lines } else { 1 };
+                let lines = if *lines > 1 { measure.measure(text, style, piece.rect.w, *lines).lines } else { 1 };
                 let high = line * lines as f32;
                 piece.rect.y += piece.rect.h - high;
                 piece.rect.h = high;
