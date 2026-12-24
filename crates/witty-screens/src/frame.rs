@@ -2820,12 +2820,32 @@ impl<'d> Frame<'d> {
         } else {
             (room, w - 2.0 * self.gap)
         };
-        let one = one.min(wide);
         let inner = (room.max(self.bh * 2.0) - 2.0 * self.pad).max(1.0);
-        let fit = ((wide / one.max(1.0)) as usize).clamp(1, COLUMNS);
-        let (columns, content) = columns(&steps, inner, fit);
-        let count = columns.last().map_or(1, |c| c + 1);
-        let lw = if sheet { w - 2.0 * self.gap } else { one * count as f32 };
+        // The columns an entry each stands in, how high the highest is, and how wide each is: as its own widest entry.
+        let laid = |most: usize| {
+            let (at, content) = columns(&steps, inner, most);
+            let mut widths = vec![0.0f32; at.last().map_or(1, |c| c + 1)];
+            for (k, c) in at.iter().enumerate() {
+                widths[*c] = widths[*c].max(self.widths[items[k]] + self.bh * 2.0);
+            }
+            (at, content, widths)
+        };
+        let mut best = laid(1);
+        for most in 2..=COLUMNS {
+            let next = laid(most);
+            if best.1 <= inner + 0.5 || next.2.iter().sum::<f32>() > wide {
+                break;
+            }
+            best = next;
+        }
+        let (columns, content, mut widths) = best;
+        if let [only] = &mut widths[..] {
+            *only = one.min(wide);
+        }
+        let lw = if sheet { w - 2.0 * self.gap } else { widths.iter().sum() };
+        // A sheet is as wide as the window: its columns share what is over.
+        let spare = (lw - widths.iter().sum::<f32>()) / widths.len() as f32;
+        widths.iter_mut().for_each(|c| *c += spare);
         let tall = content + 2.0 * self.pad;
         let lh = tall.min(room.max(self.bh * 2.0));
         let x = match self.edge {
@@ -2866,13 +2886,14 @@ impl<'d> Frame<'d> {
             b.scroller = Some(b.out.scrollers.len() - 1);
         }
         let mut y = r.y + self.pad;
-        let cw = r.w / count as f32;
+        let mut cx = r.x;
         for (k, &i) in items.iter().enumerate() {
             let e = &self.menu.items[i];
             if k > 0 && columns[k] != columns[k - 1] {
                 y = r.y + self.pad;
+                cx += widths[columns[k - 1]];
             }
-            let cx = r.x + cw * columns[k] as f32;
+            let cw = widths[columns[k]];
             if headed(k) {
                 let hr = Rect::new(cx + self.gap, y, cw - 2.0 * self.gap, heading_h);
                 b.say(GROUPS[group], "", "heading 2", &e.group, hr, false, None);
