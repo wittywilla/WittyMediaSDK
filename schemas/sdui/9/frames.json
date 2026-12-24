@@ -86,12 +86,12 @@
     }
   },
   "classic-desktop-end-status": {
-    "insets": [0, 240, 106, 0],
+    "insets": [52, 240, 106, 0],
     "pieces": 104,
     "stops": 16,
-    "digest": "edee95f5e2d49d62",
+    "digest": "74cf97290f85a29c",
     "layout": {
-      "insets": [0, 240, 106, 0],
+      "insets": [52, 240, 106, 0],
       "parts": [{"id": "statusBar", "rect": [0, 0, 1440, 52]}, {"id": "nav", "rect": [1200, 52, 240, 848]}, {"id": "systemDock", "rect": [630, 810, 180, 74]}],
       "entries": [
         {"node": "frame.brand", "group": "brand", "order": 1, "part": "brand", "role": "link", "label": "Riverside Home"},
