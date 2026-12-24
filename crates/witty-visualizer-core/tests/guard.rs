@@ -4,7 +4,7 @@
 //! The flash guard fails closed: a pass that lets light through or shows nothing, or a proof that wasn't finished never gives a [`Proved`].
 
 use witty_visualizer_core::guard::{GuardFault, Language, PROOF_SIZE, Programs, Proof, Proved, block};
-use witty_visualizer_core::safety::{FlashGuard, GUARD, flash_metric_of_light};
+use witty_visualizer_core::safety::{FlashGuard, GUARD, flash_metric_of_light, shown_without_pure_red};
 
 #[test]
 fn the_apps_own_programs_look_at_the_picture_and_the_memory() {
@@ -40,6 +40,12 @@ fn run(mut show: impl FnMut(&[u8], [f64; 2]) -> Vec<u8>) -> Result<Proved, Guard
 }
 
 fn held(picture: &[u8], gains: [f64; 2]) -> Vec<u8> {
+    let red = held_as_red(picture, gains);
+    red.chunks(4).flat_map(|p| shown_without_pure_red([p[0], p[1], p[2]]).into_iter().chain([255])).collect()
+}
+
+// What a guard shows that holds back, and lets a saturated red be one.
+fn held_as_red(picture: &[u8], gains: [f64; 2]) -> Vec<u8> {
     let by = gains.map(|gain| gain.powf(1.0 / 2.2));
     let w = PROOF_SIZE.0 as usize;
     let pixels = picture.chunks_exact(4).enumerate();
@@ -70,6 +76,12 @@ fn a_guard_that_lets_flashes_through_is_not() {
         out
     };
     assert!(run(corner).is_err());
+}
+
+#[test]
+fn a_guard_that_lets_a_saturated_red_through_is_not_proved() {
+    let why = run(held_as_red).unwrap_err();
+    assert!(why.0.contains("saturated red"), "{why}");
 }
 
 #[test]

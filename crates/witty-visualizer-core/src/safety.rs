@@ -16,6 +16,9 @@
 //! sums, for checking the card's ([`crate::guard::Proof`]) and for tests. A change to the rule
 //! goes to both. What this gives is the most a tile may show: the card shows less where tiles that
 //! are held back differently meet, so that no edge can be seen between them.
+//!
+//! A saturated red counts as a flash far sooner than any other colour, so none leaves the guard at all
+//! ([`without_pure_red`]).
 
 /// How far a picture may jump, and how fast its memory rises.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -52,6 +55,40 @@ pub fn flash_metric_of_light([lr, lg, lb]: [f64; 3]) -> f64 {
     let sum = lr + lg + lb;
     let red = if sum > 0.0 && lr / sum >= 0.8 { (lr - lg - lb) * 1.6 } else { 0.0 };
     lum.max(red)
+}
+
+/// The most of a pixel's light that may be red when it leaves the guard. The guideline calls it a saturated red from 0.8.
+pub const MOST_RED: f64 = 0.79;
+
+/// What the guard's last pass makes of a pixel's light (linear red, green and blue): a saturated red moves, at the same
+/// brightness, just until it is none. A pure one goes towards a cool rose, one that is nearly an orange or a pink on
+/// towards that. As no pixel is a saturated red, no average of their light is: there is no red flash at any speed or in
+/// any shape.
+pub fn without_pure_red(light: [f64; 3]) -> [f64; 3] {
+    let [r, g, b] = light;
+    let rest = g + b;
+    let over = r - MOST_RED * (r + rest);
+    if over <= 0.0 {
+        return light;
+    }
+    // How much of the way is green, the other part being blue: a third in a pure red, a colour's own share at the limit.
+    let near = rest * MOST_RED / (r * (1.0 - MOST_RED));
+    let green = if rest > 0.0 { 1.0 / 3.0 + (g / rest - 1.0 / 3.0) * near } else { 1.0 / 3.0 };
+    let bright = (0.2126 * r + 0.7152 * g + 0.0722 * b) / (0.7152 * green + 0.0722 * (1.0 - green));
+    let by = over / (over + MOST_RED * bright);
+    [r - r * by, g + (green * bright - g) * by, b + ((1.0 - green) * bright - b) * by]
+}
+
+/// [`without_pure_red`] for a pixel as it is shown, rounded away from red.
+pub fn shown_without_pure_red(rgb: [u8; 3]) -> [u8; 3] {
+    let light = rgb.map(|v| (f64::from(v) / 255.0).powf(2.2));
+    let to = without_pure_red(light);
+    if to == light {
+        return rgb;
+    }
+    let [r, g, b] = to.map(|v| v.powf(1.0 / 2.2) * 255.0);
+    let red = (r + 0.01).floor();
+    [red, (g - 0.01).ceil().min(red), (b - 0.01).ceil().min(red)].map(|v| v as u8)
 }
 
 /// One tile's limiter.

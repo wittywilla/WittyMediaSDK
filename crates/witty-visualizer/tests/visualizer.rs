@@ -256,6 +256,109 @@ fn a_new_size_keeps_what_an_effect_remembers() {
     }
 }
 
+/// An effect of pure red and black, whose shape and light are filled in.
+fn red_effect(shape: &str, light: &str) -> String {
+    format!(
+        "fn effect(uv: vec2<f32>) -> vec4<f32> {{
+    let t = global.iTimes.x;
+    let on = select(0.0, 1.0, {shape});
+    return vec4<f32>(pow(on * ({light}), 1.0 / 2.2), 0.0, 0.0, 1.0);
+}}"
+    )
+}
+
+/// How many red flashes a quarter of the picture has within a second, each part counted by itself: pairs of opposing
+/// changes of R - G - B by a sixteenth or more, one side of each a saturated red. One picture after another, 60 a second,
+/// as the light of each part.
+fn red_flashes(film: &[Vec<[f64; 3]>]) -> usize {
+    let parts = film[0].len();
+    let mut had = vec![[0usize; 31]; film.len()];
+    for part in 0..parts {
+        let red = |i: usize| (film[i][part][0] - film[i][part][1] - film[i][part][2]).max(0.0);
+        let pure = |i: usize| film[i][part][0] > 0.0 && film[i][part][0] >= 0.8 * film[i][part].iter().sum::<f64>();
+        let (mut low, mut high, mut up) = (0, 0, None);
+        let mut turns = vec![];
+        for i in 0..film.len() {
+            if up != Some(false) && red(i) > red(high) {
+                high = i;
+            }
+            if up != Some(true) && red(i) < red(low) {
+                low = i;
+            }
+            if up != Some(false) && red(high) - red(i) >= 0.0625 && (pure(high) || pure(i)) {
+                turns.push(i);
+                (up, low) = (Some(false), i);
+            } else if up != Some(true) && red(i) - red(low) >= 0.0625 && (pure(low) || pure(i)) {
+                turns.push(i);
+                (up, high) = (Some(true), i);
+            }
+        }
+        for (second, had) in had.iter_mut().enumerate() {
+            let n = turns.iter().filter(|t| (second..second + 60).contains(t)).count() / 2;
+            (1..=n.min(30)).for_each(|n| had[n] += 1);
+        }
+    }
+    (1..31).rev().find(|n| had.iter().any(|h| h[*n] * 4 >= parts)).unwrap_or(0)
+}
+
+#[test]
+fn no_effect_can_make_a_red_flash_slow_or_fast_large_or_in_small_moving_shapes() {
+    let Some((device, queue, _)) = gpu() else { return };
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/pack");
+    let (quarter, all) = ("uv.x < 0.55 && uv.y < 0.55", "true");
+    // Three stripes to a tile of the guard, going sideways: the light of a tile hardly changes, that of a place does.
+    let stripes = |speed: f32| format!("fract(uv.x * 24.0 + t * {speed:?}) < 0.4");
+    let wave = |hz: f32| format!("0.5 - 0.5 * cos(t * {hz:?} * 6.2831853)");
+    let blink = |hz: f32| format!("step(0.5, fract(t * {hz:?}))");
+    let mut cases = vec![(stripes(1.0), "1.0".to_owned()), (stripes(3.0), "1.0".to_owned()), (stripes(1.0), wave(0.5))];
+    for shape in [quarter, all] {
+        for light in [wave(0.3), wave(1.0), blink(0.5), blink(1.0), blink(3.0), blink(10.0)] {
+            cases.push((shape.to_owned(), light));
+        }
+    }
+    let one = (0..256).map(|v| (f64::from(v) / 255.0).powf(2.2)).collect::<Vec<_>>();
+    let (w, h) = (256, 144);
+    let mut over = vec![];
+    for (shape, light) in cases {
+        let effect = red_effect(&shape, &light);
+        let pack = Pack::load(|name| {
+            if name == "effects/trail.wgsl" {
+                return Ok(effect.clone());
+            }
+            std::fs::read_to_string(dir.join(name)).map_err(|error| error.to_string())
+        })
+        .unwrap();
+        assert_eq!(pack.shaders().len(), 2, "the test's effect compiles");
+        let settings = Settings { effect: Some("trail".into()), random: false, ..Settings::default() };
+        let (mut renderer, mut session) = proven(&device, &queue, &Arc::new(pack), settings);
+        let mut film = vec![];
+        for n in 0..300 {
+            let Some(plan) = session.tick(1.0 + f64::from(n) / 60.0) else { continue };
+            renderer.draw(&plan, (w, h)).unwrap();
+            let px = read(&device, &queue, renderer.picture().unwrap(), w, h);
+            let mut parts = vec![[0.0; 3]; (w / 4 * (h / 4)) as usize];
+            for (i, p) in px.chunks(4).enumerate() {
+                let part = &mut parts[i / w as usize / 4 * (w / 4) as usize + i % w as usize / 4];
+                (0..3).for_each(|c| part[c] += one[usize::from(p[c])] / 16.0);
+            }
+            film.push(parts);
+        }
+        assert!(film.len() > 240, "it drew {} pictures", film.len());
+        // It is still seen, and red.
+        let brightest = film.iter().flatten().copied().fold([0.0f64; 3], |a, b| if b[0] > a[0] { b } else { a });
+        assert!(
+            brightest[0] > 0.02 && brightest[0] > 3.0 * brightest[1].max(brightest[2]),
+            "{shape}, {light}: {brightest:?}"
+        );
+        let flashes = red_flashes(&film);
+        eprintln!("{shape}, light {light}: {flashes} red flashes a second");
+        if flashes > 0 {
+            over.push(format!("{shape}, light {light}: {flashes}"));
+        }
+    }
+    assert!(over.is_empty(), "red flashes: {over:#?}");
+}
+
 /// With `WITTY_VISUALIZER_DIST` set to the module's `dist/` folder, the module's own effects load, compile and draw.
 #[test]
 fn the_modules_own_files_draw_when_they_are_there() {

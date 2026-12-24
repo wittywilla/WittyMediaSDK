@@ -39,6 +39,10 @@ uniform sampler2D iGuard;
 //    back slowly: the brightest point near it gains no more light in a third of a second than a
 //    tile may swing in one, which is under the size of a flash.
 //
+// "present" also lets no saturated red out, which counts as a flash far sooner than any other colour (R at least 0.8 of
+// the light, R - G - B changing by a sixteenth): held to the sums above, one slow pulse a second would still count, and
+// so would red shapes moving inside a tile whose average is no pure red. See withoutPureRed.
+//
 // Output of "guard": r, g = the tile's remembered brightness to 16 bits, b, a = how much of the
 // light is held back, to 16 bits, so that a memory of zeros holds nothing back.
 // iGuardP = (dt, dead band, rise per second, 0); the app picks the standard or the calm limits.
@@ -175,6 +179,36 @@ float gainOf(vec2 tile) {
   return 1.0 - bytes16(state.b, state.a);
 }
 
+// The most of a pixel's light that may be red. The guideline's limit is 0.8: the rest is room for a screen whose curve
+// isn't exactly 2.2, and for the arithmetic of a graphics card.
+const float MOST_RED = 0.79;
+
+// A saturated red moves, at the same brightness, just until it is no saturated red any more: a pure one towards a cool
+// rose, which stays livelier and more of a red than going towards grey would, and one that is nearly an orange or a pink
+// already on towards that. So nothing gets brighter or darker, and the sums above hold as they are; and no edge shows
+// where this starts, as a colour just over the limit changes next to nothing and in its own hue. There is no exception for
+// dark reds: beside a bright colour just under the limit they would make a saturated red again.
+// No pixel being one, no average of their light is one either (r < 0.8 (r + g + b) holds for a sum if it holds for each),
+// and that is what an eye makes of a picture. What scales a picture may average the numbers of the screen instead of the
+// light: inside one hue that holds too, and only the seam between two hues that are both at the limit can come out redder.
+// It works on the eight bits that will be shown, and rounds away from red, so that rounding brings nothing back.
+vec3 withoutPureRed(vec3 shown) {
+  vec3 bits = floor(clamp(shown, 0.0, 1.0) * 255.0 + 0.5);
+  vec3 light = toLight(bits / 255.0);
+  float rest = light.g + light.b;
+  float over = light.r - MOST_RED * (light.r + rest);
+  if (over <= 0.0) return bits / 255.0;
+  // How much of the way is green, the other part being blue: a third in a pure red, a colour's own share at the limit.
+  float green = rest > 0.0 ? mix(1.0 / 3.0, light.g / rest, rest * MOST_RED / (light.r * (1.0 - MOST_RED))) : 1.0 / 3.0;
+  vec3 to = vec3(0.0, green, 1.0 - green);
+  vec3 weights = vec3(0.2126, 0.7152, 0.0722);
+  to *= dot(light, weights) / dot(to, weights);
+  light = mix(light, to, over / (over + MOST_RED * (to.g + to.b)));
+  vec3 out8 = pow(light, vec3(1.0 / 2.2)) * 255.0;
+  float red = floor(out8.r + 0.01);
+  return vec3(red, min(ceil(out8.gb - 0.01), vec2(red))) / 255.0;
+}
+
 vec4 shade_present(vec2 uv) {
   vec3 c = WV_TEX_LOD(iPicture, WV_RT(uv)).rgb;
   vec2 tile = inside(floor(uv * TILES));
@@ -184,7 +218,7 @@ vec4 shade_present(vec2 uv) {
   vec4 corners = min(vec4(own), vec4(min(min(a, b), e), min(min(b, d), f), min(min(e, g), h), min(min(f, h), i)));
   float gain = soft(corners, uv * TILES - tile);
   // The gain is for light, and these colours are as the screen shows them.
-  return vec4(c * pow(gain, 1.0 / 2.2), 1.0);
+  return vec4(withoutPureRed(c * pow(gain, 1.0 / 2.2)), 1.0);
 }
 
 in vec2 vUv;
