@@ -122,7 +122,7 @@ fn the_names_parts_are_drawn_in_their_colours() {
 }
 
 /// The owner's name, each word in a colour of its own, is whole and in those colours in every look, on every device,
-/// also with a menu that is closed. With letters twice as large it may end early, after a whole word, with one "…".
+/// also with a menu that is closed and with letters twice as large.
 #[test]
 fn the_servers_name_is_whole_and_in_its_colours_in_every_look() {
     let mut text = Text::default();
@@ -179,7 +179,7 @@ fn the_servers_name_is_whole_and_in_its_colours_in_every_look() {
                 let shown = words.iter().take_while(|(word, colour)| has(word, *colour)).count();
                 let dots = drawn.iter().filter(|(word, _)| *word == "…").count();
                 let whole = shown == 3 && dots == 0;
-                if !whole && !(text_scale > 1.0 && shown > 0 && dots == 1) {
+                if !whole {
                     wrong.push(format!("{look} {form} {size:?} at {text_scale}: {shown} words, {dots} ellipses"));
                 }
             }

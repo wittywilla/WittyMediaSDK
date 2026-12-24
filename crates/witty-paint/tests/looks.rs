@@ -369,22 +369,17 @@ fn long_name() -> ServerName {
     name
 }
 
-const NAME_SIZES: [Size; 5] = [
+const NAME_SIZES: [Size; 6] = [
     ("phone", "phone", (390.0, 844.0), 1.0),
     ("tablet", "tablet", (820.0, 1180.0), 1.0),
     ("computer", "desktop", (1280.0, 800.0), 1.0),
     ("wide", "desktop", (1920.0, 1080.0), 1.0),
     ("tv", "tv", (1920.0, 1080.0), 1.0),
+    ("tv-small", "tv", (1280.0, 720.0), 1.0),
 ];
 
-/// Lays one frame out and checks every place the name is drawn in it. Says what a place showed when it was cut.
-fn check_name(
-    look: &str,
-    (_, form, size, _): Size,
-    large: f32,
-    open: bool,
-    text: &mut Text,
-) -> Result<Vec<String>, String> {
+/// Lays one frame out and checks every place the name is drawn in it.
+fn check_name(look: &str, (_, form, size, _): Size, large: f32, open: bool, text: &mut Text) -> Result<(), String> {
     let theme = Theme::named(&own_theme(look)).ok_or("no theme")?;
     let menu = parse_menu(&witty_mock_server::menu(form, look).ok_or("no menu")?)?;
     let shell = menu.shell.clone().ok_or("no shell")?;
@@ -399,15 +394,7 @@ fn check_name(
         .iter()
         .flat_map(|run| run.text.chars().filter(|c| *c != ' ').map(|c| (c, run.colour)))
         .collect();
-    let words: Vec<usize> = server
-        .name
-        .split(' ')
-        .scan(0, |all, word| {
-            *all += word.len();
-            Some(*all)
-        })
-        .collect();
-    let (mut at, mut places, mut cuts) = (0, 0, Vec::new());
+    let (mut at, mut places) = (0, 0);
     let mut shown = String::new();
     for piece in scene.pieces.iter().filter(|p| p.node == "frame.brand" || p.node == "frame.statusBar") {
         let Drawing::Text { text: said, style, colour, .. } = &piece.paint else { continue };
@@ -424,14 +411,6 @@ fn check_name(
         let wide = Measure(text).measure(said.trim_end(), &large_style, f32::INFINITY, 1).width / 100.0;
         if wide > r.w + 0.05 {
             return Err(format!("{said:?} is {wide} wide in {}: whoever draws it cuts it", r.w));
-        }
-        if said == "…" {
-            if !words.contains(&at) {
-                return Err(format!("cut inside a word: {shown:?}"));
-            }
-            cuts.push(format!("{}…", shown.trim_end()));
-            (at, places, shown) = (0, places + 1, String::new());
-            continue;
         }
         shown.push_str(said);
         shown.push(' ');
@@ -454,20 +433,20 @@ fn check_name(
         }
     }
     if at != 0 {
-        return Err(format!("only {shown:?} is shown, with no ellipsis"));
+        return Err(format!("only {shown:?} is shown"));
     }
     if places == 0 {
         return Err("the name isn't there".to_owned());
     }
-    Ok(cuts)
+    Ok(())
 }
 
-/// The owner's rule: the server's name is whole and coloured in every look and on every size, and where it can't fit
-/// it ends between words in one ellipsis. `WITTY_SNAPSHOTS` also gets a picture of each.
+/// The owner's rule: the server's name is whole and coloured in every look and on every size, and is
+/// never cut: in too small a room it is drawn smaller.
 #[test]
 fn the_servers_name_is_whole_in_every_look() {
     let mut text = Text::default();
-    let (mut wrong, mut cut) = (Vec::new(), Vec::new());
+    let mut wrong = Vec::new();
     for (face, faces, scales) in [
         ("plain", Typefaces::default(), &[1.0_f32, 2.0][..]),
         (
@@ -482,23 +461,19 @@ fn the_servers_name_is_whole_in_every_look() {
                 for &large in scales {
                     for open in [false, true] {
                         let what = format!("{look} {} {large} {face}{}", size.0, if open { " open" } else { "" });
-                        match check_name(look, size, large, open, &mut text) {
-                            Ok(cuts) => cut.extend(cuts.into_iter().map(|c| format!("{what}: {c}"))),
-                            Err(why) => wrong.push(format!("{what}: {why}")),
+                        if let Err(why) = check_name(look, size, large, open, &mut text) {
+                            wrong.push(format!("{what}: {why}"));
                         }
                     }
                 }
             }
         }
     }
-    println!("shortened:\n{}", cut.join("\n"));
-    assert!(cut.is_empty(), "these sizes all hold the name:\n{}", cut.join("\n"));
-    // Where it can't fit, it ends between words in one ellipsis.
+    // Also in a window narrower than any device's.
     text.wear(&Typefaces::default());
-    for look in ["lumen", "classic", "bigpicture"] {
-        match check_name(look, ("narrow", "phone", (240.0, 600.0), 1.0), 2.0, false, &mut text) {
-            Ok(cuts) if cuts.len() == 1 => {}
-            other => wrong.push(format!("{look} narrow: {other:?}")),
+    for look in LOOKS {
+        if let Err(why) = check_name(look, ("narrow", "phone", (240.0, 600.0), 1.0), 2.0, false, &mut text) {
+            wrong.push(format!("{look} narrow: {why}"));
         }
     }
     // A television's keys stand on the theme's ground, and are read on it.
@@ -546,4 +521,155 @@ fn top(shot: &Pixmap, rows: u16) -> Pixmap {
     let n = out.data_as_u8_slice().len();
     out.data_as_u8_slice_mut().copy_from_slice(&shot.data_as_u8_slice()[..n]);
     out
+}
+
+/// A name in two colours of its own, bold and plain.
+fn name_of(first: &str, last: &str) -> ServerName {
+    let part = |text: &str, bold: bool, hex: &str| NamePart {
+        text: text.to_owned(),
+        bold,
+        color: Some(NameColour { kind: "static".to_owned(), hex: hex.to_owned(), ..NameColour::default() }),
+        ..NamePart::default()
+    };
+    let parts = vec![part(first, true, "#e03131"), part(last, false, "#2f9e44")];
+    ServerName { name: format!("{first}{last}"), parts, ..ServerName::default() }
+}
+
+/// How a name is drawn in one place of a frame: the colours of its letters, how large it is, and what cuts it.
+#[derive(Default)]
+struct Shown {
+    letters: Vec<(char, Colour)>,
+    size: f32,
+    wrong: String,
+}
+
+/// The owner's rule for a bar: the name is whole and in its colours, whatever the look, the window and the letters.
+/// The menu gives way: beside a name that had to be made smaller stands nothing but More.
+#[test]
+fn a_long_name_is_whole_and_the_menu_gives_way() {
+    let mut text = Text::default();
+    let names = [
+        name_of("WittyMedia", "Server"),
+        name_of("The Long Harbour House ", "of Quiet Lanterns"),
+        name_of("Thelongharbourhouse", "ofquietlanternsandtide"),
+    ];
+    let sizes = [
+        ("tv", (1280.0, 720.0)),
+        ("tv", (1024.0, 576.0)),
+        ("tv", (1920.0, 1080.0)),
+        ("desktop", (1280.0, 720.0)),
+        ("desktop", (1024.0, 700.0)),
+        ("tablet", (1024.0, 768.0)),
+        ("headset", (1280.0, 720.0)),
+        ("phone", (390.0, 844.0)),
+    ];
+    let mut wrong = Vec::new();
+    for look in LOOKS {
+        let theme = Theme::named(&own_theme(look)).unwrap();
+        for (form, (width, height)) in sizes {
+            let menu = parse_menu(&witty_mock_server::menu(form, look).unwrap()).unwrap();
+            let shell = menu.shell.clone().unwrap();
+            for (at, server) in names.iter().enumerate() {
+                let runs = [1.0, 1.15, 1.3, 1.5, 2.0].into_iter().flat_map(|scale| [(scale, false), (scale, true)]);
+                for (text_scale, right_to_left) in runs {
+                    let window = Window { text_scale, right_to_left, ..Window::new(width, height) };
+                    let frame = Frame::new(&menu, &shell, &window, &theme, server, &mut Measure(&mut text));
+                    let scene =
+                        frame.scene(&FrameState { open: true, ..FrameState::default() }, None, &mut Measure(&mut text));
+                    let mut shown = Shown::default();
+                    for piece in scene.pieces.iter().filter(|piece| piece.node == "frame.brand") {
+                        let Drawing::Text { text: said, style, colour, .. } = &piece.paint else { continue };
+                        // The badge has one letter.
+                        if said.chars().count() == 1 && shown.letters.is_empty() {
+                            continue;
+                        }
+                        let r = piece.rect;
+                        let exact = witty_screens::scene::TextStyle {
+                            size: style.size * 100.0,
+                            line: style.line * 100.0,
+                            ..*style
+                        };
+                        let wide = Measure(&mut text).measure(said.trim_end(), &exact, f32::INFINITY, 1).width / 100.0;
+                        if wide > r.w + 0.05 {
+                            shown.wrong = format!("{said:?} is {wide} wide in {}", r.w);
+                        }
+                        if r.x < -0.5 || r.y < -0.5 || r.x + r.w > width + 0.5 || r.y + r.h > height + 0.5 {
+                            shown.wrong = format!("{said:?} is off the screen");
+                        }
+                        shown.letters.extend(said.chars().filter(|c| *c != ' ').map(|c| (c, *colour)));
+                        shown.size = style.size;
+                    }
+                    let want: Vec<(char, Colour)> = server
+                        .runs(&theme)
+                        .iter()
+                        .flat_map(|run| run.text.chars().filter(|c| *c != ' ').map(|c| (c, run.colour.colour(&theme))))
+                        .collect();
+                    if shown.wrong.is_empty() && shown.letters != want {
+                        shown.wrong = format!("drawn as {:?}", shown.letters.iter().map(|l| l.0).collect::<String>());
+                    }
+                    let brand = scene.stops.iter().find(|stop| stop.node == "frame.brand").map(|stop| stop.rect);
+                    let brand = brand.or_else(|| scene.access.iter().find(|a| a.node == "frame.brand").map(|a| a.rect));
+                    let beside: Vec<&str> = scene
+                        .stops
+                        .iter()
+                        .filter(|stop| stop.node != "frame.brand" && stop.focus.is_some_and(|f| f.group == "frame.nav"))
+                        .filter(|stop| {
+                            brand.is_some_and(|b| stop.rect.y < b.y + b.h && b.y < stop.rect.y + stop.rect.h)
+                        })
+                        .map(|stop| stop.node)
+                        .collect();
+                    if let Some(b) = brand {
+                        for stop in
+                            scene.stops.iter().filter(|stop| stop.node != "frame.brand" && stop.scroller.is_none())
+                        {
+                            let r = stop.rect;
+                            if r.x + 0.5 < b.x + b.w
+                                && b.x + 0.5 < r.x + r.w
+                                && r.y + 0.5 < b.y + b.h
+                                && b.y + 0.5 < r.y + r.h
+                            {
+                                shown.wrong = format!("under {}", stop.node);
+                            }
+                        }
+                    }
+                    let short = name_of("Mo", "on");
+                    let usual = Frame::new(&menu, &shell, &window, &theme, &short, &mut Measure(&mut text));
+                    let usual = usual.scene(&FrameState::default(), None, &mut Measure(&mut text));
+                    let whole = usual.pieces.iter().find_map(|piece| match &piece.paint {
+                        Drawing::Text { text: said, style, .. } if said == "Mo" => Some(style.size),
+                        _ => None,
+                    });
+                    let whole = whole.unwrap_or(0.0);
+                    if shown.wrong.is_empty()
+                        && shown.size + 0.01 < whole
+                        && beside.iter().any(|node| *node != "frame.more")
+                    {
+                        shown.wrong = format!("{} of {whole}, beside {beside:?}", shown.size);
+                    }
+                    // Nothing in the frame as it stands lies over something else in it.
+                    let closed = frame.scene(&FrameState::default(), None, &mut Measure(&mut text));
+                    for (k, a) in closed.stops.iter().enumerate() {
+                        for b in closed.stops[k + 1..].iter().filter(|b| a.scroller == b.scroller) {
+                            let (r, b, other) = (a.rect, b.rect, b.node);
+                            if r.x + 0.5 < b.x + b.w
+                                && b.x + 0.5 < r.x + r.w
+                                && r.y + 0.5 < b.y + b.h
+                                && b.y + 0.5 < r.y + r.h
+                            {
+                                shown.wrong = format!("{} lies over {other}", a.node);
+                            }
+                        }
+                    }
+                    if !shown.wrong.is_empty() {
+                        wrong.push(format!(
+                            "{look} {form} {width} name {at} text {text_scale}{}: {}",
+                            if right_to_left { " rtl" } else { "" },
+                            shown.wrong
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{} wrong:\n{}", wrong.len(), wrong.join("\n"));
 }
