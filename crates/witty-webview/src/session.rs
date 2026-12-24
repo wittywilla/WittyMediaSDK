@@ -490,7 +490,8 @@ mod tests {
             platform: "linux".into(),
             locale: "en-GB".into(),
         };
-        Session::new(who, params, Theme { dark: true, tokens: tokens(), heading_end: 0.0, control_radius: None }).unwrap()
+        Session::new(who, params, Theme { dark: true, tokens: tokens(), heading_end: 0.0, control_radius: None })
+            .unwrap()
     }
 
     fn ask(session: &mut Session, id: u64, method: &str, params: Value) -> Vec<Out> {
@@ -531,7 +532,10 @@ mod tests {
         let mut big = Params::new();
         big.insert("k".into(), "x".repeat(wire::MAX_OPEN_PARAMS).into());
         let who = s.identity().clone();
-        assert!(Session::new(who, big, Theme { dark: false, tokens: tokens(), heading_end: 0.0, control_radius: None }).is_err());
+        assert!(
+            Session::new(who, big, Theme { dark: false, tokens: tokens(), heading_end: 0.0, control_radius: None })
+                .is_err()
+        );
     }
 
     #[test]
