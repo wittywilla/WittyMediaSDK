@@ -147,6 +147,15 @@ impl Theme {
     pub(crate) fn corner(&self, token: &str) -> f32 {
         self.shape.get(token).copied().unwrap_or(0.0)
     }
+
+    /// The focus ring in a window: how thick it is, and how far from what it goes round. A
+    /// television's is read across a room: at least 4 of its 1920 across, for the menu and the
+    /// page alike. More contrast makes it half as thick again.
+    pub(crate) fn focus_ring(&self, tv: bool, window: &Window) -> (f32, f32) {
+        let least = if tv { 4.0 * window.width / 1920.0 } else { 0.0 };
+        let (thick, off) = (self.corner("focusWidth").max(least), self.corner("focusOffset").max(least));
+        (if window.high_contrast { (thick * 1.5).max(thick + 1.0) } else { thick }, off)
+    }
 }
 
 /// Each component's colour roles in a theme's colours: what the catalogue's tokens name, and what

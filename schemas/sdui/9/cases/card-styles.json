@@ -1339,7 +1339,7 @@
           "role": "button",
           "label": "Film 1, 1991",
           "text": {"subtitle": "1991", "title": "Film 1"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"subtitle": 1, "title": 2},
           "image": "poster 480",
           "shows": ["title", "subtitle"],
           "action": "navigate /item/101"
@@ -1351,7 +1351,7 @@
           "role": "button",
           "label": "Film 2, 1992, Watched, 4K, HDR, NEW",
           "text": {"badges": "4K HDR NEW", "subtitle": "1992", "title": "Film 2"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"subtitle": 1, "title": 2},
           "image": "poster 480",
           "shows": ["title", "subtitle", "watched", "badges"],
           "action": "navigate /item/102"
@@ -1363,7 +1363,7 @@
           "role": "button",
           "label": "Film 3, 1993, 50 percent watched",
           "text": {"subtitle": "1993", "title": "Film 3"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"subtitle": 1, "title": 2},
           "image": "poster 480",
           "shows": ["title", "subtitle", "progress"],
           "progress": 50,
@@ -1376,7 +1376,7 @@
           "role": "button",
           "label": "Show 3, 2013, 3 unwatched",
           "text": {"subtitle": "2013", "title": "Show 3", "unwatched": "3"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"subtitle": 1, "title": 2},
           "image": "poster 480",
           "shows": ["title", "subtitle", "unwatched"],
           "action": "navigate /show/3"
@@ -1572,7 +1572,7 @@
           "role": "button",
           "label": "Album 1, The Examples",
           "text": {"subtitle": "The Examples", "title": "Album 1"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"subtitle": 1, "title": 2},
           "image": "square 480",
           "shows": ["title", "subtitle"],
           "action": "navigate /album/3?artist=The+Examples&album=Album+1"
@@ -1584,7 +1584,7 @@
           "role": "button",
           "label": "Album 2, The Examples",
           "text": {"subtitle": "The Examples", "title": "Album 2"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"subtitle": 1, "title": 2},
           "image": "square 480",
           "shows": ["title", "subtitle"],
           "action": "navigate /album/3?artist=The+Examples&album=Album+2"
@@ -1610,7 +1610,7 @@
           "role": "button",
           "label": "Album 1, The Examples",
           "text": {"subtitle": "The Examples", "title": "Album 1"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"subtitle": 1, "title": 2},
           "image": "square 480",
           "shows": ["title", "subtitle"],
           "action": "navigate /album/3?artist=The+Examples&album=Album+1"
@@ -1622,7 +1622,7 @@
           "role": "button",
           "label": "Album 2, The Examples",
           "text": {"subtitle": "The Examples", "title": "Album 2"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"subtitle": 1, "title": 2},
           "image": "square 480",
           "shows": ["title", "subtitle"],
           "action": "navigate /album/3?artist=The+Examples&album=Album+2"

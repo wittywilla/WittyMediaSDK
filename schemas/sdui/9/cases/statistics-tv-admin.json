@@ -508,7 +508,7 @@
           "role": "button",
           "label": "Film 2, 4 h 2 min",
           "text": {"subtitle": "4 h 2 min", "title": "Film 2"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"subtitle": 1, "title": 2},
           "image": "poster 320",
           "shows": ["title", "subtitle"],
           "action": "navigate /item/102"
@@ -520,7 +520,7 @@
           "role": "button",
           "label": "Chapter 4, Show 1 · 48 min",
           "text": {"subtitle": "Show 1 · 48 min", "title": "Chapter 4"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"subtitle": 1, "title": 2},
           "image": "poster 320",
           "shows": ["title", "subtitle"],
           "action": "navigate /item/1204"
@@ -547,7 +547,7 @@
           "role": "button",
           "label": "Show 1, 14 h 5 min, 1 unwatched",
           "text": {"subtitle": "14 h 5 min", "title": "Show 1", "unwatched": "1"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"subtitle": 1, "title": 2},
           "image": "poster 320",
           "shows": ["title", "subtitle", "unwatched"],
           "action": "navigate /show/1"
@@ -559,7 +559,7 @@
           "role": "button",
           "label": "Show 2, 3 h, 2 unwatched",
           "text": {"subtitle": "3 h", "title": "Show 2", "unwatched": "2"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"subtitle": 1, "title": 2},
           "image": "poster 320",
           "shows": ["title", "subtitle", "unwatched"],
           "action": "navigate /show/2"
@@ -586,7 +586,7 @@
           "role": "button",
           "label": "Shows, 40 h 12 min",
           "text": {"subtitle": "40 h 12 min", "title": "Shows"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"subtitle": 1, "title": 2},
           "image": "icon show",
           "shows": ["title", "subtitle"],
           "action": "navigate /library/2"
@@ -598,7 +598,7 @@
           "role": "button",
           "label": "Films, 12 h 40 min",
           "text": {"subtitle": "12 h 40 min", "title": "Films"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"subtitle": 1, "title": 2},
           "image": "icon movie",
           "shows": ["title", "subtitle"],
           "action": "navigate /library/1"
@@ -625,7 +625,7 @@
           "role": "button",
           "label": "Film 4, 1994",
           "text": {"subtitle": "1994", "title": "Film 4"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"subtitle": 1, "title": 2},
           "image": "poster 320",
           "shows": ["title", "subtitle"],
           "action": "navigate /item/104"
@@ -637,7 +637,7 @@
           "role": "button",
           "label": "Film 2, 1992",
           "text": {"subtitle": "1992", "title": "Film 2"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"subtitle": 1, "title": 2},
           "image": "poster 320",
           "shows": ["title", "subtitle"],
           "action": "navigate /item/102"

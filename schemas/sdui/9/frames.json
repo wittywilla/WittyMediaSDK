@@ -86,12 +86,12 @@
     }
   },
   "classic-desktop-end-status": {
-    "insets": [0, 240, 106, 0],
+    "insets": [52, 240, 106, 0],
     "pieces": 104,
     "stops": 16,
-    "digest": "edee95f5e2d49d62",
+    "digest": "74cf97290f85a29c",
     "layout": {
-      "insets": [0, 240, 106, 0],
+      "insets": [52, 240, 106, 0],
       "parts": [{"id": "statusBar", "rect": [0, 0, 1440, 52]}, {"id": "nav", "rect": [1200, 52, 240, 848]}, {"id": "systemDock", "rect": [630, 810, 180, 74]}],
       "entries": [
         {"node": "frame.brand", "group": "brand", "order": 1, "part": "brand", "role": "link", "label": "Riverside Home"},
@@ -217,7 +217,7 @@
     "insets": [166, 90, 60, 250],
     "pieces": 42,
     "stops": 7,
-    "digest": "9c36d94fd85f4f79",
+    "digest": "4887ddb767894f58",
     "layout": {
       "insets": [166, 90, 60, 250],
       "parts": [{"id": "nav", "rect": [0, 0, 210, 1080]}, {"id": "brand", "rect": [210, 0, 1710, 166]}, {"id": "legend", "rect": [960, 1031, 870, 39]}],
@@ -357,7 +357,7 @@
     "insets": [100, 48, 128, 48],
     "pieces": 50,
     "stops": 8,
-    "digest": "a2ede19596101815",
+    "digest": "5354954e7a1f01ff",
     "layout": {
       "insets": [100, 48, 128, 48],
       "parts": [{"id": "brand", "rect": [0, 0, 1280, 100]}, {"id": "nav", "rect": [121, 604, 1038, 72]}],
@@ -429,7 +429,7 @@
     "insets": [148, 90, 60, 90],
     "pieces": 41,
     "stops": 6,
-    "digest": "16eaff201d8eb7bc",
+    "digest": "205e5117ff9a26ef",
     "layout": {
       "insets": [148, 90, 60, 90],
       "parts": [{"id": "nav", "rect": [0, 0, 1920, 148]}, {"id": "legend", "rect": [960, 1031, 870, 39]}],
@@ -445,9 +445,9 @@
   },
   "lumen-tv-rtl-more": {
     "insets": [148, 90, 60, 90],
-    "pieces": 83,
-    "stops": 14,
-    "digest": "3b39531a33040615",
+    "pieces": 78,
+    "stops": 13,
+    "digest": "7674c5e6b2756938",
     "layout": {
       "insets": [148, 90, 60, 90],
       "parts": [{"id": "nav", "rect": [0, 0, 1920, 148]}, {"id": "legend", "rect": [90, 1031, 870, 39]}],
@@ -458,14 +458,13 @@
         {"node": "home", "group": "nav", "order": 4, "role": "link", "label": "Home", "selected": true},
         {"node": "search", "group": "nav", "order": 5, "role": "link", "label": "Search"},
         {"node": "frame.more", "group": "nav", "order": 6, "part": "more", "role": "button", "label": "More", "expanded": true},
-        {"node": "search", "group": "nav.more", "order": 1, "role": "link", "label": "Search"},
-        {"node": "all-libraries", "group": "nav.more", "order": 2, "role": "link", "label": "Libraries"},
-        {"node": "collections", "group": "nav.more", "order": 3, "role": "link", "label": "Collections"},
-        {"node": "lib-7", "group": "nav.more", "order": 4, "role": "link", "label": "Family Videos"},
-        {"node": "lib-8", "group": "nav.more", "order": 5, "role": "link", "label": "Documentaries"},
-        {"node": "lib-9", "group": "nav.more", "order": 6, "role": "link", "label": "Podcasts"},
-        {"node": "lib-10", "group": "nav.more", "order": 7, "role": "link", "label": "Audiobooks"},
-        {"node": "lib-11", "group": "nav.more", "order": 8, "role": "link", "label": "Comics"}
+        {"node": "all-libraries", "group": "nav.more", "order": 1, "role": "link", "label": "Libraries"},
+        {"node": "collections", "group": "nav.more", "order": 2, "role": "link", "label": "Collections"},
+        {"node": "lib-7", "group": "nav.more", "order": 3, "role": "link", "label": "Family Videos"},
+        {"node": "lib-8", "group": "nav.more", "order": 4, "role": "link", "label": "Documentaries"},
+        {"node": "lib-9", "group": "nav.more", "order": 5, "role": "link", "label": "Podcasts"},
+        {"node": "lib-10", "group": "nav.more", "order": 6, "role": "link", "label": "Audiobooks"},
+        {"node": "lib-11", "group": "nav.more", "order": 7, "role": "link", "label": "Comics"}
       ]
     }
   },
@@ -546,9 +545,9 @@
   },
   "rail-desktop-drawer": {
     "insets": [52, 0, 0, 76],
-    "pieces": 115,
+    "pieces": 111,
     "stops": 17,
-    "digest": "3fa129e7464b32f4",
+    "digest": "46326b94c52595df",
     "layout": {
       "insets": [52, 0, 0, 76],
       "parts": [{"id": "nav", "rect": [0, 0, 76, 900]}, {"id": "brand", "rect": [76, 0, 1364, 52]}],
@@ -575,9 +574,9 @@
   },
   "rail-tv-open": {
     "insets": [166, 90, 60, 250],
-    "pieces": 99,
+    "pieces": 95,
     "stops": 14,
-    "digest": "93088ebd6351e2c6",
+    "digest": "759c9d5de844c67d",
     "layout": {
       "insets": [166, 90, 60, 250],
       "parts": [{"id": "nav", "rect": [0, 0, 210, 1080]}, {"id": "brand", "rect": [210, 0, 1710, 166]}, {"id": "legend", "rect": [960, 1031, 870, 39]}],

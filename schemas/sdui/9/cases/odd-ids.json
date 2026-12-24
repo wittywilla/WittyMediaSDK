@@ -178,7 +178,7 @@
           "role": "button",
           "label": "Spaces and a slash",
           "text": {"title": "Spaces and a slash"},
-          "lines": {"title": 1},
+          "lines": {"title": 2},
           "shows": ["title"],
           "action": "navigate /item/1"
         },
@@ -189,7 +189,7 @@
           "role": "button",
           "label": "The same after cleaning",
           "text": {"title": "The same after cleaning"},
-          "lines": {"title": 1},
+          "lines": {"title": 2},
           "shows": ["title"],
           "action": "navigate /item/2"
         },
@@ -200,7 +200,7 @@
           "role": "button",
           "label": "A true repeat",
           "text": {"title": "A true repeat"},
-          "lines": {"title": 1},
+          "lines": {"title": 2},
           "shows": ["title"],
           "action": "navigate /item/3"
         },
@@ -211,7 +211,7 @@
           "role": "button",
           "label": "No ID at all",
           "text": {"title": "No ID at all"},
-          "lines": {"title": 1},
+          "lines": {"title": 2},
           "shows": ["title"]
         }
       ],

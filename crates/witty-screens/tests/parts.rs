@@ -295,6 +295,7 @@ fn player_and_music_settings_are_the_web_apps_and_are_checked() {
     let d = serde_json::to_value(PlayerLook::default()).unwrap();
     assert_eq!(d["seekBar"], true);
     assert_eq!((d["hideAfter"].as_f64(), d["subtitleSize"].as_i64()), (Some(3.5), Some(1)));
+    assert_eq!(d["subtitleStyle"], "shaded");
     assert_eq!((d["picture"].as_str(), d["controls"].as_str(), d["scenesPause"].as_str()), (Some("fit"), Some("auto"), Some("touch")));
     assert_eq!((d["remote"].as_bool(), d["forcedSubs"].as_bool(), d["discLocks"].as_bool()), (Some(false), Some(true), Some(true)));
     assert_eq!(d["autoSkip"]["fileAuto"], true);

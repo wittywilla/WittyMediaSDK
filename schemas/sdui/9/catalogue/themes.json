@@ -1206,7 +1206,6 @@
         "warn": "#875100"
       },
       "overrides": {
-        "accentHover": "#1a88c5",
         "accentText": "#095c92",
         "controlLine": "#688aa0"
       },
@@ -1344,7 +1343,6 @@
         "warn": "#8a5300"
       },
       "overrides": {
-        "accentHover": "#299944",
         "accentText": "#14692d",
         "controlLine": "#708f78"
       },
@@ -1482,7 +1480,6 @@
         "warn": "#7d4b00"
       },
       "overrides": {
-        "accentHover": "#e06b36",
         "accentText": "#8f340c",
         "controlLine": "#99757d"
       },
