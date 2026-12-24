@@ -77,7 +77,7 @@ pub fn csp(policy: &Policy<'_>) -> String {
     format!(
         "sandbox allow-scripts; default-src 'none'; script-src {own} {kit} 'nonce-{nonce}' 'wasm-unsafe-eval'; style-src {own} 'unsafe-inline'; \
          img-src {own} {module} {pictures}{book} data: blob:; font-src {own}; media-src {own} {module} {pictures} blob:; \
-         connect-src {sockets}{book}; worker-src blob:; base-uri 'none'; form-action 'none'; frame-ancestors {shell}",
+         connect-src {own} {sockets}{book}; worker-src blob:; base-uri 'none'; form-action 'none'; frame-ancestors {shell}",
         nonce = policy.nonce,
         shell = policy.shell,
     )
@@ -227,12 +227,12 @@ mod tests {
             "default-src 'none'",
             "script-src witty-view://app/madeup/shelf/ https://server.example:8443/api/kit/ 'nonce-abc123' 'wasm-unsafe-eval'",
             "img-src witty-view://app/madeup/shelf/ https://server.example:8443/api/v2/modules/madeup/ https://server.example:8443/api/v2/items/ data: blob:",
-            "connect-src wss://server.example:8443/api/v2/modules/madeup/;",
+            "connect-src witty-view://app/madeup/shelf/ wss://server.example:8443/api/v2/modules/madeup/;",
             "frame-ancestors witty-host://app",
         ] {
             assert!(csp.contains(part), "{part} in {csp}");
         }
-        // No view may fetch from anywhere but a socket, and none may use another's frame.
+        // No view may fetch from anywhere but its own files and a socket, and none may use another's frame.
         assert!(!csp.contains("/api/reader/"));
         assert!(
             !csp.contains("allow-same-origin")
@@ -246,7 +246,7 @@ mod tests {
         let csp = csp(&policy(true));
         assert!(csp.contains("img-src") && csp.contains("https://server.example:8443/api/reader/"));
         assert!(csp.contains(
-            "connect-src wss://server.example:8443/api/v2/modules/madeup/ https://server.example:8443/api/reader/;"
+            "connect-src witty-view://app/madeup/shelf/ wss://server.example:8443/api/v2/modules/madeup/ https://server.example:8443/api/reader/;"
         ));
     }
 
