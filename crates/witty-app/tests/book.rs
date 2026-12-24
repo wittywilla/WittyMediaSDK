@@ -19,7 +19,7 @@ async fn child() {
         return;
     }
     async fn info() -> Json<serde_json::Value> {
-        Json(serde_json::json!({"spine": ["a.xhtml"], "toc": [], "words": [3]}))
+        Json(serde_json::json!({"spine": ["a.xhtml", "cover.xhtml", "end.xhtml"], "toc": [], "words": [3, 0, 1]}))
     }
     async fn chapter(At(item): At<String>, Query(q): Query<BTreeMap<String, String>>) -> Response {
         let _ = item;
@@ -33,6 +33,8 @@ async fn child() {
                   <img alt=Map src='wkres:art/a%20map.gif'><img src='wkres:a.xhtml'>"
                     .to_vec(),
             ),
+            Some("cover.xhtml") => of("text/html; charset=utf-8", b"<img alt=Cover src='wkres:art/a%20map.gif'>".to_vec()),
+            Some("end.xhtml") => of("text/html; charset=utf-8", b"<p>End.</p>".to_vec()),
             Some("art/a map.gif") => of("image/gif", b"GIF89a\x3c\0\x1e\0\0\0\0".to_vec()),
             Some("fonts/own letters.ttf") => of("font/ttf", witty_screens_assets::MONO.to_vec()),
             _ => axum::http::StatusCode::NOT_FOUND.into_response(),
@@ -79,6 +81,18 @@ fn app(dir: &Path, data: &Path) -> App {
     App::start(setup.unwrap()).unwrap()
 }
 
+/// An app reads a book on whichever thread is free. Checked where it is compiled: it never runs.
+#[allow(dead_code, reason = "it only has to compile")]
+fn a_book_is_read_on_any_thread(place: &witty_app::Place, book: &witty_app::Book) {
+    fn any(_: impl Future + Send) {}
+    any(place.book());
+    any(book.go(0.5));
+    any(book.turn(witty_app::Turn::Next));
+    any(book.follow("a.xhtml"));
+    any(book.search("words"));
+    any(book.toggle_bookmark());
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_book_that_brings_fonts_can_be_read_in_them() {
     let t = tempfile::tempdir().unwrap();
@@ -116,5 +130,9 @@ async fn a_book_that_brings_fonts_can_be_read_in_them() {
     let get = async |url: &str| a.get(url, &Default::default()).await.map(|r| r.headers()["content-type"].clone());
     assert_eq!(get(&pictures[0].0).await.unwrap(), "image/gif");
     assert!(get(&pictures[1].0).await.is_err(), "a chapter is no picture");
+
+    // The middle of a chapter that is one picture is still in that chapter.
+    book.go(1.7).await.unwrap();
+    assert_eq!(book.place(), (1.0, 3));
     a.stop().await;
 }

@@ -273,7 +273,9 @@ impl Book {
     /// how many there are.
     pub fn place(&self) -> (f64, usize) {
         let r = locked(&self.0.now);
-        let into = if r.chapter.letters == 0 { 0.0 } else { r.letters.min(r.chapter.letters) as f64 / r.chapter.letters as f64 };
+        // Its end is the next one's beginning, so only the last one is ever read whole.
+        let most = if r.at + 1 < self.len() { r.chapter.letters.saturating_sub(1) } else { r.chapter.letters };
+        let into = if r.chapter.letters == 0 { 0.0 } else { r.letters.min(most) as f64 / r.chapter.letters as f64 };
         (r.at as f64 + into, self.len())
     }
 
@@ -335,11 +337,11 @@ impl Book {
         let o = &*self.0;
         let mut fonts = o.fonts.lock().await;
         // A file of the book is asked for as a chapter is.
-        let fetch = async |path: &str| {
-            let a = Asset::Chapter(path.to_owned());
+        let fetch = |path: String| async move {
+            let a = Asset::Chapter(path.clone());
             let address = o.core.host.reader_url_lasting("", &o.core.me, &o.item, &a, FILE_LASTS);
             let ticket = crate::visit::split(&address).1.remove("ticket").unwrap_or_default();
-            o.core.host.reader_chapter(&o.item, path, &ticket).await.ok().map(|(_, bytes)| bytes)
+            o.core.host.reader_chapter(&o.item, &path, &ticket).await.ok().map(|(_, bytes)| bytes)
         };
         fonts.take(&chapter.fonts, fetch).await;
         fonts.names()

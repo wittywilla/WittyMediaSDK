@@ -36,7 +36,7 @@ pub(crate) type Names = Arc<HashMap<String, u32>>;
 
 impl Fonts {
     /// Takes in the fonts a chapter's styles bring. `fetch` gives a file of the book by its path.
-    pub async fn take(&mut self, wanted: &[Font], fetch: impl AsyncFn(&str) -> Option<Vec<u8>>) {
+    pub async fn take<F: Future<Output = Option<Vec<u8>>> + Send>(&mut self, wanted: &[Font], fetch: impl Fn(String) -> F) {
         let mut changed = Vec::new();
         for font in wanted {
             for path in &font.paths {
@@ -44,7 +44,7 @@ impl Fonts {
                     if self.files.len() >= FILES {
                         continue;
                     }
-                    let got = fetch(path).await.and_then(|bytes| font_file(&bytes));
+                    let got = fetch(path.clone()).await.and_then(|bytes| font_file(&bytes));
                     let got = got.filter(|data| self.bytes + data.len() <= ALL);
                     self.bytes += got.as_ref().map_or(0, Vec::len);
                     self.files.insert(path.clone(), got.map(Arc::new));
@@ -87,14 +87,15 @@ mod tests {
     #[tokio::test]
     async fn a_book_gets_so_many_fonts_and_so_much_and_a_broken_one_is_none() {
         let asked = RefCell::new(Vec::new());
-        let fetch = async |path: &str| {
-            asked.borrow_mut().push(path.to_owned());
-            match path {
+        let fetch = |path: String| {
+            let file = match path.as_str() {
                 "gone" => None,
                 "broken" => Some(b"\0\x01\0\0 and no more".to_vec()),
                 "large" => Some(vec![0; (4 << 20) + 1]),
                 _ => Some(witty_screens_assets::MONO.to_vec()),
-            }
+            };
+            asked.borrow_mut().push(path);
+            async move { file }
         };
         let mut fonts = Fonts::default();
         fonts.take(&[font("a", &["gone", "broken", "one"]), font("b", &["large"]), font("c", &["one"])], fetch).await;
