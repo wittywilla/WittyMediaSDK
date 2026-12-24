@@ -1,5 +1,5 @@
-//! A made-up page of games as an app draws it: covers in the forms they came on, and the piece that goes on
-//! with the last one. With `WITTY_SNAPSHOTS` naming a folder it writes the pictures too.
+//! A made-up page of games as an app draws it: covers in the forms they came on, the piece that goes on with the last
+//! one, and a cover flow. With `WITTY_SNAPSHOTS` naming a folder it writes the pictures too.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -214,6 +214,13 @@ impl Shown {
         (self.scene.far, self.scene.lift) = (self.lift > 1.0, self.lift);
     }
 
+    /// Goes to a node as the app does.
+    fn go(&mut self, id: NodeId) {
+        self.page.reveal(&mut self.scene, id);
+        self.page.focused(&self.scene, id);
+        self.draw();
+    }
+
     fn save(&mut self, name: &str, scale: f32, focused: Option<NodeId>) {
         let Some(folder) = std::env::var_os("WITTY_SNAPSHOTS").map(std::path::PathBuf::from) else { return };
         let marks = Marks { focused, ..Marks::default() };
@@ -288,6 +295,37 @@ fn a_page_opens_with_the_game_to_go_on_with() {
         let sections = json!([goes_on("continueWatching"), shelf("m", "Your games", json!({}))]);
         let mut large = Shown::new(form, size, "glow", sections, |s| (s.text_scale, s.right_to_left) = (2.0, true));
         large.save(&format!("home-large-rtl-{screen}"), scale, None);
+    }
+}
+
+#[test]
+fn a_cover_flow_goes_along_with_focus() {
+    for (screen, form, size, scale) in SCREENS {
+        for theme in ["glow", "paper"] {
+            let sections =
+                json!([shelf("flow", "All games", json!({"layout": "flow"})), shelf("m", "More", json!({}))]);
+            let mut shown = Shown::new(form, size, theme, sections, |_| ());
+            shown.save(&format!("flow-first-{screen}-{theme}"), scale, None);
+            for title in ["Paper Boats", "Tin Rockets", "Night Ferry", "The Long Way"] {
+                let id = shown.card(title);
+                shown.go(id);
+                let node = shown.scene.nodes.iter().find(|n| n.id == id).unwrap();
+                let at = shown.scene.on_screen(node).0;
+                assert!((at.x + at.w / 2.0 - size.0 / 2.0).abs() < 1.0, "{screen}: {title} is in the middle: {at:?}");
+            }
+            let id = shown.card("The Long Way");
+            shown.save(&format!("flow-{screen}-{theme}"), scale, Some(id));
+            let row = shown.scene.scrollers.iter_mut().find(|r| r.id == NodeId::of("flow")).unwrap();
+            row.offset += 0.3 * (row.offset / 4.0);
+            shown.save(&format!("flow-between-{screen}-{theme}"), scale, None);
+            assert!(shown.page.settle(&mut shown.scene), "{screen}: it rests at a cover");
+        }
+        let sections = json!([shelf("flow", "All games", json!({"layout": "flow"}))]);
+        let mut large = Shown::new(form, size, "glow", sections, |s| (s.text_scale, s.right_to_left) = (2.0, true));
+        for title in ["Paper Boats", "Tin Rockets"] {
+            large.go(large.card(title));
+        }
+        large.save(&format!("flow-large-rtl-{screen}"), scale, None);
     }
 }
 

@@ -107,6 +107,7 @@
     "A row for the evening",
     "A row shown only between 18:00 and 23:00. Change the times and the source.",
     "A row that doesn't fit continues on the next line.",
+    "A row, or a cover flow: the card with focus large in the middle with its name and facts under it, the others turned aside and overlapping. It moves with keys, wheel, drag and a controller; with reduced motion it jumps.",
     "A saved view",
     "A schedule: one row per channel (or room, or anything that has a timeline), each holding what is on when, placed by its start and end, under a header of times and a line at now. A guide. With a preview, the highlighted channel plays live above it in the app's own shared player, muted, once the highlight settles; one stream at a time, and a device that can't play it keeps the picture.",
     "A screen the app draws itself. moduleSettings opens the settings of the module in item, or of the module the page belongs to.",

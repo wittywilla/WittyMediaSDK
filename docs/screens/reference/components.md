@@ -82,6 +82,7 @@ Needs a data source.
 | `title` | text | The heading above the items. Placeholders such as {library} and {each} are filled in. |
 | `subtitle` | text | A smaller line under the title. |
 | `headingStyle` | `plain`, `band`, `underline` | How the title is drawn: plain, a coloured band across the row, or underlined. Left plain, the experience chooses. Default: `"plain"`. |
+| `layout` | `row`, `flow` | A row, or a cover flow: the card with focus large in the middle with its name and facts under it, the others turned aside and overlapping. It moves with keys, wheel, drag and a controller; with reduced motion it jumps. Default: `"row"`. |
 | `cardStyle` | `auto`, `poster`, `landscape`, `progress`, `episode`, `square`, `circle`, `album`, `person`, `book`, `game`, `case`, `cart`, `spine`, `photo`, `channel`, `tile`, `chip`, `plate`, `block`, `logo` | How each item is drawn. Auto uses the style that suits the source. Default: `"auto"`. |
 | `cardSize` | `s`, `m`, `l` | Small, medium or large cards. A profile may choose its own. Default: `"m"`. |
 | `showTitles` | bool | Off draws the pictures alone; the titles are still read out. Default: `true`. |

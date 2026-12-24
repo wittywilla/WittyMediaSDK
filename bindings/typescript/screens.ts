@@ -469,6 +469,8 @@ export interface ShelfProps {
   subtitle?: string;
   /** How the title is drawn: plain, a coloured band across the row, or underlined. Left plain, the experience chooses. */
   headingStyle?: 'plain' | 'band' | 'underline';
+  /** A row, or a cover flow: the card with focus large in the middle with its name and facts under it, the others turned aside and overlapping. It moves with keys, wheel, drag and a controller; with reduced motion it jumps. */
+  layout?: 'row' | 'flow';
   /** How each item is drawn. Auto uses the style that suits the source. */
   cardStyle?: 'auto' | 'poster' | 'landscape' | 'progress' | 'episode' | 'square' | 'circle' | 'album' | 'person' | 'book' | 'game' | 'case' | 'cart' | 'spine' | 'photo' | 'channel' | 'tile' | 'chip' | 'plate' | 'block' | 'logo';
   /** Small, medium or large cards. A profile may choose its own. */

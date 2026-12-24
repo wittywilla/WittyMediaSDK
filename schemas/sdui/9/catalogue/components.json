@@ -299,6 +299,23 @@
         ]
       },
       {
+        "name": "layout",
+        "type": "enum",
+        "label": "Layout",
+        "help": "A row, or a cover flow: the card with focus large in the middle with its name and facts under it, the others turned aside and overlapping. It moves with keys, wheel, drag and a controller; with reduced motion it jumps.",
+        "default": "row",
+        "options": [
+          {
+            "value": "row",
+            "label": "Row"
+          },
+          {
+            "value": "flow",
+            "label": "Cover flow"
+          }
+        ]
+      },
+      {
         "name": "cardStyle",
         "type": "enum",
         "label": "Card style",

@@ -149,6 +149,8 @@ A page can open with the game to go on with: a Hero with `"style": "continue"`. 
 }
 ```
 
+`"layout": "flow"` makes a Shelf a cover flow: the card with focus is in the middle, large, with its name and facts under it, and the others are turned aside. The scene's `turns` say which pieces are turned together, and `Pose` where each point of them is seen. They follow the row's offset, so moving the row needs a new scene only when another card comes to the front.
+
 ### What moves, and what is lit
 
 - **Time.** Set `view.elapsed` to how many seconds ago the page came. A Countdown and a guide's line at now

@@ -1588,6 +1588,9 @@ impl<'a> Renderer<'a> {
             if !p.flag("showTitles", true) {
                 n.props.insert("showTitles".into(), false.into());
             }
+            if shelf && p.text("layout") == "flow" {
+                n.props.insert("layout".into(), "flow".into());
+            }
             for k in ["numbered", "focusGrow", "detail"] {
                 if p.flag(k, false) && (shelf || k == "numbered") {
                     n.props.insert(k.into(), true.into());

@@ -1223,6 +1223,7 @@ impl<'d> Pen<'_, 'd> {
             _ if n.component == "Grid" => self.grid(n, &n.children, style, width, titles, at),
             _ if n.component == "Carousel" && style != "chip" => self.carousel(n, style, width, titles, at),
             _ if style == "chip" => self.chips(n, at),
+            _ if p.text("layout") == "flow" => self.flow(n, style, width, titles, at),
             _ => self.shelf(n, &n.children, style, width, titles, at),
         }
     }

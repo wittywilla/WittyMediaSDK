@@ -851,6 +851,12 @@
           "description": "How the title is drawn: plain, a coloured band across the row, or underlined. Left plain, the experience chooses.",
           "default": "plain"
         },
+        "layout": {
+          "type": "string",
+          "enum": ["row", "flow"],
+          "description": "A row, or a cover flow: the card with focus large in the middle with its name and facts under it, the others turned aside and overlapping. It moves with keys, wheel, drag and a controller; with reduced motion it jumps.",
+          "default": "row"
+        },
         "cardStyle": {
           "type": "string",
           "enum": [

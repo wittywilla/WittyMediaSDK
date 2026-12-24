@@ -491,6 +491,15 @@ impl<'d> Pen<'_, 'd> {
         Some(path(&grown(&all, by), 1.0, (around, around)))
     }
 
+    /// The shade that lies over a cover turned aside.
+    pub(super) fn shade(&mut self, p: &Props, r: Rect, corner: f32) {
+        let fill = Colour(0x0000_004c);
+        match self.around(p, r, 0.5, 1.0) {
+            Some(path) => self.shape(r.inset(-1.0), path, fill),
+            None => self.fill(r, fill, corner),
+        }
+    }
+
     /// The stop of a cover in its form, with the ring round the outline as a whole. `seen` is what of it can be
     /// pressed, `whole` where it is drawn.
     pub(super) fn formed_stop(&mut self, p: &Props, seen: Rect, whole: Rect, corner: f32, action: Option<Cow<'d, Action>>) {
