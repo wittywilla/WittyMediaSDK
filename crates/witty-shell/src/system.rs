@@ -137,6 +137,10 @@ mod platform {
                 let sig = jni_sig!(jni = jni, "(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;");
                 env.call_method(&intent, jni_str!(jni = jni, "putExtra"), sig, &[(&key).into(), (&value).into()])?;
             }
+            // A task of its own: opening this app from the home screen again doesn't close the other one.
+            const FLAG_ACTIVITY_NEW_TASK: i32 = 0x1000_0000;
+            let sig = jni_sig!(jni = jni, "(I)Landroid/content/Intent;");
+            env.call_method(&intent, jni_str!(jni = jni, "addFlags"), sig, &[FLAG_ACTIVITY_NEW_TASK.into()])?;
             let sig = jni_sig!(jni = jni, "(Landroid/content/Intent;)V");
             env.call_method(activity, jni_str!(jni = jni, "startActivity"), sig, &[(&intent).into()]).map(drop)
         })
@@ -323,13 +327,17 @@ mod platform {
     }
 }
 
-/// Opens a web address in the system's browser. Only a web address: what a person was shown as a source, never something
-/// that starts a program.
+/// Opens a web address in the system's browser, a mail address in its mail app, or the key of a two-step sign-in
+/// (`otpauth:`) in an authenticator app. Nothing else: never something that starts a program.
 pub fn open_link(url: &str) -> Result<(), String> {
-    if !["https://", "http://", "mailto:"].iter().any(|scheme| url.starts_with(scheme)) {
-        return Err("Only a web or a mail address is opened.".into());
+    if !opens(url) {
+        return Err("Only a web address, a mail address or an authenticator's key is opened.".into());
     }
     platform::open_link(url)
+}
+
+fn opens(url: &str) -> bool {
+    ["https://", "http://", "mailto:", "otpauth://"].iter().any(|scheme| url.starts_with(scheme))
 }
 
 /// What is on the clipboard, on a computer. A phone's keyboard pastes by itself.
@@ -364,4 +372,17 @@ pub fn show_folder(folder: &Path) -> Result<(), String> {
 #[cfg(target_os = "ios")]
 pub fn share_file(file: &Path) -> Result<(), String> {
     platform::share_file(file)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn only_addresses_are_opened() {
+        for good in ["https://example.org", "http://nas:8080/x", "mailto:me@example.org", "otpauth://totp/A?secret=B"] {
+            assert!(super::opens(good), "{good}");
+        }
+        for bad in ["", "file:///etc/passwd", "intent:#Intent;end", "javascript:1", "/usr/bin/true", "otpauth:x"] {
+            assert!(!super::opens(bad), "{bad}");
+        }
+    }
 }

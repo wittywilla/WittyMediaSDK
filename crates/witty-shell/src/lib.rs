@@ -51,6 +51,8 @@ mod scenes;
 mod single;
 pub mod speech;
 pub mod system;
+#[cfg(any(target_os = "android", test))]
+mod typing;
 mod window;
 
 use std::path::PathBuf;
