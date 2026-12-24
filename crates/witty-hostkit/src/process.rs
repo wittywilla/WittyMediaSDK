@@ -1084,9 +1084,43 @@ async fn lines(r: Output, log: Told<String>) {
 /// All of the host's environment a process is given: enough to run, and none of the host's own
 /// settings or secrets.
 fn basics() -> impl Iterator<Item = (&'static str, std::ffi::OsString)> {
-    ["PATH", "HOME", "TMPDIR", "TEMP", "TMP", "TZ", "LANG", "SystemRoot", "USERPROFILE", "LOCALAPPDATA", "COMSPEC", "PATHEXT"]
-        .into_iter()
-        .filter_map(|k| std::env::var_os(k).map(|v| (k, v)))
+    BASICS.into_iter().filter_map(|k| std::env::var_os(k).map(|v| (k, v)))
+}
+
+const BASICS: [&str; 12] =
+    ["PATH", "HOME", "TMPDIR", "TEMP", "TMP", "TZ", "LANG", "SystemRoot", "USERPROFILE", "LOCALAPPDATA", "COMSPEC", "PATHEXT"];
+
+/// Whether an app may add this variable to a process's environment ([`Config::env`]). Those the host
+/// sets itself, and those that say where programs, libraries and the way out to the network are, stay
+/// the host's: `WITTY_*`, `LD_*`, `DYLD_*`, `*_PROXY`, and `PATH`, `HOME`, `TMPDIR` and the like. Capitals
+/// make no difference, as on Windows.
+///
+/// # Errors
+/// Why not, in words that begin with the name.
+pub fn may_add(name: &str, value: &str) -> Result<(), String> {
+    if name.is_empty() || name.contains(['=', '\0']) || value.contains('\0') {
+        return Err(format!("{name:?} can't be a variable: its name is empty or has a = in it, or it holds a NUL"));
+    }
+    let n = name.to_ascii_uppercase();
+    let hosts = ["WITTY_", "LD_", "DYLD_"].iter().any(|p| n.starts_with(p))
+        || n.ends_with("_PROXY")
+        || BASICS.iter().any(|b| b.eq_ignore_ascii_case(&n));
+    if hosts { Err(format!("{name} is the host's own to set")) } else { Ok(()) }
+}
+
+#[cfg(test)]
+#[test]
+fn an_app_adds_its_own_variables_and_none_of_the_hosts() {
+    assert_eq!(may_add("SAMPLE_COLOUR", "red"), Ok(()));
+    assert_eq!(may_add("PATHS", ""), Ok(()));
+    let hosts =
+        ["WITTY_DATA", "PATH", "Path", "HOME", "TMPDIR", "systemroot", "LD_PRELOAD", "DYLD_INSERT_LIBRARIES", "https_proxy", "NO_PROXY"];
+    for name in hosts {
+        assert!(may_add(name, "x").unwrap_err().starts_with(name), "{name}");
+    }
+    for (name, value) in [("", "x"), ("A=B", "x"), ("A\0", "x"), ("A", "x\0")] {
+        assert!(may_add(name, value).is_err(), "{name:?} {value:?}");
+    }
 }
 
 #[cfg(unix)]

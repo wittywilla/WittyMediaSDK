@@ -7,10 +7,11 @@
 //! become an `ArrayBuffer` on the way in. A message to the app starts with a nonce only this page knows, so nothing in
 //! the frame (which is in another origin, and can't reach this page) can speak for it.
 
-/// The page, for a view whose files start at `start`. `nonce` lets the page's one script and one style run, and starts
+/// The page, for a view whose files start at `start`, which may have the controllers when `gamepad` says so. `nonce` lets the page's one script and one style run, and starts
 /// every message the page sends to the app.
-pub fn shell(start: &str, nonce: &str) -> String {
-    SHELL.replace("{START}", &escape(start)).replace("{NONCE}", nonce)
+pub fn shell(start: &str, gamepad: bool, nonce: &str) -> String {
+    let allow = if gamepad { "fullscreen; gamepad" } else { "fullscreen" };
+    SHELL.replace("{ALLOW}", allow).replace("{START}", &escape(start)).replace("{NONCE}", nonce)
 }
 
 fn escape(text: &str) -> String {
@@ -82,7 +83,7 @@ const SHELL: &str = r#"<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style nonce="{NONCE}">html,body{margin:0;height:100%;background:transparent;overflow:hidden}iframe{border:0;display:block;width:100%;height:100%}</style>
 </head><body>
-<iframe id="view" title="" sandbox="allow-scripts" allow="fullscreen" referrerpolicy="no-referrer" src="{START}"></iframe>
+<iframe id="view" title="" sandbox="allow-scripts" allow="{ALLOW}" referrerpolicy="no-referrer" src="{START}"></iframe>
 <script nonce="{NONCE}">
 (() => {
   const nonce = "{NONCE}";
@@ -169,17 +170,19 @@ mod tests {
 
     #[test]
     fn the_page_has_one_sandboxed_frame_and_one_script_that_only_it_can_run() {
-        let page = shell("witty-view://app/madeup/shelf/index.html", "n0nce");
+        let page = shell("witty-view://app/madeup/shelf/index.html", false, "n0nce");
         assert_eq!(page.matches("<iframe").count(), 1);
         assert!(page.contains(r#"sandbox="allow-scripts""#) && !page.contains("allow-same-origin"));
         assert!(page.contains(r#"src="witty-view://app/madeup/shelf/index.html""#));
         assert_eq!(page.matches("nonce=\"n0nce\"").count(), 2);
         assert!(!page.contains("{NONCE}") && !page.contains("{START}"));
+        assert!(page.contains(r#"allow="fullscreen""#), "no controllers for a view that didn't ask for them");
+        assert!(shell("a", true, "n").contains(r#"allow="fullscreen; gamepad""#));
     }
 
     #[test]
     fn an_address_cant_break_out_of_the_attribute() {
-        let page = shell("x\"><script>alert(1)</script>", "n");
+        let page = shell("x\"><script>alert(1)</script>", false, "n");
         assert!(!page.contains("<script>alert"));
         assert!(page.contains("&quot;&gt;&lt;script&gt;"));
     }

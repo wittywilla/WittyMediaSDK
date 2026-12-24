@@ -16,18 +16,20 @@ use crate::{
     token::{Claims, Signer},
 };
 use axum::{
+    body::Bytes,
     extract::ws::{CloseFrame, Message as Frame, WebSocket, WebSocketUpgrade},
     http::{HeaderValue, Request},
 };
-use futures_util::{SinkExt, StreamExt};
+use futures_util::{Sink, SinkExt, Stream, StreamExt};
 use std::{
     collections::BTreeMap,
     sync::{
-        Arc,
+        Arc, OnceLock,
         atomic::{AtomicUsize, Ordering},
     },
     time::{Duration, Instant},
 };
+use tokio::sync::mpsc;
 use tokio_tungstenite::{WebSocketStream, tungstenite as ws};
 use witty_api::wire::headers;
 use witty_api::{Problem, module::Person};
@@ -100,6 +102,16 @@ pub fn is_socket(op: &Op) -> bool {
     op.method == "GET" && op.ext.get("x-witty-socket").is_some_and(|v| *v == true)
 }
 
+/// Refuses a person the route is not for, and what can't be a call of it.
+fn allowed(op: &Op, person: &Person, w: &Wanted) -> Result<(), Problem> {
+    match routes::auth(op) {
+        Auth::Host => return Err(Problem::new(404, "WM3007", "There is no such operation", text(&w.operation))),
+        Auth::Admin if !person.admin => return Err(Problem::new(403, "WM2007", "This account may not do that", op.id.clone())),
+        _ => {}
+    }
+    Sockets::address(op, w).map(drop)
+}
+
 fn text(v: &str) -> String {
     v.to_owned()
 }
@@ -152,15 +164,23 @@ impl Sockets {
         Ok(if query.is_empty() { path } else { format!("{path}?{}", query.join("&")) })
     }
 
-    /// Makes the signed address part: a ticket for this person, view and route, good for
-    /// [`Limits::connect`]. It refuses a route that isn't a socket, and a person the route's
-    /// `x-witty-auth` keeps out.
-    pub fn ticket(&self, signer: &Signer, module: &str, routes: &Routes, person: &Person, w: &Wanted) -> Result<String, Problem> {
+    /// The route a socket is asked for: one that is a socket, which this person may open with what
+    /// was given for its path and query. It refuses a person the route's `x-witty-auth` keeps out.
+    pub fn may<'a>(routes: &'a Routes, person: &Person, w: &Wanted) -> Result<&'a Op, Problem> {
         let op = routes.named(&w.operation).ok_or_else(|| Problem::new(404, "WM3007", "There is no such operation", text(&w.operation)))?;
         if !is_socket(op) {
             return Err(Problem::mismatch(format!("{} isn't a socket: its route doesn't say x-witty-socket, or isn't GET", op.id)));
         }
-        self.mint("socket", self.limits.connect, signer, module, routes, person, w)
+        allowed(op, person, w)?;
+        Ok(op)
+    }
+
+    /// Makes the signed address part: a ticket for this person, view and route, good for
+    /// [`Limits::connect`]. It refuses a route that isn't a socket, and a person the route's
+    /// `x-witty-auth` keeps out.
+    pub fn ticket(&self, signer: &Signer, module: &str, routes: &Routes, person: &Person, w: &Wanted) -> Result<String, Problem> {
+        Self::may(routes, person, w)?;
+        Ok(Self::mint("socket", self.limits.connect, signer, module, person, w))
     }
 
     /// The same for the bridge's `media`: a signed address for a GET route of the module that
@@ -170,32 +190,15 @@ impl Sockets {
         if op.method != "GET" || is_socket(op) {
             return Err(Problem::mismatch(format!("{} can't be played: media needs a GET route that isn't a socket", op.id)));
         }
-        self.mint("media", MEDIA, signer, module, routes, person, w)
+        allowed(op, person, w)?;
+        Ok(Self::mint("media", MEDIA, signer, module, person, w))
     }
 
-    #[allow(clippy::too_many_arguments)]
-    fn mint(
-        &self,
-        kind: &str,
-        lasts: Duration,
-        signer: &Signer,
-        module: &str,
-        routes: &Routes,
-        person: &Person,
-        w: &Wanted,
-    ) -> Result<String, Problem> {
-        let op = routes.named(&w.operation).ok_or_else(|| Problem::new(404, "WM3007", "There is no such operation", text(&w.operation)))?;
-        if routes::auth(op) == Auth::Host {
-            return Err(Problem::new(404, "WM3007", "There is no such operation", text(&w.operation)));
-        }
-        if routes::auth(op) == Auth::Admin && !person.admin {
-            return Err(Problem::new(403, "WM2007", "This account may not do that", op.id.clone()));
-        }
-        Self::address(op, w)?; // refuses what can't be a call of it
+    fn mint(kind: &str, lasts: Duration, signer: &Signer, module: &str, person: &Person, w: &Wanted) -> String {
         let what = serde_json::json!({"view": w.view, "path": w.path, "query": w.query});
         let capabilities = vec![format!("{kind}:{}", w.operation), what.to_string()];
         let claims = Claims { module: module.into(), process: String::new(), person: Some(person.clone()), capabilities };
-        Ok(signer.mint(claims, lasts).0)
+        signer.mint(claims, lasts).0
     }
 
     /// Reads a ticket that came to open `operation`. `from` is the person the connection is known
@@ -257,7 +260,7 @@ impl Sockets {
     }
 }
 
-/// A connection to the module's route, made and not yet joined to the view's.
+/// A connection to the module's route, made and not yet joined to whoever asked for it.
 pub struct Opened {
     module: WebSocketStream<witty_api::socket::Stream>,
     _lease: Lease,
@@ -322,11 +325,11 @@ pub fn hold(ws: WebSocketUpgrade, limits: &Limits) -> WebSocketUpgrade {
     ws.max_message_size(limits.message * 2).max_frame_size(limits.message * 2)
 }
 
-/// How long the host waits for the view's answer to its Close.
+/// How long the host waits for the view to take its Close and to answer it.
 const CLOSING: Duration = Duration::from_secs(3);
 
-fn close(code: u16, why: &str) -> Frame {
-    Frame::Close(Some(CloseFrame { code, reason: why.to_owned().into() }))
+fn close(code: u16, why: &str) -> CloseFrame {
+    CloseFrame { code, reason: why.to_owned().into() }
 }
 
 fn to_module(f: Frame) -> Option<ws::Message> {
@@ -337,7 +340,7 @@ fn to_module(f: Frame) -> Option<ws::Message> {
     })
 }
 
-fn to_view(f: ws::Message) -> Option<Frame> {
+fn to_view_frame(f: ws::Message) -> Option<Frame> {
     Some(match f {
         ws::Message::Text(t) => Frame::Text(t.as_str().into()),
         ws::Message::Binary(b) => Frame::Binary(b),
@@ -357,73 +360,14 @@ impl Opened {
     /// both, and the view is told why in the closing frame: 1009 for a message over the limit
     /// (WM5008), 1001 for a connection that went quiet (WM5009), and 1011 when the module stopped
     /// or failed.
-    pub async fn relay(self, view: WebSocket) {
-        let limits = self.limits.clone();
-        let (mut to_view_side, mut from_view) = view.split();
-        let (mut to_module_side, mut from_module) = self.module.split();
-        let every = (limits.idle / 3).max(Duration::from_millis(5));
-        let mut tick = tokio::time::interval_at(tokio::time::Instant::now() + every, every);
-        let mut heard = Instant::now();
-        let mut over: Over = self.until.unwrap_or_else(|| Box::pin(std::future::pending()));
-        let last = loop {
-            tokio::select! {
-                () = &mut over => break Some(close(1008, "WM2012 turned off for this profile")),
-                f = from_view.next() => {
-                    heard = Instant::now();
-                    match f {
-                        Some(Ok(Frame::Close(_))) | None => break None,
-                        Some(Ok(Frame::Ping(_) | Frame::Pong(_))) => {}
-                        Some(Ok(f)) => {
-                            if len(&f) > limits.message {
-                                break Some(close(1009, "WM5008 a message is more than the limit"));
-                            }
-                            if let Some(m) = to_module(f) && to_module_side.send(m).await.is_err() {
-                                break Some(close(1011, "WM5002 the module stopped"));
-                            }
-                        }
-                        Some(Err(e)) => {
-                            let big = e.to_string().contains("too long");
-                            break Some(if big { close(1009, "WM5008 a message is more than the limit") } else { close(1002, "") });
-                        }
-                    }
-                }
-                f = from_module.next() => {
-                    heard = Instant::now();
-                    match f {
-                        Some(Ok(ws::Message::Close(_))) => break Some(close(1000, "")),
-                        Some(Ok(ws::Message::Ping(_) | ws::Message::Pong(_) | ws::Message::Frame(_))) => {}
-                        Some(Ok(m)) => {
-                            let Some(f) = to_view(m) else { continue };
-                            if len(&f) > limits.message {
-                                break Some(close(1009, "WM5008 a message is more than the limit"));
-                            }
-                            if to_view_side.send(f).await.is_err() {
-                                break None;
-                            }
-                        }
-                        // Gone, or broken: the module ended, as when it crashed or was stopped.
-                        Some(Err(e)) if e.to_string().contains("too long") => {
-                            break Some(close(1009, "WM5008 a message is more than the limit"));
-                        }
-                        Some(Err(_)) | None => break Some(close(1011, "WM5002 the module stopped")),
-                    }
-                }
-                _ = tick.tick() => {
-                    if heard.elapsed() >= limits.idle {
-                        break Some(close(1001, "WM5009 nothing was heard"));
-                    }
-                    if to_view_side.send(Frame::Ping(Default::default())).await.is_err() {
-                        break None;
-                    }
-                }
-            }
-        };
-        if let Some(f) = last {
-            let _ = to_view_side.send(f).await;
+    pub async fn relay(mut self, view: WebSocket) {
+        let (mut to_view, mut from_view) = view.split();
+        if let Some(f) = self.pass(&mut to_view, &mut from_view, true).await {
             // The closing handshake: wait a little for the view's own Close before the connection
             // goes. Dropped at once, a connection with frames still unread is reset on Windows,
             // and the view may never see why it was closed.
             let _ = tokio::time::timeout(CLOSING, async {
+                let _ = to_view.send(Frame::Close(Some(f))).await;
                 while let Some(Ok(f)) = from_view.next().await {
                     if matches!(f, Frame::Close(_)) {
                         break;
@@ -432,8 +376,119 @@ impl Opened {
             })
             .await;
         }
-        let _ = to_view_side.close().await;
-        let _ = to_module_side.send(ws::Message::Close(None)).await;
+        let _ = tokio::time::timeout(CLOSING, to_view.close()).await;
+        self.end().await;
+    }
+
+    /// The socket for this program itself, with no connection between: what an app that shows the
+    /// module without a browser holds. It is held to all that [`relay`](Self::relay) holds a view
+    /// to, but for the pings. Call it in a tokio runtime.
+    pub fn here(mut self) -> Socket {
+        let (to, sent) = mpsc::channel(WAITING);
+        let (heard, from) = mpsc::channel(WAITING);
+        let why = Arc::new(OnceLock::new());
+        let said = why.clone();
+        tokio::spawn(async move {
+            let mut from_view = std::pin::pin!(futures_util::stream::unfold(sent, |mut sent: mpsc::Receiver<Message>| async {
+                sent.recv().await.map(|m| (Ok::<_, std::convert::Infallible>(m.into()), sent))
+            }));
+            let mut to_view = std::pin::pin!(futures_util::sink::unfold(heard, |heard: mpsc::Sender<Message>, f| async {
+                if let Some(m) = Message::of(f) {
+                    heard.send(m).await?;
+                }
+                Ok::<_, mpsc::error::SendError<Message>>(heard)
+            }));
+            // Said before both ends go, so whoever finds the socket closed finds why.
+            if let Some(f) = self.pass(&mut to_view, &mut from_view, false).await {
+                let _ = said.set(SocketClosed { code: f.code, reason: f.reason.to_string() });
+            }
+            self.end().await;
+        });
+        Socket { to: SocketSender { to: to.clone(), why: why.clone() }, from: SocketReceiver { from, why, _open: to } }
+    }
+
+    /// Passes frames both ways until something ends it, and gives the closing frame the view is
+    /// due: none when the view is gone. `pings` is for a view behind a connection, which may be
+    /// lost without a word.
+    async fn pass<E: std::fmt::Display>(
+        &mut self,
+        to_view: &mut (impl Sink<Frame> + Unpin),
+        from_view: &mut (impl Stream<Item = Result<Frame, E>> + Unpin),
+        pings: bool,
+    ) -> Option<CloseFrame> {
+        let mut over: Over = self.until.take().unwrap_or_else(|| Box::pin(std::future::pending()));
+        // Around all of it, so a side that is slow to read doesn't hold up the end.
+        tokio::select! {
+            biased;
+            () = &mut over => Some(close(1008, "WM2012 turned off for this profile")),
+            last = self.frames(to_view, from_view, pings) => last,
+        }
+    }
+
+    async fn frames<E: std::fmt::Display>(
+        &mut self,
+        to_view: &mut (impl Sink<Frame> + Unpin),
+        from_view: &mut (impl Stream<Item = Result<Frame, E>> + Unpin),
+        pings: bool,
+    ) -> Option<CloseFrame> {
+        let limits = &self.limits;
+        let every = (limits.idle / 3).max(Duration::from_millis(5));
+        let mut tick = tokio::time::interval_at(tokio::time::Instant::now() + every, every);
+        let mut heard = Instant::now();
+        let big = || Some(close(1009, "WM5008 a message is more than the limit"));
+        let stopped = || Some(close(1011, "WM5002 the module stopped"));
+        loop {
+            tokio::select! {
+                f = from_view.next() => {
+                    heard = Instant::now();
+                    match f {
+                        Some(Ok(Frame::Close(_))) | None => return None,
+                        Some(Ok(Frame::Ping(_) | Frame::Pong(_))) => {}
+                        Some(Ok(f)) => {
+                            if len(&f) > limits.message {
+                                return big();
+                            }
+                            if let Some(m) = to_module(f) && self.module.send(m).await.is_err() {
+                                return stopped();
+                            }
+                        }
+                        Some(Err(e)) => return if e.to_string().contains("too long") { big() } else { Some(close(1002, "")) },
+                    }
+                }
+                f = self.module.next() => {
+                    heard = Instant::now();
+                    match f {
+                        Some(Ok(ws::Message::Close(_))) => return Some(close(1000, "")),
+                        Some(Ok(ws::Message::Ping(_) | ws::Message::Pong(_) | ws::Message::Frame(_))) => {}
+                        Some(Ok(m)) => {
+                            let Some(f) = to_view_frame(m) else { continue };
+                            if len(&f) > limits.message {
+                                return big();
+                            }
+                            if to_view.send(f).await.is_err() {
+                                return None;
+                            }
+                        }
+                        // Gone, or broken: the module ended, as when it crashed or was stopped.
+                        Some(Err(e)) if e.to_string().contains("too long") => return big(),
+                        Some(Err(_)) | None => return stopped(),
+                    }
+                }
+                _ = tick.tick(), if pings => {
+                    if heard.elapsed() >= limits.idle {
+                        return Some(close(1001, "WM5009 nothing was heard"));
+                    }
+                    if to_view.send(Frame::Ping(Default::default())).await.is_err() {
+                        return None;
+                    }
+                }
+            }
+        }
+    }
+
+    /// Tells the module the socket is closed.
+    async fn end(mut self) {
+        let _ = tokio::time::timeout(CLOSING, self.module.send(ws::Message::Close(None))).await;
     }
 }
 
@@ -442,5 +497,144 @@ fn len(f: &Frame) -> usize {
         Frame::Text(t) => t.as_str().len(),
         Frame::Binary(b) => b.len(),
         _ => 0,
+    }
+}
+
+/// How many messages wait on each side of a [`Socket`] before the other side waits too.
+const WAITING: usize = 16;
+
+/// One message of a [`Socket`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Message {
+    /// Text.
+    Text(String),
+    /// Bytes.
+    Binary(Bytes),
+}
+
+impl Message {
+    fn of(f: Frame) -> Option<Self> {
+        match f {
+            Frame::Text(t) => Some(Self::Text(t.as_str().to_owned())),
+            Frame::Binary(b) => Some(Self::Binary(b)),
+            _ => None,
+        }
+    }
+}
+
+impl From<Message> for Frame {
+    fn from(m: Message) -> Self {
+        match m {
+            Message::Text(t) => Self::Text(t.into()),
+            Message::Binary(b) => Self::Binary(b),
+        }
+    }
+}
+
+impl From<&str> for Message {
+    fn from(t: &str) -> Self {
+        Self::Text(t.to_owned())
+    }
+}
+
+impl From<String> for Message {
+    fn from(t: String) -> Self {
+        Self::Text(t)
+    }
+}
+
+impl From<Bytes> for Message {
+    fn from(b: Bytes) -> Self {
+        Self::Binary(b)
+    }
+}
+
+impl From<Vec<u8>> for Message {
+    fn from(b: Vec<u8>) -> Self {
+        Self::Binary(b.into())
+    }
+}
+
+/// Why a [`Socket`] closed: the closing words a view would get.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SocketClosed {
+    /// 1000 when the module was done, 1008 when it was turned off, 1009 for a message over the
+    /// limit, and 1011 when the module stopped.
+    pub code: u16,
+    /// The WM code and a few words, empty when nothing was wrong.
+    pub reason: String,
+}
+
+/// An open socket to a route of the module, held by this program ([`Opened::here`]). It closes when
+/// it is dropped. A message over the limit, from either side, closes it.
+///
+/// A few messages wait for whoever is slow to read. A module that answers has to be read while it is
+/// sent to: [`split`](Self::split) it for that.
+#[derive(Debug)]
+pub struct Socket {
+    to: SocketSender,
+    from: SocketReceiver,
+}
+
+impl Socket {
+    /// Sends a message. It waits while the module is slow to read, and fails when the socket is
+    /// closed.
+    pub async fn send(&self, m: impl Into<Message>) -> Result<(), Problem> {
+        self.to.send(m).await
+    }
+
+    /// The next message, or `None` when the socket has closed: [`closed`](Self::closed) says why.
+    pub async fn next(&mut self) -> Option<Message> {
+        self.from.next().await
+    }
+
+    /// Why the socket closed, once it has.
+    pub fn closed(&self) -> Option<&SocketClosed> {
+        self.from.closed()
+    }
+
+    /// The two ends, for two tasks. The socket closes when both are dropped, or at the next message
+    /// after the receiving one is.
+    pub fn split(self) -> (SocketSender, SocketReceiver) {
+        (self.to, self.from)
+    }
+}
+
+/// The sending end of a [`Socket`]. Clones send into the same one.
+#[derive(Debug, Clone)]
+pub struct SocketSender {
+    to: mpsc::Sender<Message>,
+    why: Arc<OnceLock<SocketClosed>>,
+}
+
+impl SocketSender {
+    /// Sends a message. It waits while the module is slow to read, and fails when the socket is
+    /// closed.
+    pub async fn send(&self, m: impl Into<Message>) -> Result<(), Problem> {
+        self.to.send(m.into()).await.map_err(|_| {
+            let why = self.why.get().map(|c| c.reason.as_str()).filter(|r| !r.is_empty());
+            Problem::new(499, "WM3005", "The socket is closed", why.unwrap_or("the module closed it"))
+        })
+    }
+}
+
+/// The receiving end of a [`Socket`].
+#[derive(Debug)]
+pub struct SocketReceiver {
+    from: mpsc::Receiver<Message>,
+    why: Arc<OnceLock<SocketClosed>>,
+    /// Keeps the socket open for one that only listens.
+    _open: mpsc::Sender<Message>,
+}
+
+impl SocketReceiver {
+    /// The next message, or `None` when the socket has closed: [`closed`](Self::closed) says why.
+    pub async fn next(&mut self) -> Option<Message> {
+        self.from.recv().await
+    }
+
+    /// Why the socket closed, once it has.
+    pub fn closed(&self) -> Option<&SocketClosed> {
+        self.why.get()
     }
 }
