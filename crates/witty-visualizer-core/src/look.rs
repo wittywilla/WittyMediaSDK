@@ -774,8 +774,8 @@ impl Builder<'_, '_> {
     }
 
     fn no_guard(&mut self) -> SheetBox {
-        let words = "Every effect goes through a guard that holds back fast flashes, and the guard doesn't work on this device. So nothing is \
-                     shown. The music isn't affected.";
+        let words = "The graphics card draws the effects, through a guard that holds back fast flashes. This device or browser can't do \
+                     that, so no effect is shown. The music isn't affected.";
         self.card("noGuard", "The visualizer can't be shown here", words.into(), vec![("off", "Close", true, Command::Off)])
     }
 
@@ -941,6 +941,16 @@ impl Builder<'_, '_> {
             .does(Command::AddEffect);
         self.push(n);
         y += 3.25 * u;
+        // Said where an effect is added, before someone wonders where their red went.
+        let note = Words::new("Pure red is shown as raspberry red, because flashing red can trigger seizures.");
+        let lines = self.lines(&note, 0.875 * u, w - 2.5 * u, 4);
+        let r = Rect::new(1.25 * u, y, w - 2.5 * u, lines as f32 * 0.875 * u * 1.35);
+        self.push(node("aboutRed", Area::Body, r, Role::Text, note.clone()).text(r, note, 0.875 * u, Tone::TextSoft).styled(
+            false,
+            Align::Start,
+            lines,
+        ));
+        y += r.h + 0.5 * u;
         if let Some(why) = self.stage.refused() {
             let why = why.clone();
             let lines = self.lines(&why, 0.9375 * u, w - 2.5 * u, 6);

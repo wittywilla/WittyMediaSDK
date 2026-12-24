@@ -264,6 +264,16 @@ fn a_press_finds_what_is_drawn_on_top() {
 const OWN: &str = "/*wittyvisualizer\n{\"format\": 1, \"id\": \"mine\", \"name\": \"Mine\", \"motion\": \"gentle\", \"cost\": 1}\n*/\nvec3 effect(vec2 uv) { return vec3(uv, bass()); }\n";
 
 #[test]
+fn what_happens_to_a_pure_red_is_said_where_an_effect_is_added() {
+    let mut s = drawing(Place::Full);
+    s.act(&Command::Effects, 0.0);
+    let v = view(&s);
+    let (add, red) = (v.node("addEffect").unwrap(), v.node("aboutRed").unwrap());
+    assert!(red.label.text().contains("raspberry red"), "{}", red.label.text());
+    assert!(red.rect.y >= add.rect.y + add.rect.h, "it stands under the button");
+}
+
+#[test]
 fn an_own_effect_joins_is_kept_apart_and_takes_two_presses_to_remove() {
     let mut s = drawing(Place::Full);
     let meta = parse_effect(OWN, false).unwrap().meta();

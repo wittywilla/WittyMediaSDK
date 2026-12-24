@@ -39,7 +39,7 @@ What changed in WittyMediaSDK (WittyModule before), newest first. What changed b
 - **A view may read how the device is moved:** the feature `motion`.
 - **A hidden dock** takes no room.
 - **Newer devices:** `Device.platform` can be `visionos`, `firetv` (Fire TV's own system) or `headset`.
-- **No red flashes in the visualizer:** the flash guard lets no saturated red reach the screen, whatever draws it. A red that is too pure moves towards rose, orange or pink, as far as it has to and as bright as it was.
+- **No red flashes in the visualizer:** the flash guard lets no saturated red reach the screen, whatever draws it. A red that is too pure moves towards rose, orange or pink, as far as it has to and as bright as it was. It says so where you add an effect of your own.
 - **The visualizer goes on when its resolution changes:** trails and hills carry over to the new size, as in the web app.
 - **The visualizer's flash guard has no visible tiles,** and a view may fetch its own files in every host.
 - **Android: any language on the keyboard on the screen.** Composed words, emoji and Chinese, Japanese and Korean are typed into a Java class an app adds (`Typing.java`, see [docs/app](docs/app/README.md#android)). A field says what it takes with `Access::typing`, for the right keyboard and Return key, and is never under the keyboard.

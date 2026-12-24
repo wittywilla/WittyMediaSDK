@@ -719,6 +719,8 @@ The server draws a module's settings. The manifest says how they are laid out; t
 
 `extends.visualizer: { effects, library, transitions, palettes }` names files or folders of the package (each optional, at least one). `witty check` makes sure they exist (WM1004), `witty pack` includes them, and the host serves them to the apps as module assets. What is in them is the visualizer's own format, not the SDK's.
 
+Pure red is shown as raspberry red, because flashing red can trigger seizures. That holds for every effect: the app's flash guard does it (`witty-visualizer-core`, `guard`), and no file of the package can turn it off.
+
 ### Players that go on after their view closes
 
 An `extends.players` entry opens a view for media kinds. Add `stream: "<operationId>"` and the app's own player plays the media itself, so playback **goes on when the view closes**:
