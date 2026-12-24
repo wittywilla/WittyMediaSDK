@@ -500,7 +500,7 @@ The controls that filter and sort a Grid on the same page. The server fills in e
 | Name | Type | What it does |
 |---|---|---|
 | `target` | section | The Grid or List this bar filters. Its source must be filterable. Left out (the search page), the bar filters the page's search by the page's own parameters: every filterable source on it follows them. |
-| `fields` | `genre`, `decade`, `year`, `content`, `resolution`, `watched`, `studio`, `network`, `tag`, `audio`, `subtitle`, `audioFormat`, `edition`, `series`, `kind`, `service`, `reading`, `format`, `platform`, `minRating` | Which filters are offered, in order. One with no choices in this library is left out. Default: `["genre","decade","watched"]`. |
+| `fields` | `genre`, `decade`, `year`, `content`, `resolution`, `watched`, `studio`, `network`, `tag`, `audio`, `subtitle`, `audioFormat`, `edition`, `series`, `kind`, `service`, `reading`, `format`, `platform`, `minRating`, `within` | Which filters are offered, in order. One with no choices in this library is left out. Default: `["genre","decade","watched"]`. |
 | `sorts` | `title`, `added`, `released`, `creator`, `year`, `rating`, `quality`, `shuffle` | The server's orders offered, first the default unless the page's own come first. Each can be turned around: ascending or descending. Default: `["title","added","released","rating"]`. |
 | `ownSorts` | list of SortOption | Orders the page's source understands beyond the server's: a field of the module's own, such as series or narrator. Each has a value (sent as sort), a label and whether it starts descending. They follow sorts; with sorts empty, the first of them is the default. Default: `[]`. |
 | `showCount` | bool | The number of titles found. Default: `true`. |

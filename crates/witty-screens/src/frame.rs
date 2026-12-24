@@ -752,7 +752,9 @@ impl<'d> Frame<'d> {
             .zip(GROUPS)
             .map(|(n, g)| (1..=*n as u32).map(|order| Focus { order, group: g.into(), default: false }).collect())
             .collect();
-        let clock_w = wide(measure, "00:00 PM", &ty.label);
+        // The widest a time gets, in digits and in halves of the day, and a little over: a clock that is cut
+        // off says nothing.
+        let clock_w = ["00:00 PM", "00:00 AM", "04:44 AM"].iter().map(|s| wide(measure, s, &ty.label)).fold(0.0, f32::max).ceil() + 2.0;
         let mut f = Self {
             menu,
             server,
@@ -2026,7 +2028,17 @@ impl<'d> Frame<'d> {
 
     /// Paints one thing of the frame.
     #[allow(clippy::too_many_arguments)]
-    fn slot<'s>(&'s self, b: &mut Brush<'_, 's>, s: &Slot, r: Rect, state: &FrameState, bevel: bool, at: &mut [usize; 8], named: bool, more: &[usize]) {
+    fn slot<'s>(
+        &'s self,
+        b: &mut Brush<'_, 's>,
+        s: &Slot,
+        r: Rect,
+        state: &FrameState,
+        bevel: bool,
+        at: &mut [usize; 8],
+        named: bool,
+        more: &[usize],
+    ) {
         match s.what {
             What::Brand => self.brand(b, r, bevel, named, at),
             What::Name => self.name_in(b, "frame.brand", r, self.ty.name, false),

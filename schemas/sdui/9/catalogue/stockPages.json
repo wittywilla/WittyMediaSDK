@@ -1430,7 +1430,7 @@
         "component": "List",
         "props": {
           "empty": "message",
-          "emptyText": "You are all caught up.",
+          "emptyText": "You are all caught up. New episodes, finished recordings and messages from modules show up here.",
           "title": "Recent"
         },
         "source": {
