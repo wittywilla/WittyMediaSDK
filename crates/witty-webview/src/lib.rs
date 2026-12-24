@@ -173,7 +173,13 @@ mod tests {
 
     #[test]
     fn the_background_of_a_page_is_the_surface() {
-        let mut theme = Theme { dark: true, tokens: runtime::fake::tokens(), heading_end: 0.0, control_radius: None, heading_font: None };
+        let mut theme = Theme {
+            dark: true,
+            tokens: runtime::fake::tokens(),
+            heading_end: 0.0,
+            control_radius: None,
+            heading_font: None,
+        };
         theme.tokens.surface = "#102030".into();
         assert_eq!(theme.surface_rgba(), (0x10, 0x20, 0x30, 255));
         theme.tokens.surface = "rgb(1 2 3)".into();

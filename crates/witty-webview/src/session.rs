@@ -495,8 +495,12 @@ mod tests {
             platform: "linux".into(),
             locale: "en-GB".into(),
         };
-        Session::new(who, params, Theme { dark: true, tokens: tokens(), heading_end: 0.0, control_radius: None, heading_font: None })
-            .unwrap()
+        Session::new(
+            who,
+            params,
+            Theme { dark: true, tokens: tokens(), heading_end: 0.0, control_radius: None, heading_font: None },
+        )
+        .unwrap()
     }
 
     fn ask(session: &mut Session, id: u64, method: &str, params: Value) -> Vec<Out> {
@@ -538,8 +542,12 @@ mod tests {
         big.insert("k".into(), "x".repeat(wire::MAX_OPEN_PARAMS).into());
         let who = s.identity().clone();
         assert!(
-            Session::new(who, big, Theme { dark: false, tokens: tokens(), heading_end: 0.0, control_radius: None, heading_font: None })
-                .is_err()
+            Session::new(
+                who,
+                big,
+                Theme { dark: false, tokens: tokens(), heading_end: 0.0, control_radius: None, heading_font: None }
+            )
+            .is_err()
         );
     }
 
@@ -709,15 +717,34 @@ mod tests {
     #[test]
     fn the_look_changing_is_told_once() {
         let mut s = session(Params::new());
-        assert!(s.restyle(Theme { dark: true, tokens: tokens(), heading_end: 0.0, control_radius: None, heading_font: None }).is_empty());
+        assert!(
+            s.restyle(Theme {
+                dark: true,
+                tokens: tokens(),
+                heading_end: 0.0,
+                control_radius: None,
+                heading_font: None
+            })
+            .is_empty()
+        );
         let mut light = tokens();
         light.surface = "#ffffff".into();
-        let out = s.restyle(Theme { dark: false, tokens: light, heading_end: 0.0, control_radius: None, heading_font: None });
+        let out =
+            s.restyle(Theme { dark: false, tokens: light, heading_end: 0.0, control_radius: None, heading_font: None });
         let told = sent(&out[0]);
         assert_eq!((told["method"].as_str(), told["params"]["mode"].as_str()), (Some("theme.changed"), Some("light")));
         assert!(told["params"].get("headingEnd").is_none(), "no room is asked for when the app has no buttons there");
-        let out = s.restyle(Theme { dark: false, tokens: tokens(), heading_end: 96.0, control_radius: Some(22.0), heading_font: Some("Serif".into()) });
-        assert!(["headingEnd", "controlRadius", "headingFont"].iter().all(|k| format!("{out:?}").contains(k)), "{out:?}");
+        let out = s.restyle(Theme {
+            dark: false,
+            tokens: tokens(),
+            heading_end: 96.0,
+            control_radius: Some(22.0),
+            heading_font: Some("Serif".into()),
+        });
+        assert!(
+            ["headingEnd", "controlRadius", "headingFont"].iter().all(|k| format!("{out:?}").contains(k)),
+            "{out:?}"
+        );
         assert!(told.get("id").is_none());
         assert_eq!(sent(&s.visibility(false)[0])["params"], json!({"visible": false}));
     }
