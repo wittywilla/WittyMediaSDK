@@ -16,7 +16,7 @@ use std::{
     },
     time::Duration,
 };
-use tokio::sync::oneshot;
+use tokio::sync::{mpsc, oneshot};
 use witty::{
     Boot, Cx, Module, Problem, Timestamp, headers, host,
     module::{
@@ -66,6 +66,7 @@ async fn volume(cx: Cx) -> Result<Json<serde_json::Value>, Problem> {
 struct Running {
     http: Http,
     client: ModuleClient,
+    give: mpsc::Sender<host::Token>,
     end: Option<oneshot::Sender<()>>,
     done: tokio::task::JoinHandle<Result<(), Problem>>,
     renewals: Arc<AtomicUsize>,
@@ -82,9 +83,10 @@ async fn start(m: Module, lasts: Duration) -> Running {
     tokio::spawn(axum::serve(socket::Listener::bind(&h).unwrap(), host::router(Arc::new(Host(renewals.clone())), guard)).into_future());
     let (boot, booted) = oneshot::channel();
     let (end, ended) = oneshot::channel();
+    let (give, given) = mpsc::channel(4);
     boot.send(Boot { token: "first".into(), expires: Timestamp::now() + lasts, secret: "s3cret".into(), log_topics: vec![] }).unwrap();
     let to = at.clone();
-    let done = tokio::spawn(async move { m.serve(&h, &to, (booted, ended)).await });
+    let done = tokio::spawn(async move { m.serve(&h, &to, (booted, given, ended)).await });
     let http = Http::new(&at);
     let client = ModuleClient(Caller::new(http.clone(), rt::bearer("s3cret").unwrap()));
     for _ in 0..200 {
@@ -93,7 +95,7 @@ async fn start(m: Module, lasts: Duration) -> Running {
         }
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
-    Running { http, client, end: Some(end), done, renewals, _dir: dir }
+    Running { http, client, give, end: Some(end), done, renewals, _dir: dir }
 }
 
 fn asked(path: &str, token: Option<&str>) -> Request<Body> {
@@ -170,6 +172,18 @@ async fn an_idle_module_keeps_its_token() {
     let r = start(Module::new(), Duration::from_secs(3)).await;
     tokio::time::sleep(Duration::from_secs(4)).await;
     assert_eq!(r.renewals.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn one_whose_token_ran_out_goes_on_with_the_one_it_is_given() {
+    let r = start(Module::new().routes(Router::new().route("/who/{n}", get(who))), Duration::ZERO).await;
+    let http = r.http.clone();
+    let waiting = tokio::spawn(async move { text(http.send(asked("/http/who/7", None)).await.unwrap()).await });
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert!(!waiting.is_finished(), "it waits for the host");
+    r.give.send(host::Token { token: "given".into(), expires: Timestamp::now() + Duration::from_secs(900) }).await.unwrap();
+    assert_eq!(waiting.await.unwrap(), r#"["7","","given","given"]"#);
+    assert_eq!(r.renewals.load(Ordering::SeqCst), 0, "one that ran out isn't used to ask for another");
 }
 
 #[tokio::test]

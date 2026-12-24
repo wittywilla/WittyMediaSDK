@@ -4,11 +4,21 @@
 //! The supervisor, with real processes: this test program, started again as a module.
 
 use std::{
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicUsize, Ordering},
+    },
     time::{Duration, Instant},
 };
-use witty::{Module, Problem, Timestamp, module::JobRun};
-use witty_hostkit::process::{Asked, Config, Helper, Policy, Process, Program, State};
+use witty::{
+    Module, Problem, Timestamp,
+    host::{HostApi, HostInfo, Token},
+    module::JobRun,
+};
+use witty_hostkit::{
+    process::{Asked, Config, Helper, Policy, Process, Program, State},
+    token::{Claims, Signer},
+};
 
 /// Not a test: the module. Without the variable it does nothing.
 #[tokio::test]
@@ -46,15 +56,17 @@ async fn child() {
             let boot: witty::Boot = serde_json::from_str(&boot).unwrap();
             let (b, booted) = tokio::sync::oneshot::channel();
             let (_never, end) = tokio::sync::oneshot::channel();
+            let (_none, given) = tokio::sync::mpsc::channel(1);
             b.send(boot).unwrap();
             let (h, at) = (std::env::var("WITTY_HOST_SOCKET").unwrap(), std::env::var("WITTY_MODULE_SOCKET").unwrap());
             let m = Module::new().stop(|_| async { std::future::pending().await });
-            drop(tokio::spawn(async move { m.serve(&h, &at, (booted, end)).await }));
+            drop(tokio::spawn(async move { m.serve(&h, &at, (booted, given, end)).await }));
             std::future::pending::<()>().await;
         }
         _ => {
             let m = Module::new()
                 .job("crash", |_, _| async { std::process::exit(4) })
+                .job("ask-as-itself", |cx, _| async move { cx.host().hello().await.map(drop) })
                 .job("env", |_, _| async {
                     let names: Vec<String> = std::env::vars().map(|(k, _)| k).collect();
                     Err(Problem::new(400, "X1", "env", names.join(" ")))
@@ -200,6 +212,71 @@ async fn the_first_call_starts_it_once_for_everyone() {
     r.p.stop().await;
     assert_eq!(r.p.state(), State::Stopped);
     assert_eq!(r.p.acquire().await.unwrap_err().code, "WM5004");
+}
+
+/// A host that checks and makes tokens as a server does. How often a process renewed its own is counted.
+struct Checks(Arc<Signer>, Arc<AtomicUsize>);
+
+/// How long a token lasts here.
+const SHORT: Duration = Duration::from_secs(2);
+
+impl HostApi for Checks {
+    type Ctx = Claims;
+    async fn hello(&self, _: Claims) -> Result<HostInfo, Problem> {
+        Ok(HostInfo::default())
+    }
+    async fn renew_token(&self, c: Claims) -> Result<Token, Problem> {
+        self.1.fetch_add(1, Ordering::SeqCst);
+        let (token, expires) = self.0.mint(c, SHORT);
+        Ok(Token { token, expires })
+    }
+}
+
+/// A module whose tokens last two seconds, under a host that checks them.
+fn checked() -> (Run, Arc<AtomicUsize>) {
+    let (signer, renewals) = (Arc::new(Signer::default()), Arc::new(AtomicUsize::new(0)));
+    let r = run_as(
+        "module",
+        false,
+        |_| {},
+        None,
+        |c| {
+            let claims = Claims { module: "test".into(), process: "main".into(), person: None, capabilities: vec![] };
+            let s = signer.clone();
+            c.token = Arc::new(move || s.mint(claims.clone(), SHORT));
+            let s = signer.clone();
+            let guard = move |op: &'static witty_api::Operation, p: &axum::http::request::Parts| s.guard(op, p);
+            let router = witty_api::host::router(Arc::new(Checks(signer.clone(), renewals.clone())), guard);
+            tokio::spawn(axum::serve(witty::socket::Listener::bind(&c.host).unwrap(), router).into_future());
+        },
+    );
+    (r, renewals)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn one_that_was_idle_for_longer_than_its_token_lasts_still_asks_the_host() {
+    let (r, renewals) = checked();
+    job(&r.p, "ask-as-itself").await.unwrap();
+    tokio::time::sleep(SHORT * 3).await;
+    job(&r.p, "ask-as-itself").await.unwrap();
+    assert!(renewals.load(Ordering::SeqCst) > 0, "it renewed it while it was idle");
+    r.p.stop().await;
+}
+
+/// As when the computer sleeps: nothing of it runs while its token runs out.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn one_that_stood_still_for_longer_than_its_token_lasts_still_asks_the_host() {
+    let (r, _) = checked();
+    job(&r.p, "ask-as-itself").await.unwrap();
+    let pid = r.p.pid().unwrap().to_string();
+    let tell = |what: &str| assert!(std::process::Command::new("kill").args([what, &pid]).status().unwrap().success());
+    tell("-STOP");
+    tokio::time::sleep(SHORT * 2).await;
+    tell("-CONT");
+    job(&r.p, "ask-as-itself").await.unwrap();
+    assert_eq!(r.p.pid().unwrap().to_string(), pid, "the same process, not a new one");
+    r.p.stop().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]

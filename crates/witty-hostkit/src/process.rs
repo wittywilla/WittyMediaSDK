@@ -29,6 +29,7 @@ use tokio::{
 };
 use witty_api::{
     Caller, Problem,
+    host::Token,
     module::{HealthStatus, ModuleClient, RequestContext},
     rt::{self, Http},
 };
@@ -290,7 +291,10 @@ struct Now {
 /// One life of the program.
 struct Life {
     pid: u32,
-    stdin: Mutex<Option<Input>>,
+    /// Where it hears from the host: how to start, and its later tokens. Closed, it ends.
+    stdin: tokio::sync::Mutex<Option<Input>>,
+    /// When the last token it was given runs out.
+    until: Mutex<Timestamp>,
     http: Http,
     secret: String,
     started: Instant,
@@ -401,7 +405,32 @@ impl Lease {
     }
 }
 
+/// How long before the last token a process was given runs out it is given the next.
+const NEXT: Duration = Duration::from_secs(5 * 60);
+
 impl Life {
+    /// Gives the process its next token when the last one nearly ran out, or did: while a computer sleeps, no process can
+    /// renew its own. Only the process this host started reads it, on the way it was given the first.
+    async fn refresh(&self, token: &(dyn Fn() -> (String, Timestamp) + Send + Sync)) {
+        let due = || Timestamp::now() + NEXT >= *self.until.lock().expect("never held over a panic");
+        if !due() {
+            return;
+        }
+        let mut stdin = self.stdin.lock().await;
+        // Whoever held the lock may have given it one.
+        let Some(to) = stdin.as_mut().filter(|_| due()) else { return };
+        let (token, expires) = token();
+        let Ok(line) = serde_json::to_string(&Token { token, expires }) else { return };
+        let given = async {
+            to.write_all(format!("{line}\n").as_bytes()).await?;
+            to.flush().await
+        };
+        // One that doesn't read is noticed by its health checks.
+        if let Ok(Ok(())) = tokio::time::timeout(Duration::from_secs(2), given).await {
+            *self.until.lock().expect("never held over a panic") = expires;
+        }
+    }
+
     fn bearer(&self) -> Result<axum::http::HeaderMap, Problem> {
         rt::bearer(&self.secret)
     }
@@ -461,6 +490,13 @@ impl Process {
     /// Makes sure the process runs. Callers that come while it starts wait together, and one that
     /// gives up doesn't stop the start.
     pub async fn acquire(&self) -> Result<Lease, Problem> {
+        let lease = self.lease().await?;
+        // Its answer may need the host, and the computer may just have woken.
+        lease.life.refresh(&*self.0.c.token).await;
+        Ok(lease)
+    }
+
+    async fn lease(&self) -> Result<Lease, Problem> {
         if let Some(c) = &self.0.c.unless {
             let who = format!("{}/{}", self.0.c.module, self.0.c.name);
             return Err(Problem::new(
@@ -582,7 +618,8 @@ impl Process {
         let _ = stdin.flush().await;
         Ok(Arc::new(Life {
             pid,
-            stdin: Mutex::new(Some(stdin)),
+            stdin: tokio::sync::Mutex::new(Some(stdin)),
+            until: Mutex::new(expires),
             http: Http::new(&begun.socket),
             secret,
             started: Instant::now(),
@@ -772,6 +809,7 @@ impl Process {
                 }
                 _ = health.tick() => {}
             }
+            l.refresh(&*self.0.c.token).await;
             let busy = match client.health().await {
                 Ok(h) if h.status != HealthStatus::Failing => h.busy == Some(true),
                 _ => {
@@ -836,7 +874,7 @@ impl Process {
 
     /// Asks a program to stop, and kills it and everything it started if it doesn't.
     async fn end(&self, l: &Life) {
-        drop(l.stdin.lock().expect("never held over a panic").take());
+        drop(l.stdin.lock().await.take());
         terminate(l.pid);
         if tokio::time::timeout(self.0.c.policy.stop, l.ended()).await.is_err() {
             (self.0.c.log)(format!(

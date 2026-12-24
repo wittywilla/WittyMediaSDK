@@ -49,7 +49,8 @@ pub mod headers {
 }
 
 /// The line of JSON a host writes to a process's standard input when it starts it. The input then
-/// stays open: when it closes, the host is gone, and the process stops.
+/// stays open: on lines of their own come later tokens ([`Token`](crate::host::Token)), before the last one runs out or
+/// once the computer woke, and when it closes, the host is gone, and the process stops.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Boot {
     /// The process token for the Host API.

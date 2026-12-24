@@ -22,7 +22,7 @@ use std::{
     time::Duration,
 };
 use subtle::ConstantTimeEq;
-use tokio::sync::oneshot;
+use tokio::sync::{mpsc, oneshot};
 use witty_api::{
     module::{self, ModuleApi},
     rt::Http,
@@ -294,8 +294,8 @@ impl Module {
     }
 
     /// [`run`](Self::run) for a program that has the addresses and the host's first line itself.
-    /// The second of `input` ends when the process should.
-    pub async fn serve(self, host: &str, at: &str, input: (oneshot::Receiver<Boot>, oneshot::Receiver<()>)) -> Result<(), Problem> {
+    /// The second of `input` are the tokens the host gives it later, and the third ends when the process should.
+    pub async fn serve(self, host: &str, at: &str, input: Input) -> Result<(), Problem> {
         let boot = input.0.await.map_err(|_| Problem::unreachable("the host didn't say how to start"))?;
         crate::set_topics(boot.log_topics.clone());
         crate::trace::to_log();
@@ -304,7 +304,7 @@ impl Module {
         let cx = Cx { module: token.clone().client(), http, request: Arc::default(), delegated: None };
         // Dropped, and so ended, with this process's work.
         let mut kept = tokio::task::JoinSet::new();
-        kept.spawn(token.keep());
+        kept.spawn(token.keep(input.1));
         if let Some(f) = &self.start {
             f(cx.clone(), ()).await?;
         }
@@ -318,7 +318,7 @@ impl Module {
         let mut serving = tokio::spawn(serving);
         tokio::select! {
             r = &mut serving => return r.map_err(Problem::unreachable)?.map_err(Problem::unreachable),
-            _ = input.1 => {}
+            _ = input.2 => {}
             () = told_to_stop() => {}
         }
         let _ = ending.send(true);
@@ -372,20 +372,27 @@ async fn admit(State(s): State<Arc<(Cx, String)>>, mut r: Request, next: Next) -
     }
 }
 
-/// Reads standard input: the host's first line, and then nothing until it closes. It has a
+/// What a process hears from the host that started it: how to start, its later tokens, and the end.
+pub type Input = (oneshot::Receiver<Boot>, mpsc::Receiver<crate::host::Token>, oneshot::Receiver<()>);
+
+/// Reads standard input: the host's first line, then its tokens until it closes. It has a
 /// thread of its own, as a read that never ends would hold up the runtime's end.
-fn input() -> (oneshot::Receiver<Boot>, oneshot::Receiver<()>) {
+fn input() -> Input {
     let (boot, booted) = oneshot::channel();
+    let (give, given) = mpsc::channel(4);
     let (end, ended) = oneshot::channel::<()>();
     std::thread::spawn(move || {
         let _end = end;
         let mut lines = std::io::stdin().lock().lines().map_while(Result::ok);
         if let Some(b) = lines.next().and_then(|l| serde_json::from_str(&l).ok()) {
             let _ = boot.send(b);
-            lines.for_each(drop);
+            for t in lines.filter_map(|l| serde_json::from_str(&l).ok()) {
+                // Nobody takes it once the work ended; the input is read to its end all the same.
+                let _ = give.blocking_send(t);
+            }
         }
     });
-    (booted, ended)
+    (booted, given, ended)
 }
 
 async fn told_to_stop() {

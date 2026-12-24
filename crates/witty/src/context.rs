@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-use crate::{HostClient, Problem, Timestamp, headers, host, module};
+use crate::{HostClient, Problem, Timestamp, headers, host, host::Token, module};
 use axum::{extract::FromRequestParts, http::request::Parts};
 use base64::prelude::{BASE64_URL_SAFE_NO_PAD, Engine};
 use std::{future::Future, pin::Pin, sync::Arc, time::Duration};
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, mpsc, watch};
 use witty_api::{
     Operation,
     rt::{self, Caller, Http},
@@ -170,16 +170,21 @@ impl<S: Send + Sync> FromRequestParts<S> for Cx {
 #[derive(Debug, Clone)]
 pub struct HostToken {
     http: Http,
-    now: Arc<Mutex<(String, Timestamp)>>,
+    now: Arc<watch::Sender<Token>>,
+    /// Held by the one call that renews it.
+    renewing: Arc<Mutex<()>>,
 }
 
 /// How long before it runs out a token is renewed.
 const EARLY: Duration = Duration::from_secs(60);
 
+/// How long a call waits for the host to give a token, when the last one ran out. The host looks twice a minute.
+const GIVEN: Duration = Duration::from_secs(35);
+
 impl HostToken {
     /// Starts with the token a process is given.
     pub fn new(http: Http, token: String, expires: Timestamp) -> Self {
-        Self { http, now: Arc::new(Mutex::new((token, expires))) }
+        Self { http, now: Arc::new(watch::Sender::new(Token { token, expires })), renewing: Arc::default() }
     }
 
     /// A client of the host that uses it.
@@ -187,29 +192,66 @@ impl HostToken {
         HostClient(Caller::new(self.http.clone(), self))
     }
 
-    /// Renews it while the module has nothing to ask the host: a token that ran out can't be used to ask, and one
-    /// that ran out long ago gets no new one. It never ends.
-    pub(crate) async fn keep(self) {
+    /// Renews it while the module has nothing to ask the host: one that ran out can't be used to ask for the next. The
+    /// host gives another when that was missed, as after a sleep of the computer. It never ends.
+    pub(crate) async fn keep(self, mut given: mpsc::Receiver<Token>) {
+        let mut open = true;
         loop {
-            let left = self.now.lock().await.1.duration_since(Timestamp::now());
-            let left = Duration::try_from(left).unwrap_or_default().saturating_sub(EARLY).max(Duration::from_secs(1));
-            tokio::time::sleep(left).await;
-            // A host that doesn't answer is asked again in a while.
-            if self.current().await.is_err() {
-                tokio::time::sleep(EARLY).await;
+            let left = self.left().saturating_sub(EARLY).max(Duration::from_secs(1));
+            tokio::select! {
+                next = given.recv(), if open => match next {
+                    Some(t) => self.take(t),
+                    None => open = false,
+                },
+                () = async {
+                    tokio::time::sleep(left).await;
+                    // A host that doesn't answer is asked again in a while.
+                    if self.current().await.is_err() {
+                        tokio::time::sleep(EARLY).await;
+                    }
+                } => {}
             }
         }
     }
 
+    /// Goes on with this token, if it lasts longer than the one there is.
+    fn take(&self, t: Token) {
+        self.now.send_if_modified(|now| {
+            let longer = t.expires > now.expires;
+            if longer {
+                *now = t;
+            }
+            longer
+        });
+    }
+
+    fn left(&self) -> Duration {
+        Duration::try_from(self.now.borrow().expires.duration_since(Timestamp::now())).unwrap_or_default()
+    }
+
     async fn current(&self) -> Result<String, Problem> {
-        // Calls that come during a renewal wait for it here, so there is only ever one.
-        let mut now = self.now.lock().await;
-        if now.1.duration_since(Timestamp::now()).unsigned_abs() < EARLY || now.1 < Timestamp::now() {
-            let c = HostClient(Caller::new(self.http.clone(), rt::bearer(&now.0)?).within(Duration::from_secs(10)));
-            let t = c.renew_token().await?;
-            *now = (t.token, t.expires);
+        if self.left() < EARLY {
+            // Calls that come during a renewal wait for it here, so there is only ever one.
+            let _one = self.renewing.lock().await;
+            let left = self.left();
+            if left.is_zero() {
+                let mut now = self.now.subscribe();
+                let given = now.wait_for(|t| t.expires > Timestamp::now());
+                if !matches!(tokio::time::timeout(GIVEN, given).await, Ok(Ok(_))) {
+                    return Err(Problem::unreachable("this module's token ran out, and the host gave it no other yet"));
+                }
+            } else if left < EARLY {
+                let old = self.now.borrow().token.clone();
+                let c = HostClient(Caller::new(self.http.clone(), rt::bearer(&old)?).within(Duration::from_secs(10)));
+                match c.renew_token().await {
+                    Ok(t) => self.take(t),
+                    // The one there is may still do.
+                    Err(e) if self.left().is_zero() => return Err(e),
+                    Err(_) => {}
+                }
+            }
         }
-        Ok(now.0.clone())
+        Ok(self.now.borrow().token.clone())
     }
 }
 

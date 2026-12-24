@@ -36,7 +36,7 @@ What changed in WittyMediaSDK (WittyModule before), newest first. What changed b
 - **An app's folder libraries** and their titles have whole numbers for ids, as a server's have. An app's own data from before starts anew.
 - **`witty check`** accepts `$name` in a source when a route of the module gives its page that name.
 - **A least size for what is pressed:** an app sets `min_target` (`Comfort`, `Space`, `Window`; 44 in a headset), and every button, link, dot, tab, row and menu entry of a page and its frame is at least that high and wide.
-- **A module that was idle goes on:** its token is renewed while it has nothing to ask, and one that ran out while the computer slept still gets a new one (for a week). Before, a module that asked the host nothing for 15 minutes could ask nothing more.
+- **A module that was idle goes on:** its token is renewed while it has nothing to ask, and when that was missed, as while the computer slept, the host that started it gives it another. A token that ran out is still good for nothing. Before, a module that asked the host nothing for 15 minutes could ask nothing more.
 - **The server's name is always whole** in the frame, never ended by an ellipsis: beside it in a bar, what doesn't fit goes under More, and only then is the name drawn smaller.
 - **Calmer rows:** a row or grid keeps only the room the words of its cards need, all its cards as high as each other,
   and there is one space between sections (32 on phones, 40 on tablets and desktops, 48 on television). A section that
