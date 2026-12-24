@@ -1013,7 +1013,11 @@ impl<'d> Pen<'_, 'd> {
             "SeasonList" => self.seasons(n, r),
             "Credits" => self.credits(n, r),
             "Banner" => self.banner(n, r),
-            "Text" if self.greets(n) => self.text(text_of(p, "text"), "heading", "secondaryText", r, 1, Align::Start),
+            "Text" if self.greets(n) => {
+                // As large as the names of the rows under it.
+                let style = self.style_at("heading", self.style("title").size);
+                self.styled(text_of(p, "text"), style, "secondaryText", r, 1, Align::Start)
+            }
             "Text" => self.prose(p, r),
             "Notice" => self.notice(n, r),
             "Form" => self.form(n, r),
