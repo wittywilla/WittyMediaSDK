@@ -464,7 +464,7 @@ fn a_page_asks_its_sources_for_what_its_route_gives() {
     let ui = |params: serde_json::Value| -> ModuleUi {
         serde_json::from_value(serde_json::json!({
             "sdui": witty_screens::VERSION, "module": "madeuptv",
-            "sources": [{"type": "madeuptv.now", "label": "On now", "description": "What is on.", "icon": "live", "category": "live",
+            "sources": [{"type": "madeuptv.now", "label": "On now", "description": "What is on.", "icon": "live", "category": "live", "yields": ["channel"],
                 "params": [{"name": "key", "type": "string", "label": "Channel", "maxLength": 120}]}],
             "pages": [{"id": "madeuptv-watch", "kind": "custom", "title": "Watch", "sections": [
                 {"id": "now", "component": "List", "props": {"title": "Now"}, "source": {"type": "madeuptv.now", "key": "$key"}}]}],
