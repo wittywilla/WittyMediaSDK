@@ -110,7 +110,7 @@ pub(crate) fn page<'d>(
 ) {
     buttons(scene, document, theme, measure);
     chips(scene, document, theme);
-    headings(scene, document, window);
+    headings(scene, document, window, measure);
     slideshow(scene, document, theme, window);
 }
 
@@ -160,7 +160,12 @@ fn chips<'d>(scene: &mut screens::Scene<'d>, document: &'d Document, theme: &scr
 
 /// A section's heading at the size the web has it: `.hub-head h2` is the `title` size, not `heading`. Only the
 /// credits keep the larger one. The words stay on the line they had, so nothing below moves.
-fn headings<'d>(scene: &mut screens::Scene<'d>, document: &'d Document, window: &screens::Window) {
+fn headings<'d>(
+    scene: &mut screens::Scene<'d>,
+    document: &'d Document,
+    window: &screens::Window,
+    measure: &mut dyn screens::TextMeasure,
+) {
     let Some(layout) = &document.layout else { return };
     let size = |role: &str| layout.text.get(role).copied().unwrap_or(16) as f32 * window.text_scale;
     let (heading, title) = (size("heading"), size("title"));
@@ -176,14 +181,16 @@ fn headings<'d>(scene: &mut screens::Scene<'d>, document: &'d Document, window: 
         .collect();
     for (node, at) in said {
         for piece in scene.pieces.iter_mut().filter(|piece| piece.node == node && piece.part.is_empty()) {
-            if let screens::Paint::Text { style, .. } = &mut piece.paint
+            if let screens::Paint::Text { text, style, lines, .. } = &mut piece.paint
                 && (piece.rect.x, piece.rect.y) == (at.x, at.y)
                 && style.size == heading
             {
                 let line = (title * 1.2).round();
-                piece.rect.y += style.line - line;
-                piece.rect.h = line;
                 (style.size, style.line) = (title, line);
+                let lines = if *lines > 1 { measure.measure(text, style, piece.rect.w, *lines).lines } else { 1 };
+                let high = line * lines as f32;
+                piece.rect.y += piece.rect.h - high;
+                piece.rect.h = high;
             }
         }
     }
