@@ -30,7 +30,7 @@ impl TextMeasure for PageMeasure<'_> {
             Family::Body => "body",
             Family::Narrow => "narrow",
             Family::Mono => "mono",
-            Family::Serif => "serif",
+            Family::Serif | Family::Book(_) => "serif",
         };
         let args = js_sys::Array::of4(&text.into(), &style.size.into(), &style.weight.into(), &family.into());
         let wide = self.0.apply(&JsValue::NULL, &args).ok().and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;

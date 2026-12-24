@@ -1386,6 +1386,7 @@ fn text_style(style: &screens::TextStyle, colour: screens::Colour, lines: u32, a
             screens::Family::Narrow => Family::Narrow,
             screens::Family::Mono => Family::Mono,
             screens::Family::Serif => Family::Serif,
+            screens::Family::Book(id) => Family::Book(id),
         },
         color: rgba(colour),
         align,

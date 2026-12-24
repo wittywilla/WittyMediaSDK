@@ -5,6 +5,7 @@ What changed in WittyMediaSDK (WittyModule before), newest first. What changed b
 
 ## 0.10.0-alpha (not released)
 
+- **The book's own letters:** a book the app draws can be read in the fonts it brings (`Letters::Own`, offered when `Book::own_letters`).
 - **A library of comics** opens on its series, with words of its own: the condition `flag: comicsOnly`.
 - **An app opens a packed module** that bundles parts for several systems: `check_packed` looks for this one's alone.
 - **Photos:** an item's file says the `folder` of the library it is in, and its detail when it was `taken`.

@@ -250,6 +250,8 @@ pub enum Family {
     Mono,
     /// Letters as a newspaper sets them.
     Serif,
+    /// Letters a book brought, by the number they were lent under. A painter without them has [`font`](Self::font)'s.
+    Book(u32),
 }
 
 impl Family {
@@ -259,7 +261,7 @@ impl Family {
             Family::Body | Family::Display => "Inter",
             Family::Narrow => "Witty Narrow",
             Family::Mono => "Witty Mono",
-            Family::Serif => "Witty Serif",
+            Family::Serif | Family::Book(_) => "Witty Serif",
         }
     }
 }

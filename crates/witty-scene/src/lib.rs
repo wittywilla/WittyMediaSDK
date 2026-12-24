@@ -166,6 +166,8 @@ pub enum Family {
     Mono,
     /// Letters as a newspaper sets them.
     Serif,
+    /// Letters a book brought, by the number they were lent under.
+    Book(u32),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

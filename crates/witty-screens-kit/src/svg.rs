@@ -146,7 +146,7 @@ impl Painter<'_> {
                     Family::Display => "display",
                     Family::Narrow => "narrow",
                     Family::Mono => "mono",
-                    Family::Serif => "serif",
+                    Family::Serif | Family::Book(_) => "serif",
                 };
                 let _ = write!(
                     self.out,

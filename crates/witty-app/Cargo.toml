@@ -23,7 +23,8 @@ ed25519-dalek = { workspace = true, optional = true }
 getrandom.workspace = true
 # The system's own store for secrets: the Keychain, the Credential Manager, the Secret Service.
 keyring = { version = "4.2", optional = true }
-# A chapter of a book: its markup, the size of its pictures and where its lines may break.
+# A chapter of a book: its markup and styles, the size of its pictures and where its lines may break.
+cssparser = "0.38"
 html5ever = "0.40"
 icu_segmenter = "2.4"
 imagesize.workspace = true
@@ -47,6 +48,8 @@ witty-manifest.workspace = true
 witty-screens = { workspace = true, features = ["scene"] }
 witty-screens-assets.workspace = true
 witty-screens-kit.workspace = true
+# The letters a book brings are lent to the text that measures and paints.
+witty-text.workspace = true
 witty-screens-text.workspace = true
 witty-viewhost.workspace = true
 

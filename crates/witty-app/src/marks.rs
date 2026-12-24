@@ -524,7 +524,7 @@ mod tests {
     fn a_place_on_a_page_is_a_letter_and_letters_have_a_place() {
         let c = Chapter::read("<p>Some <b>bold</b> words that go on.</p><ul><li>one</ul>");
         let sheet = Sheet { area: Rect::new(20.0, 20.0, 600.0, 400.0), size: 16.0, heavier: 0, books: Default::default() };
-        let pages = c.pages(sheet, &mut RoughMeasure);
+        let pages = c.pages(sheet, &Default::default(), &mut RoughMeasure);
         let of = c.range("Some ", "bold words").unwrap();
         assert_eq!(c.text()[of.clone()].iter().collect::<String>(), "bold words");
         let found = boxes(&pages[0], &of, &mut RoughMeasure);
