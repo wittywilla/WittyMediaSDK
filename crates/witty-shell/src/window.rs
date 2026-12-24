@@ -1035,6 +1035,9 @@ impl Shell {
                         _ => None,
                     };
                     self.key(&key, text.as_deref(), false, event_loop);
+                    // Nothing else asks for a new picture after a key the system handed over.
+                    self.layout = true;
+                    self.redraw();
                 } else {
                     if matches!(key, Key::Named(named) if self.apple.repeat.is_some_and(|(held, _)| held == named)) {
                         self.apple.repeat = None;

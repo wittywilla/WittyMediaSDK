@@ -2,7 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 
 // Tests of the app's side of the bridge (witty-app), with a made-up view on the other end of the port.
-// Run: node --test sdk/ts/*.test.mjs
+// Run: node --test --test-force-exit sdk/ts/*.test.mjs
 
 import assert from 'node:assert/strict'
 import { test } from 'node:test'

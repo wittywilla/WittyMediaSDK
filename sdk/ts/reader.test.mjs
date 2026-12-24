@@ -2,7 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 
 // Tests of the reader kit and of the bridge's reader calls, with a fake host on the other end of the
-// port. Run: node --test sdk/ts/*.test.mjs
+// port. Run: node --test --test-force-exit sdk/ts/*.test.mjs
 
 import assert from 'node:assert/strict'
 import { test } from 'node:test'

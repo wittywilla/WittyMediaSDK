@@ -354,7 +354,7 @@ fn signing_a_made_package_adds_the_signature_and_nothing_else() {
     // A module with no program, so nothing is built.
     let m = d.path().join("mod");
     std::fs::create_dir(&m).unwrap();
-    std::fs::write(m.join("icon.svg"), "<svg/>").unwrap();
+    std::fs::write(m.join("icon.svg"), r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"/>"#).unwrap();
     std::fs::write(
         m.join("witty.json"),
         r#"{"id":"hello","name":"H","version":"1.0.0-alpha","publisher":"someone","license":"MIT","status":"stable","api":"7","server":">=0.10.0-alpha","icon":"icon.svg"}"#,
