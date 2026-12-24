@@ -368,7 +368,7 @@ pub fn check_with(dir: &Path, o: CheckOptions) -> Checked {
 }
 
 /// The files of a folder that match a pattern: `*` is any part of a name, and `**` any folders.
-/// Build output (any `target`, and the folder's own `dist`), dependencies and hidden folders are left out.
+/// Any `target`, dependencies, hidden folders and the packages in the folder's own `dist` are left out.
 pub fn files(dir: &Path, pattern: &str) -> Vec<String> {
     let mut re = String::from("^");
     let mut rest = pattern;
@@ -428,6 +428,30 @@ pub fn packed(dir: &Path, m: &Manifest) -> std::collections::BTreeSet<String> {
         }
     }
     out
+}
+
+/// The folders and patterns the manifest names that match no file, so that a package would lack them.
+pub fn unpacked(dir: &Path, m: &Manifest) -> Vec<Diagnostic> {
+    let mut named: Vec<(String, &str)> = m.views.iter().map(|(n, v)| (pointer!["views", n, "root"], v.root.as_str())).collect();
+    named.push(("/locales".into(), &m.locales));
+    named.extend(m.ui.documents.iter().enumerate().map(|(i, p)| (pointer!["ui", "documents", i], p.as_str())));
+    if let Some(v) = &m.extends.visualizer {
+        for (n, p) in [
+            ("effects", &v.effects),
+            ("library", &v.library),
+            ("transitions", &v.transitions),
+            ("palettes", &v.palettes),
+            ("guard", &v.guard),
+        ] {
+            named.push((pointer!["extends", "visualizer", n], p));
+        }
+    }
+    named.retain(|(_, p)| {
+        let folder = dir.join(p).is_dir();
+        let pattern = if folder { format!("{}/**", p.trim_end_matches('/')) } else { (*p).to_owned() };
+        !p.is_empty() && files(dir, &pattern).is_empty()
+    });
+    named.into_iter().map(|(at, p)| Diagnostic::new(&WM1004, format!("{p} has no file to pack")).at(FILE, &at)).collect()
 }
 
 /// The most arguments a helper takes, and the most characters in one.
@@ -569,8 +593,11 @@ fn walk(dir: &Path, under: &str, f: &mut impl FnMut(&str)) {
     for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
         let name = e.file_name().to_string_lossy().into_owned();
         let Ok(kind) = e.file_type() else { continue };
-        // Packages are put in the project's own dist; one further in, such as a page's web/dist, is the module's.
-        let made = ["target", "node_modules"].contains(&name.as_str()) || (name == "dist" && under.is_empty());
+        let made = ["target", "node_modules"].contains(&name.as_str());
+        // Packages are put in the project's own dist. What else is in it is the module's.
+        if under == "dist" && [".wmod", ".new"].iter().any(|e| name.ends_with(e)) {
+            continue;
+        }
         if name.starts_with('.') || (kind.is_dir() && made) {
             continue;
         }
@@ -2042,13 +2069,30 @@ mod tests {
     }
 
     #[test]
-    fn only_the_projects_own_dist_is_left_out() {
+    fn packages_in_the_projects_own_dist_are_left_out() {
         let d = tempfile::tempdir().unwrap();
-        for f in ["dist/old.wmod", "web/dist/player/index.html", "web/node_modules/a/index.html", "crates/a/target/x"] {
+        for f in [
+            "dist/old.wmod",
+            "dist/old.new",
+            "dist/effects/a.glsl",
+            "web/dist/player/index.html",
+            "web/node_modules/a/index.html",
+            "crates/a/target/x",
+        ] {
             std::fs::create_dir_all(d.path().join(f).parent().unwrap()).unwrap();
             std::fs::write(d.path().join(f), "x").unwrap();
         }
-        assert_eq!(files(d.path(), "**"), ["web/dist/player/index.html"]);
+        assert_eq!(files(d.path(), "**"), ["dist/effects/a.glsl", "web/dist/player/index.html"]);
+    }
+
+    #[test]
+    fn what_the_manifest_names_has_to_be_there_to_be_packed() {
+        let d = module(json!({"views": {"home": {"root": "dist", "fallback": false}}}));
+        let m = check(d.path(), None).manifest.unwrap();
+        assert_eq!(unpacked(d.path(), &m).iter().map(|f| f.pointer.as_str()).collect::<Vec<_>>(), ["/views/home/root"]);
+        put(d.path(), "dist/index.html", "x");
+        assert!(unpacked(d.path(), &m).is_empty());
+        assert!(packed(d.path(), &m).contains("dist/index.html"));
     }
 
     #[test]

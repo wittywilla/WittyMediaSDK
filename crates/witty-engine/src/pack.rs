@@ -105,6 +105,11 @@ pub fn pack(p: &Project, to: Platform, build: Option<&Dated>, say: &mut dyn FnMu
         files.insert(at, std::fs::read(&built.program).map_err(io(&built.program))?);
         linked.extend(built.cargo);
     }
+    // Looked for now that the programs are built, which may have made some of it.
+    let lacking = witty_manifest::unpacked(&p.dir, &p.manifest);
+    if !lacking.is_empty() {
+        return Err(lacking);
+    }
     let own = witty_manifest::files(&p.dir, &format!("{}/{to}/**", witty_manifest::BUNDLED));
     for name in witty_manifest::packed(&p.dir, &p.manifest).into_iter().chain(own) {
         let path = p.dir.join(&name);
