@@ -47,6 +47,8 @@ struct Drawn {
     wide: bool,
     /// The window is as low as a phone's on its side.
     low: bool,
+    /// Where now is along the page, while the times in view have it.
+    now: Option<f32>,
 }
 
 /// Where the parts above a guide's times are.
@@ -289,6 +291,7 @@ impl<'d> Pen<'_, 'd> {
             leads: self.guide_leads(),
             wide: self.window.height >= 600.0 && self.window.width >= 2.2 * self.window.height,
             low,
+            now: None,
         }
     }
 
@@ -309,7 +312,7 @@ impl<'d> Pen<'_, 'd> {
             return 0.0;
         }
         let r = if self.guide_leads() { self.guide_room(r) } else { r };
-        let d = self.drawn(n, r);
+        let mut d = self.drawn(n, r);
         let t = d.tones;
         let first = objects(p, "ticks").next();
         let time = first.and_then(|k| clock_at(k.text("label"), now - k.int("at", 0)));
@@ -378,19 +381,26 @@ impl<'d> Pen<'_, 'd> {
             }
         }
         let second = per_second(grid);
-        let x_of = |at: i64| grid.x + d.column + (at.clamp(start, end) - start) as f32 * second;
+        let (column, seen) = (d.column, (start..end).contains(&now));
+        let x_of = |at: i64| grid.x + column + (at.clamp(start, end) - start) as f32 * second;
+        d.now = seen.then(|| x_of(now));
         if self.drawing() && self.near(grid.y, header) {
-            let shown = (start..end).contains(&now) && d.parts.now_line;
-            let chip = time.as_deref().filter(|_| shown && !self.tv()).map(|said| {
-                let s = Set::new("caption", d.numbers, t.highlight_text).weight(700);
-                let w = self.set_wide(said, &s) + 2.0 * pad;
-                Rect::new(x_of(now) - w / 2.0, grid.y + (header - shape_rule(&d) - line - 8.0) / 2.0, w, line + 8.0)
+            // The time now is a tab standing on the line of times, over its own line through the channels.
+            let tab = d.now.filter(|_| d.parts.now_line).zip(time.as_deref()).map(|(x, said)| {
+                let s = Set::new("caption", d.numbers, t.accent_text).weight(700).centred();
+                let (w, h) = (self.set_wide(said, &s) + 14.0, line + 2.0);
+                let from = grid.x + d.column;
+                let x = (x - w / 2.0).min(grid.right() - w).max(from);
+                (Rect::new(x, grid.y + header - d.shape.rule - h, w, h), Cow::Owned(said.to_owned()), s)
             });
-            self.guide_ruler(p, &d, Rect { h: header, ..grid }, &x_of, [start, end, now], day, chip);
-            if let Some((chip, said)) = chip.zip(time.as_deref()) {
-                let s = Set::new("caption", d.numbers, t.highlight_text).weight(700).centred();
-                self.fill(chip, t.highlight, if d.corner > 0.0 { chip.h / 2.0 } else { 0.0 });
-                self.set(Cow::Owned(said.to_owned()), s, Rect { y: chip.y + 4.0, h: line, ..chip }, 1);
+            self.guide_ruler(p, &d, Rect { h: header, ..grid }, &x_of, [start, end, now], day, tab.as_ref().map(|t| t.0));
+            if let Some((at, said, s)) = tab {
+                let corner = d.corner.min(6.0);
+                self.fill(at, t.accent, corner);
+                if corner > 0.0 {
+                    self.fill(Rect { y: at.y + corner, h: at.h - corner, ..at }, t.accent, 0.0);
+                }
+                self.set(said, s, Rect { y: at.y + 1.0, h: line, ..at }, 1);
             }
         }
         let current = self.guide_row(n).map(|row| row.id.as_str());
@@ -408,15 +418,6 @@ impl<'d> Pen<'_, 'd> {
             let (rings, rest): (Vec<_>, Vec<_>) = out.pieces.split_off(from).into_iter().partition(is_ring);
             out.pieces.extend(rest);
             out.pieces.extend(rings);
-        }
-        if self.drawing() && (start..end).contains(&now) && d.parts.now_line {
-            // Faint, since it crosses the names of what is on; the time itself stands on the ruler. A
-            // television says it in the frame's bar.
-            let x = x_of(now);
-            self.fill(Rect::new(x - 1.0, grid.y + header, 2.0, y - grid.y - header), Colour(t.accent.0 & !255 | 0x73), 1.0);
-            if self.tv() {
-                self.fill(Rect::new(x - 4.0, grid.y + header - 8.0, 8.0, 8.0), t.accent, 4.0);
-            }
         }
         self.again_in(30);
         self.want(p);
@@ -1188,6 +1189,11 @@ impl<'d> Pen<'_, 'd> {
             let s = Set::new(role, d.family, ink);
             self.set(self.cased(d, name), s, Rect::new(x, r.y + (r.h - line) / 2.0, room, line), 1);
         }
+        // Where no programme is on, the line at now is on the row itself.
+        let on = |s: &Node| s.props.int("start", 0) <= now && now < s.props.int("end", 0);
+        if !row.children.iter().any(on) {
+            self.now_line(d, r);
+        }
         for slot in &row.children {
             let (x0, x1) = (x_of(slot.props.int("start", 0)), x_of(slot.props.int("end", 0)));
             if x1 - x0 >= 2.0 {
@@ -1195,6 +1201,13 @@ impl<'d> Pen<'_, 'd> {
             }
         }
         (self.node, self.inside) = before;
+    }
+
+    /// The line at now through one row: over its ground and behind its words.
+    fn now_line(&mut self, d: &Drawn, r: Rect) {
+        if let Some(x) = d.now.filter(|_| d.parts.now_line) {
+            self.fill(Rect { x: x - 1.0, w: 2.0, ..r }, Colour(d.tones.accent.0 & !255 | 0x61), 0.0);
+        }
     }
 
     /// The box of a cell or a channel, with the edges its shape has; answers where its words may be.
@@ -1256,8 +1269,12 @@ impl<'d> Pen<'_, 'd> {
         } else {
             (t.cell, t.cell_end, t.cell_text, t.cell_soft)
         };
+        let whole = r;
         let r = self.guide_box(d, r, from, to, if on { t.accent } else { t.line });
         self.tints(r, d.corner);
+        if p.int("start", 0) <= now && now < p.int("end", 0) {
+            self.now_line(d, whole);
+        }
         // A ring keeps the words as they are, on a ground they read on.
         let ring = shape.focus == FocusStyle::Ring;
         let (mark, focused, focused_soft) =
