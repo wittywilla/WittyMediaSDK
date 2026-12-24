@@ -62,6 +62,8 @@ pub struct Open {
     pub theme: Theme,
     /// The server, as `https://host:port`.
     pub server: String,
+    /// The server's name, coloured as its owner did; the view gets it in `hello`. None where there is no server.
+    pub server_name: Option<ServerName>,
     /// Whether it is a reader, which may read its book.
     pub reader: bool,
     /// Whether it may have the controllers: its manifest's `features` lists `gamepad`.
@@ -147,7 +149,10 @@ impl Runtime {
             platform: open.platform.clone(),
             locale: open.locale.clone(),
         };
-        let session = Session::new(who, open.params.clone(), open.theme.clone())?;
+        let mut session = Session::new(who, open.params.clone(), open.theme.clone())?;
+        if let Some(name) = open.server_name.clone() {
+            session.set_server(name);
+        }
         let (into, inbox) = channel();
         Ok(Self {
             open,
@@ -165,11 +170,6 @@ impl Runtime {
     /// Says that the module runs as an app of its own, without a server. Before the page is loaded.
     pub fn set_alone(&mut self) {
         self.session.set_alone();
-    }
-
-    /// Gives the view the server's name, coloured as its owner did. Before the page is loaded.
-    pub fn set_server(&mut self, server: ServerName) {
-        self.session.set_server(server);
     }
 
     pub fn open(&self) -> &Open {
@@ -535,6 +535,7 @@ pub(crate) mod fake {
             },
             server: "https://server.example".into(),
             reader,
+            server_name: Some(ServerName { name: "Riverside".into(), parts: Vec::new() }),
             gamepad: false,
             display: Display::Page,
         }
@@ -587,6 +588,7 @@ mod tests {
         let sent = page.0.lock().unwrap().clone();
         assert_eq!(sent.len(), 1);
         assert!(sent[0].starts_with("window.__witty&&window.__witty.post(\"") && sent[0].contains("madeup"));
+        assert!(sent[0].contains("Riverside"), "the view knows whose server it is on");
         // A message without the page's nonce is not the page's, whoever sent it.
         listen(r#"{"jsonrpc":"2.0","id":2,"method":"hello"}"#.to_owned());
         listen("wrong\n{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"hello\"}".to_owned());
