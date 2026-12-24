@@ -18,6 +18,16 @@ fn generated_files_are_up_to_date() {
     assert!(write || stale.is_empty(), "run `witty screens gen` for {stale:?}");
 }
 
+/// The golden cases, and the digests of what is drawn of them in `scenes.json` and `frames.json`, which are
+/// measured with the apps' own letters.
+#[cfg(feature = "text")]
+#[test]
+fn golden_scenes_and_frames_are_up_to_date() {
+    let ran = witty_screens_kit::conform::run(&root().join("schemas/sdui/9"), false).unwrap();
+    let stale: Vec<_> = ran.iter().filter(|o| !o.problems.is_empty()).map(|o| &o.id).collect();
+    assert!(stale.is_empty(), "look at the difference and run `witty screens test --bless` for {stale:?}");
+}
+
 #[test]
 fn the_codes_are_in_order_and_say_something() {
     witty_diag::check_codes(CODES).unwrap();

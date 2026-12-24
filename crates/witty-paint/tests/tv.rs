@@ -4,7 +4,7 @@
 use serde_json::{Value, json};
 use witty_page::{Chrome, Page, Space, parse, parse_menu};
 use witty_paint::{Marks, Pictures, Pixmap, Text, Views, render};
-use witty_scene::{NodeId, Paint, Rect, Rgba, Scene, When};
+use witty_scene::{NodeId, Paint, Rect, Rgba, Scene, TextStyle, When};
 use witty_screens::scene::Theme;
 use witty_screens::{ServerName, catalogue, themes};
 
@@ -43,7 +43,16 @@ const SHELVES: [(&str, &str, i64, &[&str]); 5] = [
         "Pictures",
         "poster",
         250,
-        &["Marshwandering Days", "The Old Mill", "Under the Hill", "Stone", "Brook", "Heath", "Moor", "Fen"],
+        &[
+            "Marshwandering Days",
+            "The Old Mill",
+            "Under the Hill",
+            "The Long Way Round to the Harbour Again",
+            "Fern-and-Willow Almanac Days Revisited",
+            "Heath",
+            "Moor",
+            "Fen",
+        ],
     ),
     (
         "Sound",
@@ -386,6 +395,18 @@ fn no_word_of_a_title_is_broken_on_a_card() {
                 for end in lines.iter().rev().skip(1).map(|line| line.end) {
                     let before = words[..end].chars().next_back().unwrap();
                     assert!(before.is_whitespace() || before == '-', "{words:?} is broken after {:?}", &words[..end]);
+                }
+                // All its lines, of which only the first are seen when there are more than the card has room for.
+                let all = tv.text.layout(&words, &TextStyle { max_lines: usize::MAX, ..style }, width);
+                let over = all.len() > style.max_lines;
+                if width > 170.0 && title.contains('-') {
+                    // Set smaller, it is all there, or its first word is not parted at the hyphens.
+                    let first = all.lines().next().map_or("", |line| words[line.text_range()].trim_end());
+                    assert!(!over || first == "Fern-and-Willow", "{words:?} is parted and ends in an ellipsis");
+                    assert!(style.size < 38.0, "{words:?} is {} high", style.size);
+                }
+                if width > 170.0 && title.starts_with("The Long Way") {
+                    assert!(over && style.size >= 38.0, "{words:?} is {} high", style.size);
                 }
                 if width > 170.0 {
                     // The one under the picture; a cover's letters go by the cover's size.

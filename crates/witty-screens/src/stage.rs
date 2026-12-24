@@ -421,14 +421,14 @@ impl<'d> Pen<'_, 'd> {
 
     /// Writes a title as [`Pen::text`] writes a text, and never breaks a word of it.
     fn title(&mut self, text: impl Into<Cow<'d, str>>, role: &str, colour: &str, r: Rect, lines: u32, align: Align) -> f32 {
-        let (text, style) = self.unbroken(text.into(), role, r.w);
+        let (text, style) = self.unbroken(text.into(), role, r.w, lines);
         self.styled(text, style, colour, r, lines, align)
     }
 
     /// A title and the style it is set in for its words to be whole on lines this wide: the role's own size, or the
     /// largest of the device's smaller ones that every word fits in. One too long for the smallest ends the title in
-    /// an ellipsis.
-    fn unbroken(&mut self, text: Cow<'d, str>, role: &str, w: f32) -> (Cow<'d, str>, TextStyle) {
+    /// an ellipsis. A title that would end in one with a word parted at its hyphen is set smaller too, if that helps.
+    fn unbroken(&mut self, text: Cow<'d, str>, role: &str, w: f32, lines: u32) -> (Cow<'d, str>, TextStyle) {
         let own = self.style(role);
         if text.is_empty() || self.measure.measure(&text, &own, f32::INFINITY, 1).width <= w {
             return (text, own);
@@ -436,14 +436,34 @@ impl<'d> Pen<'_, 'd> {
         let mut sizes: Vec<i64> = self.l.text.values().copied().collect();
         sizes.sort_unstable();
         let smaller = sizes.into_iter().rev().map(|size| size as f32 * self.window.text_scale).filter(|size| *size < own.size);
-        let mut style = own;
+        let (mut style, mut whole) = (own, None);
         for size in std::iter::once(own.size).chain(smaller) {
             style = self.style_at(role, size);
             if words(&text).all(|(_, word)| self.measure.measure(word, &style, f32::INFINITY, 1).width <= w) {
-                return (text, style);
+                if !self.parted(&text, &style, w, lines) {
+                    return (text, style);
+                }
+                whole.get_or_insert(style);
             }
         }
-        (self.ended(text, &style, w), style)
+        match whole {
+            Some(style) => (text, style),
+            None => (self.ended(text, &style, w), style),
+        }
+    }
+
+    /// Whether a text has more than these lines, and one of those that are seen ends at a hyphen inside a word.
+    fn parted(&mut self, text: &str, style: &TextStyle, w: f32, lines: u32) -> bool {
+        let mut high = |text: &str| self.measure.measure(text, style, w, lines + 1).lines;
+        let ends = |(from, word): (usize, &str)| from + word.len();
+        high(text) > lines
+            && words(text).zip(words(text).skip(1)).any(|(part, next)| {
+                let end = ends(part);
+                end == next.0 && text[..end].ends_with(DASHES) && {
+                    let line = high(&text[..end]);
+                    line <= lines && high(&text[..ends(next)]) > line
+                }
+            })
     }
 
     /// A text up to its first word that is wider than `w`, of which as much is left as fits with an ellipsis.
@@ -979,7 +999,7 @@ impl<'d> Pen<'_, 'd> {
         } else if named {
             let pad = self.space("s");
             let inner = Rect::new(pic.x + pad, 0.0, (pic.w - 2.0 * pad).max(1.0), 0.0);
-            let (title, style) = self.unbroken(text_of(p, "title"), "title", inner.w);
+            let (title, style) = self.unbroken(text_of(p, "title"), "title", inner.w, 2);
             let h = self.measure.measure(&title, &style, inner.w, 2).lines.max(1) as f32 * style.line;
             self.styled(title, style, "text", Rect { y: pic.y + (pic.h - h) / 2.0, ..inner }, 2, Align::Centre);
         } else if !pictured {
@@ -2499,6 +2519,9 @@ fn spaceless(c: char) -> bool {
         | 0xF900..=0xFAFF | 0xFE30..=0xFE4F | 0xFF00..=0xFFEF | 0x2_0000..=0x3_FFFF)
 }
 
+/// What parts a word between letters.
+const DASHES: [char; 4] = ['-', '\u{2010}', '–', '—'];
+
 /// What a line may not break inside of, each with where it starts in the text: the words, and the parts of one with
 /// hyphens or dashes between letters.
 fn words(text: &str) -> impl Iterator<Item = (usize, &str)> {
@@ -2510,7 +2533,7 @@ fn words(text: &str) -> impl Iterator<Item = (usize, &str)> {
             let last = std::mem::replace(&mut before, c);
             let next = rest.peek().map(|(_, c)| *c);
             let gap = c.is_whitespace() || spaceless(c);
-            let dash = matches!(c, '-' | '\u{2010}' | '–' | '—') && last.is_alphanumeric() && next.is_some_and(char::is_alphabetic);
+            let dash = DASHES.contains(&c) && last.is_alphanumeric() && next.is_some_and(char::is_alphabetic);
             if gap || dash {
                 let word = (from, &text[from..if dash { at + c.len_utf8() } else { at }]);
                 from = at + c.len_utf8();
