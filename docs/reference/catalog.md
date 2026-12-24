@@ -105,7 +105,7 @@ A package to download, and what it must be.
 | Field | Type | Required | |
 | --- | --- | --- | --- |
 | `platform` | string | yes | &lt;os>-&lt;arch>, such as linux-x64, or any-any for a module without programs. |
-| `url` | string | yes |  |
+| `url` | string | yes | Its address or, in a folder used as a store, its path inside that folder. |
 | `size` | integer | yes | In bytes, at most 4 GB. |
 | `sha256` | string | yes | The digest of the whole file, in lowercase hexadecimal. |
 

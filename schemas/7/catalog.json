@@ -331,9 +331,9 @@
           "pattern": "^[a-z0-9]+-[a-z0-9_]+$"
         },
         "url": {
+          "description": "Its address or, in a folder used as a store, its path inside that folder.",
           "type": "string",
-          "format": "uri",
-          "pattern": "^[a-z][a-z0-9+.-]*://"
+          "pattern": "^([a-z][a-z0-9+.-]*://.+|[A-Za-z0-9_][A-Za-z0-9._+-]*(/[A-Za-z0-9_][A-Za-z0-9._+-]*)*)$"
         },
         "size": {
           "description": "In bytes, at most 4 GB.",

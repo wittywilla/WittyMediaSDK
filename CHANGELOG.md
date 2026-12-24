@@ -11,6 +11,7 @@ What changed in WittyMediaSDK (WittyModule before), newest first. What changed b
 - **Pages:** a form with `sendAsIs` can be sent as it opens, `{name}` in a title is the page's own `name`, and a page beside a named menu starts under a module's status row.
 - **The facet `disc`** says what kind of disc a title is on.
 - **A module's described fields** always get the module's name in front, so none writes another one's.
+- **A catalogue** in a folder may name a package by its path inside the folder, not only by an address.
 - **A second picture** may move and be see-through: `secondVideo.moves` and `seeThrough`.
 - **A view may read how the device is moved:** the feature `motion`.
 - **A hidden dock** takes no room.

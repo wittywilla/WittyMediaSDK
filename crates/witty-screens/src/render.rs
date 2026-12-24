@@ -705,9 +705,10 @@ impl<'a> Renderer<'a> {
         if let Some(p) = r.personal("density") {
             l = l.with_density(&p.density);
         }
-        l.shell = ctx.experience.filter(|_| page.frame != "fullscreen").map(|look| {
-            shell_for(look, &l.form_factor).arranged(&ctx.placements, &l.form_factor)
-        });
+        l.shell = ctx
+            .experience
+            .filter(|_| page.frame != "fullscreen")
+            .map(|look| shell_for(look, &l.form_factor).arranged(&ctx.placements, &l.form_factor));
         l.reduced_motion |= ctx.capabilities.iter().any(|c| c == "reducedMotion");
         r.l = Rc::new(l);
         r
