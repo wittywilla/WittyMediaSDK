@@ -243,11 +243,12 @@ impl EventLoop {
                     warn!("TODO: forward saveState notification to application");
                 },
                 MainEvent::Pause => {
-                    debug!("App Paused - stopped running");
-                    // TODO: This is incorrect - will be solved in https://github.com/rust-windowing/winit/pull/3897
-                    self.running = false;
+                    // Paused isn't out of sight: a small window over other apps, and the other half of a split
+                    // screen, are both paused and both go on being drawn. `Stop` is when nobody can see it.
+                    debug!("App Paused");
                 },
                 MainEvent::Stop => {
+                    self.running = false;
                     app.suspended(self.window_target());
                 },
                 MainEvent::Destroy => {
