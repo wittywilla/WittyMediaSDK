@@ -13,6 +13,10 @@ const dark = matchMedia('(prefers-color-scheme: dark)')
 const still = matchMedia('(prefers-reduced-motion: reduce)')
 const contrast = matchMedia('(prefers-contrast: more)')
 const touch = matchMedia('(pointer: coarse)')
+/** Whether the device has power to spare for a background that moves. */
+const strong = (navigator.hardwareConcurrency ?? 4) > 2 && (navigator.deviceMemory ?? 4) > 2
+/** How long the lights behind a world's pages take to drift there and back, as `.drifts` has it. */
+const DRIFT_MS = 96000
 
 /** What the app is, from /app/state. */
 let state
@@ -653,6 +657,11 @@ class Place {
         const [r, g, b, a] = [1, 3, 5, 7].map((i) => parseInt(paint.colour.slice(i, i + 2), 16))
         const stops = [[0, 1], [25, 0.78], [50, 0.4], [75, 0.11], [100, 0]].map(([at, part]) => `rgb(${r} ${g} ${b} / ${((a / 255) * part).toFixed(3)}) ${at}%`)
         n.style.background = `radial-gradient(closest-side, ${stops.join(', ')})`
+        if (this.d?.world?.background?.moves && strong) {
+          n.classList.add('drifts')
+          // Where it would be by now, so painting the page again doesn't start it anew.
+          n.style.animationDelay = `${-(performance.now() % DRIFT_MS)}ms`
+        }
         return n
       }
       case 'text': {

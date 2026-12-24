@@ -111,3 +111,12 @@ video.live::-webkit-media-controls-timeline { display: none; }
 @media (forced-colors: active) {
   .stop:focus-visible { outline: 3px solid Highlight; }
 }
+
+/* The lights behind the pages of a module's world: only moved, never drawn again. */
+@media (prefers-reduced-motion: no-preference) {
+  .drifts { will-change: transform; animation: drift 48s ease-in-out infinite alternate; }
+}
+@keyframes drift {
+  from { transform: translate(-2%, -1.5%); }
+  to { transform: translate(2.5%, 2%); }
+}
