@@ -22,6 +22,7 @@ mod drops;
 mod frame;
 mod geometry;
 mod hands;
+pub mod hosted;
 #[cfg(any(target_os = "android", test))]
 mod key_pads;
 mod keys;
@@ -60,6 +61,7 @@ pub use clock::local_time;
 pub use comfort::{Comfort, MOST_TEXT};
 pub use geometry::Geometry;
 pub use hands::{Held, Input, MOUSE, Phase, Rumble, Sense};
+pub use hosted::Hosted;
 pub use keys::{Key, NamedKey};
 
 /// The maker whose controllers confirm with the button on the right.
