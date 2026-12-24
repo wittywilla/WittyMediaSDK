@@ -499,6 +499,9 @@ pub struct Options {
     /// A folder of programs an app brings, such as `ffmpeg`: a `tool:` of the module is looked for
     /// there before the computer's own programs. Made by [`tools`](Self::tools).
     pub tools: Option<PathBuf>,
+    /// Variables added to the environment of the module's own processes; its helpers get none. One that
+    /// is the host's to set keeps it from starting ([`may_add`](witty_hostkit::process::may_add)).
+    pub env: BTreeMap<String, String>,
     /// How long a folder library's folder must be quiet after a change before it is scanned again:
     /// [`RESCAN_AFTER`] unless [`rescan_after`](Self::rescan_after) says otherwise.
     pub rescan_after: Duration,
@@ -660,6 +663,7 @@ impl Options {
             plain_pictures: false,
             app: false,
             tools: None,
+            env: BTreeMap::new(),
             rescan_after: RESCAN_AFTER,
         }
     }
@@ -1018,6 +1022,10 @@ impl WittyHost {
     /// Starts the host, and the processes that are always on.
     pub fn start(o: Options) -> Result<Self, Problem> {
         screens_fit(&o)?;
+        for (name, value) in &o.env {
+            witty_hostkit::process::may_add(name, value)
+                .map_err(|why| failed("the module's environment", why).fix("Take the variable out, or give it another name."))?;
+        }
         // Socket addresses must be short, and the system's folder for temporary files may not be.
         let base = if cfg!(unix) { PathBuf::from("/tmp") } else { std::env::temp_dir() };
         let run = tempfile::Builder::new().prefix("witty-").tempdir_in(base).map_err(|e| failed("a folder for its sockets", e))?;
@@ -1081,7 +1089,10 @@ impl WittyHost {
         for (name, p) in &o.manifest.processes {
             let mut policy = Policy::of(&o.manifest, name);
             (o.adjust)(&mut policy);
-            let mut env = vec![];
+            let mut env: Vec<(String, String)> = vec![];
+            if !p.helper {
+                env.extend(o.env.clone());
+            }
             if has_data && o.manifest.capabilities(name).iter().any(|c| c == "data") {
                 env.push((witty_api::wire::env::DATA.to_owned(), data.to_string_lossy().into_owned()));
                 env.push((witty_api::wire::env::CACHE.to_owned(), cache.to_string_lossy().into_owned()));
@@ -1911,24 +1922,35 @@ impl WittyHost {
     pub async fn open_socket(&self, ticket: &str, operation: &str, from: Option<&str>) -> Result<sockets::Opened, Problem> {
         let id = &self.0.o.manifest.id;
         let (person, w) = self.0.sockets.read(&self.0.signer, id, ticket, operation, from)?;
-        self.may_open(&person, &w.view)?;
-        if self.hidden(Some(&person), Part::Route, operation) {
+        self.socket_for(&person, &w).await
+    }
+
+    /// Opens the module's side of a socket for a person, for an app that shows the module itself and
+    /// needs no address: what [`open_socket`](Self::open_socket) does for a ticket. `w.view` is empty
+    /// when no view asks. Join it to this program with [`sockets::Opened::here`].
+    pub async fn socket_for(&self, person: &Person, w: &Wanted) -> Result<sockets::Opened, Problem> {
+        let operation = w.operation.as_str();
+        self.may_open(person, &w.view)?;
+        if self.hidden(Some(person), Part::Route, operation) {
             return Err(parental::turned_off(operation));
         }
         let routes = self.0.routes.as_ref().ok_or_else(|| Problem::not_answered("any route: the manifest has no routes"))?;
-        let op = routes.named(operation).filter(|o| sockets::is_socket(o)).ok_or_else(|| Problem::not_answered(operation))?;
+        let op = Sockets::may(routes, person, w)?;
         let slot = self.0.sockets.slot()?;
-        let name = self.0.o.manifest.main().unwrap_or("main");
-        let lease = self.process("")?.acquire().await?;
-        let mut asked = self.asked(Some(&person), name, Duration::from_secs(30));
+        let name = match routes::process(op) {
+            "" => self.0.o.manifest.main().unwrap_or("main"),
+            n => n,
+        };
+        let lease = self.process(name)?.acquire().await?;
+        let mut asked = self.asked(Some(person), name, Duration::from_secs(30));
         asked.context.deadline = None; // it lasts as long as the person keeps it open
         asked.context.reached = self.state().reached.clone();
-        let d = json!({"method": "GET", "path": sockets::Sockets::address(op, &w)?, "socket": true, "for": person.name});
-        let opened = sockets::open(lease, slot, &asked, op, &w, self.0.sockets.limits()).await;
+        let d = json!({"method": "GET", "path": Sockets::address(op, w)?, "socket": true, "for": person.name});
+        let opened = sockets::open(lease, slot, &asked, op, w, self.0.sockets.limits()).await;
         let mut d = d;
         d["problem"] = json!(opened.as_ref().err().map(ToString::to_string));
         self.0.record.add(Kind::RouteCall, "", d);
-        let over = self.until_off(&person, &[(Part::Route, operation), (Part::View, &w.view)]);
+        let over = self.until_off(person, &[(Part::Route, operation), (Part::View, &w.view)]);
         opened.map(|o| match over {
             Some(over) => o.until(over),
             None => o,

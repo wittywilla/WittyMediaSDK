@@ -62,6 +62,8 @@ pub struct Open {
     pub server: String,
     /// Whether it is a reader, which may read its book.
     pub reader: bool,
+    /// Whether it may have the controllers: its manifest's `features` lists `gamepad`.
+    pub gamepad: bool,
     pub display: Display,
 }
 
@@ -332,6 +334,7 @@ pub struct Files {
     origins: Origins,
     server: String,
     reader: bool,
+    gamepad: bool,
     nonce: String,
     /// Files already fetched, so a page that loads one twice asks once.
     kept: Mutex<HashMap<String, Vec<u8>>>,
@@ -351,6 +354,7 @@ impl Files {
             origins,
             server: open.server.clone(),
             reader: open.reader,
+            gamepad: open.gamepad,
             nonce,
             kept: Mutex::default(),
         }
@@ -366,7 +370,7 @@ impl Files {
         if serve::clean(path).as_deref() != Some("index.html") {
             return Served::plain(404);
         }
-        let body = page::shell(&self.origins.start(&self.module, &self.view), &self.nonce).into_bytes();
+        let body = page::shell(&self.origins.start(&self.module, &self.view), self.gamepad, &self.nonce).into_bytes();
         let csp = serve::shell_csp(&self.origins.view, &self.nonce);
         Served {
             status: 200,
@@ -512,6 +516,7 @@ pub(crate) mod fake {
             theme: Theme { dark: true, tokens: tokens() },
             server: "https://server.example".into(),
             reader,
+            gamepad: false,
             display: Display::Page,
         }
     }

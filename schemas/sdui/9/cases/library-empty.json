@@ -1400,10 +1400,10 @@
             "type": "Grid",
             "id": "all",
             "props": {
-              "cardStyle": "poster",
+              "cardStyle": "landscape",
               "cardSize": "m",
-              "card": {"width": 120, "shape": "poster", "height": 180, "aspect": "2/3"},
-              "columns": 3,
+              "card": {"width": 224, "shape": "landscape", "height": 126, "aspect": "16/9"},
+              "columns": 2,
               "emptyText": "Nothing has been found in this library's folders yet.",
               "emptyHint": "Add files to its folders; they appear after a scan."
             },
@@ -1467,7 +1467,7 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-c8bb51be117840a07f33889035eb9cfb\"",
+        "etag": "W/\"sha256-08a8ec86c3826618fcc1e0bb9083e9ba\"",
         "source": "builtin",
         "ttlSeconds": 300
       }
@@ -1486,10 +1486,10 @@
           "text": {"empty": "Nothing has been found in this library's folders yet."},
           "textSize": 17,
           "cards": 0,
-          "cardStyle": "poster",
-          "cardWidth": 120,
-          "cardHeight": 180,
-          "columns": 3
+          "cardStyle": "landscape",
+          "cardWidth": 224,
+          "cardHeight": 126,
+          "columns": 2
         }
       ],
       "focus": {"order": [], "default": ""}

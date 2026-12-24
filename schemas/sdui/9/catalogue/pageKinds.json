@@ -110,7 +110,7 @@
   {
     "kind": "livetv",
     "label": "Live TV",
-    "description": "Channels and the guide.",
+    "description": "Channels and the guide. The page is a module's; without such a module there is none.",
     "route": "/tv",
     "params": [
       "tab"
