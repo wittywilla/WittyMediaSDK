@@ -14,8 +14,8 @@ use crate::catalogue::{self, card_style};
 use crate::live::OPEN;
 use crate::normalise::{Normaliser, clock, objects, plain_text, tick_label};
 use crate::scene::{
-    Access, Align, Colour, Family, Paint, Piece, Rect, Rename, Scene, Scroller, Stop, TextMeasure, TextStyle, Theme, View, Wanted, When,
-    Window,
+    Access, Align, Colour, Family, HINTS, HINTS_FADE, HINTS_FOOT, Paint, Piece, Rect, Rename, Scene, Scroller, Stop, TextMeasure,
+    TextStyle, Theme, View, Wanted, When, Window,
 };
 use crate::words;
 use crate::{Action, Document, Layout, Node, Props, PropsExt, profile_for};
@@ -126,13 +126,7 @@ impl<'d> Stage<'d> {
                 y = foot + pen.section_gap();
             }
         }
-        let bar = match doc.dock() {
-            // The frame of a world has counted a page's keys already.
-            Some(_) if pen.in_world() && pen.dock_bar() && !doc.dock_has_buttons() => 0.0,
-            Some(n) if pen.dock_bar() && !(pen.dock_side() && doc.dock_has_buttons()) => pen.dock(n, false, false).1,
-            Some(_) if pen.dock_bar() => pen.l.dock.height as f32,
-            _ => 0.0,
-        };
+        let bar = pen.bar_high();
         pen.node = &doc.root;
         let foot = pen.insets()[2] + bar;
         // A dock at the side covers nothing at the foot.
@@ -233,6 +227,10 @@ impl<'d> Stage<'d> {
         let narrow = Window { width: side_dock_width(&self.layout), ..self.window.clone() };
         let mut scene = Scene::default();
         let mut pen = Pen { window: if side { &narrow } else { &self.window }, ..self.pen(view, measure, Some(&mut scene)) };
+        // Over a page with a ground of its own, it is in that page's colours.
+        if let Some(own) = crate::guide::page_look(self.doc, &pen.theme) {
+            pen.theme = Rc::new(own);
+        }
         let (width, h) = pen.dock(n, sheet, side);
         let keys_from = pen.band().filter(|_| !sheet && !self.doc.dock_has_buttons()).map_or(0.0, |[_, from]| from);
         (scene.height, scene.covers) = (h, [0.0, 0.0]);
@@ -399,6 +397,35 @@ impl<'d> Pen<'_, 'd> {
 
     fn dock_bar(&self) -> bool {
         self.l.dock.placement == "bottom" && self.doc.dock().is_some()
+    }
+
+    /// How much of the window's foot the page's dock covers, with what fades out above it.
+    fn bar_high(&mut self) -> f32 {
+        let doc = self.doc;
+        let Some(n) = doc.dock().filter(|_| self.dock_bar()) else { return 0.0 };
+        let buttons = doc.dock_has_buttons();
+        if self.in_world() && !buttons {
+            // The frame of a world has counted a page's keys already.
+            0.0
+        } else if self.dock_side() && buttons {
+            self.l.dock.height as f32
+        } else {
+            let (out, node, inside) = (self.out.take(), self.node, self.inside);
+            let high = self.dock(n, false, false).1 + self.dock_fade();
+            (self.out, self.node, self.inside) = (out, node, inside);
+            high
+        }
+    }
+
+    /// How far above its dock a television's page fades out. A guide rests with whole rows there, and needs little.
+    fn dock_fade(&self) -> f32 {
+        if !self.tv() || self.in_world() {
+            0.0
+        } else if crate::guide::leading_guide(self.doc).is_some() {
+            self.space("xs")
+        } else {
+            HINTS_FADE
+        }
     }
 
     /// Whether a dock that is always in sight has a button that opens this control of a section's: it is drawn there then,
@@ -2661,8 +2688,18 @@ impl<'d> Pen<'_, 'd> {
             self.node = n;
         }
         let band = self.band().filter(|_| places.is_empty() && !sheet);
+        // A television's keys reach a little into what is kept free at the foot, where that is more than they need.
+        let free = self.window.height * HINTS_FOOT;
+        let floating = self.tv() && !self.in_world() && !sheet;
+        let low = if floating && places.is_empty() && self.window.insets[2] <= self.l.safe_area.bottom as f32 {
+            (self.insets()[2] - free).max(0.0).round()
+        } else {
+            0.0
+        };
         let h = if sheet {
             (pad + buttons.clone().count() as f32 * (bh + pad) + self.insets()[2]).max(bh + 2.0 * pad)
+        } else if floating && places.is_empty() {
+            (self.style("caption").line + 12.0).max(HINTS).max(self.window.min_target) - low
         } else if places.is_empty() {
             // Keys alone: a bar as high as they are, or as the menu they stand beside.
             let run = n.children.iter().any(|c| objects(&c.props, "entries").any(|e| e.contains_key("run")));
@@ -2687,6 +2724,18 @@ impl<'d> Pen<'_, 'd> {
             // Buttons stand above the menu, which has the safe area.
             let under = if places.is_empty() { self.l.safe_area.bottom as f32 } else { 0.0 };
             self.fill(Rect { h: h + under, ..whole }, ground, 0.0);
+        } else if floating {
+            // No bar: the page goes out into its own ground, which is whole behind the words and down to the edge.
+            let soft = self.dock_fade();
+            let ground = Colour(ground.0 | 255);
+            let fade = Rect { y: -soft, h: soft, ..whole };
+            if crate::guide::leading_guide(self.doc).is_some() {
+                // Under a guide's last whole channel, nothing of the next one.
+                self.fill(fade, ground, 0.0);
+            } else {
+                self.put(fade, When::Always, Paint::Fade { from: Colour(ground.0 & !255), to: ground, down: true, corner: 0.0 });
+            }
+            self.fill(Rect { h: h + self.insets()[2], ..whole }, ground, 0.0);
         } else {
             self.fill(whole, ground, 0.0);
             self.fill(Rect { h: 1.0, ..whole }, edge, 0.0);
@@ -2737,7 +2786,7 @@ impl<'d> Pen<'_, 'd> {
                     break;
                 }
                 // Beside the last row of buttons.
-                let y = if places.is_empty() { (h - line) / 2.0 } else { first + (rows - 1.0) * (bh + pad) + (bh - line) / 2.0 };
+                let y = if places.is_empty() { (h + low - line) / 2.0 } else { first + (rows - 1.0) * (bh + pad) + (bh - line) / 2.0 };
                 self.text(text_of(e, "label"), "caption", "text", Rect::new(end - wide, y, wide, 0.0), 1, Align::Start);
                 self.put(
                     Rect::new(end - wide - line - 4.0, y, line, line),

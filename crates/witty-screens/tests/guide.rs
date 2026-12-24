@@ -7,9 +7,9 @@
 use serde_json::{Value, json};
 use witty_screens::TV_LOOKS as LOOKS;
 use witty_screens::canned::{Data, FrameCase};
-use witty_screens::guide::tv_theme;
-use witty_screens::scene::{Paint, Piece, Rect, RoughMeasure, Scene, Theme, View, When, Window};
-use witty_screens::{Document, Frame, Page, RenderContext, Stage, Viewport, profile_for, render};
+use witty_screens::guide::{page_look, tv_theme};
+use witty_screens::scene::{Colour, Paint, Piece, Rect, RoughMeasure, Scene, Theme, View, When, Window};
+use witty_screens::{Document, Frame, FrameState, Page, RenderContext, Stage, Viewport, profile_for, render};
 
 const NOW: i64 = 1_794_426_240;
 
@@ -65,7 +65,11 @@ fn document(props: Value, s: &Screen) -> Document {
 
 /// Draws a guide in the app's frame, and gives its scene and the window the page has.
 fn drawn(props: Value, s: &Screen, see: impl FnOnce(&Scene<'_>, &Window, &Document)) {
-    let mut doc = document(props, s);
+    staged(document(props, s), s, |stage, _, inner, doc| see(&stage.scene(&View::default(), &mut RoughMeasure), inner, doc));
+}
+
+/// Lays a page out in the app's frame, and gives the page, what the frame paints over it and the window the page has.
+fn staged(mut doc: Document, s: &Screen, see: impl FnOnce(&Stage<'_>, &Frame<'_>, &Window, &Document)) {
     let case: FrameCase = serde_json::from_value(json!({"id": "guide", "title": "guide", "look": "lumen", "formFactor": s.form,
         "width": s.size.0, "height": s.size.1, "insets": if s.form == "phone" { [47, 0, 34, 0] } else { [0; 4] }, "textScale": s.scale,
         "rightToLeft": s.rtl, "server": {"name": "Made Up", "parts": [{"text": "Made Up"}]}, "libraries": [],
@@ -77,17 +81,16 @@ fn drawn(props: Value, s: &Screen, see: impl FnOnce(&Scene<'_>, &Window, &Docume
     let frame = Frame::new(&menu, &shell, &window, &theme, &case.server, &mut RoughMeasure);
     let inner = frame.page(Some(&doc));
     let stage = Stage::new(&doc, &inner, &theme, &mut RoughMeasure);
-    let scene = stage.scene(&View::default(), &mut RoughMeasure);
-    see(&scene, &inner, &doc);
+    see(&stage, &frame, &inner, &doc);
 }
 
 fn rows(scene: &Scene<'_>) -> Vec<Rect> {
     scene.access.iter().filter(|a| a.role == "row").map(|a| a.rect).collect()
 }
 
-/// How many channels are whole on the screen.
+/// How many channels are whole on the screen, above the keys at its foot.
 fn whole(scene: &Scene<'_>, w: &Window) -> usize {
-    rows(scene).iter().filter(|r| r.bottom() <= w.height - w.insets[2] + 0.5).count()
+    rows(scene).iter().filter(|r| r.bottom() <= w.height - w.insets[2].max(scene.foot) + 0.5).count()
 }
 
 fn text_at(scene: &Scene<'_>, said: &str, size: f32) -> Option<Rect> {
@@ -279,4 +282,126 @@ fn the_line_at_now_is_behind_the_words_and_what_has_gone_by_ends_at_it() {
             });
         }
     }
+}
+
+/// A television's page that is no guide: more of its own than the screen holds.
+fn plain() -> Document {
+    let mut doc = document(named("modern"), &TV);
+    let texts = (0..40).map(|i| {
+        serde_json::from_value(json!({"type": "Button", "id": format!("b{i}"), "props": {"label": format!("Button {i}")},
+            "action": {"type": "navigate", "to": "/page/home"}, "focus": {"order": i, "group": "page"}}))
+        .unwrap()
+    });
+    let dock = doc.root.children.iter().find(|n| n.component == "Dock").cloned();
+    doc.root.children = texts.chain(dock).collect();
+    doc
+}
+
+#[test]
+fn a_page_with_a_ground_of_its_own_starts_at_the_menu_without_a_fade() {
+    let fades = |doc: Document| {
+        let mut found = None;
+        staged(doc, &TV, |_, frame, _, doc| {
+            let scene = frame.scene(&FrameState::default(), Some(doc), &mut RoughMeasure);
+            let fade = scene.pieces.iter().any(|p| p.node == "frame.nav" && matches!(p.paint, Paint::Fade { .. }));
+            found = Some((fade, page_look(doc, &Theme::sample()).is_some()));
+        });
+        found.unwrap()
+    };
+    assert_eq!(fades(plain()), (true, false));
+    let mut grounds = 0;
+    for look in LOOKS {
+        let (fade, own) = fades(document(named(look), &TV));
+        grounds += usize::from(own);
+        assert_eq!(fade, !own, "{look}");
+    }
+    assert!(grounds >= 6, "{grounds}");
+}
+
+#[test]
+fn a_televisions_keys_stand_on_the_pages_own_ground_with_no_bar() {
+    let theme = Theme::sample();
+    for (name, doc) in LOOKS.iter().map(|look| (*look, document(named(look), &TV))).chain([("plain", plain())]) {
+        staged(doc, &TV, |stage, frame, w, doc| {
+            let dock = stage.dock(&View::default(), &mut RoughMeasure).expect("it has keys");
+            let at = frame.dock_at(Some(doc), dock.width, dock.scene.height).unwrap();
+            let own = page_look(doc, &theme).unwrap_or_else(|| theme.clone());
+            let ground = own.colour("bg");
+            let mut top = f32::MAX;
+            for p in &dock.scene.pieces {
+                match &p.paint {
+                    Paint::Box { fill, line, .. } if p.rect.w >= w.width => {
+                        assert_eq!((*fill, line.0 & 255), (ground, 0), "{name}: a bar or a rule at {:?}", p.rect);
+                        top = top.min(at.y + p.rect.y);
+                    }
+                    Paint::Fade { from, to, .. } => {
+                        assert_eq!((from.0, *to), (ground.0 & !255, ground), "{name}: the page goes out into another ground");
+                        top = top.min(at.y + p.rect.y);
+                    }
+                    Paint::Text { style, colour, .. } => {
+                        let middle = at.y + p.rect.y + style.line / 2.0;
+                        assert!((middle - (w.height * 0.95 - 22.0)).abs() <= 1.0, "{name}: the keys are at {middle}");
+                        assert!(colour.contrast(ground) >= 4.5, "{name}: {colour} on {ground}");
+                    }
+                    _ => {}
+                }
+            }
+            let scene = stage.scene(&View::default(), &mut RoughMeasure);
+            assert!((top - (w.height - scene.foot)).abs() <= 0.5, "{name}: what fades is counted as covered: {top} {}", scene.foot);
+            // The frame, painted over it, puts nothing there.
+            let over = frame.scene(&FrameState::default(), Some(doc), &mut RoughMeasure);
+            assert!(over.pieces.iter().all(|p| p.node != "frame.legend"), "{name}");
+            assert_ne!(ground, Colour::default());
+        });
+    }
+}
+
+#[test]
+fn what_has_focus_is_clear_of_the_keys_and_no_channel_is_cut_there() {
+    for (name, doc) in LOOKS.iter().map(|look| (*look, document(named(look), &TV))).chain([("plain", plain())]) {
+        staged(doc, &TV, |stage, _, w, _| {
+            let mut view = View::default();
+            for way in [1.0, -1.0] {
+                // The nearest stop further on, down the page and up again.
+                let mut from = f32::MIN;
+                loop {
+                    let scene = stage.scene(&view, &mut RoughMeasure);
+                    let on = scene.stops.iter().enumerate().map(|(i, s)| (s.rect.y * way, i)).filter(|(y, _)| *y > from + 1.0);
+                    let Some((y, stop)) = on.min_by(|a, b| a.0.total_cmp(&b.0)) else { break };
+                    from = y;
+                    view.page = scene.reveal(stop, &view, w);
+                    let foot = view.page + w.height - scene.foot;
+                    let at = scene.stops[stop].rect;
+                    assert!(
+                        at.bottom() <= foot + 0.5 && at.y >= view.page + w.insets[0] - 0.5 || view.page == 0.0,
+                        "{name}: {at:?} over {foot}"
+                    );
+                    let cut = rows(&scene).into_iter().find(|r| r.y < foot - 0.5 && r.bottom() > foot + 0.5);
+                    assert!(cut.is_none() || view.page + w.height >= stage.height - 0.5, "{name}: {cut:?} is cut at {foot}");
+                }
+            }
+        });
+    }
+}
+
+#[test]
+fn the_day_under_the_clock_is_on_one_line_where_there_is_room() {
+    let mut seen = 0;
+    for look in LOOKS {
+        drawn(named(look), &TV, |scene, _, doc| {
+            let grid = doc.root.children.iter().find(|n| n.component == "TimeGrid").unwrap();
+            let day = grid.props["day"].as_str().unwrap();
+            if scene.access.iter().all(|a| a.part != "clock") {
+                return;
+            }
+            let at = text_at(scene, day, 0.0).unwrap();
+            let line = scene.pieces.iter().find_map(|p| match &p.paint {
+                Paint::Text { style, .. } if p.rect == at => Some(style.line),
+                _ => None,
+            });
+            assert_eq!(Some(at.h), line, "{look}");
+            seen += 1;
+        });
+    }
+    assert!(seen >= 5, "{seen}");
 }

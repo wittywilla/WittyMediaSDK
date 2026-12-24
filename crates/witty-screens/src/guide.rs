@@ -8,7 +8,7 @@
 //! keeps the contrast people need, whatever was chosen.
 
 use crate::scene::{Colour, Family, Rect, Theme};
-use crate::{Props, PropsExt};
+use crate::{Document, Node, Props, PropsExt};
 use serde::Serialize;
 
 /// What draws the edges of a guide's cells.
@@ -706,6 +706,37 @@ fn panel_of(look: &Props, t: &GuideTones, shape: &GuideShape) -> TvPanel {
         keys,
         key_text: keys.map(readable_on),
     }
+}
+
+/// The guide a page is: the first thing on it.
+pub(crate) fn leading_guide(doc: &Document) -> Option<&Node> {
+    let first = doc.root.children.iter().find(|n| n.component != "Dock" && !n.hidden)?;
+    (first.component == "TimeGrid" && first.state.is_empty()).then_some(first)
+}
+
+/// The theme for what stands on a page's own ground, such as its keys at the foot: the colours of the guide the
+/// page is. `None`: the page is on the app's ground.
+pub fn page_look(doc: &Document, theme: &Theme) -> Option<Theme> {
+    let t = tv_theme(leading_guide(doc)?.props.object("look")?, theme).tones;
+    if t.background == theme.colour("bg") {
+        return None;
+    }
+    let on = [t.background, t.second_panel];
+    let (text, soft) = (legible(t.text, &on, AA), legible(t.soft, &on, AA));
+    let own = [
+        ("bg", t.background),
+        ("bg2", t.panel),
+        ("bg3", t.second_panel),
+        ("border", t.line),
+        ("borderStrong", t.line),
+        ("fg", text),
+        ("fg2", soft),
+        ("fg3", soft),
+        ("accent", t.accent),
+        ("accentText", legible(t.accent, &on, AA)),
+        ("focus", t.highlight),
+    ];
+    Some(theme.with(&own.map(|(token, colour)| (token.to_owned(), colour.to_string())).into()))
 }
 
 /// Every colour a guide is drawn with.

@@ -12,7 +12,8 @@
 //! screen, with insets where the frame is.
 
 use crate::scene::{
-    Access, Align, Colour, Paint, Piece, Rect, Scene, Scroller, Stop, TextMeasure, TextStyle, Theme, Towards, View, When, Window,
+    Access, Align, Colour, HINTS, HINTS_FADE, HINTS_FOOT, Paint, Piece, Rect, Scene, Scroller, Stop, TextMeasure, TextStyle, Theme,
+    Towards, View, When, Window,
 };
 use crate::{Action, Document, Focus, Layout, Menu, MenuEntry, Placement, Shell, catalogue, profile_for};
 use serde::{Deserialize, Serialize};
@@ -517,8 +518,8 @@ pub struct Frame<'d> {
     clock_w: f32,
     name: Vec<Run<'d>>,
     name_w: f32,
-    /// The theme's ground, which the keys at a television's foot stand on.
-    ground: Colour,
+    /// Its ground is what the keys at a television's foot stand on, unless a page brings its own.
+    theme: Theme,
     mark: String,
     focus: Vec<Vec<Focus>>,
     geoms: [Geom; 2],
@@ -862,7 +863,7 @@ impl<'d> Frame<'d> {
             clock_w: if clock_at.is_empty() { 0.0 } else { clock_w },
             name,
             name_w,
-            ground: theme.colour("bg"),
+            theme: theme.clone(),
             mark,
             focus,
             geoms: [Geom::default(), Geom::default()],
@@ -1479,6 +1480,9 @@ impl<'d> Frame<'d> {
             let line = self.ty.small.line.max(self.ty.label.line);
             let r = Rect::new(w / 2.0, h - sb + ((sb - line) / 2.0).max(0.0), w / 2.0 - se, line);
             let r = if sb < line { Rect { y: foot - line - self.pad, ..r } } else { r };
+            g.foot = foot;
+            let hints = self.hints(&g);
+            let r = if self.legend { Rect { y: hints.y + (hints.h - line) / 2.0, ..r } } else { r };
             g.legend = Some(r);
             g.parts.push(("legend", r));
         }
@@ -1585,7 +1589,18 @@ impl<'d> Frame<'d> {
         if self.side_dock(doc) {
             ins[1] += crate::stage::side_dock_width(&self.l);
         }
+        // Where the frame has the keys itself, what is on the page can come up above them.
+        if self.legend && doc.is_some_and(|d| d.dock().is_none()) {
+            ins[2] = ins[2].max(self.window.height - self.hints(self.geom_for(doc)).y + HINTS_FADE);
+        }
         ins
+    }
+
+    /// The line of a television's keys: its foot on the safe margin, or above a menu at the foot.
+    fn hints(&self, g: &Geom) -> Rect {
+        let (h, high) = (self.window.height, (self.ty.small.line + 12.0).max(HINTS));
+        let foot = if g.foot < h - self.safe()[2] { g.foot } else { h * (1.0 - HINTS_FOOT) };
+        Rect::new(0.0, foot - high, self.window.width, high)
     }
 
     /// Whether the page has a dock that is a column at the end edge: one with buttons, as a dock
@@ -2018,6 +2033,7 @@ impl<'d> Frame<'d> {
             self.world_scene(world, &mut b, state, doc, measure);
             return out;
         }
+        let own = doc.and_then(|doc| crate::guide::page_look(doc, &self.theme));
         let bevel = self.finish == Finish::Bevel;
         // A bar that lies over the page has no surface of its own until the page is scrolled under it.
         let see_through = self.overlay && !state.scrolled;
@@ -2086,13 +2102,14 @@ impl<'d> Frame<'d> {
             (_, Finish::Cross | Finish::Tv) => {
                 // The theme's ground, whole behind the words, so nothing of a page shines through them in
                 // a light theme or a dark one; and no hard line: it fades out just past the bar, over
-                // the page's edge, until the page is scrolled under it.
+                // the page's edge, until the page is scrolled under it. A page with a ground of its own starts
+                // right at the bar: between two grounds a fade is a smear.
                 let ground = Colour(self.ink.background.0 | 255);
                 b.fill("frame.nav", nav, ground, 0.0);
                 if state.scrolled {
                     let y = if self.edge == Edge::Bottom { nav.y } else { nav.y + nav.h - 1.0 };
                     b.fill("frame.nav", Rect::new(nav.x, y, nav.w, 1.0), self.ink.border, 0.0);
-                } else {
+                } else if own.is_none() {
                     let soft = self.gap;
                     let fading = if self.edge == Edge::Bottom {
                         Rect { y: nav.y - soft, h: soft, ..nav }
@@ -2173,7 +2190,7 @@ impl<'d> Frame<'d> {
         }
         if let Some(r) = g.legend {
             let has_dock = doc.is_some_and(|d| d.dock().is_some());
-            self.legend(&mut b, r, state, has_dock, measure);
+            self.legend(&mut b, r, self.hints(g), state, has_dock, own.as_ref(), measure);
         }
         self.system(&mut b, g, state, doc);
         self.corner(&mut b, state, doc);
@@ -2679,23 +2696,44 @@ impl<'d> Frame<'d> {
         b.inside = before;
     }
 
-    /// The keys a remote has for the frame, in the safe area at the foot.
-    fn legend<'s>(&'s self, b: &mut Brush<'_, 's>, r: Rect, state: &FrameState, has_dock: bool, measure: &mut dyn TextMeasure) {
-        let mut ex = r.x + r.w;
+    /// The keys a remote has for the frame, in one line over the page's foot.
+    #[allow(clippy::too_many_arguments)]
+    fn legend<'s>(
+        &'s self,
+        b: &mut Brush<'_, 's>,
+        r: Rect,
+        hints: Rect,
+        state: &FrameState,
+        has_dock: bool,
+        own: Option<&Theme>,
+        measure: &mut dyn TextMeasure,
+    ) {
+        let of = |token: &str| own.map(|own| own.colour(token));
+        let strong = of("fg").unwrap_or(self.ink.selected_text);
         let line = r.h;
-        // The theme's ground behind the keys, to the foot of the screen: nothing of a page shines through them.
-        let top = (r.y - self.pad).min(self.window.height - self.safe()[2]);
-        b.fill("frame.legend", Rect::new(0.0, top, self.window.width, self.window.height - top), Colour(self.ground.0 | 255), 0.0);
+        let has_keys = self.legend && !has_dock;
+        // A page's own keys are in that line: a clock is under them then.
+        let under = self.window.height - self.safe()[2] + ((self.safe()[2] - line) / 2.0).max(0.0);
+        let r = if has_dock && self.legend { Rect { y: under, ..r } } else { r };
+        let mut ex = r.x + r.w;
+        if has_keys {
+            // No bar: the page fades out above the line into its ground, which is whole behind the words and down to
+            // the edge. A page's dock does the same.
+            let ground = Colour(own.unwrap_or(&self.theme).colour("bg").0 | 255);
+            let fade = Rect { y: hints.y - HINTS_FADE, h: HINTS_FADE, ..hints };
+            b.put("frame.legend", "", fade, When::Always, Paint::Fade { from: clear(ground), to: ground, down: true, corner: 0.0 });
+            b.fill("frame.legend", Rect { h: self.window.height - hints.y, ..hints }, ground, 0.0);
+        }
         if self.clock_dock && !state.clock.is_empty() {
             let cw = measure.measure(&state.clock, &self.ty.label, f32::INFINITY, 1).width.ceil();
             ex -= cw;
             let cr = Rect::new(ex, r.y, cw, line);
             b.say("frame.clock", "", "timer", &state.clock, cr, false, None);
-            b.text("frame.clock", Cow::Owned(state.clock.clone()), self.ty.label, self.ink.selected_text, cr, Align::End);
+            b.text("frame.clock", Cow::Owned(state.clock.clone()), self.ty.label, strong, cr, Align::End);
             ex -= self.gap;
         }
         // A page with a dock has the keys in it.
-        if !self.legend || has_dock {
+        if !has_keys {
             return;
         }
         // The same keys and words as a page's dock has: a key cap and what it does.
@@ -2715,16 +2753,16 @@ impl<'d> Frame<'d> {
                     "frame.legend",
                     Cow::Borrowed(label),
                     small,
-                    self.ink.text,
+                    of("fg2").unwrap_or(self.ink.text),
                     Rect::new(ex + self.pad, r.y, lw - self.pad, line),
                     Align::Start,
                 );
             }
             ex -= kw;
             let cap = Rect::new(ex, r.y, kw, line);
-            b.fill("frame.legend", cap, self.ink.surface, 4.0);
-            b.outline("frame.legend", cap, self.ink.outline, 1.0, 4.0);
-            b.text("frame.legend", key, small, self.ink.selected_text, cap, Align::Centre);
+            b.fill("frame.legend", cap, of("bg3").unwrap_or(self.ink.surface), 4.0);
+            b.outline("frame.legend", cap, of("borderStrong").unwrap_or(self.ink.outline), 1.0, 4.0);
+            b.text("frame.legend", key, small, strong, cap, Align::Centre);
             ex -= self.gap;
         }
     }

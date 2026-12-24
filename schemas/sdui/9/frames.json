@@ -215,12 +215,12 @@
   },
   "dashboard-tv-closed": {
     "insets": [166, 90, 60, 250],
-    "pieces": 48,
+    "pieces": 47,
     "stops": 7,
-    "digest": "2f0c0eb88f245754",
+    "digest": "e56c9404d0b5ad4d",
     "layout": {
       "insets": [166, 90, 60, 250],
-      "parts": [{"id": "nav", "rect": [0, 0, 210, 1080]}, {"id": "brand", "rect": [210, 0, 1710, 166]}, {"id": "legend", "rect": [960, 1031, 870, 39]}],
+      "parts": [{"id": "nav", "rect": [0, 0, 210, 1080]}, {"id": "brand", "rect": [210, 0, 1710, 166]}, {"id": "legend", "rect": [960, 984, 870, 39]}],
       "entries": [
         {"node": "home", "group": "nav", "order": 1, "role": "link", "label": "Home", "selected": true},
         {"node": "search", "group": "nav", "order": 2, "role": "link", "label": "Search"},
@@ -419,12 +419,12 @@
   },
   "lumen-tv": {
     "insets": [148, 90, 60, 90],
-    "pieces": 45,
+    "pieces": 44,
     "stops": 6,
-    "digest": "10fceea13a672fc9",
+    "digest": "c3c5ec3f767162ac",
     "layout": {
       "insets": [148, 90, 60, 90],
-      "parts": [{"id": "nav", "rect": [0, 0, 1920, 148]}, {"id": "legend", "rect": [960, 1031, 870, 39]}],
+      "parts": [{"id": "nav", "rect": [0, 0, 1920, 148]}, {"id": "legend", "rect": [960, 984, 870, 39]}],
       "entries": [
         {"node": "you", "group": "nav", "order": 1, "role": "link", "label": "You"},
         {"node": "sign-out", "group": "nav", "order": 2, "role": "link", "label": "Sign out"},
@@ -437,12 +437,12 @@
   },
   "lumen-tv-rtl-more": {
     "insets": [148, 90, 60, 90],
-    "pieces": 81,
+    "pieces": 80,
     "stops": 13,
-    "digest": "67393c08e681ec0b",
+    "digest": "809b1a6912d55a06",
     "layout": {
       "insets": [148, 90, 60, 90],
-      "parts": [{"id": "nav", "rect": [0, 0, 1920, 148]}, {"id": "legend", "rect": [90, 1031, 870, 39]}],
+      "parts": [{"id": "nav", "rect": [0, 0, 1920, 148]}, {"id": "legend", "rect": [90, 984, 870, 39]}],
       "entries": [
         {"node": "you", "group": "nav", "order": 1, "role": "link", "label": "You"},
         {"node": "sign-out", "group": "nav", "order": 2, "role": "link", "label": "Sign out"},
@@ -558,12 +558,12 @@
   },
   "rail-tv-open": {
     "insets": [166, 90, 60, 250],
-    "pieces": 113,
+    "pieces": 112,
     "stops": 14,
-    "digest": "a78135dca52d8e3f",
+    "digest": "a285590669328776",
     "layout": {
       "insets": [166, 90, 60, 250],
-      "parts": [{"id": "nav", "rect": [0, 0, 210, 1080]}, {"id": "brand", "rect": [210, 0, 1710, 166]}, {"id": "legend", "rect": [960, 1031, 870, 39]}],
+      "parts": [{"id": "nav", "rect": [0, 0, 210, 1080]}, {"id": "brand", "rect": [210, 0, 1710, 166]}, {"id": "legend", "rect": [960, 984, 870, 39]}],
       "entries": [
         {"node": "home", "group": "nav", "order": 1, "role": "link", "label": "Home"},
         {"node": "search", "group": "nav", "order": 2, "role": "link", "label": "Search"},

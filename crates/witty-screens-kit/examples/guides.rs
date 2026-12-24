@@ -186,10 +186,14 @@ fn picture(name: &str, page: &Page, items: &[Value], app: &str, theme: &str, s: 
     let stage = Stage::new(&doc, &inner, &theme, &mut text);
     let mut scene = stage.scene(&view, &mut text);
     scene.pieces.retain(|p| p.when == When::Always || p.when == When::Focused && slot.is_some_and(|(_, slot)| p.node == slot.id));
-    let rows = scene.access.iter().filter(|a| a.role == "row" && a.rect.y + a.rect.h <= window.height - inner.insets[2]).count();
+    // The page's keys at the foot, which stand over it.
+    let dock = stage.dock(&view, &mut text).filter(|d| !d.sheet);
+    let at = dock.as_ref().and_then(|d| frame.dock_at(Some(&doc), d.width, d.scene.height));
+    let foot = at.map_or(window.height - inner.insets[2], |at| at.y);
+    let rows = scene.access.iter().filter(|a| a.role == "row" && a.rect.y + a.rect.h <= foot + 0.5).count();
     let top = scene.access.iter().filter(|a| a.role == "row").map(|a| a.rect.y).fold(f32::INFINITY, f32::min);
     if grid.is_some() {
-        println!("{name:<14} {:<10} first channel at {top:>4}, {rows} whole channels", s.id);
+        println!("{name:<14} {:<10} first channel at {top:>4}, {rows} whole channels above {foot}", s.id);
     }
     let over = frame.scene(&case.state, Some(&doc), &mut text);
     let mut all = Scene::default();
@@ -207,6 +211,10 @@ fn picture(name: &str, page: &Page, items: &[Value], app: &str, theme: &str, s: 
     all.pieces.extend(
         over.pieces.into_iter().filter(|p| p.when == When::Always).map(|p| Piece { scroller: p.scroller.map(|s| s + before), ..p }),
     );
+    if let Some((dock, at)) = dock.zip(at) {
+        let moved = |p: Piece<'_>| Rect { x: p.rect.x + at.x, y: p.rect.y + at.y, ..p.rect };
+        all.pieces.extend(dock.scene.pieces.into_iter().filter(|p| p.when == When::Always).map(|p| Piece { rect: moved(p.clone()), ..p }));
+    }
     all.scrollers.extend(scene.scrollers);
     all.scrollers.extend(over.scrollers);
     witty_screens_kit::svg::svg("guide", &all, &View::default(), window.width, window.height, window.right_to_left, &mut text)

@@ -255,8 +255,7 @@ impl<'d> Pen<'_, 'd> {
 
     /// Whether the page is a guide's: it is the first thing on it.
     pub(super) fn guide_leads(&self) -> bool {
-        let first = self.doc.root.children.iter().find(|n| n.component != "Dock" && !n.hidden);
-        first.is_some_and(|n| n.component == "TimeGrid" && n.state.is_empty())
+        crate::guide::leading_guide(self.doc).is_some()
     }
 
     fn drawn(&self, n: &'d Node, r: Rect) -> Drawn {
@@ -376,8 +375,21 @@ impl<'d> Pen<'_, 'd> {
         };
         let top = top.map(|t| t.down(head));
         let grid = top.as_ref().map_or(Rect { y: r.y + head, ..r }, |t| t.grid);
-        let header =
+        let mut header =
             (line + 2.0 * pad).max(if p.contains_key("shift") { d.hand + 4.0 } else { 0.0 }).max(self.least_with(2.0)) + shape_rule(&d);
+        // On a television no channel is cut at the foot: the rows share the room there is, and the times have what is over.
+        if d.leads && self.tv() {
+            let room = self.window.height - self.foot() - grid.y - header;
+            // One more where they are only a little lower for it.
+            let whole = (room / (d.row * 0.9)).floor();
+            if whole >= 1.0 && whole < rows as f32 {
+                d.row = (room / whole).floor();
+                header += room - whole * d.row;
+            }
+            if let Some(out) = self.out.as_mut() {
+                out.rows = Some([grid.y + header, d.row]);
+            }
+        }
         let under = grid.y + header + rows as f32 * d.row;
         let foot = top.as_ref().map_or(under, |t| under.max(t.area.bottom()));
         if self.drawing() {
@@ -777,7 +789,9 @@ impl<'d> Pen<'_, 'd> {
         let pic_h = (wide * 9.0 / 16.0).round();
         let beside = g.w - wide - space >= 160.0;
         let clock = time.filter(|_| shape.clock == Clock::Big && beside && !narrow).map(|t| self.clock_wide(n, d, t, pic_h));
-        let clock = clock.filter(|w| g.w - wide - w - 2.0 * space >= 320.0);
+        let left_by = |w: &f32| g.w - wide - w - 2.0 * space;
+        // The day is on one line where the words beside it keep room enough.
+        let clock = clock.map(|[least, whole]| if left_by(&whole) >= 480.0 { whole } else { least }).filter(|w| left_by(w) >= 320.0);
         let block = wide + clock.map_or(0.0, |w| w + space);
         let under = if beside { 0.0 } else { title + body + caption + self.space("s") };
         let words_h = body + title * if narrow { 2.0 } else { 1.0 } + caption;
@@ -812,8 +826,8 @@ impl<'d> Pen<'_, 'd> {
     }
 
     /// What the page's insets and dock cover at the window's foot.
-    fn foot(&self) -> f32 {
-        self.insets()[2] + if self.dock_bar() { self.l.dock.height as f32 } else { 0.0 }
+    fn foot(&mut self) -> f32 {
+        self.insets()[2] + self.bar_high()
     }
 
     /// How high a clock's figures are beside a preview this high.
@@ -828,8 +842,8 @@ impl<'d> Pen<'_, 'd> {
         .round()
     }
 
-    /// How wide the clock is, whatever time it says.
-    fn clock_wide(&mut self, n: &'d Node, d: &Drawn, time: &str, pic_h: f32) -> f32 {
+    /// How wide the clock is, whatever time it says: at least, and with the day under it on one line.
+    fn clock_wide(&mut self, n: &'d Node, d: &Drawn, time: &str, pic_h: f32) -> [f32; 2] {
         let high = self.clock_high(d, pic_h);
         let (figures, half) = time.split_once(' ').unwrap_or((time, ""));
         let count = if half.is_empty() { figures.chars().filter(char::is_ascii_digit).count() } else { 4 } as f32;
@@ -846,7 +860,8 @@ impl<'d> Pen<'_, 'd> {
         // The day's longest word stands under it whole.
         let day = self.cased(d, text_of(&n.props, "day"));
         let word = day.split_whitespace().map(|w| self.set_wide(w, &small)).fold(0.0, f32::max);
-        (face + half).max(word).ceil() + 2.0 * self.space("m").min(24.0)
+        let whole = self.set_wide(&day, &small);
+        [word, whole].map(|day| (face + half).max(day).ceil() + 2.0 * self.space("m").min(24.0))
     }
 
     /// The big clock: its figures, and the day under them.
@@ -1366,8 +1381,12 @@ impl<'d> Pen<'_, 'd> {
         } else {
             Cow::Borrowed("")
         };
-        // A television's letters are large, and its two lines stand closer.
-        let (lap, clear) = if self.tv() { (6.0, 8.0) } else { (0.0, d.gone + 2.0) };
+        // A television's letters are large, and its two lines stand closer; closer still in a lower row.
+        let (lap, clear) = match self.tv() {
+            true if line + small + 2.0 <= r.h => (6.0, 8.0),
+            true => (8.0, 2.0),
+            false => (0.0, d.gone + 2.0),
+        };
         let two = !second.is_empty() && d.row > 44.0 && line + small - lap + clear <= r.h;
         let mut texts: Vec<(Cow<'d, str>, Set, Rect)> = Vec::new();
         if room > 12.0 {

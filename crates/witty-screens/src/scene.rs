@@ -186,6 +186,13 @@ pub(crate) fn roles_of(colours: &BTreeMap<String, Colour>) -> HashMap<&'static s
     catalogue::colour_roles().iter().map(|(kind, roles)| (kind.as_str(), held(roles))).collect()
 }
 
+/// How high the line of a television's keys at the foot is, at least.
+pub(crate) const HINTS: f32 = 44.0;
+/// How far above that line a page fades out.
+pub(crate) const HINTS_FADE: f32 = 40.0;
+/// Where that line ends: this much of the window's height from its foot.
+pub(crate) const HINTS_FOOT: f32 = 0.05;
+
 /// The window a page is laid out in, in points.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Window {
@@ -821,6 +828,10 @@ pub struct Scene<'d> {
     /// Only for [`Scene::reveal`].
     #[serde(skip)]
     pub foot: f32,
+    /// Where the rows of a guide that fills the page start, and how high each is: the page rests with whole rows at its
+    /// foot. Only for [`Scene::reveal`].
+    #[serde(skip)]
+    pub rows: Option<[f32; 2]>,
     /// Scrolling to what [`Scene::reveal`] answers is a jump, not a glide: the person asked for less
     /// motion.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -1088,7 +1099,12 @@ impl Scene<'_> {
         }
         let room = (window.height * if first { 0.02 } else { 0.1 }).min((bottom - top - whole.h) / 2.0).max(0.0);
         // Of one higher than the room there is, its top is seen.
-        let page = if first { 0.0 } else { view.page }.max(whole.bottom() + room - bottom).min(whole.y - room - top);
+        let mut page = if first { 0.0 } else { view.page }.max(whole.bottom() + room - bottom).min(whole.y - room - top);
+        if let Some([from, high]) = self.rows.filter(|_| page > 0.0) {
+            // On to where a row ends at the foot, unless that takes the top of this one away.
+            let on = from + ((page + bottom - from) / high - 0.01).ceil() * high - bottom;
+            page = if on <= whole.y - top { on } else { on - high };
+        }
         page.clamp(0.0, (self.height - window.height).max(0.0))
     }
 }

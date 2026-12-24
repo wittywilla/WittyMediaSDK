@@ -472,6 +472,7 @@ impl Page {
             let window = dress::page_window(space, document);
             dress::page(&mut laid.scene, document, &theme, &window, &mut Measure(text));
             if let Some(dock) = &mut laid.dock {
+                let theme = witty_screens::guide::page_look(document, &theme).unwrap_or(theme);
                 dress::buttons(&mut dock.scene, document, &theme, &mut Measure(text));
                 let from = dock.keys_from;
                 dress::legend(&mut dock.scene, document, &theme, &window, held, from, &mut Measure(text));
@@ -831,7 +832,8 @@ impl Page {
         if !dock.sheet {
             let under = self.space.insets.bottom;
             // In a module's world the page goes on around the menu.
-            if under > 0.0 && !dress::in_world(self.document()) {
+            // A television's dock has the page's ground under it itself.
+            if under > 0.0 && !dress::in_world(self.document()) && !dress::tv(self.document()) {
                 // The bar's own ground goes to the edge, so nothing of the page shows below it.
                 let paint = Paint::Box { fill: Fill::Solid(rgba(ground)), radius: 0.0, border: None };
                 scene.push("page/dock/ground", Rect::new(0.0, height - under, width, under), None, paint);
