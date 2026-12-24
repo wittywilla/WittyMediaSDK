@@ -252,6 +252,13 @@ pub enum Paint {
         radius: f32,
         border: Option<(f32, Rgba)>,
     },
+    /// An outline, filled and with a line along it, half of which is inside. `path` is an SVG path in points from the
+    /// corner of its box; a `Horizontal` fill always runs from left to right.
+    Shape {
+        path: String,
+        fill: Fill,
+        line: Option<(f32, Rgba)>,
+    },
     Text {
         text: String,
         style: TextStyle,
@@ -591,6 +598,36 @@ pub struct Look {
     pub shadow: Option<Shadow>,
     /// It stands for what is still coming, and fades in and out as the scene's [`Pulse`] says.
     pub pulses: bool,
+    /// Which of the scene's [`Scene::turns`] it is turned by.
+    pub turn: Option<usize>,
+    /// It is a shade, seen only as much as its turn is aside.
+    pub shades: bool,
+}
+
+/// What some nodes are turned by together, about a point: a cover that leans, or one of a cover flow.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Turn {
+    /// The point, in the coordinates of `scroller`'s content, and the scroller they are in.
+    pub about: (f32, f32),
+    pub scroller: Option<usize>,
+    /// How far they lean, in degrees clockwise.
+    pub tilt: f32,
+    pub flow: Option<Flow>,
+}
+
+/// How a cover of a flow stands by how far it is from the middle of its row: it follows the row's offset, so moving the
+/// row takes no new scene.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Flow {
+    /// One this far from the middle is all turned.
+    pub every: f32,
+    /// How much further out a turned one stands.
+    pub apart: f32,
+    /// How far it is turned, in degrees, and how large it is then.
+    pub yaw: f32,
+    pub size: f32,
+    /// How far away the eye is, in points.
+    pub eye: f32,
 }
 
 /// How what stands for something still coming fades in and out.
@@ -699,6 +736,8 @@ pub struct Scene {
     pub weights: spatial::Weights,
     /// How the nodes that stand for what is still coming fade ([`Look::pulses`]). `None` when there are none.
     pub pulse: Option<Pulse>,
+    /// What nodes are turned by ([`Look::turn`]).
+    pub turns: Vec<Turn>,
 }
 
 /// Colours running at an angle across text of the `marker` colour: a gradient over letters that are drawn one by one.
@@ -759,6 +798,7 @@ impl Scene {
             claim: None,
             weights: spatial::WEIGHTS,
             pulse: None,
+            turns: Vec::new(),
         }
     }
 
@@ -816,12 +856,14 @@ impl Scene {
                     let (url, fill, placeholder) = (url.clone(), *fill, *placeholder);
                     Paint::Image { url, fill, radius: radius * k, placeholder }
                 }
+                // A path is in points of its own, so it can't be made small here.
+                Paint::Shape { .. } => continue,
                 other => other.clone(),
             };
             let rect = Rect::new(rect.x * k, rect.y * k, rect.w * k, rect.h * k);
             let shadow = node.look.shadow.map(|s| Shadow { down: s.down * k, blur: s.blur * k, ..s });
             self.push(&format!("{key}/{number}"), rect, inside, paint).look =
-                Look { shadow, pulses: false, ..node.look };
+                Look { shadow, pulses: false, turn: None, shades: false, ..node.look };
         }
     }
 

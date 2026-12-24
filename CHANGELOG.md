@@ -10,6 +10,9 @@ What changed in WittyMediaSDK (WittyModule before), newest first. What changed b
 - **A world's `values`** reach the module's views: `theme.values`, `--v-<name>`.
 - **An app of one module opens on the home of the module's world**, when its first page is in one.
 - **A view knows it is in an app without a server:** `hello.app`; `navigate({ page: "folders" })` opens that app's folders.
+- **Games in the form they came on:** an item's `form` and `formColour` draw its cover as a cartridge, a disc case, a tape and more, in cards of the style `case`. A game without a picture has a label with its name.
+- **A game to go on with:** a Hero with the style `continue` shows the cover, its buttons and what was on the screen when it was left (`images.screen`).
+- **A cover flow:** a Shelf with the layout `flow`. `Page::settle` brings it to rest at a cover after a drag.
 - A guide on a phone shows its preview as a strip unless it is switched off; it was left out until someone chose it.
 - **The book's own letters:** a book the app draws can be read in the fonts it brings (`Letters::Own`, offered when `Book::own_letters`).
 - **A library of comics** opens on its series, with words of its own: the condition `flag: comicsOnly`.

@@ -1501,11 +1501,15 @@
       "description": "A large rotating spotlight of a few titles: backdrop, title or logo, a line of facts, a synopsis and buttons.",
       "type": "object",
       "properties": {
-        "title": {"type": "string", "description": "Named to assistive technology; not drawn.", "maxLength": 120},
+        "title": {
+          "type": "string",
+          "description": "Named to assistive technology; drawn only with the style continue, as the small line over the name: \"Go on where you stopped\".",
+          "maxLength": 120
+        },
         "style": {
           "type": "string",
-          "enum": ["billboard", "banner"],
-          "description": "A full billboard, or a shorter banner.",
+          "enum": ["billboard", "banner", "continue"],
+          "description": "A full billboard, a shorter banner, or one wide piece that goes on with the first title: its cover in its form, the title prop as a small line over its name, what the source says of it, its buttons, and what was on the screen when it was left.",
           "default": "billboard"
         },
         "autoAdvanceSec": {
@@ -1547,6 +1551,12 @@
           "enum": ["plain", "band", "underline"],
           "description": "How the title is drawn: plain, a coloured band across the row, or underlined. Left plain, the experience chooses.",
           "default": "plain"
+        },
+        "layout": {
+          "type": "string",
+          "enum": ["row", "flow"],
+          "description": "A row, or a cover flow: the card with focus large in the middle with its name and facts under it, the others turned aside and overlapping. It moves with keys, wheel, drag and a controller; with reduced motion it jumps.",
+          "default": "row"
         },
         "cardStyle": {
           "type": "string",

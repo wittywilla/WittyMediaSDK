@@ -214,7 +214,9 @@ fn slideshow<'d>(
     let rtl = window.right_to_left;
     let margin = layout.safe_area.left as f32;
     let corner = theme.shape.get("card").copied().unwrap_or(10.0) * LARGE_CORNER;
-    for hero in document.root.children.iter().filter(|node| node.component == "Hero") {
+    for hero in
+        document.root.children.iter().filter(|node| node.component == "Hero" && node.props.text("style") != "continue")
+    {
         let id = hero.id.as_str();
         // The picture is as wide as the window.
         let Some(whole) = scene

@@ -48,6 +48,10 @@ pub(crate) fn first_image<'a>(it: &'a Item, kinds: &[&'a str]) -> Option<(&'a st
     kinds.iter().find_map(|k| it.images.get(*k).filter(|u| !u.is_empty()).map(|u| (*k, u.as_str())))
 }
 
+/// The forms a game's cover can be drawn in ([`Item::form`]).
+pub(crate) const FORMS: [&str; 9] =
+    ["cartridge", "cartridge-wide", "cartridge-notched", "card", "disc", "box", "tape", "marquee", "floppy"];
+
 fn plural(n: i64, one: &str) -> String {
     if n == 1 { format!("1 {one}") } else { format!("{n} {one}s") }
 }
@@ -243,6 +247,16 @@ fn is_colour(s: &str) -> bool {
     s.len() == 7 && s.starts_with('#') && s[1..].bytes().all(|b| b.is_ascii_hexdigit())
 }
 
+/// The form an item's cover is drawn in, and its colour, when there is such a form.
+pub(crate) fn form(it: &Item, mut set: impl FnMut(&str, Value)) {
+    if FORMS.contains(&it.form.as_str()) {
+        set("form", it.form.clone().into());
+        if is_colour(&it.form_colour) {
+            set("formColour", it.form_colour.clone().into());
+        }
+    }
+}
+
 impl Renderer<'_> {
     /// The card of one item in one style.
     pub(crate) fn card(&mut self, parent: &str, style: &str, size: &str, it: &Item, source: &Props) -> Node {
@@ -341,6 +355,13 @@ impl Renderer<'_> {
         }
         if !it.console.is_empty() {
             set("console", it.console.clone().into());
+        }
+        if spec.style == "case" {
+            form(it, &mut set);
+            // On the label of a form there is a place for how far it has got.
+            if FORMS.contains(&it.form.as_str()) && in_progress(it.progress) {
+                set("progress", round3(it.progress));
+            }
         }
         if let Some(t) = it.titles.as_ref().filter(|t| it.kind == "game" && !(t.native.is_empty() && t.english.is_empty())) {
             let names = [("native", &t.native), ("english", &t.english), ("romanized", &t.romanized)];

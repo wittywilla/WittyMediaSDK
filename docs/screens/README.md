@@ -125,6 +125,33 @@ let scene = stage.scene(&view, &mut measure);
 
 `Stage::dock` is the bar at the bottom, or the sheet that takes its place.
 
+### Games
+
+A game's cover is drawn in the form the game came on when its item says which. The module chooses the form and the colour; WittyScreens knows no console.
+
+- `form`: `cartridge`, `cartridge-wide`, `cartridge-notched`, `card`, `disc`, `box`, `tape`, `marquee` or `floppy`. Any other, or none, is a plain picture.
+- `formColour`: `#rrggbb`. Without one, the theme's own surface.
+- `images.poster`: the cover. It fills the label of the form, cut at its edges. Without it the label has a drawing and the game's name.
+
+Cards of the style `case` have the form, in a row and in a grid. `"cardStyle": "poster"` shows plain pictures instead.
+
+A page can open with the game to go on with: a Hero with `"style": "continue"`. Its `title` is the small line over the name. It takes the first item of its source: `subtitle` is the line under the name, `actions` its buttons (up to three, the first the main one), and `images.screen` what was on the screen when it was left. Without that picture the frame has a drawing of its own.
+
+```json
+{
+  "id": "7", "kind": "game", "title": "Lantern Run", "route": "/item/7",
+  "subtitle": "Sixteen · played yesterday · 6 times",
+  "form": "cartridge", "formColour": "#8f7cf2",
+  "images": { "poster": "/api/covers/7", "screen": "/api/saves/7/picture" },
+  "actions": [
+    { "id": "resume", "label": "Resume", "icon": "play", "action": { "type": "navigate", "to": "/play/7" } },
+    { "id": "details", "label": "Details", "action": { "type": "navigate", "to": "/item/7" } }
+  ]
+}
+```
+
+`"layout": "flow"` makes a Shelf a cover flow: the card with focus is in the middle, large, with its name and facts under it, and the others are turned aside. The scene's `turns` say which pieces are turned together, and `Pose` where each point of them is seen. They follow the row's offset, so moving the row needs a new scene only when another card comes to the front.
+
 ### What moves, and what is lit
 
 - **Time.** Set `view.elapsed` to how many seconds ago the page came. A Countdown and a guide's line at now

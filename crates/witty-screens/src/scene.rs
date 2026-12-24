@@ -483,6 +483,23 @@ pub enum Paint<'d> {
         /// The colour in the middle.
         colour: Colour,
     },
+    /// An outline, filled and with a line along it. It isn't mirrored for a language read from the right.
+    Shape {
+        /// An SVG path, in points from the top left of its box. Only M, L, C and Z are in it.
+        path: String,
+        /// Its fill.
+        fill: Colour,
+        /// What the fill fades to: at the right, or at the foot when it goes `down`.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        to: Option<Colour>,
+        /// Down, not along.
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        down: bool,
+        /// The line, half inside the outline and half outside.
+        line: Colour,
+        /// How thick it is; 0: none.
+        thick: f32,
+    },
     /// A text.
     Text {
         /// What it says.
@@ -585,6 +602,95 @@ pub struct Snap {
     pub scroller: usize,
     /// It rests at the multiples of this. [`Scene::along`] says which one a stop is in the middle at.
     pub every: f32,
+    /// How much further out than that the stops beside the one in the middle are: a cover flow's.
+    #[serde(skip_serializing_if = "crate::wire::is_default")]
+    pub apart: f32,
+}
+
+/// Pieces that are turned together, about a point: a cover that leans, or one of a cover flow. Kept apart from the
+/// pieces, which few of them need.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Turn {
+    /// The first of them by its place in [`Scene::pieces`], and the one after the last. All are in one scroller.
+    pub pieces: [usize; 2],
+    /// The point, in the pieces' own places.
+    pub about: [f32; 2],
+    /// How far it leans, in degrees clockwise.
+    #[serde(skip_serializing_if = "crate::wire::is_default")]
+    pub tilt: f32,
+    /// It turns aside as it leaves the middle of its row.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub flow: Option<Flow>,
+    /// The last of its pieces is a shade over it, seen only as much as it is turned aside.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub shaded: bool,
+}
+
+/// How the covers of a flow stand by how far they are from the middle of their row. It follows the row's offset, so
+/// moving it takes no new scene.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize)]
+pub struct Flow {
+    /// From one cover to the next: one this far from the middle is all turned.
+    pub every: f32,
+    /// How much further out a turned one stands.
+    pub apart: f32,
+    /// How far it is turned, in degrees.
+    pub yaw: f32,
+    /// How large it is then, of its own size.
+    pub size: f32,
+    /// How far away the eye is, in points.
+    pub eye: f32,
+}
+
+/// Where a turned piece's points are seen.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Pose {
+    about: (f32, f32),
+    tilt: (f32, f32),
+    yaw: (f32, f32),
+    shift: f32,
+    size: f32,
+    eye: f32,
+    /// How far it is turned aside, 0 to 1.
+    pub turned: f32,
+}
+
+impl Pose {
+    /// `about`: the point it turns about, where it would be seen unturned. `tilt` in degrees. `middle`: how far from the
+    /// left the middle of its row is.
+    pub fn new(about: (f32, f32), tilt: f32, flow: Option<Flow>, middle: f32) -> Self {
+        let (sin, cos) = tilt.to_radians().sin_cos();
+        let still = Self { about, tilt: (sin, cos), yaw: (0.0, 1.0), shift: 0.0, size: 1.0, eye: 0.0, turned: 0.0 };
+        let Some(f) = flow.filter(|f| f.every > 0.0) else { return still };
+        let by = ((about.0 - middle) / f.every).clamp(-1.0, 1.0);
+        Self {
+            yaw: (by * f.yaw).to_radians().sin_cos(),
+            shift: by * f.apart,
+            size: 1.0 - (1.0 - f.size) * by.abs(),
+            eye: f.eye,
+            turned: by.abs(),
+            ..still
+        }
+    }
+
+    /// Where a point is seen. The side of a turned cover that is further from the middle is nearer to the eye.
+    pub fn point(&self, x: f32, y: f32) -> (f32, f32) {
+        let (x, y) = ((x - self.about.0) * self.size, (y - self.about.1) * self.size);
+        let near = if self.eye > 0.0 { self.eye / (self.eye - x * self.yaw.0).max(1.0) } else { 1.0 };
+        let (x, y) = (x * self.yaw.1 * near, y * near);
+        let (sin, cos) = self.tilt;
+        (self.about.0 + self.shift + x * cos - y * sin, self.about.1 + x * sin + y * cos)
+    }
+
+    /// The nearest there is to it for all of a box at once, as `matrix(a, b, c, d, e, f)`: for letters and pictures.
+    pub fn matrix(&self, r: Rect) -> [f32; 6] {
+        let (x, y) = (r.x + r.w / 2.0, r.y + r.h / 2.0);
+        let (at, right, down) =
+            (self.point(x, y), (self.point(x + 0.5, y), self.point(x - 0.5, y)), (self.point(x, y + 0.5), self.point(x, y - 0.5)));
+        let (a, b) = (right.0.0 - right.1.0, right.0.1 - right.1.1);
+        let (c, d) = (down.0.0 - down.1.0, down.0.1 - down.1.1);
+        [a, b, c, d, at.0 - a * x - c * y, at.1 - b * x - d * y]
+    }
 }
 
 /// Something that can be selected.
@@ -726,6 +832,9 @@ pub struct Scene<'d> {
     /// Those of them that rest with an item in the middle.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub snaps: Vec<Snap>,
+    /// The pieces that are turned.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub turns: Vec<Turn>,
     /// What can be selected.
     pub stops: Vec<Stop<'d>>,
     /// What renaming a stop does, for the few that can be.
@@ -913,7 +1022,12 @@ impl Scene<'_> {
             (s.rect.x - row.rect.x, s.rect.w, row.rect.w)
         };
         let to = match snap {
-            Some(x) => ((near + size / 2.0 - room / 2.0) / x.every).round() * x.every,
+            Some(x) => {
+                // The ones beside the one in the middle stand further out than their places in the row.
+                let (at, front) = (near + size / 2.0 - room / 2.0, (now / x.every).round() * x.every);
+                let out = if (at - front).abs() > x.apart { x.apart.copysign(at - front) } else { 0.0 };
+                ((at - out) / x.every).round() * x.every
+            }
             None => now.min(near).max(near + size - room),
         };
         Some((row.node, to.clamp(0.0, most)))
