@@ -59,8 +59,9 @@ still saves every named control in one command.
   match"). `error` is the message a control shows now. The server sets it when it answers
   (`errors`, below). The app sets it for a failed check, with the catalogue's words.
 - **Choices with hints** are rows: each option is a row whose `check` or `radio` stands for its
-  `option`, with the hint as the row's subtitle and `disabled` on the control. Every row of a list
-  is the same height, so a group of choices fits a list the way any other row does.
+  `option`, with the hint as the row's subtitle and `disabled` on the control. A row with a
+  control is as high as its words need: labels, hints and what is chosen wrap and are never cut, and
+  a control with no room beside its label stands under it.
 - **`options`** of a select gain `hint` and `disabled`.
 - **Conditions**: `showIf` and `enabledIf` are `{name, equals?, not?}`. `name` is another control in
   the same Form. Without `equals` the condition is that control's value being truthy. The app

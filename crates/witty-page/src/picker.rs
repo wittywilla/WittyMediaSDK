@@ -34,6 +34,9 @@ pub const SWATCHES: [(&str, &str); 16] = [
     ("Black", "#000000"),
 ];
 
+/// The most lines anything in a card has: what it says is never cut.
+const LINES: usize = 40;
+
 /// One thing in the card, from the top down.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Item {
@@ -162,35 +165,63 @@ pub(crate) fn draw(
     let insets = &space.insets;
     let size = (height / 45.0).clamp(16.0, 30.0) * space.text_scale;
     let free = width - insets.left - insets.right;
-    let wide = (free - size * 2.0).min(size * 26.0);
-    let (pad, gap, line) = (size, size * 0.4, (size * 2.8).max(space.min_target));
+    // Large letters don't make the room around them larger than a small screen has.
+    let pad = size.min(free * 0.05);
+    let wide = (free - pad * 2.0).min(size * 26.0);
+    let (gap, line) = (size * 0.4, (size * 2.8).max(space.min_target));
     // How high a field is, and how large a gauge's two buttons are.
     let tall = (size * 2.6).max(space.min_target);
     let inner = wide - pad * 2.0;
 
-    let title = style(size * 1.25, theme.text, 700).lines(3);
+    let title = style(size * 1.25, theme.text, 700).lines(LINES);
     let title_h =
         if card.title.is_empty() { 0.0 } else { text.measure(&card.title, &title, inner).height + size * 0.8 };
+    // A title that would take the room of what is under it scrolls with it.
+    let scrolls = title_h > height * 0.3;
+    let (head, over) = if scrolls { (0.0, title_h) } else { (title_h, 0.0) };
     let mark = size * 1.4;
-    let heights: Vec<f32> = card
+    let named = style(size * 0.85, secondary, 400).lines(LINES);
+    let mut told_style = style(size, theme.text, 700).lines(LINES);
+    told_style.align = Align::Center;
+    let mut pressed = style(size, theme.text, 700).lines(LINES);
+    pressed.align = Align::Center;
+    // How high the words over a field or a gauge are, with the room under them.
+    let above: Vec<f32> = card
         .items
         .iter()
         .map(|item| match item {
-            Item::Words(words) => text.measure(words, &style(size, theme.text, 400).lines(12), inner).height,
-            Item::Wrong(words) => text.measure(words, &style(size, theme.danger, 400).lines(4), inner).height,
-            Item::Choice { label, .. } => {
-                let words = text.measure(label, &style(size, theme.text, 400).lines(3), inner - mark - size * 2.0);
-                (words.height + size * 1.4).max(line)
+            Item::Field { label, .. } => (text.measure(label, &named, inner).height + size * 0.2).max(size * 1.4),
+            Item::Gauge { now, unit, .. } => {
+                (text.measure(&with_unit(*now, unit), &told_style, inner).height + size * 0.4).max(size * 1.8)
             }
-            Item::Field { .. } => size * 1.4 + tall,
-            Item::Button { .. } => line,
-            Item::Gauge { .. } => size * 2.0 + tall,
+            _ => 0.0,
         })
         .collect();
-    let content = heights.iter().sum::<f32>() + gap * card.items.len().saturating_sub(1) as f32;
-    let most = (height - insets.top - insets.bottom - size * 2.0 - title_h - pad * 2.0).max(line);
+    let heights: Vec<f32> = card
+        .items
+        .iter()
+        .zip(&above)
+        .map(|(item, above)| match item {
+            Item::Words(words) => text.measure(words, &style(size, theme.text, 400).lines(LINES), inner).height,
+            Item::Wrong(words) => text.measure(words, &style(size, theme.danger, 400).lines(LINES), inner).height,
+            Item::Choice { label, .. } => {
+                let words = text.measure(label, &style(size, theme.text, 700).lines(LINES), inner - mark - size * 2.0);
+                (words.height + size * 1.4).max(line)
+            }
+            Item::Field { .. } => above + tall,
+            Item::Button { label, .. } => {
+                (text.measure(label, &pressed, inner - size * 1.6).height + size * 1.4).max(line)
+            }
+            Item::Gauge { .. } => above + size * 0.2 + tall,
+        })
+        .collect();
+    let content = over + heights.iter().sum::<f32>() + gap * card.items.len().saturating_sub(1) as f32;
+    let most = (height - insets.top - insets.bottom - size * 2.0 - head - pad * 2.0).max(line);
+    // A field that is typed in first is in the upper half, where no on-screen keyboard is.
+    let first = matches!(card.items.get(card.start), Some(Item::Field { .. }));
+    let most = if first { most.min(height * 0.55 - insets.top - size - head - pad).max(line) } else { most };
     let shown = content.min(most);
-    let high = title_h + shown + pad * 2.0;
+    let high = head + shown + pad * 2.0;
     // One that is typed in is high up, so that an on-screen keyboard covers none of it.
     let typed = card.items.iter().any(|item| matches!(item, Item::Field { .. }));
     let x = insets.left + (free - wide) / 2.0;
@@ -210,20 +241,14 @@ pub(crate) fn draw(
     backing.access = Some(Access::hidden());
     let several = card.items.iter().any(|item| matches!(item, Item::Choice { on: Some(_), .. }));
     let holder = NodeId::of(&format!("{PICKER}/list"));
-    if !card.title.is_empty() {
-        let at = Rect::new(x + pad, y + pad, inner, title_h - size * 0.8);
-        scene
-            .push(&format!("{PICKER}/title"), at, None, Paint::Text { text: card.title.clone(), style: title })
-            .access = Some(Access::new(Role::Heading, card.title.as_str()));
-    }
-    let view = Rect::new(x, y + pad + title_h, wide, shown);
+    let view = Rect::new(x, y + pad + head, wide, shown);
     let role = if several { Role::RadioGroup } else { Role::Group };
     scene.push(&format!("{PICKER}/list"), view, None, Paint::None).access =
         Some(Access::new(role, card.title.as_str()));
 
     let tops: Vec<f32> = heights
         .iter()
-        .scan(0.0, |top, high| {
+        .scan(over, |top, high| {
             let at = *top;
             *top += high + gap;
             Some(at)
@@ -232,6 +257,8 @@ pub(crate) fn draw(
     let furthest = (content - shown).max(0.0);
     // Opened, the item focus starts on is in the middle; after that it is scrolled as the person left it.
     let start = tops.get(card.start).copied().unwrap_or(0.0) - (shown - line) / 2.0;
+    // Over a field that is in sight are its words, as many as there is room for.
+    let start = if first { start.max(tops[card.start] + heights[card.start] - shown) } else { start };
     let kept = before.and_then(|before| before.scrollers.iter().find(|scroller| scroller.id == holder));
     scene.scrollers.push(Scroller {
         id: holder,
@@ -245,6 +272,16 @@ pub(crate) fn draw(
         covers: EVERYTHING,
     });
     let list = Some(scene.scrollers.len() - 1);
+    if !card.title.is_empty() {
+        let high = title_h - size * 0.8;
+        let (at, inside) = match scrolls {
+            true => (Rect::new(pad, 0.0, inner, high), list),
+            false => (Rect::new(x + pad, y + pad, inner, high), None),
+        };
+        scene
+            .push(&format!("{PICKER}/title"), at, inside, Paint::Text { text: card.title.clone(), style: title })
+            .access = Some(Access::new(Role::Heading, card.title.as_str()));
+    }
     let count = card.items.iter().filter(|item| matches!(item, Item::Choice { .. })).count();
     let mut place = 0;
     for (at, item) in card.items.iter().enumerate() {
@@ -273,12 +310,12 @@ pub(crate) fn draw(
         };
         match item {
             Item::Words(words) => {
-                let style = style(size, theme.text, 400).lines(12);
+                let style = style(size, theme.text, 400).lines(LINES);
                 scene.push(&key, rect, list, Paint::Text { text: words.clone(), style }).access =
                     within(Access::new(Role::Text, words.as_str()));
             }
             Item::Wrong(words) => {
-                let style = style(size, theme.danger, 400).lines(4);
+                let style = style(size, theme.danger, 400).lines(LINES);
                 scene.push(&key, rect, list, Paint::Text { text: words.clone(), style }).access =
                     within(Access::new(Role::Alert, words.as_str()));
             }
@@ -310,18 +347,18 @@ pub(crate) fn draw(
                     );
                 }
                 let heavy = if set { 700 } else { 400 };
-                lines(scene, text, label, style(size, theme.text, heavy).lines(3), words);
+                lines(scene, text, label, style(size, theme.text, heavy).lines(LINES), words);
             }
             Item::Field { label, value, secret } => {
-                let small = Rect { h: size * 1.2, ..rect };
-                let paint = Paint::Text { text: label.clone(), style: style(size * 0.85, secondary, 400) };
+                let small = Rect { h: above[at] - size * 0.2, ..rect };
+                let paint = Paint::Text { text: label.clone(), style: named };
                 scene.push(&format!("{key}/label"), small, list, paint);
                 let count = value.chars().count();
                 let (shown, spoken) = match secret {
                     true => ("•".repeat(count), format!("{count} characters")),
                     false => (value.clone(), value.clone()),
                 };
-                let field = Rect::new(rect.x, rect.y + size * 1.4, rect.w, tall);
+                let field = Rect::new(rect.x, rect.y + above[at], rect.w, tall);
                 let ground = Fill::Solid(theme.background);
                 let paint = Paint::Box { fill: ground, radius: size * 0.5, border: Some((1.0, border)) };
                 let node = scene.push(&key, field, list, paint);
@@ -344,17 +381,16 @@ pub(crate) fn draw(
                 let node = scene.push(&key, rect, list, paint);
                 (node.focus, node.action) = (focus, control(at.to_string()));
                 node.access = within(Access::new(Role::Button, label.as_str()));
-                let mut style = style(size, ink, 700);
-                style.align = Align::Center;
-                lines(scene, text, label, style, rect);
+                let style = TextStyle { color: ink, ..pressed };
+                let words = Rect::new(rect.x + size * 0.8, rect.y, rect.w - size * 1.6, rect.h);
+                lines(scene, text, label, style, words);
             }
             Item::Gauge { label, min, max, step, now, unit } => {
-                let words = Rect { h: size * 1.4, ..rect };
-                let mut said = style(size, theme.text, 700);
-                said.align = Align::Center;
+                let words = Rect { h: above[at] - size * 0.4, ..rect };
+                let said = told_style;
                 let told = with_unit(*now, unit);
                 scene.push(&format!("{key}/now"), words, list, Paint::Text { text: told.clone(), style: said });
-                let (side, foot) = (tall, rect.y + size * 1.8);
+                let (side, foot) = (tall, rect.y + above[at]);
                 let track = Rect::new(rect.x + side + gap, foot, rect.w - (side + gap) * 2.0, side);
                 let ends = [("-", "−", rect.x), ("+", "+", rect.right() - side)];
                 for (part, sign, left) in ends {
@@ -386,9 +422,9 @@ pub(crate) fn draw(
         if item.stops() {
             // What has focus wears a ring, as every stop of the page does.
             let around = match item {
-                Item::Field { .. } => Rect::new(rect.x, rect.y + size * 1.4, rect.w, tall),
+                Item::Field { .. } => Rect::new(rect.x, rect.y + above[at], rect.w, tall),
                 Item::Gauge { .. } => {
-                    Rect::new(rect.x + tall + gap, rect.y + size * 1.8, rect.w - (tall + gap) * 2.0, tall)
+                    Rect::new(rect.x + tall + gap, rect.y + above[at], rect.w - (tall + gap) * 2.0, tall)
                 }
                 _ => rect,
             };

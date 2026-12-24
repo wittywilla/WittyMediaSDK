@@ -12,10 +12,10 @@
 
 use crate::catalogue::{self, card_style};
 use crate::live::OPEN;
-use crate::normalise::{Normaliser, clock, control_role, join, objects, plain_text, tick_label};
+use crate::normalise::{Normaliser, clock, objects, plain_text, tick_label};
 use crate::scene::{
-    Access, Align, Colour, Family, Paint, Piece, Range, Rect, Rename, Scene, Scroller, Stop, TextMeasure, TextStyle, Theme, View, Wanted,
-    When, Window,
+    Access, Align, Colour, Family, Paint, Piece, Rect, Rename, Scene, Scroller, Stop, TextMeasure, TextStyle, Theme, View, Wanted, When,
+    Window,
 };
 use crate::words;
 use crate::{Action, Document, Layout, Node, Props, PropsExt, profile_for};
@@ -29,6 +29,7 @@ use std::sync::LazyLock;
 
 mod carousel;
 mod casing;
+mod form;
 mod guide;
 mod parts;
 mod resume;
@@ -205,6 +206,9 @@ impl<'d> Stage<'d> {
 pub fn side_dock_width(l: &Layout) -> f32 {
     (l.dock.height as f32 * 3.0).round()
 }
+
+/// The most lines of words that are never cut: what a form says, and its buttons.
+const LINES: u32 = 40;
 
 /// How a button looks.
 #[derive(Clone, Copy, PartialEq)]
@@ -462,6 +466,51 @@ impl<'d> Pen<'_, 'd> {
         }
     }
 
+    /// A heading and the style and lines that show it whole in this width: its own size, or the next smaller one where
+    /// that takes fewer lines. With more than `most` lines it is smaller still, down to the text's size, and then it has
+    /// up to three times as many. Only what doesn't fit even so ends in an ellipsis.
+    fn fitted(&mut self, text: Cow<'d, str>, role: &str, w: f32, most: u32) -> (Cow<'d, str>, TextStyle, u32) {
+        let own = self.style(role);
+        let one = self.lines(&text, &own, f32::INFINITY).max(1);
+        if self.widest_in(&text, &own) <= w && self.lines(&text, &own, w) <= one {
+            return (text, own, one);
+        }
+        let least = self.style("body").size;
+        let mut sizes: Vec<f32> = self.l.text.values().map(|size| *size as f32 * self.window.text_scale).collect();
+        sizes.retain(|size| *size < own.size && *size >= least);
+        sizes.sort_unstable_by(|a, b| b.total_cmp(a));
+        sizes.dedup();
+        let mut fits: Option<(usize, TextStyle, u32)> = None;
+        for (at, size) in std::iter::once(own.size).chain(sizes).enumerate() {
+            let style = self.style_at(role, size);
+            if self.widest_in(&text, &style) > w {
+                continue;
+            }
+            let lines = self.lines(&text, &style, w);
+            match fits {
+                Some((0, _, first)) if first <= most => {
+                    if lines < first {
+                        fits = Some((at, style, lines));
+                    }
+                    break;
+                }
+                _ => fits = Some((at, style, lines)),
+            }
+            if at > 0 && lines <= most {
+                break;
+            }
+        }
+        let more = most.saturating_mul(3);
+        match fits {
+            Some((_, style, lines)) => (text, style, lines.min(more)),
+            None => {
+                let (text, style) = self.unbroken(text, role, w, more);
+                let lines = self.lines(&text, &style, w).clamp(1, more);
+                (text, style, lines)
+            }
+        }
+    }
+
     /// Whether a text has more than these lines, and one of those that are seen ends at a hyphen inside a word.
     fn parted(&mut self, text: &str, style: &TextStyle, w: f32, lines: u32) -> bool {
         let mut high = |text: &str| self.measure.measure(text, style, w, lines + 1).lines;
@@ -612,6 +661,19 @@ impl<'d> Pen<'_, 'd> {
         (text + icon).ceil() + 2.0 * self.button_side()
     }
 
+    /// How high a button this wide is: higher than others with more words than a line holds.
+    fn button_high(&mut self, b: &Press<'d>, w: f32) -> f32 {
+        let h = self.button_height();
+        if self.button_width(b) > w { h.max(self.button_lines(b, w) as f32 * self.style("body").line + 14.0) } else { h }
+    }
+
+    /// On how many lines a button this wide has its words.
+    fn button_lines(&mut self, b: &Press<'d>, w: f32) -> u32 {
+        let icon = if b.icon.is_empty() { 0.0 } else { self.style("body").line + self.button_height() * 0.2 };
+        let (style, room) = (self.style("button"), (w - 2.0 * self.button_side() - icon).max(1.0));
+        self.measure.measure(&b.label, &style, room, LINES).lines.max(1)
+    }
+
     fn button(&mut self, b: Press<'d>, r: Rect) {
         if !self.drawing() {
             return;
@@ -637,13 +699,14 @@ impl<'d> Pen<'_, 'd> {
             self.tints(r, corner);
         }
         let line = self.style("body").line;
+        let lines = if r.h > self.button_height() + 0.5 { self.button_lines(&b, r.w) } else { 1 };
         // In a button wider than it needs, the icon and the words are in its middle together.
         let spare = if b.icon.is_empty() { 0.0 } else { (r.w - self.button_words(&b)) / 2.0 };
         let side = self.button_side() + if spare > 1.0 { spare } else { 0.0 };
         let mut inner = Rect::new(r.x + side, r.y + (r.h - line) / 2.0, (r.w - 2.0 * side).max(0.0), line);
         if !b.icon.is_empty() {
             self.icon(b.icon, Rect { w: line, ..inner }, ink);
-            let by = line + r.h * 0.2;
+            let by = line + if lines > 1 { self.button_height() } else { r.h } * 0.2;
             (inner.x, inner.w) = (inner.x + by, (inner.w - by).max(0.0));
         }
         let align = if b.icon.is_empty() { Align::Centre } else { Align::Start };
@@ -653,7 +716,8 @@ impl<'d> Pen<'_, 'd> {
         {
             o.access[i].selected = b.style == Style::Chosen;
         }
-        self.text(b.label, "button", ink, inner, 1, align);
+        inner.y -= line * (lines - 1) as f32 / 2.0;
+        self.text(b.label, "button", ink, inner, lines, align);
         self.stop(b.part, r, corner, b.action);
         self.part = "";
     }
@@ -666,12 +730,16 @@ impl<'d> Pen<'_, 'd> {
         let (h, gap) = (self.button_height(), self.space("s"));
         let (mut x, mut y) = (r.x, r.y);
         for b in list {
-            let w = self.button_width(&b).min(r.w);
+            let needs = self.button_width(&b);
+            let w = needs.min(r.w);
             if x > r.x && x + w > r.x + r.w {
                 (x, y) = (r.x, y + h + gap);
             }
-            self.button(b, Rect::new(x, y, w, h));
+            // One with more words than a line holds is as high as they need, on a line of its own.
+            let own = self.button_high(&b, w);
+            self.button(b, Rect::new(x, y, w, own));
             x += w + gap;
+            y += own - h;
         }
         y + h - r.y
     }
@@ -681,8 +749,9 @@ impl<'d> Pen<'_, 'd> {
         if !self.compact() || list.first().is_none_or(|b| b.style != Style::Primary) {
             return self.buttons(list, r);
         }
-        let (h, gap) = (self.button_height(), self.space("s"));
-        self.button(list.remove(0), Rect { h, ..r });
+        let (first, gap) = (list.remove(0), self.space("s"));
+        let h = self.button_high(&first, r.w);
+        self.button(first, Rect { h, ..r });
         if list.is_empty() { h } else { h + gap + self.buttons(list, Rect { y: r.y + h + gap, ..r }) }
     }
 
@@ -737,23 +806,34 @@ impl<'d> Pen<'_, 'd> {
             return 0.0;
         }
         if buttons.is_empty() {
-            self.text(title, "pageTitle", "text", Rect::new(x, y, w, 0.0), 1, Align::Start);
-            self.say("", "heading 1", &self.doc.page.title, Rect::new(x, y, w, line), None, None);
-            return line + gap;
+            return self.page_name(title, Rect::new(x, y, w, 0.0)) + gap;
         }
         let (high, between) = (self.button_height(), self.space("s"));
         let wide = buttons.iter().map(|b| self.button_width(b) + between).sum::<f32>() - between;
         let named = self.wide(&title, "pageTitle");
         let beside = !self.compact() && named + gap + wide <= w;
-        let row = if beside { line.max(high) } else { line };
-        let place = Rect::new(x, y + (row - line) / 2.0, if beside { w - wide - gap } else { w }, line);
-        self.text(title, "pageTitle", "text", Rect { h: 0.0, ..place }, 1, Align::Start);
-        self.say("", "heading 1", &self.doc.page.title, place, None, None);
         if beside {
+            let row = line.max(high);
+            self.page_name(title, Rect::new(x, y + (row - line) / 2.0, w - wide - gap, 0.0));
             self.buttons(buttons, Rect::new(x + w - wide, y + (row - high) / 2.0, wide + 1.0, high));
             return row + gap;
         }
-        line + between + self.buttons(buttons, Rect::new(x, y + line + between, w, high)) + gap
+        let used = self.page_name(title, Rect::new(x, y, w, 0.0)) + between;
+        used + self.buttons(buttons, Rect::new(x, y + used, w, high)) + gap
+    }
+
+    /// The most lines a page's own title has.
+    fn title_lines(&self) -> u32 {
+        if self.touch() || self.compact() { 3 } else { 2 }
+    }
+
+    /// Draws the page's title. Answers its height.
+    fn page_name(&mut self, title: Cow<'d, str>, r: Rect) -> f32 {
+        let (title, style, lines) = self.fitted(title, "pageTitle", r.w, self.title_lines());
+        let h = style.line * lines as f32;
+        self.styled(title, style, "text", r, lines, Align::Start);
+        self.say("", "heading 1", &self.doc.page.title, Rect { h, ..r }, None, None);
+        h
     }
 
     fn page(&mut self, all: Rect, x: f32, w: f32) {
@@ -900,41 +980,108 @@ impl<'d> Pen<'_, 'd> {
 
     /// A section's heading, with "See all" at its end.
     fn heading(&mut self, p: &'d Props, r: Rect) -> f32 {
+        self.heading_of(p, r, 2)
+    }
+
+    /// How high a row with a small picture of a guide is at least.
+    fn look_high(&self) -> f32 {
+        if self.tv() { 120.0 } else { 80.0 }
+    }
+
+    /// A section's title over its content, on as many as these lines.
+    fn heading_of(&mut self, p: &'d Props, r: Rect, lines: u32) -> f32 {
         let title = p.text("title");
         let pause = self.pause_button();
         if title.is_empty() && pause.is_none() {
             return 0.0;
         }
-        let (mut w, mut least, mut down) = (r.w, 0.0f32, 0.0);
-        if let Some(b) = pause {
-            let (wide, high) = (self.button_width(&b).min(r.w), self.button_height());
-            self.button(b, Rect::new(r.x + r.w - wide, r.y, wide, high));
-            (w, least) = (w - wide - self.space("m"), high);
-        }
-        if let Some(all) = p.object("seeAll").filter(|_| !p.flag("seeAllCard", false)) {
-            let label = text_of(all, "label");
-            let (heading, line, target) = (self.style("heading").line, self.style("body").line, self.window.min_target);
-            let wide = self.wide(&label, "body").max(target);
-            // In a row higher than its words, the title and the link are in the middle of it together.
-            down = ((target - heading) / 2.0).max(0.0);
-            let words = Rect::new(r.x + w - wide, r.y + down + heading - line, wide, line);
-            self.text(label.clone(), "body", "link", words, 1, Align::End);
-            if self.drawing() {
-                let at = if target > 0.0 { Rect { y: r.y, h: heading.max(target), ..words } } else { words };
-                self.say("seeAll", "link", &format!("{label}, {title}"), at, None, None);
-                self.stop("seeAll", at, 2.0, Some(Cow::Owned(Action::navigate(all.text("route")))));
+        let (own, target) = (self.style("heading"), self.window.min_target);
+        let all = p.object("seeAll").filter(|_| !p.flag("seeAllCard", false));
+        let all = all.map(|all| (text_of(all, "label"), all.text("route")));
+        let link = all.as_ref().map_or(0.0, |(label, _)| self.wide(label, "body").max(target));
+        let (button, high) = (pause.as_ref().map_or(0.0, |b| self.button_width(b).min(r.w)), self.button_height());
+        let gap = self.space("m");
+        let ends = [link, button].into_iter().filter(|w| *w > 0.0).map(|w| w + gap).sum::<f32>();
+        // What a heading ends with is beside it while the title has room there, and else under it.
+        let found = self.section_name(title, (r.w - ends).max(1.0), lines);
+        let small = own.size.min(self.style("title").size);
+        let beside = ends == 0.0 || title.is_empty() || (found.0 == title && found.2 <= lines && found.1.size >= small);
+        let w = if beside { r.w - ends } else { r.w };
+        let (words, style, lines) = if beside { found } else { self.section_name(title, w, lines) };
+        // In a row higher than its words, the title and the link are in the middle of it together.
+        let down = if beside && all.is_some() { ((target - own.line) / 2.0).max(0.0) } else { 0.0 };
+        // The first line of a smaller title stands where a larger one would, beside the link.
+        let low = (own.line - style.line).max(0.0);
+        let (mut pause, mut all, mut least) = (pause, all, 0.0f32);
+        if beside {
+            if let Some(b) = pause.take() {
+                self.button(b, Rect::new(r.x + r.w - button, r.y, button, high));
+                least = high;
             }
-            w -= wide + self.space("m");
-            least = least.max(target);
+            if let Some((label, route)) = all.take() {
+                let end = r.x + r.w - if button > 0.0 { button + gap } else { 0.0 };
+                let row = Rect::new(end - link, r.y, link, own.line.max(target));
+                self.link_to_all(label, title, route, row, down + own.line, Align::End);
+                least = least.max(target);
+            }
         }
-        let named = Rect { y: r.y + down, w, ..r };
-        let mut h = self.text(title, "heading", "text", named, 1, Align::Start);
+        let named = Rect { y: r.y + down + low, w, ..r };
+        let mut h = self.styled(words, style, "text", named, lines, Align::Start);
         if !title.is_empty() {
             self.say("", "heading 2", title, Rect { h, ..named }, None, None);
         }
-        h += down;
-        h += self.text(text_of(p, "subtitle"), "caption", "secondaryText", Rect { y: r.y + h, w, ..r }, 1, Align::Start);
-        h.max(least) + self.space("s") + self.space("xs")
+        h += down + low;
+        let (help, small) = (p.text("subtitle"), self.style("caption"));
+        let lines = self.lines(help, &small, w).max(1);
+        h += self.styled(help.into(), small, "secondaryText", Rect { y: r.y + h, w, ..r }, lines, Align::Start);
+        if beside {
+            h = h.max(least);
+        } else {
+            h += self.space("xs");
+            let mut x = r.x;
+            let line = self.style("body").line;
+            let mut row = if all.is_some() { line.max(target) } else { 0.0 };
+            if let Some(b) = pause {
+                self.button(b, Rect::new(x, r.y + h, button, high));
+                x += button + gap;
+                if link > 0.0 && x + link > r.x + r.w {
+                    x = r.x;
+                    h += high + self.space("xs");
+                } else {
+                    row = row.max(high);
+                }
+            }
+            if let Some((label, route)) = all {
+                let at = Rect::new(x, r.y + h, link.min(r.w), row);
+                self.link_to_all(label, title, route, at, (row + line) / 2.0, Align::Start);
+            }
+            h += row;
+        }
+        h + self.space("s") + self.space("xs")
+    }
+
+    /// A section's title for lines this wide: one of more than a line is no larger than a title.
+    fn section_name(&mut self, title: &'d str, w: f32, most: u32) -> (Cow<'d, str>, TextStyle, u32) {
+        let (words, style, lines) = self.fitted(title.into(), "heading", w, most);
+        let size = self.style("title").size;
+        if lines == 1 || style.size <= size {
+            return (words, style, lines);
+        }
+        let style = self.style_at("heading", size);
+        let lines = self.lines(&words, &style, w);
+        (words, style, lines)
+    }
+
+    /// The link to all of a section, with the foot of its words this far down in `r`.
+    fn link_to_all(&mut self, label: Cow<'d, str>, title: &str, route: &'d str, r: Rect, foot: f32, align: Align) {
+        let line = self.style("body").line;
+        let words = Rect { y: r.y + foot - line, h: line, ..r };
+        self.text(label.clone(), "body", "link", words, 1, align);
+        if self.drawing() {
+            let at = if self.window.min_target > 0.0 { r } else { words };
+            self.say("seeAll", "link", &format!("{label}, {title}"), at, None, None);
+            self.stop("seeAll", at, 2.0, Some(Cow::Owned(Action::navigate(route))));
+        }
     }
 
     /// A word the renderer writes, in the page's language.
@@ -1358,25 +1505,34 @@ impl<'d> Pen<'_, 'd> {
     }
 
     fn list(&mut self, n: &'d Node, r: Rect) -> f32 {
-        let top = self.heading(&n.props, r);
+        let top = self.heading_of(&n.props, r, if has_controls(&n.children) { LINES } else { 2 });
         let at = Rect { y: r.y + top, ..r };
         if matches!(n.state.as_str(), "empty" | "error") {
             return top + self.message(&n.props, at, n.state == "error");
         }
         // A small picture of a guide has to be large enough to know it by.
-        let least = if !n.children.iter().any(|c| c.props.contains_key("guideLook")) {
-            0.0
-        } else if self.tv() {
-            120.0
-        } else {
-            80.0
-        };
+        let least = if !n.children.iter().any(|c| c.props.contains_key("guideLook")) { 0.0 } else { self.look_high() };
         top + self.rows(n, &n.children, at, self.row_height(n.props.flag("dense", false)).max(least))
     }
 
     /// Rows of one height, under each other: those whose conditions hold.
     fn rows(&mut self, n: &'d Node, rows: &'d [Node], r: Rect, h: f32) -> f32 {
         let shown: Vec<&'d Node> = rows.iter().filter(|c| crate::shown(c, rows)).collect();
+        if has_controls(rows) {
+            // Rows of a form are as high as their words need.
+            let mut y = r.y;
+            for (i, c) in shown.iter().enumerate() {
+                let own = self.form_high(c, Rect::new(r.x, y, r.w, h));
+                if self.drawing() && self.near(y, own) {
+                    self.one_card_row(c, n, Rect::new(r.x, y, r.w, own), [i + 1, shown.len()]);
+                }
+                y += own;
+            }
+            if last_of(n, rows) && self.near(y, 1.0) {
+                self.want(&n.props);
+            }
+            return y - r.y;
+        }
         if self.drawing() {
             for (i, c) in shown.iter().enumerate() {
                 let y = r.y + i as f32 * h;
@@ -1394,14 +1550,15 @@ impl<'d> Pen<'_, 'd> {
     /// One row: a tick box, a number, a picture or an icon, its words, and what stands at its end.
     /// `list` is the list it is one of, whose settings a track follows.
     fn row(&mut self, n: &'d Node, parent: Option<&'d Node>, r: Rect, dense: bool, pictured: bool) -> f32 {
+        let beside = parent.map_or(std::slice::from_ref(n), |l| l.children.as_slice());
+        if n.component == "ListItem" && (has_controls(beside) || parent.is_some_and(|l| l.component == "Form")) {
+            let h = if r.h > 0.0 { r.h } else { self.row_height(dense) };
+            return self.form_row(n, beside, Rect { h, ..r }, pictured);
+        }
         let p = &n.props;
         let none = Props::new();
         let track = n.component == "Track";
         let list = if track { parent.map_or(&none, |l| &l.props) } else { &none };
-        // A control's conditions name the other controls of the rows it is one of.
-        let rows = parent.map_or(std::slice::from_ref(n), |l| l.children.as_slice());
-        let control = p.object("control");
-        let on = control.is_none() || crate::enabled(n, rows);
         let r = Rect { h: if r.h > 0.0 { r.h } else { self.row_height(dense) }, ..r };
         if !self.drawing() {
             return r.h;
@@ -1413,9 +1570,6 @@ impl<'d> Pen<'_, 'd> {
         let middle = |h: f32| r.y + (r.h - h) / 2.0;
         if let Some(set) = p.get("checked").and_then(Value::as_bool).filter(|_| track) {
             x = self.tick(n, set, x, r) + pad;
-        }
-        if let Some(c) = control.filter(|c| matches!(c.text("type"), "check" | "radio")) {
-            x += self.mark(c.text("type") == "radio", c.flag("value", false), on, x, r) + pad;
         }
         let number = if track && !list.flag("showNumbers", true) { String::new() } else { p.id("number") };
         // The track that is playing has a mark where its number is.
@@ -1443,9 +1597,6 @@ impl<'d> Pen<'_, 'd> {
             self.icon(p.text("icon"), Rect::new(x, middle(body), body, body), "icon");
             x += body + pad;
         }
-        if let Some(c) = control.filter(|c| !matches!(c.text("type"), "check" | "radio")) {
-            end -= self.control(c, on, end, r) + pad;
-        }
         let length = p.num("durationSec").filter(|_| !track || list.flag("showDuration", true)).map(|d| clock(d as i64));
         let trailing = length.map_or_else(|| text_of(p, "trailing"), Cow::Owned);
         // A track's note, a short result such as "Done", stands before its length.
@@ -1468,13 +1619,11 @@ impl<'d> Pen<'_, 'd> {
             self.button(b, Rect::new(end - w, middle(h), w, h));
             end -= w + pad;
         }
-        // What is wrong with a control takes the place of the line under the title.
-        let error = control.map_or("", |c| c.text("error"));
         let under = if track {
             // A song's own artist when it isn't the album's, whatever showArtist says.
             p.text(if list.flag("showArtist", false) { "artist" } else { "credit" })
         } else {
-            [error, p.text("subtitle"), p.text("credit")].into_iter().find(|s| !s.is_empty()).unwrap_or("")
+            [p.text("subtitle"), p.text("credit")].into_iter().find(|s| !s.is_empty()).unwrap_or("")
         };
         let mut words = Rect::new(x, 0.0, (end - x).max(1.0), 0.0);
         let tall = body + if under.is_empty() { 0.0 } else { small };
@@ -1484,39 +1633,13 @@ impl<'d> Pen<'_, 'd> {
         let style = self.style("caption");
         let about_lines = if about.is_empty() { 0 } else { self.measure.measure(about, &style, words.w, room).lines };
         words.y = middle(tall + small * about_lines as f32);
-        words.y += self.text(text_of(p, "title"), "body", if on { "text" } else { "hintText" }, words, 1, Align::Start);
-        words.y += self.text(under, "caption", if error.is_empty() { "secondaryText" } else { "danger" }, words, 1, Align::Start);
+        words.y += self.text(text_of(p, "title"), "body", "text", words, 1, Align::Start);
+        words.y += self.text(under, "caption", "secondaryText", words, 1, Align::Start);
         self.text(about, "caption", "secondaryText", words, room, Align::Start);
         if let Some(f) = p.num("progress") {
             self.bar(f, Rect::new(x, r.y + r.h - 5.0, (end - x).max(1.0), 3.0));
         }
-        if let Some(c) = control {
-            // What the control is, and for one that is on or off whether it is.
-            let kind = c.text("type");
-            let secret = kind == "secret";
-            // A stored secret is said as set; its value never is.
-            let set = secret && (c.flag("hasValue", false) || !c.text("value").is_empty());
-            let label = join(&[p.text("title"), p.text("subtitle"), if set { self.word("set") } else { "" }, error]);
-            if let Some(i) = self.say("control", control_role(kind), &label, r, None, None)
-                && let Some(o) = self.out.as_mut()
-            {
-                let a = &mut o.access[i];
-                a.checked = matches!(kind, "switch" | "check" | "radio").then(|| c.flag("value", false));
-                a.disabled = !on;
-                if matches!(kind, "field" | "secret") {
-                    a.input = if secret && c.text("input") != "pin" { "password" } else { c.text("input") };
-                    a.secret = secret;
-                    a.reveal = secret && c.flag("reveal", false);
-                }
-                if kind == "slider" {
-                    let (min, max) = (c.num("min").unwrap_or(0.0), c.num("max").unwrap_or(100.0));
-                    let now = c.num("value").unwrap_or(min).clamp(min.min(max), max.max(min));
-                    let text = join_words(&[&crate::wire::number(now).to_string(), c.text("unit")]);
-                    a.range = Some(Box::new(Range { min, max, now, text }));
-                }
-            }
-        }
-        if (n.focus.is_some() && on) || n.action.is_some() {
+        if n.focus.is_some() || n.action.is_some() {
             self.stop("", r, corner, n.action.as_deref().map(Cow::Borrowed));
             if let (Some(o), Some(action)) = (self.out.as_mut(), action_in(p, "rename").filter(|_| track))
                 && let Some(stop) = o.stops.len().checked_sub(1)
@@ -1551,121 +1674,6 @@ impl<'d> Pen<'_, 'd> {
         self.stop("tick", Rect::new(at.x - around, r.y, side + 2.0 * around, r.h), corner, action_in(p, "toggle"));
         // What comes after it begins where a press on it ends.
         (at.x + side).max(at.x + side + around - self.space("s"))
-    }
-
-    /// A row's control, which ends at `end`: dimmed when it can't be changed now. Answers its width.
-    fn control(&mut self, c: &'d Props, on: bool, end: f32, r: Rect) -> f32 {
-        let line = self.style("body").line;
-        let middle = |h: f32| r.y + (r.h - h) / 2.0;
-        let ink = if on { "text" } else { "hintText" };
-        match c.text("type") {
-            "switch" => {
-                let (w, h) = (line * 2.0, line * 1.15);
-                let (at, set) = (Rect::new(end - w, middle(h), w, h), c.flag("value", false));
-                if set {
-                    let fill = self.role(if on { "accent" } else { "fieldOutline" });
-                    self.fill(at, fill, h / 2.0);
-                } else {
-                    let edge = self.role("fieldOutline");
-                    self.line(at, edge, h / 2.0);
-                }
-                let knob = self.role(if set { "onAccent" } else { "fieldOutline" });
-                let side = h - 6.0;
-                self.fill(Rect::new(if set { at.x + w - side - 3.0 } else { at.x + 3.0 }, at.y + 3.0, side, side), knob, side / 2.0);
-                w
-            }
-            "slider" => {
-                let (lo, hi) = (c.num("min").unwrap_or(0.0), c.num("max").unwrap_or(100.0));
-                let v = c.num("value").unwrap_or(lo).clamp(lo.min(hi), hi.max(lo));
-                let shown = join_words(&[&crate::wire::number(v).to_string(), c.text("unit")]);
-                let words = self.wide(&shown, "caption");
-                let w = (line * 6.0).min(r.w * 0.3);
-                let track = Rect::new(end - w, middle(4.0), w, 4.0);
-                let (full, empty) = (self.role(if on { "accent" } else { "fieldOutline" }), self.role("fieldOutline"));
-                let f = if hi > lo { ((v - lo) / (hi - lo)) as f32 } else { 0.0 };
-                self.fill(track, empty, 2.0);
-                self.fill(Rect { w: (w * f).round(), ..track }, full, 2.0);
-                let knob = line * 0.9;
-                self.fill(Rect::new(track.x + w * f - knob / 2.0, middle(knob), knob, knob), full, knob / 2.0);
-                let pad = self.space("s");
-                self.text(
-                    shown,
-                    "caption",
-                    "secondaryText",
-                    Rect::new(end - w - pad - words, middle(self.style("caption").line), words, 0.0),
-                    1,
-                    Align::End,
-                );
-                w + pad + words
-            }
-            "colour" => {
-                let value = c.text("value");
-                let swatch = line * 1.2;
-                let shown = if value.is_empty() { Cow::Borrowed(self.word("none")) } else { Cow::Borrowed(value) };
-                let words = self.wide(&shown, "body");
-                let at = Rect::new(end - swatch, middle(swatch), swatch, swatch);
-                let edge = self.role("fieldOutline");
-                match Colour::parse(value) {
-                    Some(fill) => {
-                        self.put(at, When::Always, Paint::Box { fill, line: edge, thick: 1.0, corner: self.theme.corner("field") })
-                    }
-                    None => self.line(at, edge, self.theme.corner("field")),
-                }
-                let pad = self.space("s");
-                self.text(shown, "body", ink, Rect::new(at.x - pad - words, middle(line), words, 0.0), 1, Align::End);
-                swatch + pad + words
-            }
-            kind => {
-                // A select, a field or a path: a box with what it holds, and for a path Browse.
-                let browse = if kind == "path" { self.browse(c, on, end, r) } else { 0.0 };
-                let end = end - browse;
-                let value = c.id("value");
-                let secret = kind == "secret";
-                let shown = if kind == "select" {
-                    objects(c, "options").find(|o| o.id("value") == value).map_or(Cow::Owned(value), |o| text_of(o, "label"))
-                } else if secret {
-                    // A secret is never shown: dots say that one is stored, or typed.
-                    if c.flag("hasValue", false) || !value.is_empty() {
-                        Cow::Borrowed("\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}")
-                    } else {
-                        Cow::Borrowed("")
-                    }
-                } else if let Some(l) = c.get("value").and_then(Value::as_array) {
-                    Cow::Owned(l.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(", "))
-                } else {
-                    Cow::Owned(join_words(&[&value, c.text("unit")]))
-                };
-                let (w, h) = ((r.w * 0.4).min(280.0), (line + 12.0).min(r.h));
-                let at = Rect::new(end - w, middle(h), w, h);
-                let edge = self.role(if c.text("error").is_empty() { "fieldOutline" } else { "danger" });
-                self.line(at, edge, self.theme.corner("field"));
-                let empty = shown.is_empty();
-                let shown = if empty { text_of(c, "placeholder") } else { shown };
-                self.text(
-                    shown,
-                    "body",
-                    if empty { "hintText" } else { ink },
-                    Rect::new(at.x + 10.0, middle(line), w - 20.0, 0.0),
-                    1,
-                    Align::Start,
-                );
-                w + browse
-            }
-        }
-    }
-
-    /// A path's Browse button, a stop of its own, ending at `end`. Answers its width and the gap.
-    fn browse(&mut self, c: &'d Props, on: bool, end: f32, r: Rect) -> f32 {
-        let b = Press {
-            part: "browse",
-            label: self.word("browse").into(),
-            icon: "folder",
-            style: Style::Secondary,
-            action: action_in(c, "browse").filter(|_| on),
-        };
-        let (w, h) = (self.button_width(&b), self.button_height().min(r.h));
-        self.button(b, Rect::new(end - w, r.y + (r.h - h) / 2.0, w, h));
-        w + self.space("s")
     }
 
     /// A check's box or a radio's circle at `x`, ticked or filled when `set`. Answers its width.
@@ -1939,13 +1947,21 @@ impl<'d> Pen<'_, 'd> {
             self.picture(i, "logo", Rect::new(words.x, y, (words.w * 0.6).min(480.0), h), 0.0, false);
             y += h + gap;
         } else {
-            let h = self.title(text_of(p, "title"), "pageTitle", "text", Rect { y, ..words }, 2, Align::Start);
+            let (mut title, mut style) = self.unbroken(text_of(p, "title"), "pageTitle", words.w, 2);
+            let mut lines = 2;
+            if title != p.text("title") || self.lines(&title, &style, words.w) > lines {
+                (title, style, lines) = self.fitted(text_of(p, "title"), "pageTitle", words.w, self.title_lines());
+            }
+            let h = self.styled(title, style, "text", Rect { y, ..words }, lines, Align::Start);
             self.say("", "heading 1", p.text("title"), Rect { y, h, ..words }, None, None);
             y += h;
         }
         let prose = Rect { w: words.w.min(self.style("body").size * 38.0), ..words };
-        y += self.text(text_of(p, "tagline"), "body", "secondaryText", Rect { y, ..words }, 1, Align::Start);
-        y += gap + self.text(joined_facts(p), "caption", "secondaryText", Rect { y: y + gap, ..words }, 2, Align::Start);
+        let (body, small, facts) = (self.style("body"), self.style("caption"), Cow::from(joined_facts(p)));
+        let lines = self.lines(p.text("tagline"), &body, words.w).max(1);
+        y += self.styled(text_of(p, "tagline"), body, "secondaryText", Rect { y, ..words }, lines, Align::Start);
+        let lines = self.lines(&facts, &small, words.w).max(2);
+        y += gap + self.styled(facts, small, "secondaryText", Rect { y: y + gap, ..words }, lines, Align::Start);
         if let Some(f) = p.num("progress") {
             self.bar(f, Rect::new(words.x, y + gap, words.w.min(320.0), 4.0));
             y += gap + 4.0;
@@ -2259,7 +2275,8 @@ impl<'d> Pen<'_, 'd> {
         for g in objects(p, "groups") {
             let (here, after) = rest.split_at((g.int("shown", 0).max(0) as usize).min(rest.len()));
             rest = after;
-            y += self.text(text_of(g, "label"), "title", "secondaryText", Rect { y, ..r }, 1, Align::Start) + self.space("s");
+            let (label, style, lines) = self.fitted(text_of(g, "label"), "title", r.w, 2);
+            y += self.styled(label, style, "secondaryText", Rect { y, ..r }, lines, Align::Start) + self.space("s");
             y += self.grid(n, here, "person", w, true, Rect { y, ..r }) + self.space("m");
         }
         if let Some(m) = p.object("more") {
@@ -2401,44 +2418,6 @@ impl<'d> Pen<'_, 'd> {
     fn notice_words(&mut self, p: &'d Props, r: Rect) -> f32 {
         let h = self.title(text_of(p, "title"), "title", "text", r, 2, Align::Start);
         h + self.text(text_of(p, "text"), "body", "secondaryText", Rect { y: r.y + h, ..r }, 12, Align::Start)
-    }
-
-    fn form(&mut self, n: &'d Node, r: Rect) -> f32 {
-        let p = &n.props;
-        let r = if self.touch() || self.tv() { r } else { Rect { w: r.w.min(720.0), ..r } };
-        let mut y = r.y + self.heading(p, r);
-        for c in n.children.iter().filter(|c| crate::shown(c, &n.children)) {
-            // A field with more than one line is as high as it needs, not a row.
-            let long = c.props.object("control").filter(|k| k.text("type") == "field" && k.flag("multiline", false));
-            y += match long {
-                Some(k) => self.long_field(c, k, n, Rect { y, h: 0.0, ..r }),
-                None => self.node(c, Some(n), Rect { y, h: 0.0, ..r }),
-            };
-        }
-        // A form with nothing to run is one that's only shown, such as on a television.
-        if n.action.is_none() {
-            return y - r.y;
-        }
-        let mut list = vec![Press {
-            part: "submit",
-            label: p.text_or("submitLabel", self.word("save")).into(),
-            icon: "",
-            style: Style::Primary,
-            action: n.action.as_deref().map(Cow::Borrowed),
-        }];
-        if !p.text("cancelLabel").is_empty() {
-            let back = Action { kind: "back".into(), ..Action::default() };
-            list.push(Press {
-                part: "cancel",
-                label: text_of(p, "cancelLabel"),
-                icon: "",
-                style: Style::Secondary,
-                action: Some(Cow::Owned(back)),
-            });
-        }
-        let gap = self.space("m");
-        y += gap + self.buttons(list, Rect { y: y + gap, ..r });
-        y - r.y
     }
 
     fn search(&mut self, p: &'d Props, r: Rect) -> f32 {
@@ -2597,6 +2576,11 @@ fn spaceless(c: char) -> bool {
 
 /// What parts a word between letters.
 const DASHES: [char; 4] = ['-', '\u{2010}', '–', '—'];
+
+/// Whether some of these rows have a control to change.
+fn has_controls(rows: &[Node]) -> bool {
+    rows.iter().any(|c| c.props.object("control").is_some())
+}
 
 /// What a line may not break inside of, each with where it starts in the text: the words, and the parts of one with
 /// hyphens or dashes between letters.

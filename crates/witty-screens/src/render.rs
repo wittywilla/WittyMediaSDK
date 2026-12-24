@@ -2032,10 +2032,9 @@ impl<'a> Renderer<'a> {
         if !sets.is_empty() {
             n.props.insert("sets".into(), sets.into());
         }
-        // Phones have no room for a preview, unless the person asked for one.
         let pick = |key: &str| guide_choice(p, &res.options, key);
         let mode = pick("preview").and_then(|v| v.as_str().map(str::to_owned)).unwrap_or_else(|| "highlight".into());
-        let preview = mode != "off" && (!phone || guide_choice(&Props::new(), &res.options, "preview").is_some());
+        let preview = mode != "off";
         if preview {
             let width = pick("previewWidth").and_then(|v| v.as_i64()).unwrap_or(0);
             let width = match pick("previewSize").as_ref().and_then(Value::as_str) {
