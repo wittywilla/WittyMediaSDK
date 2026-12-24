@@ -10,6 +10,7 @@ use crate::{
     core::{Core, locked},
     draw::{Look, Margins},
     flow::{Chapter, Ink, Page, Sheet, What, inline},
+    fonts::{Fonts, Names},
     marks::{self, Mark},
     place::Place,
 };
@@ -109,6 +110,8 @@ pub(crate) struct Reading {
     /// The address of the picture, or the chapter.
     picture: String,
     pub chapter: Arc<Chapter>,
+    /// The book's own letters, as far as they are here.
+    own: Names,
     /// The chapter as it was last laid out, and for what.
     pub laid: Option<(Sheet, Vec<Page>)>,
     /// Where the picture was last drawn.
@@ -143,6 +146,8 @@ pub(crate) struct Open {
     pub now: Mutex<Reading>,
     /// What the person wrote on it.
     pub marks: Mutex<Vec<Mark>>,
+    /// The fonts it brings, given back when it closes.
+    fonts: tokio::sync::Mutex<Fonts>,
 }
 
 impl std::fmt::Debug for Book {
@@ -211,6 +216,7 @@ impl Place {
             sizes,
             now: Mutex::default(),
             marks: Mutex::default(),
+            fonts: tokio::sync::Mutex::default(),
         }));
         book.open(given["start"].as_f64().unwrap_or_default()).await?;
         book.read_marks().await?;
@@ -247,6 +253,12 @@ impl Book {
         self.len() == 0
     }
 
+    /// Whether it brings letters of its own, so that [`Letters::Own`](crate::Letters::Own) is one to offer. It
+    /// goes by the chapters that were opened so far: a cover with no styles says nothing of the rest.
+    pub fn own_letters(&self) -> bool {
+        !locked(&self.0.now).own.is_empty()
+    }
+
     /// Where the person is: the pages or chapters behind them with how far into this one as a fraction, and
     /// how many there are.
     pub fn place(&self) -> (f64, usize) {
@@ -281,11 +293,27 @@ impl Book {
                 let ticket = crate::visit::split(&address(&a)).1.remove("ticket").unwrap_or_default();
                 let (_, bytes) = host.reader_chapter(&o.item, &spine[at], &ticket).await?;
                 let chapter = Arc::new(Chapter::read(&String::from_utf8_lossy(&bytes)));
-                Reading { at, letters: into(&chapter), chapter, ..Reading::default() }
+                let own = self.fonts(&chapter).await;
+                Reading { at, letters: into(&chapter), chapter, own, ..Reading::default() }
             }
         };
         *locked(&o.now) = read;
         Ok(())
+    }
+
+    /// Fetches the fonts a chapter brings that aren't here yet, from the book and nowhere else.
+    async fn fonts(&self, chapter: &Chapter) -> Names {
+        let o = &*self.0;
+        let mut fonts = o.fonts.lock().await;
+        // A file of the book is asked for as a chapter is.
+        let fetch = async |path: &str| {
+            let a = Asset::Chapter(path.to_owned());
+            let address = o.core.host.reader_url_lasting("", &o.core.me, &o.item, &a, FILE_LASTS);
+            let ticket = crate::visit::split(&address).1.remove("ticket").unwrap_or_default();
+            o.core.host.reader_chapter(&o.item, path, &ticket).await.ok().map(|(_, bytes)| bytes)
+        };
+        fonts.take(&chapter.fonts, fetch).await;
+        fonts.names()
     }
 
     async fn open(&self, position: f64) -> Result<(), Problem> {
@@ -436,7 +464,7 @@ impl Book {
             books: look.books,
         };
         if r.laid.as_ref().is_none_or(|(s, _)| *s != sheet) {
-            let pages = r.chapter.pages(sheet, measure);
+            let pages = r.chapter.pages(sheet, &r.own, measure);
             r.laid = Some((sheet, pages));
         }
         let r = &*r;

@@ -64,13 +64,14 @@ impl Text {
         if text.is_empty() || spans.is_empty() {
             return Vec::new();
         }
-        let families: Vec<String> = spans.iter().map(|span| self.family_name(span.style.family).to_owned()).collect();
+        self.catch_up();
+        let families: Vec<FontFamily<'static>> = spans.iter().map(|span| self.families(span.style.family)).collect();
         let mut builder = self.layouts.ranged_builder(&mut self.fonts, text, 1.0, false);
         builder.push_default(StyleProperty::FontSize(spans[0].style.size));
         builder.push_default(LineHeight::Absolute(set.line));
         for (span, family) in spans.iter().zip(&families) {
             let range = span.range.clone();
-            builder.push(FontFamily::named(family), range.clone());
+            builder.push(family.clone(), range.clone());
             builder.push(StyleProperty::FontSize(span.style.size), range.clone());
             builder.push(StyleProperty::FontWeight(FontWeight::new(span.style.weight.into())), range.clone());
             if span.style.italic {

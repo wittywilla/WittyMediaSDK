@@ -3,9 +3,13 @@
 
 //! A chapter of a book as pages: its HTML is read into blocks, and the blocks are broken into lines and
 //! pages for a window, with the app's own fonts. A place in it is a number of letters from its start, so
-//! it stays the same place in a window of another size or with larger text.
+//! it stays the same place in a window of another size or with larger text. With the book's own letters, the
+//! families, weights and slants its styles give are kept to.
 
-use crate::draw::BookStyle;
+use crate::{
+    draw::{BookStyle, Letters},
+    styles::{Css, Font, Styles},
+};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use html5ever::{
     tendril::StrTendril,
@@ -19,6 +23,8 @@ use witty_screens::scene::{Family, Rect, TextMeasure, TextStyle};
 const MOST: usize = 8 << 20;
 /// How deep lists and quotes are set in.
 const DEEPEST: u16 = 6;
+/// How deep in elements the styles are followed.
+const NESTED: usize = 256;
 /// A word is measured this much larger, so that rounding its width up to a whole point doesn't add up.
 const FINE: f32 = 16.0;
 
@@ -32,6 +38,8 @@ pub struct Set {
     pub small: bool,
     /// Where it leads.
     pub link: Option<String>,
+    /// What the book's styles say of them, for its own letters.
+    css: Css,
 }
 
 /// Letters set the same way.
@@ -72,6 +80,8 @@ pub struct Chapter {
     pub places: HashMap<String, usize>,
     /// The language it says it is in, as BCP 47 names it.
     pub language: Option<String>,
+    /// The fonts its styles bring.
+    pub(crate) fonts: Vec<Font>,
 }
 
 #[derive(Default)]
@@ -91,6 +101,11 @@ struct Reading {
     lists: Vec<Option<i64>>,
     /// A picture's words, while one is described by its own elements.
     hidden: u16,
+    /// The text of the style sheet being read.
+    sheet: Option<String>,
+    styles: Styles,
+    /// The elements around, and what the styles say inside each. Only in a book that brings fonts.
+    around: Vec<(String, Css)>,
 }
 
 impl Reading {
@@ -128,7 +143,49 @@ impl Reading {
         self.open.get(what).is_some_and(|n| *n > 0)
     }
 
+    fn css(&self) -> Css {
+        match self.around.last() {
+            Some((_, css)) => css.clone(),
+            None if self.styles.fonts.is_empty() => Css::default(),
+            None => self.styles.root(),
+        }
+    }
+
+    /// Follows the styles into and out of elements.
+    fn style(&mut self, tag: &Tag) {
+        let name = &*tag.name;
+        if self.styles.fonts.is_empty() || matches!(name, "br" | "hr" | "img" | "image" | "wbr" | "col" | "source" | "style") {
+            return;
+        }
+        if tag.kind != TagKind::StartTag {
+            if let Some(i) = self.around.iter().rposition(|(n, _)| n == name) {
+                self.around.truncate(i);
+            }
+            return;
+        }
+        if tag.self_closing || self.around.len() >= NESTED {
+            return;
+        }
+        let mut css = self.css();
+        // What an element is set in of itself, whatever it is in.
+        match name {
+            "b" | "strong" | "th" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => css.weight = None,
+            "i" | "em" | "cite" | "dfn" | "var" => css.italic = None,
+            "code" | "kbd" | "samp" | "tt" | "pre" => css.families = None,
+            _ => {}
+        }
+        let said = |n: &str| value(tag, n);
+        self.styles.apply(&mut css, name, said("class").as_deref().unwrap_or_default(), said("style").as_deref());
+        self.around.push((name.to_owned(), css));
+    }
+
     fn words(&mut self, text: &str) {
+        if let Some(sheet) = &mut self.sheet {
+            if sheet.len() < MOST {
+                sheet.push_str(text);
+            }
+            return;
+        }
         if self.hidden > 0 || self.at() > MOST {
             return;
         }
@@ -138,6 +195,7 @@ impl Reading {
             mono: self.is("mono") || self.exact > 0,
             small: self.is("small"),
             link: self.links.iter().rev().flatten().next().cloned(),
+            css: self.css(),
         };
         let mut plain = String::with_capacity(text.len());
         if self.exact > 0 {
@@ -206,12 +264,21 @@ impl Reading {
             let n = self.open.entry(kind).or_default();
             *n = if opens { *n + 1 } else { n.saturating_sub(1) };
         }
+        self.style(tag);
         match name {
             "style" | "script" | "title" if opens => {
+                if name == "style" && !tag.self_closing {
+                    self.sheet = Some(String::new());
+                }
                 self.hidden += u16::from(!tag.self_closing);
                 return TokenSinkResult::RawData(if name == "script" { RawKind::ScriptData } else { RawKind::Rawtext });
             }
-            "style" | "script" | "title" => self.hidden = self.hidden.saturating_sub(1),
+            "style" | "script" | "title" => {
+                if let Some(sheet) = self.sheet.take() {
+                    self.styles.read(&sheet);
+                }
+                self.hidden = self.hidden.saturating_sub(1);
+            }
             "a" if opens => self.links.push(value(tag, "href").filter(|h| !h.is_empty())),
             "a" => {
                 self.links.pop();
@@ -308,6 +375,7 @@ impl Chapter {
         reader.end();
         let mut r = reader.sink.0.into_inner();
         r.end();
+        r.done.fonts = r.styles.fonts;
         r.done
     }
 
@@ -446,19 +514,24 @@ pub struct Sheet {
 }
 
 impl Sheet {
-    fn style(&self, level: u8, set: &Set) -> TextStyle {
+    /// `own`: the numbers of the book's families.
+    fn style(&self, level: u8, set: &Set, own: &HashMap<String, u32>) -> TextStyle {
         let scale = [1.0, 1.7, 1.45, 1.25, 1.1, 1.0, 1.0][usize::from(level.min(6))];
         let size = self.size * scale * if set.small { 0.75 } else { 1.0 };
+        let css = (self.books.letters == Letters::Own).then_some(&set.css);
+        let brought = css.and_then(|c| c.families.as_deref()).and_then(|f| f.iter().find_map(|n| own.get(n)));
+        let weight = css.and_then(|c| c.weight).unwrap_or(if level > 0 || set.bold { 700 } else { 400 });
         TextStyle {
             size,
             line: (self.size * scale * if level > 0 { 1.25 } else { self.books.leading() }).round(),
-            weight: (if level > 0 || set.bold { 700 } else { 400 } + self.heavier).min(900),
-            family: match () {
-                () if set.mono => Family::Mono,
-                () if level > 0 => Family::Display,
-                () => self.books.family(),
+            weight: (weight + self.heavier).min(900),
+            family: match brought {
+                Some(&id) => Family::Book(id),
+                None if set.mono => Family::Mono,
+                None if level > 0 => Family::Display,
+                None => self.books.family(),
             },
-            italic: set.italic,
+            italic: css.and_then(|c| c.italic).unwrap_or(set.italic),
         }
     }
 }
@@ -480,6 +553,7 @@ struct Word<'t> {
 /// Lays words out, and keeps how wide each was.
 struct Laying<'m> {
     text: &'m mut dyn TextMeasure,
+    own: &'m HashMap<String, u32>,
     wide: HashMap<(String, Set, u8), f32>,
     sheet: Sheet,
     pages: Vec<Page>,
@@ -493,7 +567,7 @@ impl Laying<'_> {
         if let Some(w) = self.wide.get(&key) {
             return *w;
         }
-        let s = self.sheet.style(level, set);
+        let s = self.sheet.style(level, set, self.own);
         let w = self.text.measure(word, &TextStyle { size: s.size * FINE, line: s.line * FINE, ..s }, f32::INFINITY, 1).width / FINE;
         self.wide.insert(key, w);
         w
@@ -581,7 +655,7 @@ impl Laying<'_> {
         let first = runs.iter().flat_map(|r| r.text.chars()).find(|c| c.is_alphabetic());
         let right = first.is_some_and(|c| matches!(c, '\u{590}'..='\u{8ff}' | '\u{fb1d}'..='\u{fdff}' | '\u{fe70}'..='\u{fefc}'));
         let words = self.cut(runs, level, most);
-        let line = self.sheet.style(level, &Set::default()).line;
+        let line = self.sheet.style(level, &Set::default(), self.own).line;
         self.space(if level > 0 {
             line * 0.9
         } else if marker.is_empty() {
@@ -616,7 +690,9 @@ impl Laying<'_> {
             let end = if fits > i { fits } else { j.max(i + 1) };
             let y = self.room(line, at);
             if i == 0 && !marker.is_empty() {
-                let style = self.sheet.style(0, &Set::default());
+                // The number or dot is in the letters of the words after it.
+                let css = Css { families: runs.first().and_then(|r| r.set.css.families.clone()), ..Css::default() };
+                let style = self.sheet.style(0, &Set { css, ..Set::default() }, self.own);
                 let w = self.text.measure(marker, &style, f32::INFINITY, 1).width;
                 let x = if right { area.right() - inset + step * 0.35 } else { area.x + inset - w - step * 0.35 };
                 let paint = Ink::Words { text: marker.into(), style, link: None, faint: true };
@@ -629,14 +705,15 @@ impl Laying<'_> {
                 let (run, from) = (words[k].run, k);
                 let before: usize = words[i..k].iter().map(|w| w.letters).sum();
                 let mut text = String::new();
-                while k < end && words[k].run == run {
+                let (set, style) = (&runs[run].set, self.sheet.style(level, &runs[run].set, self.own));
+                let alike = |other: &Set| other.link == set.link && self.sheet.style(level, other, self.own) == style;
+                while k < end && (words[k].run == run || alike(&runs[words[k].run].set)) {
                     text.push_str(words[k].text);
                     k += 1;
                 }
                 let advance: f32 = words[from..k].iter().map(|w| w.wide).sum();
-                let (set, bare) = (&runs[run].set, text.trim_end());
+                let bare = text.trim_end();
                 if !bare.is_empty() {
-                    let style = self.sheet.style(level, set);
                     let w = self.text.measure(bare, &style, f32::INFINITY, 1).width;
                     let left = if right { area.right() - inset - x - w } else { area.x + inset + x };
                     // Small letters of a note stand a little higher than the line's.
@@ -654,8 +731,8 @@ impl Laying<'_> {
 
 impl Chapter {
     /// Lays it out as pages. There is always one.
-    pub fn pages(&self, sheet: Sheet, text: &mut dyn TextMeasure) -> Vec<Page> {
-        let mut l = Laying { text, wide: HashMap::new(), sheet, pages: vec![Page::default()], y: sheet.area.y };
+    pub fn pages(&self, sheet: Sheet, own: &HashMap<String, u32>, text: &mut dyn TextMeasure) -> Vec<Page> {
+        let mut l = Laying { text, own, wide: HashMap::new(), sheet, pages: vec![Page::default()], y: sheet.area.y };
         for (i, b) in self.blocks.iter().enumerate() {
             match &b.what {
                 What::Words { runs, level, marker, .. } => l.words(i, b, runs, *level, marker),
@@ -734,12 +811,54 @@ mod tests {
     }
 
     #[test]
+    fn the_books_own_letters_are_the_families_its_styles_name() {
+        let c = Chapter::read(
+            "<style>@font-face{font-family:Own;src:url(wkres:a.ttf)}:host{font-family:own}.i{font-style:italic;font-weight:300}\
+             .o{font-family:none here}b.n{font-weight:normal}</style>\
+             <p>One <span class=i>two <b>bold</b></span> <span class=o>three</span> <b class=n>four</b> <code>five</code></p><h1>Six</h1>",
+        );
+        assert_eq!(c.fonts.len(), 1);
+        let own = HashMap::from([("own".to_owned(), 9)]);
+        let set = |letters| {
+            let books = BookStyle { letters, ..BookStyle::default() };
+            let sheet = Sheet { area: Rect::new(0.0, 0.0, 600.0, 400.0), size: 16.0, heavier: 0, books };
+            let pages = c.pages(sheet, &own, &mut RoughMeasure);
+            let words = pages.into_iter().flat_map(|p| p.bits).filter_map(|b| match b.paint {
+                Ink::Words { text, style, .. } => Some((text, style.family, style.weight, style.italic)),
+                _ => None,
+            });
+            words.collect::<Vec<_>>()
+        };
+        let book = Family::Book(9);
+        let one = |t: &str, f, w, i| (t.to_owned(), f, w, i);
+        assert_eq!(
+            set(Letters::Own),
+            [
+                one("One", book, 400, false),
+                one("two", book, 300, true),
+                one("bold", book, 700, true),
+                one("three", Family::Serif, 400, false),
+                // The blank before it is set as it is.
+                one(" four", book, 400, false),
+                one("five", Family::Mono, 400, false),
+                one("Six", book, 700, false),
+            ]
+        );
+        // Any other choice passes the styles over.
+        let usual = set(Letters::Serif);
+        assert!(usual.iter().all(|w| w.1 != book && !w.3), "{usual:?}");
+        assert_eq!(usual[0].0, "One two");
+        // Styles of a book with no fonts aren't followed.
+        assert!(Chapter::read("<style>p{font-weight:300}</style><p>x</p>").fonts.is_empty());
+    }
+
+    #[test]
     fn every_letter_is_on_one_page_and_places_go_up() {
         let html: String =
             (0..60).map(|i| format!("<p>Paragraph {i} has <i>some</i> words that go on for more than a line.</p>")).collect();
         let c = Chapter::read(&html);
         let sheet = Sheet { area: Rect::new(20.0, 20.0, 300.0, 400.0), size: 16.0, heavier: 0, books: BookStyle::default() };
-        let pages = c.pages(sheet, &mut RoughMeasure);
+        let pages = c.pages(sheet, &HashMap::new(), &mut RoughMeasure);
         assert!(pages.len() > 3 && pages.windows(2).all(|p| p[0].from < p[1].from));
         let tight = |s: &str| s.split_whitespace().collect::<String>();
         let shown: String = pages

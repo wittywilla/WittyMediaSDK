@@ -44,6 +44,7 @@ mod door;
 mod draw;
 mod event;
 mod flow;
+mod fonts;
 mod library;
 pub mod lock;
 mod marks;
@@ -55,6 +56,7 @@ mod queue;
 #[cfg(feature = "server")]
 pub mod server;
 mod shelf;
+mod styles;
 mod visit;
 
 pub use crate::{

@@ -58,7 +58,7 @@ pub struct BookStyle {
     pub lines: Lines,
 }
 
-/// The letters of a book's text. All of them come with the app.
+/// The letters of a book's text. All of them come with the app, but for the book's own.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Letters {
@@ -71,6 +71,9 @@ pub enum Letters {
     Narrow,
     /// All as wide as each other.
     Even,
+    /// The ones the book brings and names, shown as "Book's own". An app offers it for a book that
+    /// [brings some](crate::Book::own_letters); any other is set as in a printed book.
+    Own,
 }
 
 /// The room around a book's text.
@@ -102,7 +105,7 @@ pub enum Lines {
 impl BookStyle {
     pub(crate) fn family(self) -> Family {
         match self.letters {
-            Letters::Serif => Family::Serif,
+            Letters::Serif | Letters::Own => Family::Serif,
             Letters::Plain => Family::Body,
             Letters::Narrow => Family::Narrow,
             Letters::Even => Family::Mono,

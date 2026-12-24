@@ -1,14 +1,17 @@
 //! Shapes, measures and breaks text, with right-to-left and every script the fonts have.
 
 pub mod flow;
+mod lent;
+
+pub use lent::{Lent, font_file, lend};
 
 use std::collections::HashMap;
 use std::sync::Arc;
 
 use parley::fontique::{Blob, FontInfoOverride};
 use parley::{
-    Alignment, AlignmentOptions, FontContext, FontFamily, FontStyle, FontWeight, Layout, LayoutContext, LineHeight,
-    OverflowWrap, StyleProperty,
+    Alignment, AlignmentOptions, FontContext, FontFamily, FontFamilyName, FontStyle, FontWeight, Layout, LayoutContext,
+    LineHeight, OverflowWrap, StyleProperty,
 };
 use witty_scene::{Align, Family, TextMeasure, TextSize, TextStyle};
 
@@ -78,6 +81,10 @@ pub struct Text {
     done: HashMap<Key, (u64, Arc<Layout<()>>)>,
     uses: u64,
     worn: Worn,
+    /// The faces of the theme that is worn.
+    theme: Vec<Face>,
+    /// Which state of the lent letters is in `fonts`.
+    lent: u64,
 }
 
 /// Adds the app's own letters, by the names they go by here.
@@ -93,7 +100,7 @@ impl Default for Text {
         let mut fonts = FontContext::new();
         own(&mut fonts);
         let worn = Worn { display: INTER.into(), body: INTER.into(), mono: MONO.into() };
-        Self { fonts, layouts: LayoutContext::new(), done: HashMap::new(), uses: 0, worn }
+        Self { fonts, layouts: LayoutContext::new(), done: HashMap::new(), uses: 0, worn, theme: Vec::new(), lent: 0 }
     }
 }
 
@@ -103,28 +110,12 @@ impl Text {
     /// Of the families a theme names, only those it brings and the app's own are used, and the general ones for the app's
     /// own of that kind: a system's fonts are other ones on each system, and the app looks the same on all of them.
     pub fn wear(&mut self, faces: &Typefaces) {
-        self.done.clear();
-        self.fonts.collection.clear();
-        own(&mut self.fonts);
-        let mut brought: Vec<&str> = Vec::new();
-        for face in &faces.faces {
-            let named = FontInfoOverride {
-                family_name: Some(&face.family),
-                weight: face.weight.map(|weight| FontWeight::new(weight.into())),
-                style: face.italic.then_some(FontStyle::Italic),
-                ..FontInfoOverride::default()
-            };
-            let data: Arc<Vec<u8>> = face.data.clone();
-            // A theme may not stand in for the app's own letters: what isn't the theme's is set in those.
-            let taken = FONTS.iter().any(|(family, _)| family.eq_ignore_ascii_case(&face.family));
-            if !taken && !self.fonts.collection.register_fonts(Blob::new(data), Some(named)).is_empty() {
-                brought.push(&face.family);
-            }
-        }
+        self.theme.clone_from(&faces.faces);
+        let brought = self.stock();
         let first = |families: &[String], otherwise: &str| {
             let known = families.iter().find_map(|family| {
                 if let Some(brought) = brought.iter().find(|brought| brought.eq_ignore_ascii_case(family)) {
-                    return Some(*brought);
+                    return Some(brought.as_str());
                 }
                 if let Some((own, _)) = FONTS.iter().find(|(own, _)| own.eq_ignore_ascii_case(family)) {
                     return Some(*own);
@@ -142,8 +133,34 @@ impl Text {
         self.worn = Worn { display: first(&faces.display, &body), mono: first(&faces.mono, MONO), body };
     }
 
+    /// Puts together the letters there are to set text in: the app's own, the theme's and the lent ones.
+    /// Answers the families the theme brought.
+    fn stock(&mut self) -> Vec<String> {
+        self.done.clear();
+        self.fonts.collection.clear();
+        own(&mut self.fonts);
+        let mut brought = Vec::new();
+        for face in &self.theme {
+            // A theme may not stand in for the app's own letters: what isn't the theme's is set in those.
+            let taken = FONTS.iter().any(|(family, _)| family.eq_ignore_ascii_case(&face.family));
+            if !taken && register(&mut self.fonts, &face.family, face) {
+                brought.push(face.family.clone());
+            }
+        }
+        self.lent = lent::add(&mut self.fonts);
+        brought
+    }
+
+    /// Takes in letters that were lent or given back since the last time.
+    fn catch_up(&mut self) {
+        if self.lent != lent::state() {
+            self.stock();
+        }
+    }
+
     /// Text broken into lines no wider than `max_width`, ending in an ellipsis when there is more than fits.
     pub fn layout(&mut self, text: &str, style: &TextStyle, max_width: f32) -> Arc<Layout<()>> {
+        self.catch_up();
         let key = Key {
             text: text.to_owned(),
             size: style.size.to_bits(),
@@ -177,22 +194,25 @@ impl Text {
         layout
     }
 
-    fn family_name(&self, family: Family) -> &str {
-        match family {
-            Family::Body => &self.worn.body,
-            Family::Display => &self.worn.display,
-            Family::Mono => &self.worn.mono,
-            Family::Narrow => NARROW,
-            Family::Serif => SERIF,
-        }
+    /// The families a text of this kind is set in, best first: a letter the first hasn't comes from the next.
+    fn families(&self, family: Family) -> FontFamily<'static> {
+        let one = |name: &str| FontFamilyName::named(name).into_owned();
+        let names = match family {
+            Family::Body => vec![one(&self.worn.body)],
+            Family::Display => vec![one(&self.worn.display)],
+            Family::Mono => vec![one(&self.worn.mono)],
+            Family::Narrow => vec![one(NARROW)],
+            Family::Serif => vec![one(SERIF)],
+            Family::Book(id) => vec![one(&lent::name(id)), one(SERIF), one(INTER)],
+        };
+        FontFamily::List(names.into())
     }
 
     fn shape(&mut self, text: &str, style: &TextStyle, max_width: f32) -> Layout<()> {
-        let family = self.family_name(style.family).to_owned();
-        let family = family.as_str();
+        let family = self.families(style.family);
         let mut builder = self.layouts.ranged_builder(&mut self.fonts, text, 1.0, false);
         builder.push_default(StyleProperty::FontSize(style.size));
-        builder.push_default(FontFamily::named(family));
+        builder.push_default(family);
         builder.push_default(if style.line > 0.0 {
             LineHeight::Absolute(style.line)
         } else {
@@ -246,6 +266,18 @@ impl TextMeasure for Text {
         // Rounded up: a box a hair narrower than its text would wrap it.
         TextSize { width: layout.width().ceil(), height: layout.height().ceil(), lines: layout.len() as u32 }
     }
+}
+
+/// Adds a face to a family of this name. False: its bytes are no font.
+fn register(fonts: &mut FontContext, family: &str, face: &Face) -> bool {
+    let named = FontInfoOverride {
+        family_name: Some(family),
+        weight: face.weight.map(|weight| FontWeight::new(weight.into())),
+        style: face.italic.then_some(FontStyle::Italic),
+        ..FontInfoOverride::default()
+    };
+    let data: Arc<Vec<u8>> = face.data.clone();
+    !fonts.collection.register_fonts(Blob::new(data), Some(named)).is_empty()
 }
 
 /// What joins the parts of a line: a title, its year, how long it is.

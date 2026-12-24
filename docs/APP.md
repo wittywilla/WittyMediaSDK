@@ -172,6 +172,19 @@ colours of everything else. `Place::book()` gives a `Book`, or nothing when the 
 
 - `Look.books` is the person's own choice of letters, margins and space between lines (`BookStyle`). An app keeps it once, for every
   module it runs. Pages that are pictures only get an edge when the margins are wide.
+- **The book's own letters.** `Letters::Own`, shown as "Book's own", sets the text in the families the book's styles name. Offer it
+  when `own_letters()`: the chapters opened so far brought at least one font that can be used (a cover without styles brings none). A
+  book without fonts is then set as in a printed one. Of the styles only `@font-face` (`font-family`, `src`, `font-weight`,
+  `font-style`) and the `font-family`, `font-weight` and `font-style` of `element`, `.class`, `element.class`, `body` and `html`,
+  comma lists of these and `style` attributes are read. Everything else is passed over, and with any other choice of letters all of it.
+  - A font is fetched only from the book (`wkres:` paths, through the module's `readerChapter`), and lent to
+    `witty_text` under a private family until the book closes.
+  - TrueType, OpenType and WOFF are read. Not WOFF2, collections, CFF2, coloured or bitmap letters, a font with a letter
+    whose shape can't be drawn, or fonts an EPUB obfuscates. At most
+    16 files of 4 MB each, 24 MB in all, per book. A font that is broken, too large or missing leaves the usual letters, and a letter
+    a book's font hasn't comes from the app's own.
+  - The scene names such letters `Family::Book(n)`. `witty_paint` and `witty_text` draw them; a painter of its own has
+    `Family::font()` (`Witty Serif`) in their place.
 - `reads_aloud()` says whether it has words to read. `sentence()` gives the one to begin with (what is selected, else the first of the
   page), `beside(sentence, after)` the next or the one before, and `say(sentence)` marks it, turns to it and keeps the place. The app has
   the voice: these make no sound. `Sentence::language` and `Book::language()` are what the chapter says. A PDF has no words here, as no call gives them.

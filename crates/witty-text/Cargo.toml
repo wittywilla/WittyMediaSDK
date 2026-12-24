@@ -12,6 +12,9 @@ publish = false
 witty-screens-assets.workspace = true
 witty-scene.workspace = true
 parley.workspace = true
+flate2.workspace = true
+# The one the painter draws letters with: a book's are tried with it first.
+skrifa = "0.50"
 
 # Fontconfig is opened when the app starts, if the system has it, so building needs none and a system without it still works.
 [target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies]

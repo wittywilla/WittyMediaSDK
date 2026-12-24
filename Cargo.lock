@@ -7740,6 +7740,7 @@ version = "0.10.0-alpha"
 dependencies = [
  "axum",
  "base64 0.23.1",
+ "cssparser",
  "ed25519-dalek",
  "futures-util",
  "getrandom 0.4.4",
@@ -7770,6 +7771,7 @@ dependencies = [
  "witty-screens-assets",
  "witty-screens-kit",
  "witty-screens-text",
+ "witty-text",
  "witty-viewhost",
 ]
 
@@ -8171,8 +8173,10 @@ dependencies = [
 name = "witty-text"
 version = "0.10.0-alpha"
 dependencies = [
+ "flate2",
  "fontique",
  "parley",
+ "skrifa",
  "witty-scene",
  "witty-screens-assets",
 ]
