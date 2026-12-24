@@ -163,12 +163,7 @@ fn whole(pads: &Gilrs) -> Vec<Held> {
             name: pad.name().to_owned(),
             model: pad.vendor_id().zip(pad.product_id()),
             buttons: WHOLE.map(value),
-            axes: [
-                pad.value(Axis::LeftStickX),
-                -pad.value(Axis::LeftStickY),
-                pad.value(Axis::RightStickX),
-                -pad.value(Axis::RightStickY),
-            ],
+            axes: [pad.value(Axis::LeftStickX), -pad.value(Axis::LeftStickY), pad.value(Axis::RightStickX), -pad.value(Axis::RightStickY)],
             battery: match pad.power_info() {
                 PowerInfo::Discharging(full) => Some((full, false)),
                 PowerInfo::Charging(full) => Some((full, true)),
@@ -306,12 +301,7 @@ fn read(pads: &mut Gilrs, shared: &Shared, waker: &Waker) {
         for (_, pad) in pads.gamepads() {
             let stick = (pad.value(Axis::LeftStickX), pad.value(Axis::LeftStickY));
             let before = down.len();
-            held(
-                |button| pad.is_pressed(button),
-                stick,
-                (pad.vendor_id() == Some(RIGHT_CONFIRMS)) != crate::confirm_swapped(),
-                &mut down,
-            );
+            held(|button| pad.is_pressed(button), stick, (pad.vendor_id() == Some(RIGHT_CONFIRMS)) != crate::confirm_swapped(), &mut down);
             if down.len() > before {
                 shared.maker.store(pad.vendor_id().unwrap_or_default(), Ordering::Relaxed);
             }

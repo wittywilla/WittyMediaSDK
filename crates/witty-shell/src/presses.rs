@@ -5,11 +5,12 @@ use std::cell::{Cell, RefCell};
 use std::time::{Duration, Instant};
 
 use objc2::rc::Retained;
-use objc2::runtime::AnyObject;
+use objc2::runtime::{AnyObject, Bool, NSObjectProtocol, ProtocolObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_foundation::{NSArray, NSNumber, NSObject};
 use objc2_ui_kit::{
-    UIGestureRecognizerState, UILongPressGestureRecognizer, UIPressType, UITapGestureRecognizer, UIView,
+    UIGestureRecognizer, UIGestureRecognizerDelegate, UIGestureRecognizerState, UILongPressGestureRecognizer, UIPress, UIPressType,
+    UITapGestureRecognizer, UIView,
 };
 use raw_window_handle::RawWindowHandle;
 use winit::keyboard::NamedKey;
@@ -81,6 +82,16 @@ define_class!(
             }
         }
     }
+
+    unsafe impl NSObjectProtocol for Target {}
+
+    // A hardware keyboard's arrows and Return are presses too; those are heard as keys, with their going down and up.
+    unsafe impl UIGestureRecognizerDelegate for Target {
+        #[unsafe(method(gestureRecognizer:shouldReceivePress:))]
+        fn takes(&self, _: &UIGestureRecognizer, press: &UIPress) -> Bool {
+            Bool::new(MainThreadMarker::new().is_none_or(|main| press.key(main).is_none()))
+        }
+    }
 );
 
 pub fn take() -> Vec<(NamedKey, bool)> {
@@ -119,15 +130,12 @@ pub fn listen(window: RawWindowHandle, waker: Waker) {
         let target: Retained<Target> = unsafe { msg_send![super(target), init] };
         let object: &AnyObject = &target;
         let recogniser = unsafe {
-            UITapGestureRecognizer::initWithTarget_action(
-                UITapGestureRecognizer::alloc(main),
-                Some(object),
-                Some(sel!(pressed)),
-            )
+            UITapGestureRecognizer::initWithTarget_action(UITapGestureRecognizer::alloc(main), Some(object), Some(sel!(pressed)))
         };
         recogniser.setAllowedPressTypes(&NSArray::from_retained_slice(&[NSNumber::new_isize(button.0)]));
         // Only presses: touches are winit's.
         recogniser.setAllowedTouchTypes(&NSArray::new());
+        recogniser.setDelegate(Some(ProtocolObject::from_ref(&*target)));
         view.addGestureRecognizer(&recogniser);
         if key == NamedKey::GoBack {
             BACK.set(Some(recogniser));
@@ -135,25 +143,19 @@ pub fn listen(window: RawWindowHandle, waker: Waker) {
         TARGETS.with_borrow_mut(|targets| targets.push(target));
     }
     // Menu held down arranges the page, and a tap of it still goes back. OK held down asks what can be done.
-    let holds = [
-        (UIPressType::Menu, NamedKey::ContextMenu, HOLD, waker.clone()),
-        (UIPressType::Select, NamedKey::Select, HOLD_OK, waker),
-    ];
+    let holds = [(UIPressType::Menu, NamedKey::ContextMenu, HOLD, waker.clone()), (UIPressType::Select, NamedKey::Select, HOLD_OK, waker)];
     for (button, key, hold, waker) in holds {
         let target = Target::alloc(main).set_ivars(Button { key, waker });
         // SAFETY: plain initialisers, and the selector is the method above.
         let target: Retained<Target> = unsafe { msg_send![super(target), init] };
         let object: &AnyObject = &target;
         let recogniser = unsafe {
-            UILongPressGestureRecognizer::initWithTarget_action(
-                UILongPressGestureRecognizer::alloc(main),
-                Some(object),
-                Some(sel!(held:)),
-            )
+            UILongPressGestureRecognizer::initWithTarget_action(UILongPressGestureRecognizer::alloc(main), Some(object), Some(sel!(held:)))
         };
         recogniser.setMinimumPressDuration(hold.as_secs_f64());
         recogniser.setAllowedPressTypes(&NSArray::from_retained_slice(&[NSNumber::new_isize(button.0)]));
         recogniser.setAllowedTouchTypes(&NSArray::new());
+        recogniser.setDelegate(Some(ProtocolObject::from_ref(&*target)));
         view.addGestureRecognizer(&recogniser);
         TARGETS.with_borrow_mut(|targets| targets.push(target));
     }

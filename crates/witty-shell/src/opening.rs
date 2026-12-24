@@ -29,8 +29,7 @@ struct Opened {
     waker: Option<Waker>,
 }
 
-static OPENED: Mutex<Opened> =
-    Mutex::new(Opened { hears: None, waiting: Vec::new(), files: Vec::new(), front: false, waker: None });
+static OPENED: Mutex<Opened> = Mutex::new(Opened { hears: None, waiting: Vec::new(), files: Vec::new(), front: false, waker: None });
 
 fn state() -> MutexGuard<'static, Opened> {
     OPENED.lock().unwrap_or_else(PoisonError::into_inner)
@@ -126,7 +125,7 @@ pub fn address(path: &Path) -> String {
 /// The files and folders on the program's command line, whole: what isn't there is left out, and so are options, up to a
 /// `--`. An app that hands them to the one that runs already wants them before it opens a window.
 pub fn arguments() -> Vec<PathBuf> {
-    if cfg!(any(target_os = "android", target_os = "ios", target_os = "tvos")) {
+    if cfg!(any(target_os = "android", target_os = "ios", target_os = "tvos", target_os = "visionos")) {
         return Vec::new();
     }
     let mut options = true;
