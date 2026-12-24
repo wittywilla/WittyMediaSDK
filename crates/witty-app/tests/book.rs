@@ -29,9 +29,11 @@ async fn child() {
                 "text/html; charset=utf-8",
                 b"<style>@font-face{font-family:Own;src:url(wkres:fonts/own%20letters.ttf)}\
                   @font-face{font-family:Lost;src:url(wkres:gone.ttf)}:host{font-family:Own}.l{font-family:Lost}</style>\
-                  <p>Lantern</p><p class=l>House</p>"
+                  <p>Lantern</p><p class=l>House</p>\
+                  <img alt=Map src='wkres:art/a%20map.gif'><img src='wkres:a.xhtml'>"
                     .to_vec(),
             ),
+            Some("art/a map.gif") => of("image/gif", b"GIF89a\x3c\0\x1e\0\0\0\0".to_vec()),
             Some("fonts/own letters.ttf") => of("font/ttf", witty_screens_assets::MONO.to_vec()),
             _ => axum::http::StatusCode::NOT_FOUND.into_response(),
         }
@@ -101,5 +103,18 @@ async fn a_book_that_brings_fonts_can_be_read_in_them() {
     assert!(matches!(own[0].1, Family::Book(_)), "{own:?}");
     assert_eq!(own[1], ("House".into(), Family::Serif), "a font that isn't there leaves the usual letters");
     assert_eq!(set(Letters::Serif)[0], ("Lantern".into(), Family::Serif));
+
+    // Its pictures come from the book too, in their own size, and nothing but a picture is given as one.
+    let pictures: Vec<(String, f32, f32)> = book.draw(&look, &mut RoughMeasure, |scene| {
+        let of = |p: &witty_screens::scene::Piece| match &p.paint {
+            Paint::Picture { url, .. } => Some((url.to_string(), p.rect.w, p.rect.h)),
+            _ => None,
+        };
+        scene.pieces.iter().filter_map(of).collect()
+    });
+    assert_eq!((pictures[0].1, pictures[0].2), (60.0, 30.0), "{pictures:?}");
+    let get = async |url: &str| a.get(url, &Default::default()).await.map(|r| r.headers()["content-type"].clone());
+    assert_eq!(get(&pictures[0].0).await.unwrap(), "image/gif");
+    assert!(get(&pictures[1].0).await.is_err(), "a chapter is no picture");
     a.stop().await;
 }

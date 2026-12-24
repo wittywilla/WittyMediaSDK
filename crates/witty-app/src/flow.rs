@@ -234,8 +234,9 @@ impl Reading {
 
     fn picture(&mut self, tag: &Tag) {
         let src = ["src", "href"].iter().find_map(|n| value(tag, n)).unwrap_or_default();
-        // The module gives a chapter whole, so an address outside it is none of the book's and isn't asked for.
-        if !src.starts_with("data:image/") {
+        // An address outside the book is none of the chapter's and isn't asked for. A picture is in the chapter, or
+        // named by its path in the book: `Chapter::pictures` gives those, for whoever can fetch them.
+        if !src.starts_with("data:image/") && !src.starts_with(IN_BOOK) {
             return;
         }
         let said = |n: &str| value(tag, n).and_then(|v| v.trim_end_matches("px").parse::<f32>().ok()).filter(|v| *v > 0.0);
@@ -330,6 +331,26 @@ fn value(tag: &Tag, name: &str) -> Option<String> {
     tag.attrs.iter().find(|a| a.name.local.rsplit(':').next() == Some(name)).map(|a| a.value.to_string())
 }
 
+/// The size an SVG says it has: its width and height, else those of its viewBox.
+fn drawing(bytes: &[u8]) -> Option<(f32, f32)> {
+    let doc = roxmltree::Document::parse(std::str::from_utf8(bytes).ok()?).ok()?;
+    let root = Some(doc.root_element()).filter(|r| r.tag_name().name() == "svg")?;
+    let side = |n: &str| root.attribute(n)?.trim().trim_end_matches("px").parse::<f32>().ok();
+    let seen = || {
+        let v = root.attribute("viewBox")?.split([' ', ',', '\n', '\t']).filter(|p| !p.is_empty()).map(|p| p.parse().ok());
+        v.collect::<Option<Vec<f32>>>().and_then(|v| Some((*v.get(2)?, *v.get(3)?)))
+    };
+    side("width").zip(side("height")).or_else(seen).filter(|(w, h)| w.is_finite() && h.is_finite() && *w >= 1.0 && *h >= 1.0)
+}
+
+/// How a chapter names a file of its book: this, then the file's path, percent-encoded.
+const IN_BOOK: &str = "wkres:";
+
+fn in_book(src: &str) -> Option<String> {
+    let path = percent_encoding::percent_decode_str(src.strip_prefix(IN_BOOK)?).decode_utf8().ok()?;
+    (!path.is_empty()).then(|| path.into_owned())
+}
+
 /// The bytes of a picture that is in the page itself.
 pub fn inline(src: &str) -> Option<(String, Vec<u8>)> {
     let (kind, data) = src.strip_prefix("data:")?.split_once(',')?;
@@ -344,7 +365,12 @@ pub fn inline(src: &str) -> Option<(String, Vec<u8>)> {
 }
 
 fn sized(src: &str) -> Option<(f32, f32)> {
-    let s = imagesize::blob_size(&inline(src)?.1).ok()?;
+    size_of(&inline(src)?.1)
+}
+
+/// How large a picture is, by its first bytes; a drawing by what it says.
+fn size_of(bytes: &[u8]) -> Option<(f32, f32)> {
+    let Ok(s) = imagesize::blob_size(bytes) else { return drawing(bytes) };
     (s.width > 0 && s.height > 0).then_some((s.width as f32, s.height as f32))
 }
 
@@ -377,6 +403,32 @@ impl Chapter {
         r.end();
         r.done.fonts = r.styles.fonts;
         r.done
+    }
+
+    /// The paths in the book of the pictures that aren't in the chapter itself, each once.
+    pub fn pictures(&self) -> Vec<String> {
+        let mut all: Vec<String> = Vec::new();
+        for b in &self.blocks {
+            if let What::Picture { src, .. } = &b.what
+                && let Some(path) = in_book(src)
+                && !all.contains(&path)
+            {
+                all.push(path);
+            }
+        }
+        all
+    }
+
+    /// Gives a picture of the book the address it is fetched from, and its size when its bytes tell it.
+    pub fn found(&mut self, path: &str, address: &str, bytes: &[u8]) {
+        for b in &mut self.blocks {
+            if let What::Picture { src, size, .. } = &mut b.what
+                && in_book(src).as_deref() == Some(path)
+            {
+                *src = address.to_owned();
+                *size = size_of(bytes).or(*size);
+            }
+        }
     }
 
     /// Its letters, one for each it counts.
@@ -788,6 +840,25 @@ mod tests {
         assert_eq!(c.places["a"], 0);
         assert_eq!(c.letters, 3 + 25 + 1 + 1 + 1 + 1);
         assert_eq!(c.find("bold ", "WORDS"), Some(3 + 10));
+    }
+
+    #[test]
+    fn a_picture_named_by_its_path_in_the_book_gets_its_address_and_size() {
+        let mut c = Chapter::read(
+            "<img alt=a src='wkres:art/a%20b.gif'><svg><image xlink:href='wkres:art/a%20b.gif'/></svg><img src='wkres:c.png' width=30 height=20><img src='wkres:d.svg'>",
+        );
+        assert_eq!(c.pictures(), ["art/a b.gif", "c.png", "d.svg"]);
+        c.found("art/a b.gif", "/there", b"GIF89a\x07\0\x05\0\0\0\0");
+        let of = |c: &Chapter| -> Vec<(String, Option<(f32, f32)>)> {
+            let one = |b: &Block| match &b.what {
+                What::Picture { src, size, .. } => Some((src.clone(), *size)),
+                _ => None,
+            };
+            c.blocks.iter().filter_map(one).collect()
+        };
+        c.found("d.svg", "/drawn", b"<svg xmlns='http://www.w3.org/2000/svg' width='100%' viewBox='0 0 40 25'/>");
+        let there = ("/there".to_owned(), Some((7.0, 5.0)));
+        assert_eq!(of(&c), [there.clone(), there, ("wkres:c.png".into(), Some((30.0, 20.0))), ("/drawn".into(), Some((40.0, 25.0)))]);
     }
 
     #[test]

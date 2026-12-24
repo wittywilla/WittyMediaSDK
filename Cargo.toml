@@ -98,7 +98,7 @@ clap = { version = "4", features = ["derive", "env"] }
 notify = { version = "9", default-features = false, features = ["macos_fsevent"] }
 semver = "1"
 roxmltree = "0.21"
-imagesize = { version = "0.15", default-features = false, features = ["png", "jpeg", "webp"] }
+imagesize = { version = "0.15", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp"] }
 toml = { version = "1.2", default-features = false, features = ["parse", "serde"] }
 tokio-stream = { version = "0.1", features = ["sync"] }
 tokio-tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }

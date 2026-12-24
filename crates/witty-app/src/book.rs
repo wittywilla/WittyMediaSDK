@@ -14,6 +14,7 @@ use crate::{
     marks::{self, Mark},
     place::Place,
 };
+use futures_util::{StreamExt, stream};
 use serde_json::{Value, json};
 use std::{
     borrow::Cow,
@@ -27,6 +28,9 @@ use witty_screens::{
     Action,
     scene::{Access, Align, Paint, Piece, Rect, Scene, Stop, TextMeasure, When},
 };
+
+/// How many pictures of a chapter are asked for at the same time.
+const PICTURES_AT_ONCE: usize = 4;
 
 /// The node every piece of a page belongs to.
 const NODE: &str = "page";
@@ -163,6 +167,12 @@ pub(crate) async fn picture(core: &Core, address: &str) -> Result<(String, Vec<u
         return inline(address).ok_or_else(gone);
     }
     let (path, query) = crate::visit::split(address);
+    if let Some(item) = path.strip_prefix("/api/reader/").and_then(|p| p.strip_suffix("/chapter")) {
+        let item = percent_encoding::percent_decode_str(item).decode_utf8_lossy();
+        let of = |k: &str| query.get(k).map_or("", String::as_str);
+        let (kind, bytes) = core.host.reader_chapter(&item, of("path"), of("ticket")).await?;
+        return if kind.starts_with("image/") { Ok((kind, bytes)) } else { Err(gone()) };
+    }
     let (item, n) = path.strip_prefix("/api/reader/").and_then(|p| p.split_once("/page/")).ok_or_else(gone)?;
     let item = percent_encoding::percent_decode_str(item).decode_utf8_lossy();
     let n = n.parse().map_err(|_| gone())?;
@@ -292,13 +302,32 @@ impl Book {
                 let a = Asset::Chapter(spine[at].clone());
                 let ticket = crate::visit::split(&address(&a)).1.remove("ticket").unwrap_or_default();
                 let (_, bytes) = host.reader_chapter(&o.item, &spine[at], &ticket).await?;
-                let chapter = Arc::new(Chapter::read(&String::from_utf8_lossy(&bytes)));
+                let mut chapter = Chapter::read(&String::from_utf8_lossy(&bytes));
+                self.pictures(&mut chapter).await;
+                let chapter = Arc::new(chapter);
                 let own = self.fonts(&chapter).await;
                 Reading { at, letters: into(&chapter), chapter, own, ..Reading::default() }
             }
         };
         *locked(&o.now) = read;
         Ok(())
+    }
+
+    /// Finds the pictures a chapter names by their path in the book. Their size has to be known before the pages are
+    /// laid out; the picture itself is fetched again when its page shows, so a long chapter doesn't hold them all.
+    async fn pictures(&self, chapter: &mut Chapter) {
+        let o = &*self.0;
+        let fetch = |path: String| async move {
+            let a = Asset::Chapter(path.clone());
+            let address = o.core.host.reader_url_lasting("", &o.core.me, &o.item, &a, FILE_LASTS);
+            let bytes = picture(&o.core, &address).await.map(|(_, bytes)| bytes);
+            (path, address, bytes)
+        };
+        let mut all = stream::iter(chapter.pictures()).map(fetch).buffer_unordered(PICTURES_AT_ONCE);
+        while let Some((path, address, bytes)) = all.next().await {
+            // One that isn't there stays an empty place that says what it was.
+            chapter.found(&path, &address, &bytes.unwrap_or_default());
+        }
     }
 
     /// Fetches the fonts a chapter brings that aren't here yet, from the book and nowhere else.
