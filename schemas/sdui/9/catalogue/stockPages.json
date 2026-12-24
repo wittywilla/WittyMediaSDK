@@ -1573,7 +1573,8 @@
                     "audioFormat",
                     "edition",
                     "series",
-                    "minRating"
+                    "minRating",
+                    "within"
                   ],
                   "sorts": [
                     "title",
@@ -1748,7 +1749,8 @@
                     "audioFormat",
                     "edition",
                     "series",
-                    "minRating"
+                    "minRating",
+                    "within"
                   ],
                   "sorts": [
                     "title",
@@ -1923,7 +1925,8 @@
                     "audioFormat",
                     "edition",
                     "series",
-                    "minRating"
+                    "minRating",
+                    "within"
                   ],
                   "sorts": [
                     "title",

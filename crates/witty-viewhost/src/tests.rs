@@ -342,7 +342,11 @@ async fn only_a_reader_view_may_reach_the_readers_addresses() {
     let reader = csp(&ask(&r, "GET", "/view/v/read/index.html", &[]).await);
     // Exactly: the folder of readers' addresses, for fetch and for pictures, and nothing more.
     let sockets = "ws://127.0.0.1:1/api/socket/";
-    assert_eq!(part(&reader, "connect-src").as_deref(), Some(&format!("connect-src {sockets} {book}")[..]), "{reader}");
+    assert_eq!(
+        part(&reader, "connect-src").as_deref(),
+        Some(&format!("connect-src http://127.0.0.1:1/view/v/read/ {sockets} {book}")[..]),
+        "{reader}"
+    );
     let img = part(&reader, "img-src").unwrap();
     assert_eq!(
         img.split(' ').filter(|s| s.starts_with("http")).collect::<Vec<_>>(),
@@ -359,11 +363,15 @@ async fn only_a_reader_view_may_reach_the_readers_addresses() {
         part(&reader, "frame-src").is_none() && part(&reader, "child-src").is_none(),
         "a chapter is a frame of the view's own, not another address: {reader}"
     );
-    // A view that isn't a reader gets none of it: it reaches only its module's sockets.
+    // A view that isn't a reader gets none of it: it reaches only its own files and its module's sockets.
     for view in ["home", "plain"] {
         let c = csp(&ask(&r, "GET", &format!("/view/v/{view}/index.html"), &[]).await);
         assert!(!c.contains("/api/reader/"), "{view}: {c}");
-        assert_eq!(part(&c, "connect-src").as_deref(), Some(&format!("connect-src {sockets}")[..]), "{view}: {c}");
+        assert_eq!(
+            part(&c, "connect-src").as_deref(),
+            Some(&format!("connect-src http://127.0.0.1:1/view/v/{view}/ {sockets}")[..]),
+            "{view}: {c}"
+        );
     }
     // The rest of a reader's rules are a plain view's.
     let plain = csp(&ask(&r, "GET", "/view/v/plain/index.html", &[]).await);
@@ -397,7 +405,7 @@ async fn a_view_may_open_sockets_to_the_server_and_nothing_else_may_connect() {
     let (_t, _h, r) = live();
     let c = csp(&ask(&r, "GET", "/view/v/home/index.html", &[]).await);
     let connect: Vec<&str> = c.split("; ").filter(|p| p.starts_with("connect-src")).collect();
-    assert_eq!(connect, ["connect-src ws://127.0.0.1:1/api/socket/"], "exactly that prefix: {c}");
+    assert_eq!(connect, ["connect-src http://127.0.0.1:1/view/v/home/ ws://127.0.0.1:1/api/socket/"], "exactly those prefixes: {c}");
 
     // The module has no socket route, so it can't be asked for one; nor can a person who isn't there.
     for body in [

@@ -3,8 +3,8 @@
 //! reached while it is open, focus starts on the choice in force, and Back or a press outside closes it.
 
 use witty_scene::{
-    Access, Action, Align, Axis, Checked, EVERYTHING, Fill, Focus, NodeId, Paint, Range, Rect, Rgba, Role, Scene,
-    Scroller, TextMeasure, TextStyle, Theme,
+    Access, Action, Align, Axis, Checked, EVERYTHING, Enter, Fill, Focus, Keyboard, NodeId, Paint, Range, Rect, Rgba,
+    Role, Scene, Scroller, TextMeasure, TextStyle, Theme,
 };
 
 use crate::Space;
@@ -324,7 +324,9 @@ pub(crate) fn draw(
                 let paint = Paint::Box { fill: ground, radius: size * 0.5, border: Some((1.0, border)) };
                 let node = scene.push(&key, field, list, paint);
                 (node.focus, node.action) = (focus, control(at.to_string()));
-                node.access = within(Access::new(Role::TextField, label.as_str()).value(spoken));
+                let keyboard = if *secret { Keyboard::Password } else { Keyboard::Plain };
+                let access = Access::new(Role::TextField, label.as_str()).typing(keyboard, Enter::Done);
+                node.access = within(access.value(spoken));
                 let inside = Rect::new(field.x + size * 0.8, field.y + size * 0.65, field.w - size * 1.6, size * 1.3);
                 let paint = Paint::Text { text: shown, style: style(size, theme.text, 400) };
                 scene.push(&format!("{key}/value"), inside, list, paint);

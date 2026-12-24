@@ -82,7 +82,7 @@ const SHELL: &str = r#"<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style nonce="{NONCE}">html,body{margin:0;height:100%;background:transparent;overflow:hidden}iframe{border:0;display:block;width:100%;height:100%}</style>
 </head><body>
-<iframe id="view" title="" sandbox="allow-scripts" referrerpolicy="no-referrer" src="{START}"></iframe>
+<iframe id="view" title="" sandbox="allow-scripts" allow="fullscreen" referrerpolicy="no-referrer" src="{START}"></iframe>
 <script nonce="{NONCE}">
 (() => {
   const nonce = "{NONCE}";

@@ -3,7 +3,7 @@
 use winit::event_loop::ActiveEventLoop;
 
 /// In percent, and whether it charges. `None` where there is no battery, or the system says nothing.
-#[cfg(any(windows, target_os = "macos", target_os = "linux"))]
+#[cfg(any(windows, target_os = "macos", all(target_os = "linux", not(vega))))]
 pub(crate) fn read(_event_loop: &dyn ActiveEventLoop) -> Option<(u8, bool)> {
     use starship_battery::units::ratio::percent;
     use starship_battery::{Manager, State};
@@ -54,4 +54,10 @@ pub(crate) fn read(event_loop: &dyn ActiveEventLoop) -> Option<(u8, bool)> {
         Ok(u8::try_from(full).ok().filter(|full| (1..=100).contains(full)).map(|full| (full, matches!(state, 2 | 5))))
     });
     told.ok().flatten()
+}
+
+/// A television has no battery.
+#[cfg(vega)]
+pub(crate) fn read(_: &dyn ActiveEventLoop) -> Option<(u8, bool)> {
+    None
 }

@@ -3,6 +3,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use accesskit::Action as Asked;
+#[cfg(not(vega))]
 use raw_window_handle::HasWindowHandle;
 use winit::application::ApplicationHandler;
 use winit::data_transfer::{DataTransferId, TypedData};
@@ -10,7 +11,9 @@ use winit::dpi::PhysicalPosition;
 use winit::event::{
     ButtonSource, ElementState, Ime, MouseButton, MouseScrollDelta, PointerSource, TabletToolButton, WindowEvent,
 };
-use winit::event_loop::{ActiveEventLoop, AsyncRequestSerial, ControlFlow, EventLoop};
+#[cfg(not(vega))]
+use winit::event_loop::EventLoop;
+use winit::event_loop::{ActiveEventLoop, AsyncRequestSerial, ControlFlow};
 use winit::keyboard::{Key, ModifiersState, NamedKey, PhysicalKey};
 use winit::window::{Window, WindowAttributes, WindowId};
 use witty_paint::{Marks, Text, Views};
@@ -89,13 +92,15 @@ pub fn run(
     title: &str,
     options: Options,
     #[cfg(target_os = "android")] android: crate::AndroidApp,
+    #[cfg(vega)] host: Box<dyn crate::Host>,
     make: impl FnOnce(Waker) -> Box<dyn App> + 'static,
 ) -> Result<(), String> {
     #[cfg(any(target_os = "ios", target_os = "tvos"))]
     crate::scenes::register();
+    #[cfg(not(vega))]
     let mut builder = EventLoop::builder();
     #[cfg(not(target_os = "android"))]
-    let tv = cfg!(target_os = "tvos");
+    let tv = cfg!(any(target_os = "tvos", vega));
     #[cfg(target_os = "android")]
     let tv = android.config().ui_mode_type() == ndk::configuration::UiModeType::Television;
     #[cfg(target_os = "android")]
@@ -104,14 +109,23 @@ pub fn run(
         crate::system::started(android.clone());
         builder.with_android_app(android);
     }
+    #[cfg(not(vega))]
     let event_loop = builder.build().map_err(|error| error.to_string())?;
     #[cfg(target_os = "macos")]
     crate::links::listen();
+    #[cfg(vega)]
+    let (event_loop, waker) = {
+        let host = crate::host::set(host)?;
+        (host, host.waker())
+    };
+    #[cfg(not(vega))]
     let waker = Waker::new({
         let proxy = event_loop.create_proxy();
         move || proxy.wake_up()
     });
     crate::opening::start(waker.clone());
+    #[cfg(target_os = "android")]
+    crate::typing::listen(waker.clone());
     let shell = Shell {
         #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
         pads: crate::pads::Pads::default(),
@@ -152,6 +166,14 @@ pub fn run(
         is_tv: tv,
         #[cfg(target_os = "android")]
         covered: Default::default(),
+        #[cfg(target_os = "android")]
+        typist: Default::default(),
+        #[cfg(target_os = "android")]
+        keyboard: 0,
+        #[cfg(target_os = "android")]
+        keyboard_for: None,
+        #[cfg(target_os = "android")]
+        java: None,
         ring: tv,
         modifiers: ModifiersState::empty(),
         pointer: PhysicalPosition::default(),
@@ -176,6 +198,9 @@ pub fn run(
         windowed: None,
         closed: false,
     };
+    #[cfg(vega)]
+    return event_loop.run(Box::new(shell));
+    #[cfg(not(vega))]
     event_loop.run_app(Box::new(shell)).map_err(|error| error.to_string())
 }
 
@@ -281,6 +306,16 @@ struct Shell {
     /// What the system covers, in pixels.
     #[cfg(target_os = "android")]
     covered: winit::dpi::PhysicalInsets<u32>,
+    #[cfg(target_os = "android")]
+    typist: crate::typing::Typist,
+    /// How much of the window's foot the keyboard on the screen covers, in pixels.
+    #[cfg(target_os = "android")]
+    keyboard: u32,
+    /// What had focus when the app asked for the keyboard, for the field it names while no field has focus.
+    #[cfg(target_os = "android")]
+    keyboard_for: Option<Option<NodeId>>,
+    #[cfg(target_os = "android")]
+    java: Option<crate::AndroidApp>,
     /// Whether focus shows. It does from the first key press until the next tap or click.
     ring: bool,
     modifiers: ModifiersState,
@@ -381,7 +416,11 @@ impl Shell {
         #[cfg(not(target_os = "android"))]
         let covered = window.safe_area();
         #[cfg(target_os = "android")]
-        let covered = self.covered;
+        let covered = {
+            let mut covered = self.covered;
+            covered.bottom = covered.bottom.max(self.keyboard);
+            covered
+        };
         let points = |pixels: u32| pixels as f32 / scale;
         let (side, end) = if self.tv { OVERSCAN } else { (0.0, 0.0) };
         Some(Viewport {
@@ -575,6 +614,14 @@ impl Shell {
             && let Some(window) = &self.window
         {
             self.wants_keyboard = true;
+            #[cfg(target_os = "android")]
+            {
+                let _ = window;
+                self.typist.again();
+                self.keyboard_for = Some(self.focused);
+                self.type_here();
+            }
+            #[cfg(not(target_os = "android"))]
             #[expect(deprecated, reason = "the replacement needs a cursor, which fields don't have yet")]
             window.set_ime_allowed(true);
         }
@@ -751,11 +798,91 @@ impl Shell {
                 self.redraw();
             }
         }
+        // The field that is typed in is never under the keyboard, on a screen that can't scroll it out either.
+        #[cfg(target_os = "android")]
+        if self.keyboard > 0
+            && let Some(id) = self.focused.filter(|id| scene.node(*id).is_some_and(is_field))
+        {
+            scene.clear_of(id, self.keyboard as f32 / viewport.scale);
+        }
         self.scene = Some(scene);
         self.type_here();
     }
 
+    /// Tells the keyboard on the screen which field is typed in, and what is in it.
+    #[cfg(target_os = "android")]
+    fn type_here(&mut self) {
+        use crate::typing::Field;
+        let asked = self.keyboard_for.is_some_and(|from| from == self.focused);
+        if !asked {
+            self.keyboard_for = None;
+        }
+        let id = self.field().or_else(|| self.takes("").filter(|_| asked)).filter(|_| self.wants_keyboard);
+        let field = id.map(|id| {
+            let node = self.scene.as_ref().and_then(|scene| scene.node(id));
+            Field::of(id, node.and_then(|node| node.access.as_ref()))
+        });
+        let typing = field.is_some();
+        let Some(what) = self.typist.wants(field, !self.layout) else { return };
+        if self.java.as_ref().is_some_and(|app| crate::typing::tell(app, &what)) {
+            return;
+        }
+        if let Some(window) = &self.window {
+            #[expect(deprecated, reason = "the replacement needs a cursor, which fields don't have yet")]
+            window.set_ime_allowed(typing);
+        }
+    }
+
+    /// Does what was typed on the keyboard on the screen since the last time, and makes room for it.
+    #[cfg(target_os = "android")]
+    fn typed_on_screen(&mut self, event_loop: &dyn ActiveEventLoop) {
+        use crate::typing::Heard;
+        for heard in crate::typing::take() {
+            match heard {
+                Heard::Typed { session, serial, erased, words } => {
+                    let Some(id) = self.typist.typed(session, serial, erased, &words) else { continue };
+                    if self.takes("") != Some(id) {
+                        continue;
+                    }
+                    for _ in 0..erased {
+                        self.tell(Event::Erase(id), event_loop);
+                    }
+                    self.typed(&words, event_loop);
+                    // The words are the app's to change: they are compared once it has drawn them.
+                    self.layout = true;
+                    self.redraw();
+                }
+                Heard::Enter { session } => {
+                    let Some(id) = self.typist.entered(session) else { continue };
+                    if self.takes("") != Some(id) {
+                        continue;
+                    }
+                    let before = self.focused;
+                    self.confirm(event_loop);
+                    self.typist.changed();
+                    // Done here, unless there is another field to go on with.
+                    if self.focused == before {
+                        self.wants_keyboard = false;
+                        self.type_here();
+                    }
+                }
+            }
+        }
+        let keyboard = crate::typing::covered();
+        if keyboard != self.keyboard {
+            // Put away with Back on a TV: the next press on the field brings it again.
+            if keyboard == 0 && self.is_tv && self.typist.on() {
+                self.wants_keyboard = false;
+                self.type_here();
+            }
+            self.keyboard = keyboard;
+            self.layout = true;
+            self.redraw();
+        }
+    }
+
     /// Turns the system's text input on while a text field has focus.
+    #[cfg(not(target_os = "android"))]
     fn type_here(&self) {
         let typing = self.wants_keyboard && self.field().is_some();
         #[cfg(any(target_os = "ios", target_os = "tvos"))]
@@ -782,6 +909,11 @@ impl Shell {
         self.layout |= self.app.focused(scene, id);
         self.app.reveal(scene, id);
         self.layout |= scene.outgrown() | self.app.scrolled(scene);
+        // Another field may need the screen elsewhere to be seen above the keyboard.
+        #[cfg(target_os = "android")]
+        {
+            self.layout |= self.keyboard > 0;
+        }
         self.type_here();
         self.redraw();
     }
@@ -961,6 +1093,11 @@ impl Shell {
             }
             return tell(self, plain);
         }
+        // The keyboard on the screen has to hear what a real one did to the field.
+        #[cfg(target_os = "android")]
+        if matches!(key, Key::Character(_) | Key::Named(NamedKey::Backspace)) {
+            self.typist.changed();
+        }
         let Key::Named(named) = key else {
             match typed {
                 Some(words) if self.takes(words).is_some() => self.typed(words, event_loop),
@@ -1056,6 +1193,8 @@ impl Shell {
             Ok(words) => {
                 let words: String = words.chars().filter(|c| !c.is_control()).collect();
                 if !words.is_empty() {
+                    #[cfg(target_os = "android")]
+                    self.typist.changed();
                     self.typed(&words, event_loop);
                 }
             }
@@ -1351,6 +1490,10 @@ impl Shell {
             return;
         };
         self.wants_keyboard = field;
+        #[cfg(target_os = "android")]
+        if field {
+            self.typist.again();
+        }
         self.ring = false;
         if focusable {
             self.focus(id);
@@ -1559,6 +1702,11 @@ impl Shell {
 
 impl ApplicationHandler for Shell {
     fn can_create_surfaces(&mut self, event_loop: &dyn ActiveEventLoop) {
+        #[cfg(target_os = "android")]
+        {
+            use winit::platform::android::ActiveEventLoopExtAndroid;
+            self.java = Some(event_loop.android_app().clone());
+        }
         if self.window.is_none() {
             self.comfort(event_loop);
             let attributes = WindowAttributes::default()
@@ -1586,6 +1734,11 @@ impl ApplicationHandler for Shell {
                     return event_loop.exit();
                 }
             };
+            #[cfg(vega)]
+            {
+                self.access = Some(Adapter::default());
+            }
+            #[cfg(not(vega))]
             if let Ok(handle) = window.window_handle() {
                 self.access = Adapter::new(event_loop, handle.as_raw(), self.requests.clone());
                 #[cfg(any(target_os = "ios", target_os = "tvos"))]
@@ -1631,6 +1784,8 @@ impl ApplicationHandler for Shell {
     }
 
     fn proxy_wake_up(&mut self, event_loop: &dyn ActiveEventLoop) {
+        #[cfg(target_os = "android")]
+        self.typed_on_screen(event_loop);
         self.screen_reader(event_loop);
         #[cfg(any(target_os = "ios", target_os = "tvos"))]
         for (key, held) in crate::presses::take() {
@@ -1658,6 +1813,11 @@ impl ApplicationHandler for Shell {
     }
 
     fn window_event(&mut self, event_loop: &dyn ActiveEventLoop, _: WindowId, event: WindowEvent) {
+        // What was typed before a key counts before it.
+        #[cfg(target_os = "android")]
+        if matches!(event, WindowEvent::KeyboardInput { .. }) {
+            self.typed_on_screen(event_loop);
+        }
         match event {
             WindowEvent::CloseRequested => {
                 let mut ask = Ask::default();
