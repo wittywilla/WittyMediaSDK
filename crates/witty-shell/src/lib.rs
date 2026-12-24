@@ -22,6 +22,8 @@ mod drops;
 mod frame;
 mod geometry;
 mod hands;
+#[cfg(not(vega))]
+pub mod hosted;
 #[cfg(vega)]
 pub mod host;
 #[cfg(any(target_os = "android", test))]
@@ -59,6 +61,8 @@ pub use clock::local_time;
 pub use comfort::{Comfort, MOST_TEXT};
 pub use geometry::Geometry;
 pub use hands::{Held, Input, MOUSE, Phase, Rumble, Sense};
+#[cfg(not(vega))]
+pub use hosted::Hosted;
 #[cfg(vega)]
 pub use host::Host;
 pub use keys::{Key, NamedKey};
