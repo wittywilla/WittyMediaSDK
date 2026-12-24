@@ -293,18 +293,41 @@ fn paint(
             * Affine::translate((-middle.0, -middle.1))
     });
     let (wide, gap) = if scene.far { RING_FAR } else { (RING, RING_GAP) };
-    // How far what has focus, with its ring, reaches out of a node that size.
-    let reach = |rect: &Rect| {
-        let grown = if lifted.is_some() { (scene.lift - 1.0) / 2.0 } else { 0.0 };
-        (rect.w * grown + wide + gap, rect.h * grown + wide + gap)
+    // A scene can have nodes of its own that show focus, such as the ring around a card of a page: they grow with what
+    // has it, and stand outside it as the ring here does.
+    let holder = scene.nodes.iter().find(|node| marks.focused == Some(node.id));
+    let shows_focus = |node: &witty_scene::Node| {
+        holder.is_some_and(|holder| node.when == When::Focused(holder.id) && node.scroller == holder.scroller)
     };
-    let around = lifted.map(|node| {
+    // How far what has focus, with its ring, reaches out of a node that size.
+    let out = holder.map_or(0.0, |holder| {
+        let (of, least) = (&holder.rect, if scene.ring.is_some() { wide + gap } else { 0.0 });
+        let past =
+            |on: &Rect| (of.x - on.x).max(of.y - on.y).max(on.right() - of.right()).max(on.bottom() - of.bottom());
+        scene.nodes.iter().filter(|node| shows_focus(node)).map(|node| past(&node.rect)).fold(least, f32::max)
+    });
+    let reach = |rect: &Rect| {
+        let (grown, out) = if lifted.is_some() { ((scene.lift - 1.0) / 2.0, out * scene.lift) } else { (0.0, out) };
+        (rect.w * grown + out, rect.h * grown + out)
+    };
+    let around = holder.map(|node| {
         let (rect, clip) = scene.on_screen(node);
         opened(clip, rect, reach(&rect))
     });
     let mut ring = None;
-    // The shadow under what is lifted, laid before the first thing that is on it.
-    let mut shadow = lifted.map(|node| scene.on_screen(node));
+    // The shadow under what is lifted, laid before the first thing that is on it. What casts it is a surface as wide as
+    // that: a card's picture, not the words under it, and nothing of an entry that has no ground.
+    let mut shadow = lifted.and_then(|lifted| {
+        let solid = |node: &&witty_scene::Node| match &node.paint {
+            Paint::Box { fill: Fill::Solid(fill), .. } => fill.0[3] == 255,
+            Paint::Box { .. } | Paint::Image { .. } => true,
+            _ => false,
+        };
+        let cast = |node: &&witty_scene::Node| {
+            node.when == When::Always && lifts(node) && node.rect.w >= lifted.rect.w - 2.0 && solid(node)
+        };
+        scene.nodes.iter().find(cast).map(|node| scene.on_screen(node).0)
+    });
     for node in &scene.nodes {
         if !marks.shows(node.when) {
             continue;
@@ -323,15 +346,15 @@ fn paint(
             }
             _ => rect,
         };
-        let up = raised.filter(|_| lifts(node));
-        let clip = around.filter(|_| up.is_some()).unwrap_or(clip);
+        let up = raised.filter(|_| lifts(node) || shows_focus(node));
+        let clip = around.filter(|_| up.is_some() || shows_focus(node)).unwrap_or(clip);
         let clipped = clip != window;
         if clipped {
             canvas.push_clip(&rounded(clip, 0.0));
         }
         if let Some(raised) = up {
             canvas.transform(raised);
-            if let Some((under, _)) = shadow.take() {
+            if let Some(under) = shadow.take() {
                 canvas.solid(color(Rgba([0, 0, 0, 22])));
                 for step in 1..=4u8 {
                     let out = f32::from(step) * 3.0;
