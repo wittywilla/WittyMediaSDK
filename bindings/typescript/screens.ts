@@ -2104,6 +2104,8 @@ export interface Menu {
   shell?: Shell;
   /** The looks the profile may choose from. */
   experiences?: ExperienceChoice;
+  /** The language its words are in, when it is not English, as a page's `meta.language` says it. The frame says its own words ("More", the key legend) in it. */
+  language?: string;
   /** The same for two menus that are the same. */
   etag?: string;
 }

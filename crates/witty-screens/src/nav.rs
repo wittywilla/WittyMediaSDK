@@ -29,6 +29,9 @@ wire! {
         shell: Option<Shell>,
         /// The looks the profile may choose from.
         experiences: Option<ExperienceChoice>,
+        /// The language its words are in, when it is not English, as a page's `meta.language` says it. The frame
+        /// says its own words ("More", the key legend) in it.
+        language: String,
         /// The same for two menus that are the same.
         etag: String,
     }
@@ -298,7 +301,9 @@ pub fn render_navigation<'p>(
     if own.is_some_and(|p| p.grouped) {
         group(&mut items, libraries);
     }
-    let mut menu = Menu { version: VERSION, form_factor: ff.into(), items, overflow: overflow.into(), personal, ..Menu::default() };
+    let language = words::language(&ctx.locale).into();
+    let mut menu =
+        Menu { version: VERSION, form_factor: ff.into(), items, overflow: overflow.into(), personal, language, ..Menu::default() };
     menu.etag = menu_etag(&menu);
     menu
 }

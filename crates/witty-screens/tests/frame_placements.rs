@@ -339,3 +339,36 @@ fn an_overlay_bar_is_see_through_until_the_page_scrolls() {
         assert!(!fills.is_empty(), "scrolled {scrolled}");
     }
 }
+
+#[test]
+fn a_menu_that_scrolls_leaves_room_for_the_ring_of_its_first_row() {
+    let mut scrolled = Vec::new();
+    for look in witty_screens::catalogue::catalogue().experiences.iter().map(|e| e.id.as_str()) {
+        for form_factor in ["web", "tv"] {
+            let mut c = case(look, form_factor, &[]);
+            c.height = 420.0;
+            c.libraries = (0..20).map(|id| CannedLibrary { id, name: format!("Library {id}"), kind: "movies".into(), count: 1 }).collect();
+            let (menu, shell, window, theme) = (c.menu(), c.shell(), c.window(), Theme::sample());
+            let frame = Frame::new(&menu, &shell, &window, &theme, &c.server, &mut RoughMeasure);
+            let scene = frame.scene(&FrameState { current: "home".into(), ..FrameState::default() }, None, &mut RoughMeasure);
+            let Some((i, nav)) = scene.scrollers.iter().enumerate().find(|(_, s)| s.node == "frame.nav" && s.down) else { continue };
+            let first = scene.stops.iter().filter(|s| s.scroller == Some(i)).map(|s| s.rect.y).fold(f32::MAX, f32::min);
+            assert!(first - nav.rect.y >= 8.0, "{look} on {form_factor}: a row at {first} in {:?}", nav.rect);
+            scrolled.push((look, form_factor));
+        }
+    }
+    assert!(!scrolled.is_empty(), "no menu scrolled, so nothing was tried");
+}
+
+#[test]
+fn the_frame_says_its_own_words_in_the_menus_language() {
+    let c = case("lumen", "tv", &[]);
+    let (mut menu, shell, window, theme) = (c.menu(), c.shell(), c.window(), Theme::sample());
+    menu.language = "de".into();
+    let frame = Frame::new(&menu, &shell, &window, &theme, &c.server, &mut RoughMeasure);
+    let scene = frame.scene(&FrameState { current: "home".into(), ..FrameState::default() }, None, &mut RoughMeasure);
+    let said: Vec<String> =
+        scene.pieces.iter().filter_map(|p| if let Paint::Text { text, .. } = &p.paint { Some(text.to_string()) } else { None }).collect();
+    assert!(said.iter().any(|t| t == "Mehr") && !said.iter().any(|t| t == "More"), "{said:?}");
+    assert!(!said.iter().any(|t| t.contains("Back") || t.contains("Select")), "the key legend too: {said:?}");
+}

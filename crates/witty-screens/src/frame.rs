@@ -148,8 +148,8 @@ impl NameHue {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default, deny_unknown_fields)]
 pub struct FrameState {
-    /// The language the frame's own words are in ("More", the key legend): the app's locale, or
-    /// what a page's `meta.language` says. Empty: English.
+    /// The language the frame says its own words in, where it is not the menu's ([`Menu::language`]): the
+    /// app's locale. Empty: the menu's.
     pub language: String,
     /// The ID of the menu entry the page that is open belongs under.
     pub current: String,
@@ -423,6 +423,8 @@ const CORNER: usize = 8;
 /// The menu and the regions around a page, laid out for one window.
 pub struct Frame<'d> {
     menu: &'d Menu,
+    /// "More" in the menu's language, as this look writes it.
+    more: String,
     server: &'d ServerName,
     window: Window,
     l: Layout,
@@ -698,7 +700,9 @@ impl<'d> Frame<'d> {
                 }
             })
             .collect();
-        let more_label = wide(measure, if finish == Finish::Tele { "MORE" } else { "More" }, &label_style);
+        let more = crate::words::word(&menu.language, "more");
+        let more = if finish == Finish::Tele { more.to_uppercase() } else { more.to_owned() };
+        let more_label = wide(measure, &more, &label_style);
         // The server's name, run by run, measured.
         let mut name = Vec::new();
         let mut at = 0.0;
@@ -765,6 +769,7 @@ impl<'d> Frame<'d> {
         let clock_w = ["00:00 PM", "00:00 AM", "04:44 AM"].iter().map(|s| wide(measure, s, &ty.label)).fold(0.0, f32::max).ceil() + 2.0;
         let mut f = Self {
             menu,
+            more,
             server,
             window: window.clone(),
             ink,
@@ -828,6 +833,11 @@ struct Plan<'a> {
 }
 
 impl<'d> Frame<'d> {
+    /// One of the frame's own words, in the menu's language.
+    fn word(&self, id: &str) -> &'static str {
+        crate::words::word(&self.menu.language, id)
+    }
+
     /// The safe area, read from the left: top, end, bottom, start.
     fn safe(&self) -> [f32; 4] {
         let s = &self.l.safe_area;
@@ -949,7 +959,9 @@ impl<'d> Frame<'d> {
                 }
                 let scrolls = y > foot_top;
                 if scrolls {
-                    g.scroll = Some((Rect::new(x, start, cw, foot_top - start), y - start));
+                    // It begins and ends a little beyond its rows, so that the ring of the first and the last isn't cut.
+                    let room = self.pad;
+                    g.scroll = Some((Rect::new(x, start - room, cw, foot_top - start + room), y - start + 2.0 * room));
                 }
                 for (what, y) in rows {
                     let mut s = row(y, what, scrolls);
@@ -1908,7 +1920,7 @@ impl<'d> Frame<'d> {
         }
         // The menu's own surface.
         let nav = g.nav;
-        let root = b.say("frame.nav", "", "navigation", "Main navigation", nav, false, None);
+        let root = b.say("frame.nav", "", "navigation", self.word("mainNavigation"), nav, false, None);
         match (self.kind, self.finish) {
             (Kind::Column, _) => {
                 b.fill("frame.nav", nav, self.ink.background, 0.0);
@@ -2108,8 +2120,8 @@ impl<'d> Frame<'d> {
                     return;
                 }
                 let text: &'s str = match head {
-                    Head::Libraries => "Libraries",
-                    Head::More => "More",
+                    Head::Libraries => self.word("libraries"),
+                    Head::More => self.word("more"),
                     Head::Group(i) => &self.menu.items[i].group,
                 };
                 b.say("frame.nav", "", "heading 2", text, r, false, None);
@@ -2191,13 +2203,14 @@ impl<'d> Frame<'d> {
             }
             What::More => {
                 let here = more.iter().any(|i| self.menu.items[*i].id == state.current);
-                let label = if here { "More: the page open is here" } else { "More" };
-                b.say("frame.more", "more", "button", label, r, here, Some(state.more));
+                // Where the page that is open is one of these, its name is said too.
+                let open = more.iter().map(|i| &self.menu.items[*i]).find(|e| e.id == state.current);
+                let label = open.map_or_else(|| self.word("more").to_owned(), |e| format!("{}: {}", self.word("more"), e.label));
+                b.say("frame.more", "more", "button", &label, r, here, Some(state.more));
                 if self.kind == Kind::Tabs {
-                    self.stacked(b, "frame.more", "more", "More", r, here || state.more);
+                    self.stacked(b, "frame.more", "more", self.word("more"), r, here || state.more);
                 } else {
-                    let label = if self.finish == Finish::Tele { "MORE" } else { "More" };
-                    self.tab(b, "frame.more", "more", label, r, here || state.more, s.k, named, bevel);
+                    self.tab(b, "frame.more", "more", &self.more, r, here || state.more, s.k, named, bevel);
                 }
                 let focus = self.group_focus(NAV, at[NAV]);
                 at[NAV] += 1;
@@ -2504,7 +2517,7 @@ impl<'d> Frame<'d> {
         let [st, se, _, ss] = self.safe();
         b.fill("frame.statusBar", r, self.ink.background, 0.0);
         b.fill("frame.statusBar", Rect::new(r.x, r.y + r.h - 1.0, r.w, 1.0), self.ink.border, 0.0);
-        let inside = b.say("frame.statusBar", "", "status", "Status", r, false, None);
+        let inside = b.say("frame.statusBar", "", "status", self.word("status"), r, false, None);
         let before = b.inside.replace(inside);
         let row = Rect::new(ss + self.gap, st + self.pad, r.w - ss - se - 2.0 * self.gap, r.h - st - 2.0 * self.pad);
         let mut x = row.x;
@@ -2568,8 +2581,9 @@ impl<'d> Frame<'d> {
         }
         // The same keys and words as a page's dock has: a key cap and what it does.
         // A key whose cap says what it does has no word after it: "Back" is said once.
-        let word = |id: &str| crate::words::word(&state.language, id);
-        let hold = crate::words::fill(&state.language, "keyHold", &[("key", "OK")]);
+        let language = if state.language.is_empty() { &self.menu.language } else { &state.language };
+        let word = |id: &str| crate::words::word(language, id);
+        let hold = crate::words::fill(language, "keyHold", &[("key", "OK")]);
         let keys: [(Cow<'static, str>, &'static str); 3] =
             [(Cow::Borrowed("OK"), word("keySelect")), (Cow::Borrowed(word("keyBack")), ""), (Cow::Owned(hold), word("options"))];
         let small = self.ty.small;
@@ -2600,7 +2614,7 @@ impl<'d> Frame<'d> {
     fn system<'s>(&'s self, b: &mut Brush<'_, 's>, g: &Geom, state: &FrameState, doc: Option<&'s Document>) {
         let Some(area) = self.system_rect(doc, g) else { return };
         let Some(entries) = doc.and_then(|d| d.regions.as_ref()).map(|r| &r.system_dock) else { return };
-        let inside = b.say("frame.systemDock", "", "navigation", "System", area, false, None);
+        let inside = b.say("frame.systemDock", "", "navigation", self.word("system"), area, false, None);
         let before = b.inside.replace(inside);
         let d = (self.bh * 1.25).round();
         let big = (d * 1.3).round();
@@ -2771,7 +2785,7 @@ impl<'d> Frame<'d> {
         b.inside = Some(root);
         b.fill(GROUPS[group], r, self.ink.surface, corner);
         b.outline(GROUPS[group], r, self.ink.outline, 1.0, corner);
-        let inside = b.say(GROUPS[group], "", "list", if group == MORE { "More" } else { &state.group }, r, false, None);
+        let inside = b.say(GROUPS[group], "", "list", if group == MORE { self.word("more") } else { &state.group }, r, false, None);
         b.inside = Some(inside);
         // A list longer than its room scrolls: every entry can be reached.
         if tall > lh + 0.5 {
