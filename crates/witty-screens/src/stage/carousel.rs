@@ -36,7 +36,7 @@ impl<'d> Pen<'_, 'd> {
         let seen = (self.window.width / step).ceil() as usize + 1;
         self.scroll(n, Rect::new(0.0, r.y, self.window.width, h), self.window.width + last, covers, |pen| {
             if let Some(out) = &mut pen.out {
-                out.snaps.push(Snap { scroller: out.scrollers.len() - 1, every: step });
+                out.snaps.push(Snap { scroller: out.scrollers.len() - 1, every: step, apart: 0.0 });
             }
             for (i, c) in n.children.iter().enumerate().skip(front.saturating_sub(seen)).take(2 * seen + 1) {
                 let wide = if i == front { w } else { (w * side).round() };

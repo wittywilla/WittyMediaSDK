@@ -518,7 +518,7 @@
   {
     "style": "case",
     "label": "Game case",
-    "description": "A game as a boxed case, taller than wide; the name and console under it.",
+    "description": "A game in the form it came on (a cartridge, a disc case, a tape), when the module says which, else as a boxed case; the name and console under it.",
     "shape": "poster",
     "aspect": "7/10",
     "image": [

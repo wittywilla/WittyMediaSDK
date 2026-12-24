@@ -920,6 +920,12 @@
         "focusable": {"type": "boolean", "description": "Takes focus without an action"},
         "group": {"type": "string", "description": "The group it is in: its heading in a Grid with groups"},
         "console": {"type": "string", "description": "A game's console"},
+        "form": {
+          "type": "string",
+          "enum": ["cartridge", "cartridge-wide", "cartridge-notched", "card", "disc", "box", "tape", "marquee", "floppy"],
+          "description": "The form its cover is drawn in"
+        },
+        "formColour": {"type": "string", "description": "The colour of that form, #rrggbb"},
         "control": {"$ref": "#/$defs/Control", "description": "Control"}
       },
       "additionalProperties": false

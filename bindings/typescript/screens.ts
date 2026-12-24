@@ -607,6 +607,10 @@ export interface CardProps {
   group?: string;
   /** A game's console */
   console?: string;
+  /** The form its cover is drawn in */
+  form?: 'cartridge' | 'cartridge-wide' | 'cartridge-notched' | 'card' | 'disc' | 'box' | 'tape' | 'marquee' | 'floppy';
+  /** The colour of that form, #rrggbb */
+  formColour?: string;
   /** Control */
   control?: Control;
 }

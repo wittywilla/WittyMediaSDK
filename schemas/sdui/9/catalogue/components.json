@@ -1115,6 +1115,54 @@
         "label": "A game's console"
       },
       {
+        "name": "form",
+        "type": "enum",
+        "label": "The form its cover is drawn in",
+        "options": [
+          {
+            "value": "cartridge",
+            "label": "Cartridge"
+          },
+          {
+            "value": "cartridge-wide",
+            "label": "Cartridge with wide shoulders"
+          },
+          {
+            "value": "cartridge-notched",
+            "label": "Cartridge with a notch"
+          },
+          {
+            "value": "card",
+            "label": "Small card"
+          },
+          {
+            "value": "disc",
+            "label": "Disc case"
+          },
+          {
+            "value": "box",
+            "label": "Big box"
+          },
+          {
+            "value": "tape",
+            "label": "Tape"
+          },
+          {
+            "value": "marquee",
+            "label": "Arcade cabinet"
+          },
+          {
+            "value": "floppy",
+            "label": "Floppy disk"
+          }
+        ]
+      },
+      {
+        "name": "formColour",
+        "type": "string",
+        "label": "The colour of that form, #rrggbb"
+      },
+      {
         "name": "image",
         "type": "object",
         "label": "Picture",

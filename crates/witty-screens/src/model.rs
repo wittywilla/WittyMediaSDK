@@ -868,6 +868,12 @@ wire! {
         next_id: String,
         /// A game's console.
         console: String,
+        /// What a game came on, for the form its cover is drawn in with the card style `case`: `cartridge`,
+        /// `cartridge-wide`, `cartridge-notched`, `card`, `disc`, `box`, `tape`, `marquee` or `floppy`. Any other, or
+        /// none, is drawn as a plain picture.
+        form: String,
+        /// The colour of that form, `#rrggbb`.
+        form_colour: String,
         /// A game's other names.
         titles: Option<Titles>,
         /// What it is grouped under: the part of a title's credits a person is in, and in a Grid with

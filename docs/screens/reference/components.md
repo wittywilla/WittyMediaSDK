@@ -225,6 +225,8 @@ Added by the server:
 | `focusable` | bool | Takes focus without an action |
 | `group` | string | Its group inside the section |
 | `console` | string | A game's console |
+| `form` | `cartridge`, `cartridge-wide`, `cartridge-notched`, `card`, `disc`, `box`, `tape`, `marquee`, `floppy` | The form its cover is drawn in |
+| `formColour` | string | The colour of that form, #rrggbb |
 | `image` | object of Picture | Picture |
 | `logo` | object of Picture | Logo |
 | `now` | object of Programme | On now |

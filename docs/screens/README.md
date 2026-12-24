@@ -124,6 +124,16 @@ let scene = stage.scene(&view, &mut measure);
 
 `Stage::dock` is the bar at the bottom, or the sheet that takes its place.
 
+### Games
+
+A game's cover is drawn in the form the game came on when its item says which. The module chooses the form and the colour; WittyScreens knows no console.
+
+- `form`: `cartridge`, `cartridge-wide`, `cartridge-notched`, `card`, `disc`, `box`, `tape`, `marquee` or `floppy`. Any other, or none, is a plain picture.
+- `formColour`: `#rrggbb`. Without one, the theme's own surface.
+- `images.poster`: the cover. It fills the label of the form, cut at its edges. Without it the label has a drawing and the game's name.
+
+Cards of the style `case` have the form, in a row and in a grid. `"cardStyle": "poster"` shows plain pictures instead.
+
 ### What moves, and what is lit
 
 - **Time.** Set `view.elapsed` to how many seconds ago the page came. A Countdown and a guide's line at now

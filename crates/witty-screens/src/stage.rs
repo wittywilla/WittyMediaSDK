@@ -28,6 +28,7 @@ use std::rc::Rc;
 use std::sync::LazyLock;
 
 mod carousel;
+mod forms;
 mod guide;
 mod parts;
 
@@ -151,6 +152,7 @@ impl<'d> Stage<'d> {
             part: "",
             scroller: None,
             inside: None,
+            steady: None,
         }
     }
 
@@ -244,6 +246,8 @@ struct Pen<'a, 'd> {
     scroller: Option<usize>,
     /// The entry of the accessibility tree that holds what is drawn now.
     inside: Option<usize>,
+    /// What is drawn now is a picture in this box: it is where it is in it, whichever way the language is read.
+    steady: Option<Rect>,
 }
 
 fn text_of<'d>(p: &'d Props, key: &str) -> Cow<'d, str> {
@@ -319,12 +323,11 @@ impl<'d> Pen<'_, 'd> {
 
     fn page_top(&self) -> f32 {
         // A picture at the head of a page reaches the window's edge.
-        let first = self.doc.root.children.first().map_or("", |n| n.component.as_str());
-        if self.bleeds(first) { 0.0 } else { self.insets()[0] + self.space("m") }
+        if self.doc.root.children.first().is_some_and(|n| self.bleeds(n)) { 0.0 } else { self.insets()[0] + self.space("m") }
     }
 
-    fn bleeds(&self, component: &str) -> bool {
-        matches!(component, "Hero" | "DetailHeader")
+    fn bleeds(&self, n: &Node) -> bool {
+        matches!(n.component.as_str(), "Hero" | "DetailHeader")
     }
 
     fn dock_bar(&self) -> bool {
@@ -388,7 +391,11 @@ impl<'d> Pen<'_, 'd> {
 
     /// The same place as it is for a language read from the right.
     fn turned(&self, r: Rect) -> Rect {
-        if self.window.right_to_left { Rect { x: self.window.width - r.x - r.w, ..r } } else { r }
+        if !self.window.right_to_left {
+            return r;
+        }
+        let mirrored = |r: Rect| self.window.width - r.x - r.w;
+        Rect { x: self.steady.map_or_else(|| mirrored(r), |all| mirrored(all) + r.x - all.x), ..r }
     }
 
     fn put(&mut self, rect: Rect, when: When, paint: Paint<'d>) {
@@ -709,10 +716,11 @@ impl<'d> Pen<'_, 'd> {
     /// The page's title and its buttons, in one row where there is room for both.
     fn page_title(&mut self, x: f32, w: f32) -> f32 {
         let root = &self.doc.root;
-        let first = root.children.first().map_or("", |n| n.component.as_str());
+        // A page that opens with a title's own has no other over it.
+        let headed = root.children.first().is_some_and(|n| matches!(n.component.as_str(), "Hero" | "DetailHeader"));
         // A page with a title of its own, such as Home's greeting, has no second one over it.
         let own = |n: &Node| n.component == "Text" && n.props.text("role") == "pageTitle" && !n.hidden;
-        if self.bleeds(first) || self.doc.page.title.is_empty() || root.children.iter().any(own) {
+        if headed || self.doc.page.title.is_empty() || root.children.iter().any(own) {
             return 0.0;
         }
         let y = self.page_top();
@@ -999,6 +1007,8 @@ impl<'d> Pen<'_, 'd> {
         }
         let pic = Rect { h: aspect(r.w, &s.aspect).round(), ..r };
         let corner = if s.shape == "circle" { pic.w / 2.0 } else { self.theme.corner("card") };
+        // A game's case is the form the game came on, when the module says which.
+        let formed = if style == "case" { self.in_form(p, pic) } else { None };
         // A book without a cover of its own gets one drawn, with its title.
         let bare = style == "book" && p.object("image").is_none_or(|m| m.text("url").is_empty()) && !p.text("title").is_empty();
         let logo = style == "logo";
@@ -1008,7 +1018,7 @@ impl<'d> Pen<'_, 'd> {
             let ground = self.role("surface");
             self.fill(pic, ground, corner);
         }
-        let pictured = !bare && self.picture(p, "image", inside, if logo { 0.0 } else { corner }, !logo);
+        let pictured = formed.is_some() || !bare && self.picture(p, "image", inside, if logo { 0.0 } else { corner }, !logo);
         // One with no logo is its name, in the middle of the tile.
         let named = logo && !pictured;
         if bare {
@@ -1029,7 +1039,7 @@ impl<'d> Pen<'_, 'd> {
                 "hintText",
             );
         }
-        self.marks(p, pic, corner);
+        self.marks(p, formed.unwrap_or(pic), corner);
         let over = over_picture(style);
         let pad = self.space("s");
         if over && titles {
@@ -1061,13 +1071,20 @@ impl<'d> Pen<'_, 'd> {
                 // A synopsis is read, not looked at: it breaks as any text does.
                 at.y += if show == "synopsis" {
                     self.text(text, role, colour, at, lines, align)
+                } else if show == "title" && formed.is_some() {
+                    let least = self.style(role).size * 0.8;
+                    self.name(text, role, least, at, align)
                 } else {
                     self.title(text, role, colour, at, lines, align)
                 };
             }
         }
         if n.focus.is_some() {
-            self.stop("", pic, corner, n.action.as_deref().map(Cow::Borrowed));
+            let action = n.action.as_deref().map(Cow::Borrowed);
+            match formed {
+                Some(_) => self.formed_stop(p, pic, pic, corner, action),
+                None => self.stop("", pic, corner, action),
+            }
         }
     }
 

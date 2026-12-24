@@ -7,8 +7,8 @@ use std::time::{Duration, Instant};
 
 use self_cell::self_cell;
 use witty_scene::{
-    Access, Action, Align, Axis, Checked, Direction, Enter, Family, Fill, Focus, Insets, Keyboard, Look, NodeId, Paint,
-    Pulse, Range, Rect, Rgba, Role, Scene, Scroller, Shadow, TextStyle, Theme, When, spatial,
+    Access, Action, Align, Axis, Checked, Direction, Enter, Family, Fill, Flow, Focus, Insets, Keyboard, Look, NodeId,
+    Paint, Pulse, Range, Rect, Rgba, Role, Scene, Scroller, Shadow, TextStyle, Theme, Turn, When, spatial,
 };
 use witty_screens::{Answer, Document, Node, Props, PropsExt, Rereads, SectionItems, Stage, scene as screens};
 
@@ -598,6 +598,7 @@ impl Page {
     /// Scrolls a scene of this page so a node is in sight. Rows go as far as they need; the page goes where the page's
     /// rules say, by what is on the first line of stops and a tenth of the window.
     pub fn reveal(&self, scene: &mut Scene, id: NodeId) {
+        let before = self.view_of(scene);
         scene.reveal(id);
         if self.is_asking() {
             return;
@@ -609,6 +610,29 @@ impl Page {
         if let Some(page) = scene.scrollers.first_mut() {
             page.offset = offset;
         }
+        // A row that rests with one of its cards in the middle goes to where this one is.
+        let row = laid.stops[stop].scroller.filter(|row| laid.snaps.iter().any(|snap| snap.scroller == *row));
+        if let Some((name, to)) = row.and_then(|_| laid.along(stop, &before))
+            && let Some(row) = scene.scrollers.iter_mut().find(|row| row.id == NodeId::of(name))
+        {
+            row.offset = to;
+        }
+    }
+
+    /// Brings a row that rests with one of its cards in the middle, a carousel or a cover flow, to the nearest of them,
+    /// after a finger, a wheel or a pointer has let go of it. Answers whether anything moved.
+    pub fn settle(&self, scene: &mut Scene) -> bool {
+        let laid = &self.sheet.borrow_dependent().scene;
+        let mut moved = false;
+        for snap in &laid.snaps {
+            let id = NodeId::of(laid.scrollers[snap.scroller].node);
+            if let Some(row) = scene.scrollers.iter_mut().find(|row| row.id == id) {
+                let to = (row.offset / snap.every).round() * snap.every;
+                moved |= (to - row.offset).abs() > 0.5;
+                row.offset = to;
+            }
+        }
+        moved
     }
 
     /// What a row of a list does as the highlight comes to it, and as it leaves without the row being chosen: a list of
@@ -1116,6 +1140,25 @@ fn append(scene: &mut Scene, from: &screens::Scene, how: &How<'_>) {
         let witty_screens::Loading { ms, from, to, after_ms } = witty_screens::loading(false);
         scene.pulse = Some(Pulse { ms, from, to, after_ms });
     }
+    // Which of our turns each turned piece is turned by, and each node whose cover is in a flow.
+    let mut turned: HashMap<usize, (usize, bool)> = HashMap::new();
+    let mut flowing: HashMap<&str, usize> = HashMap::new();
+    for turn in &from.turns {
+        let [first, last] = turn.pieces;
+        let Some(piece) = from.pieces.get(first) else { continue };
+        let (about, scroller) = place(screens::Rect::new(turn.about[0], turn.about[1], 0.0, 0.0), piece.scroller);
+        let screens::Flow { every, apart, yaw, size, eye } = turn.flow.unwrap_or_default();
+        scene.turns.push(Turn {
+            about: (about.x, about.y),
+            scroller,
+            tilt: turn.tilt,
+            flow: turn.flow.map(|_| Flow { every, apart, yaw, size, eye }),
+        });
+        let which = scene.turns.len() - 1;
+        // What has focus in a flow grows with all of its own cover, and with nothing of its neighbours'.
+        let which = if turn.flow.is_some() { *flowing.entry(piece.node).or_insert(which) } else { which };
+        turned.extend((first..last).map(|at| (at, (which, turn.shaded && at + 1 == last))));
+    }
     for (at, piece) in from.pieces.iter().enumerate() {
         let Some(paint) = paint(&piece.paint, how.rtl) else { continue };
         let (rect, scroller) = place(piece.rect, piece.scroller);
@@ -1129,6 +1172,8 @@ fn append(scene: &mut Scene, from: &screens::Scene, how: &How<'_>) {
             },
             shadow: raised.get(&at).copied(),
             pulses: pulses.contains(&at),
+            turn: turned.get(&at).map(|(which, _)| *which),
+            shades: turned.get(&at).is_some_and(|(_, shades)| *shades),
         };
         node.when = match piece.when {
             screens::When::Always => When::Always,
@@ -1167,6 +1212,7 @@ fn append(scene: &mut Scene, from: &screens::Scene, how: &How<'_>) {
         let (rect, scroller) = place(entry.rect, entry.scroller);
         let node = scene.push("", rect, scroller, Paint::None);
         node.id = this;
+        node.look.turn = flowing.get(entry.node).filter(|_| entry.part.is_empty()).copied();
         node.access =
             access(entry, nodes.get(entry.node), |parent| id(from.access[parent].node, from.access[parent].part));
         if let (Some(access), "", Some(control)) = (&mut node.access, entry.part, controls.get(entry.node)) {
@@ -1311,6 +1357,15 @@ fn paint(paint: &screens::Paint, rtl: bool) -> Option<Paint> {
             };
             Paint::Box { fill, radius: *corner, border: None }
         }
+        screens::Paint::Shape { path, fill, to, down, line, thick } => Paint::Shape {
+            path: path.clone(),
+            fill: match (to, down) {
+                (None, _) => Fill::Solid(rgba(*fill)),
+                (Some(to), true) => Fill::Vertical(rgba(*fill), rgba(*to)),
+                (Some(to), false) => Fill::Horizontal(rgba(*fill), rgba(*to)),
+            },
+            line: (*thick > 0.0).then(|| (*thick, rgba(*line))),
+        },
         screens::Paint::Text { text, style, colour, lines, align } => {
             let align = match (align, rtl) {
                 (screens::Align::Centre, _) => Align::Center,
