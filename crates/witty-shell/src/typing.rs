@@ -80,7 +80,10 @@ impl Typist {
     pub fn wants(&mut self, field: Option<Field>, settled: bool) -> Option<Do> {
         let again = std::mem::take(&mut self.again);
         let Some(field) = field else { return self.field.take().map(|_| Do::End) };
-        let same = self.field.as_ref().is_some_and(|now| (now.id, now.keyboard, now.enter) == (field.id, field.keyboard, field.enter));
+        let same = self
+            .field
+            .as_ref()
+            .is_some_and(|now| (now.id, now.keyboard, now.enter) == (field.id, field.keyboard, field.enter));
         if same {
             let differs = self.field.as_ref().is_some_and(|now| match (&now.words, &field.words) {
                 // A field that makes capitals of what is typed needn't disturb the keyboard.
@@ -316,7 +319,8 @@ mod tests {
 
     #[test]
     fn a_password_is_never_given_to_the_keyboard() {
-        let secret = Access::new(Role::TextField, "Password").value("3 characters").typing(Keyboard::Password, Enter::Go);
+        let secret =
+            Access::new(Role::TextField, "Password").value("3 characters").typing(Keyboard::Password, Enter::Go);
         assert_eq!(Field::of(NodeId::of("p"), Some(&secret)).words, None);
         let search = Access::new(Role::SearchField, "Search").value("abc");
         let search = Field::of(NodeId::of("s"), Some(&search));

@@ -7,12 +7,12 @@
 <script type="module">
   import { connect } from '/test/bridge.js'
   const what = JSON.parse(document.getElementById('what').textContent)
-  const features = { fullscreen: 'fullscreen', autoplay: 'autoplay', gamepad: 'gamepad', 'clipboard-write': 'clipboard-write' }
+  const features = { fullscreen: 'fullscreen', autoplay: 'autoplay', gamepad: 'gamepad', 'clipboard-write': 'clipboard-write', motion: ['accelerometer', 'gyroscope'] }
   const has = what.state.views[what.view.name].features ?? []
   const frame = document.createElement('iframe')
   frame.sandbox = `allow-scripts${has.includes('pointer-lock') ? ' allow-pointer-lock' : ''}`
   // A view that opens may take the focus: whoever opened it did so with a key or a press on the app's side.
-  frame.allow = ['focus-without-user-activation', ...has.map((f) => features[f]).filter(Boolean)].map((f) => `${f} *`).join('; ')
+  frame.allow = ['focus-without-user-activation', ...has.flatMap((f) => features[f] ?? [])].map((f) => `${f} *`).join('; ')
   frame.src = what.src
   const nothing = () => {}
   const theme = () => ({

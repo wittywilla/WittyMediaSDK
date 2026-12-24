@@ -207,7 +207,7 @@ In `limits`:
 | `root` | [path](#path) | yes | Folder holding index.html. |
 | `title` | [label](#label) | no |  |
 | `fallback` | [localId](#localid) or `false` | no | The SDUI page shown where web pages can't be, as on Apple TV, or false when the view is missing there. |
-| `features` | list of `"fullscreen"`, `"pointer-lock"`, `"gamepad"`, `"autoplay"`, `"clipboard-write"` | no | Frame features asked for. |
+| `features` | list of `"fullscreen"`, `"pointer-lock"`, `"gamepad"`, `"autoplay"`, `"clipboard-write"`, `"motion"` | no | Frame features asked for. motion is the device's movement (accelerometer and gyroscope), such as a phone tilted in a game. |
 | `images` | list of string | no | Outside hosts the view may load pictures from, such as the tile servers of a map: origins only, https://host or https://host:port, at most 8. They are added to the view's img-src and to nothing else. They let the person's browser reach outside, so an administrator is shown them with the module's permissions when it is installed. |
 | `display` | `"page"`, `"dialog"` | no | How the app shows the view: page (the default) takes the screen; dialog opens over what the person was doing, which is what a view that gives something needs. |
 | `gives` | `"folders"` | no | What a dialog gives to whoever opened it, as the result of close in the view bridge. folders: {"folders": [whole paths]}, a choice of the server's folders; the server's Browse folders button opens the module that gives it. Only a view with display dialog may give. |

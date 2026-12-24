@@ -402,7 +402,10 @@ fn seconds(s: &State, b: &TranscodeRequest) -> Result<(), Problem> {
                 return Err(mismatch("secondVideo.video is 1 or more, at 0 or more, and x, y and width lie within the first picture"));
             }
             let moves = &v.moves;
-            if moves.len() > 500 || moves.iter().any(|m| late(Some(m.at)) || !fits(m.x, m.y, m.width)) || !moves.is_sorted_by(|a, b| a.at < b.at) {
+            if moves.len() > 500
+                || moves.iter().any(|m| late(Some(m.at)) || !fits(m.x, m.y, m.width))
+                || !moves.is_sorted_by(|a, b| a.at < b.at)
+            {
                 return Err(mismatch("secondVideo.moves are at most 500, each at a later time and within the first picture"));
             }
             if v.see_through.is_some_and(|s| !(0..=255).contains(&s)) {

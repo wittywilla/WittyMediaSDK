@@ -445,7 +445,11 @@ fn check(method: &str, params: &Map<String, Value>) -> Check {
         "media" if params.contains_key("stream") => {
             only(params, &["stream"])?;
             let stream = text(params, "stream", 1, 2048)?;
-            if started_stream(stream).is_none() { Err("stream is the address a module's stream was given.".into()) } else { Ok(()) }
+            if started_stream(stream).is_none() {
+                Err("stream is the address a module's stream was given.".into())
+            } else {
+                Ok(())
+            }
         }
         "socket" | "media" => {
             only(params, &["operationId", "path", "query"])?;
@@ -756,8 +760,13 @@ mod tests {
         assert!(!fits("reader.page", json!({"n": -1})));
         assert!(!fits("reader.page", json!({"n": 100_001})));
         assert!(fits("reader.chapter", json!({"path": "text/one.xhtml"})));
-        assert!(fits("media", json!({"stream": "https://server.example:8443/api/v2/module-transcodes/a-1/index.m3u8"})));
-        for other in ["/api/v2/module-transcodes/../users/index.m3u8", "/api/v2/users", "file:///api/v2/playbacks/a/index.m3u8"] {
+        assert!(fits(
+            "media",
+            json!({"stream": "https://server.example:8443/api/v2/module-transcodes/a-1/index.m3u8"})
+        ));
+        for other in
+            ["/api/v2/module-transcodes/../users/index.m3u8", "/api/v2/users", "file:///api/v2/playbacks/a/index.m3u8"]
+        {
             assert!(!fits("media", json!({"stream": other})), "{other}");
         }
         assert!(!fits("media", json!({"stream": "/api/v2/playbacks/a/index.m3u8", "operationId": "clip"})));

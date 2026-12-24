@@ -12,6 +12,7 @@ What changed in WittyMediaSDK (WittyModule before), newest first. What changed b
 - **The facet `disc`** says what kind of disc a title is on.
 - **A module's described fields** always get the module's name in front, so none writes another one's.
 - **A second picture** may move and be see-through: `secondVideo.moves` and `seeThrough`.
+- **A view may read how the device is moved:** the feature `motion`.
 - **A hidden dock** takes no room.
 - **Newer devices:** `Device.platform` can be `visionos`, `firetv` (Fire TV's own system) or `headset`.
 - **The visualizer's flash guard has no visible tiles,** and a view may fetch its own files in every host.
