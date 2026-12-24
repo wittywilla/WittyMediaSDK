@@ -139,7 +139,7 @@ A view may start a worker (`new Worker(...)`, as pdf.js does) from its own files
 
 **Buttons.** A look can give its buttons another corner than its cards, such as round ones: `theme.controlRadius`, in pixels. `connect()` sets it as `--control-radius`, and as the same as `--radius` when the look has no other, so buttons and chips take `border-radius: var(--control-radius)`.
 
-**Light and dark.** `connect()` sets `data-mode` on `:root` to `light` or `dark`, and `color-scheme` on `body`, so that a browser's own fields, lists and scroll bars go with the look. Don't set `color-scheme` on `:root`: where it differs from the app's page, the browser gives the view an opaque background.
+**Light and dark.** `connect()` sets `data-mode` on `:root` to `light` or `dark`, and `color-scheme` there too, so that a browser's own fields, lists and scroll bars go with the look. Don't set another one on `:root`: where it differs from the app's page, the browser gives the view an opaque background. An app that shows views in a page sets `color-scheme` on its own `:root` to the look's mode.
 
 **One heading.** A page whose view has `ownHeading` gets no title from the app, and the app puts its own buttons for the page (Customize, Manage) at the end of the view's first row, over the view. `theme.headingEnd` says how many pixels they take, and `connect()` sets it as `--heading-end`: give the first row `padding-inline-end: var(--heading-end, 0px)`.
 

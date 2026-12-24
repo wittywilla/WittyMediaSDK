@@ -23,7 +23,6 @@ async function bridge(answer = () => ({}), device = 'phone') {
   const page = new Map()
   globalThis.document = {
     documentElement: { style: { setProperty: (k, v) => style.set(k, v) }, setAttribute: (k, v) => page.set(k, v) },
-    body: { style: { setProperty: (k, v) => page.set(k, v) } },
   }
   const { port1, port2 } = new MessageChannel()
   const toHost = []
@@ -61,13 +60,13 @@ test('the theme tokens are CSS variables in kebab-case, on hello and on theme.ch
   assert.equal(b.style.get('--font'), 'system-ui')
   assert.equal(b.style.get('--heading-end'), '0px')
   assert.equal(b.style.get('--control-radius'), '8px', 'the tokens’ own, as the look says no other')
-  assert.equal(b.style.size, 14)
-  assert.deepEqual([b.page.get('data-mode'), b.page.get('color-scheme')], ['dark', 'dark'])
+  assert.equal(b.style.size, 15)
+  assert.deepEqual([b.page.get('data-mode'), b.style.get('color-scheme')], ['dark', 'dark'])
   b.tell({ method: 'theme.changed', params: { mode: 'light', tokens: { ...TOKENS, surface: '#fff', radius: 12 } } })
   await new Promise((r) => setTimeout(r, 20))
   assert.equal(b.style.get('--surface'), '#fff')
   assert.equal(b.style.get('--radius'), '12px')
-  assert.deepEqual([b.page.get('data-mode'), b.page.get('color-scheme')], ['light', 'light'])
+  assert.deepEqual([b.page.get('data-mode'), b.style.get('color-scheme')], ['light', 'light'])
   assert.equal(b.witty.hello.person.id, '2')
   b.close()
   const own = new Map()
