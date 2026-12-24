@@ -885,7 +885,7 @@
           "role": "button",
           "label": "Album 1, The Examples",
           "text": {"subtitle": "The Examples", "title": "Album 1"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"subtitle": 1, "title": 2},
           "image": "square 480",
           "shows": ["title", "subtitle"],
           "action": "navigate /album/3?artist=The+Examples&album=Album+1"
@@ -897,7 +897,7 @@
           "role": "button",
           "label": "Album 2, The Examples",
           "text": {"subtitle": "The Examples", "title": "Album 2"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"subtitle": 1, "title": 2},
           "image": "square 480",
           "shows": ["title", "subtitle"],
           "action": "navigate /album/3?artist=The+Examples&album=Album+2"
@@ -909,7 +909,7 @@
           "role": "button",
           "label": "Album 3, The Examples",
           "text": {"subtitle": "The Examples", "title": "Album 3"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"subtitle": 1, "title": 2},
           "image": "square 480",
           "shows": ["title", "subtitle"],
           "action": "navigate /album/3?artist=The+Examples&album=Album+3"
@@ -921,7 +921,7 @@
           "role": "button",
           "label": "Album 4, The Examples",
           "text": {"subtitle": "The Examples", "title": "Album 4"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"subtitle": 1, "title": 2},
           "image": "square 480",
           "shows": ["title", "subtitle"],
           "action": "navigate /album/3?artist=The+Examples&album=Album+4"
@@ -933,7 +933,7 @@
           "role": "button",
           "label": "Album 5, The Examples",
           "text": {"subtitle": "The Examples", "title": "Album 5"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"subtitle": 1, "title": 2},
           "image": "square 480",
           "shows": ["title", "subtitle"],
           "action": "navigate /album/3?artist=The+Examples&album=Album+5"
@@ -945,7 +945,7 @@
           "role": "button",
           "label": "Album 6, The Examples",
           "text": {"subtitle": "The Examples", "title": "Album 6"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"subtitle": 1, "title": 2},
           "image": "square 480",
           "shows": ["title", "subtitle"],
           "action": "navigate /album/3?artist=The+Examples&album=Album+6"
@@ -957,7 +957,7 @@
           "role": "button",
           "label": "Album 7, The Examples",
           "text": {"subtitle": "The Examples", "title": "Album 7"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"subtitle": 1, "title": 2},
           "image": "square 480",
           "shows": ["title", "subtitle"],
           "action": "navigate /album/3?artist=The+Examples&album=Album+7"
@@ -969,7 +969,7 @@
           "role": "button",
           "label": "Album 8, The Examples",
           "text": {"subtitle": "The Examples", "title": "Album 8"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"subtitle": 1, "title": 2},
           "image": "square 480",
           "shows": ["title", "subtitle"],
           "action": "navigate /album/3?artist=The+Examples&album=Album+8"
@@ -981,7 +981,7 @@
           "role": "button",
           "label": "Album 9, The Examples",
           "text": {"subtitle": "The Examples", "title": "Album 9"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"subtitle": 1, "title": 2},
           "image": "square 480",
           "shows": ["title", "subtitle"],
           "action": "navigate /album/3?artist=The+Examples&album=Album+9"
@@ -1056,7 +1056,7 @@
           "role": "button",
           "label": "Album 1, The Examples",
           "text": {"subtitle": "The Examples", "title": "Album 1"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"subtitle": 1, "title": 2},
           "image": "square 640",
           "shows": ["title", "subtitle"],
           "action": "navigate /album/3?artist=The+Examples&album=Album+1"
@@ -1068,7 +1068,7 @@
           "role": "button",
           "label": "Album 2, The Examples",
           "text": {"subtitle": "The Examples", "title": "Album 2"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"subtitle": 1, "title": 2},
           "image": "square 640",
           "shows": ["title", "subtitle"],
           "action": "navigate /album/3?artist=The+Examples&album=Album+2"
@@ -1080,7 +1080,7 @@
           "role": "button",
           "label": "Album 3, The Examples",
           "text": {"subtitle": "The Examples", "title": "Album 3"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"subtitle": 1, "title": 2},
           "image": "square 640",
           "shows": ["title", "subtitle"],
           "action": "navigate /album/3?artist=The+Examples&album=Album+3"
@@ -1092,7 +1092,7 @@
           "role": "button",
           "label": "Album 4, The Examples",
           "text": {"subtitle": "The Examples", "title": "Album 4"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"subtitle": 1, "title": 2},
           "image": "square 640",
           "shows": ["title", "subtitle"],
           "action": "navigate /album/3?artist=The+Examples&album=Album+4"
@@ -1104,7 +1104,7 @@
           "role": "button",
           "label": "Album 5, The Examples",
           "text": {"subtitle": "The Examples", "title": "Album 5"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"subtitle": 1, "title": 2},
           "image": "square 640",
           "shows": ["title", "subtitle"],
           "action": "navigate /album/3?artist=The+Examples&album=Album+5"
@@ -1116,7 +1116,7 @@
           "role": "button",
           "label": "Album 6, The Examples",
           "text": {"subtitle": "The Examples", "title": "Album 6"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"subtitle": 1, "title": 2},
           "image": "square 640",
           "shows": ["title", "subtitle"],
           "action": "navigate /album/3?artist=The+Examples&album=Album+6"
@@ -1128,7 +1128,7 @@
           "role": "button",
           "label": "Album 7, The Examples",
           "text": {"subtitle": "The Examples", "title": "Album 7"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"subtitle": 1, "title": 2},
           "image": "square 640",
           "shows": ["title", "subtitle"],
           "action": "navigate /album/3?artist=The+Examples&album=Album+7"
@@ -1140,7 +1140,7 @@
           "role": "button",
           "label": "Album 8, The Examples",
           "text": {"subtitle": "The Examples", "title": "Album 8"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"subtitle": 1, "title": 2},
           "image": "square 640",
           "shows": ["title", "subtitle"],
           "action": "navigate /album/3?artist=The+Examples&album=Album+8"
@@ -1152,7 +1152,7 @@
           "role": "button",
           "label": "Album 9, The Examples",
           "text": {"subtitle": "The Examples", "title": "Album 9"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"subtitle": 1, "title": 2},
           "image": "square 640",
           "shows": ["title", "subtitle"],
           "action": "navigate /album/3?artist=The+Examples&album=Album+9"

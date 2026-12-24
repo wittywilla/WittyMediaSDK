@@ -16,7 +16,7 @@
       "unwatched",
       "badges"
     ],
-    "titleLines": 1,
+    "titleLines": 2,
     "subtitleLines": 1,
     "kinds": [
       "movie",
@@ -223,7 +223,7 @@
       "title",
       "subtitle"
     ],
-    "titleLines": 1,
+    "titleLines": 2,
     "subtitleLines": 1,
     "kinds": [
       "podcast",
@@ -275,7 +275,7 @@
       "title",
       "subtitle"
     ],
-    "titleLines": 1,
+    "titleLines": 2,
     "subtitleLines": 1,
     "kinds": [
       "album"

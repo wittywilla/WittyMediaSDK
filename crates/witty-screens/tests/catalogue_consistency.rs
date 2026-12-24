@@ -535,7 +535,7 @@ fn the_settings_menu_has_the_groups_of_the_row() {
         groups,
         [
             ("account", "Account", 4),
-            ("household", "Household", 3),
+            ("household", "Household", 2),
             ("yours", "Yours", 10),
             ("modules", "Modules", 3),
             ("device", "On this device", 7),
@@ -614,7 +614,7 @@ fn every_row_of_the_settings_menu_resolves_to_something_that_exists() {
         assert!(menu.rows().any(|r| r.when.contains(c)), "the condition {c} is asked by a row");
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
-    assert_eq!(menu.rows().count(), 57);
+    assert_eq!(menu.rows().count(), 56);
 }
 
 /// A row whose page a television can't change says so by the table, by its path or its part.

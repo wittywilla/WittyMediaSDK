@@ -655,7 +655,7 @@
           "role": "button",
           "label": "Film 1, 1991",
           "text": {"subtitle": "1991", "title": "Film 1"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"subtitle": 1, "title": 2},
           "image": "poster 480",
           "shows": ["title", "subtitle"],
           "action": "navigate /item/101"
@@ -667,7 +667,7 @@
           "role": "button",
           "label": "Film 2, 1992",
           "text": {"subtitle": "1992", "title": "Film 2"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"subtitle": 1, "title": 2},
           "image": "poster 480",
           "shows": ["title", "subtitle"],
           "action": "navigate /item/102"
@@ -679,7 +679,7 @@
           "role": "button",
           "label": "Film 3, 1993",
           "text": {"subtitle": "1993", "title": "Film 3"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"subtitle": 1, "title": 2},
           "image": "poster 480",
           "shows": ["title", "subtitle"],
           "action": "navigate /item/103"
@@ -705,7 +705,7 @@
           "role": "button",
           "label": "Person 1, Acting · 3 titles",
           "text": {"subtitle": "Acting · 3 titles", "title": "Person 1"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"subtitle": 1, "title": 2},
           "shows": ["title", "subtitle"],
           "action": "navigate /person/701"
         },
@@ -716,7 +716,7 @@
           "role": "button",
           "label": "Person 3, Directing · 1 title",
           "text": {"subtitle": "Directing · 1 title", "title": "Person 3"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"subtitle": 1, "title": 2},
           "shows": ["title", "subtitle"],
           "action": "navigate /person/703"
         },
@@ -741,7 +741,7 @@
           "role": "button",
           "label": "Album 1, The Examples",
           "text": {"subtitle": "The Examples", "title": "Album 1"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"subtitle": 1, "title": 2},
           "shows": ["title", "subtitle"],
           "action": "navigate /album/3?artist=The+Examples&album=Album+1"
         },
@@ -766,7 +766,7 @@
           "role": "button",
           "label": "Channel A",
           "text": {"title": "Channel A"},
-          "lines": {"title": 1},
+          "lines": {"title": 2},
           "shows": ["title"],
           "scope": "wittytv"
         },

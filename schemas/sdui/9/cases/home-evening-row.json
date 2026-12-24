@@ -2159,7 +2159,7 @@
           "role": "button",
           "label": "Film 7, 1997",
           "text": {"subtitle": "1997", "title": "Film 7"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"subtitle": 1, "title": 2},
           "image": "poster 480",
           "shows": ["title", "subtitle"],
           "action": "navigate /item/107"
@@ -2171,7 +2171,7 @@
           "role": "button",
           "label": "Film 8, 1998",
           "text": {"subtitle": "1998", "title": "Film 8"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"subtitle": 1, "title": 2},
           "image": "poster 480",
           "shows": ["title", "subtitle"],
           "action": "navigate /item/108"
@@ -2183,7 +2183,7 @@
           "role": "button",
           "label": "Film 9, 1999",
           "text": {"subtitle": "1999", "title": "Film 9"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"subtitle": 1, "title": 2},
           "image": "poster 480",
           "shows": ["title", "subtitle"],
           "action": "navigate /item/109"
@@ -2195,7 +2195,7 @@
           "role": "button",
           "label": "Film 10, 2000",
           "text": {"subtitle": "2000", "title": "Film 10"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"subtitle": 1, "title": 2},
           "image": "poster 480",
           "shows": ["title", "subtitle"],
           "action": "navigate /item/110"
@@ -2207,7 +2207,7 @@
           "role": "button",
           "label": "Film 11, 2001",
           "text": {"subtitle": "2001", "title": "Film 11"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"subtitle": 1, "title": 2},
           "image": "poster 480",
           "shows": ["title", "subtitle"],
           "action": "navigate /item/111"
@@ -2219,7 +2219,7 @@
           "role": "button",
           "label": "Film 12, 2002",
           "text": {"subtitle": "2002", "title": "Film 12"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"subtitle": 1, "title": 2},
           "image": "poster 480",
           "shows": ["title", "subtitle"],
           "action": "navigate /item/112"

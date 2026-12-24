@@ -27,6 +27,7 @@ pub const PLAYER_CHOICES: &[(&str, &[&str])] = &[
     ("controls", &["auto", "detailed", "simple"]),
     ("scenesPause", &["touch", "always"]),
     ("streaming", &["auto", "standard", "robust"]),
+    ("subtitleStyle", &["shaded", "box", "outline", "yellow"]),
 ];
 
 /// The choices of each text field of [`MusicLook`]. The first is the default.
@@ -134,9 +135,13 @@ pub struct PlayerLook {
     /// Seconds before the controls hide: 0 (never), 2, 3.5 or 6.
     #[serde(serialize_with = "crate::wire::whole")]
     pub hide_after: f64,
-    /// A disc's subtitle scale, 0.75 to 1.5.
+    /// The subtitles' scale, 0.75 to 1.5: a disc's, a film's and live television's.
     #[serde(serialize_with = "crate::wire::whole")]
     pub subtitle_size: f64,
+    /// How subtitles stand out from the picture: shaded (white on a see-through black), box (white on
+    /// solid black), outline (white with a black edge) or yellow (yellow on solid black). A disc's own
+    /// drawn subtitles keep their look.
+    pub subtitle_style: String,
     /// fit (black bars) or fill (zoom to fill the screen).
     pub picture: String,
     /// A disc's remote is shown.
@@ -175,6 +180,7 @@ impl Default for PlayerLook {
             chapter_marks: true,
             hide_after: 3.5,
             subtitle_size: 1.0,
+            subtitle_style: first("subtitleStyle"),
             picture: first("picture"),
             remote: false,
             remote_style: first("remoteStyle"),
@@ -197,6 +203,7 @@ impl PlayerLook {
     pub fn validate(&self) -> Vec<Issue> {
         let mut out = Vec::new();
         let texts = [
+            ("subtitleStyle", &self.subtitle_style),
             ("picture", &self.picture),
             ("remoteStyle", &self.remote_style),
             ("stereo", &self.stereo),
@@ -240,6 +247,7 @@ impl PlayerLook {
         self.hide_after = if self.hide_after.is_finite() { nearest(self.hide_after) } else { 3.5 };
         self.subtitle_size = if self.subtitle_size.is_finite() { self.subtitle_size.clamp(SUBTITLE_SIZE.0, SUBTITLE_SIZE.1) } else { 1.0 };
         for (field, value) in [
+            ("subtitleStyle", &mut self.subtitle_style),
             ("picture", &mut self.picture),
             ("remoteStyle", &mut self.remote_style),
             ("stereo", &mut self.stereo),

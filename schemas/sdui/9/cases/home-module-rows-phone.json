@@ -1710,7 +1710,7 @@
           "role": "button",
           "label": "Film 1, 1991",
           "text": {"subtitle": "1991", "title": "Film 1"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"subtitle": 1, "title": 2},
           "image": "poster 480",
           "shows": ["title", "subtitle"],
           "action": "navigate /item/101"
@@ -1722,7 +1722,7 @@
           "role": "button",
           "label": "Film 2, 1992",
           "text": {"subtitle": "1992", "title": "Film 2"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"subtitle": 1, "title": 2},
           "image": "poster 480",
           "shows": ["title", "subtitle"],
           "action": "navigate /item/102"
@@ -1734,7 +1734,7 @@
           "role": "button",
           "label": "Film 3, 1993",
           "text": {"subtitle": "1993", "title": "Film 3"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"subtitle": 1, "title": 2},
           "image": "poster 480",
           "shows": ["title", "subtitle"],
           "action": "navigate /item/103"
@@ -1746,7 +1746,7 @@
           "role": "button",
           "label": "Film 4, 1994",
           "text": {"subtitle": "1994", "title": "Film 4"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"subtitle": 1, "title": 2},
           "image": "poster 480",
           "shows": ["title", "subtitle"],
           "action": "navigate /item/104"
@@ -1758,7 +1758,7 @@
           "role": "button",
           "label": "Film 5, 1995",
           "text": {"subtitle": "1995", "title": "Film 5"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"subtitle": 1, "title": 2},
           "image": "poster 480",
           "shows": ["title", "subtitle"],
           "action": "navigate /item/105"
@@ -1770,7 +1770,7 @@
           "role": "button",
           "label": "Film 6, 1996",
           "text": {"subtitle": "1996", "title": "Film 6"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"subtitle": 1, "title": 2},
           "image": "poster 480",
           "shows": ["title", "subtitle"],
           "action": "navigate /item/106"
@@ -1782,7 +1782,7 @@
           "role": "button",
           "label": "Film 7, 1997",
           "text": {"subtitle": "1997", "title": "Film 7"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"subtitle": 1, "title": 2},
           "image": "poster 480",
           "shows": ["title", "subtitle"],
           "action": "navigate /item/107"
@@ -1794,7 +1794,7 @@
           "role": "button",
           "label": "Film 8, 1998",
           "text": {"subtitle": "1998", "title": "Film 8"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"subtitle": 1, "title": 2},
           "image": "poster 480",
           "shows": ["title", "subtitle"],
           "action": "navigate /item/108"
@@ -1806,7 +1806,7 @@
           "role": "button",
           "label": "Film 9, 1999",
           "text": {"subtitle": "1999", "title": "Film 9"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"subtitle": 1, "title": 2},
           "image": "poster 480",
           "shows": ["title", "subtitle"],
           "action": "navigate /item/109"
@@ -1818,7 +1818,7 @@
           "role": "button",
           "label": "Film 10, 2000",
           "text": {"subtitle": "2000", "title": "Film 10"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"subtitle": 1, "title": 2},
           "image": "poster 480",
           "shows": ["title", "subtitle"],
           "action": "navigate /item/110"
@@ -1830,7 +1830,7 @@
           "role": "button",
           "label": "Film 11, 2001",
           "text": {"subtitle": "2001", "title": "Film 11"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"subtitle": 1, "title": 2},
           "image": "poster 480",
           "shows": ["title", "subtitle"],
           "action": "navigate /item/111"
@@ -1842,7 +1842,7 @@
           "role": "button",
           "label": "Film 12, 2002",
           "text": {"subtitle": "2002", "title": "Film 12"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"subtitle": 1, "title": 2},
           "image": "poster 480",
           "shows": ["title", "subtitle"],
           "action": "navigate /item/112"

@@ -422,8 +422,7 @@ impl<'d> Pen<'_, 'd> {
         if !self.drawing() {
             return;
         }
-        let (thick, off) = (self.theme.corner("focusWidth"), self.theme.corner("focusOffset"));
-        let thick = if self.window.high_contrast { (thick * 1.5).max(thick + 1.0) } else { thick };
+        let (thick, off) = self.theme.focus_ring(self.tv(), self.window);
         let ring = Paint::Box { fill: Colour::default(), line: self.role("focus"), thick, corner: corner + thick + off };
         let before = std::mem::replace(&mut self.part, part);
         self.put(rect.inset(-thick - off), When::Focused, ring);
