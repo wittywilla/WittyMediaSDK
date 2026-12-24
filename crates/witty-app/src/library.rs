@@ -202,6 +202,11 @@ impl Shelf<'_> {
 }
 
 impl Resolver for Shelf<'_> {
+    /// The app is the module on its own: there is no server around it to go back to.
+    fn has_server(&self) -> bool {
+        false
+    }
+
     fn items(&self, req: &SourceRequest) -> Result<SourceResult, SourceError> {
         let kind = req.source.text("type");
         match module_of(kind) {

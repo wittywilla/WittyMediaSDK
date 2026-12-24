@@ -114,6 +114,23 @@ pub trait Resolver {
     fn seasons(&self, show: &str) -> Result<Vec<Item>, SourceError>;
     /// The choices of each filter for a library.
     fn facets(&self, library: &str, fields: &[String]) -> Result<Vec<Facet>, SourceError>;
+    /// What the person set for one of a module's own settings, one each person sets. None: nothing,
+    /// or it isn't one: the setting's default then is the answer, if it has one.
+    fn setting(&self, module: &str, key: &str) -> Option<Value> {
+        let _ = (module, key);
+        None
+    }
+    /// Whether there is a server around the module's worlds to go back to. An app that is a module
+    /// on its own says no.
+    fn has_server(&self) -> bool {
+        true
+    }
+    /// Where the app gets a picture of a module's package from, for the background of a world.
+    /// Empty: it can't, and the page's colour alone is behind it.
+    fn world_picture(&self, module: &str, file: &str) -> String {
+        let _ = (module, file);
+        String::new()
+    }
 }
 
 /// Who a page is rendered for, on what, with what.
@@ -315,7 +332,7 @@ pub fn render(page: &Page, ctx: &RenderContext<'_>) -> Result<Document, RenderEr
     if page.when.as_ref().is_some_and(|c| !evaluate(c, ctx)) {
         return Err(RenderError::NotFound);
     }
-    let page = zoned(styled(expanded(page, ctx), ctx.experience, &ctx.placements), &ctx.profile.form_factor);
+    let page = zoned(dressed(page, ctx), &ctx.profile.form_factor);
     let mut r = Renderer::new(&page, ctx);
     let (sections, variant) = r.sections();
     let top = r.expand(sections, true)?;
@@ -342,6 +359,10 @@ pub fn render(page: &Page, ctx: &RenderContext<'_>) -> Result<Document, RenderEr
     if !buttons.is_empty() {
         root.props.insert("actions".into(), buttons.into());
     }
+    let keys = r.keys(&object(json!({"keys": page.keys})), None);
+    if !keys.is_empty() {
+        root.props.insert("keys".into(), keys.into());
+    }
     r.finish_filters(&mut root);
     r.finish_docks(&mut root);
     join_docks(&mut root);
@@ -356,6 +377,7 @@ pub fn render(page: &Page, ctx: &RenderContext<'_>) -> Result<Document, RenderEr
     for s in info.iter_mut().flat_map(|i| &mut i.sections) {
         s.empty = !s.hidden && !shown.contains(s.id.as_str());
     }
+    let own = world_of(&page, ctx);
     let mut doc = Document {
         version: VERSION,
         page: PageInfo {
@@ -367,14 +389,14 @@ pub fn render(page: &Page, ctx: &RenderContext<'_>) -> Result<Document, RenderEr
             variant,
             params: r.page_params(),
             tv: page.tv.clone(),
-            frame: page.frame.clone(),
+            frame: if own.is_some() && !r.fullscreen() { "world".into() } else { page.frame.clone() },
+            world: own.map_or_else(String::new, |(_, w)| w.id.clone()),
         },
         root,
         layout: Some(Layout { truncated, ..(*r.l).clone() }),
-        theme: (!page.scope.is_empty())
-            .then(|| ThemeScope { scope: page.scope.clone(), tokens: ctx.scopes.get(&page.scope).cloned().unwrap_or_default() }),
+        theme: scope_of(&page, ctx),
         personal: info,
-        regions: page.regions.as_ref().filter(|_| !r.fullscreen()).and_then(|x| r.regions(x)),
+        regions: page.regions.as_ref().filter(|_| own.is_none() && !r.fullscreen()).and_then(|x| r.regions(x)),
         screen_time: ctx.screen_time.clone(),
         meta: Meta {
             source: ctx.source.clone(),
@@ -387,6 +409,33 @@ pub fn render(page: &Page, ctx: &RenderContext<'_>) -> Result<Document, RenderEr
     doc.meta.etag = crate::etag(&doc);
     doc.meta.generated_at = Some(ctx.now.timestamp());
     Ok(doc)
+}
+
+/// The world of a module's the page is in.
+fn world_of<'c>(page: &Page, ctx: &RenderContext<'c>) -> Option<(&'c str, &'c crate::World)> {
+    ctx.ui.and_then(|ui| ui.world_of(page))
+}
+
+/// The page with its presets and rows written out, as the server's look changes it. In a world it is as its module wrote it.
+fn dressed(page: &Page, ctx: &RenderContext<'_>) -> Page {
+    let whole = expanded(page, ctx);
+    if world_of(page, ctx).is_some() { whole } else { styled(whole, ctx.experience, &ctx.placements) }
+}
+
+/// The scope a page is in: its module's colours, or in a world every colour and the look of the theme the person chose.
+fn scope_of(page: &Page, ctx: &RenderContext<'_>) -> Option<ThemeScope> {
+    let look = world_of(page, ctx).and_then(|(module, world)| {
+        let picture = |file: &str| ctx.resolver.map_or_else(String::new, |r| r.world_picture(module, file));
+        world.look(&crate::world::choice(module, world, ctx), &picture)
+    });
+    match look {
+        Some((tokens, look)) => Some(ThemeScope { scope: page.scope.clone(), tokens, world: Some(look) }),
+        None => (!page.scope.is_empty()).then(|| ThemeScope {
+            scope: page.scope.clone(),
+            tokens: ctx.scopes.get(&page.scope).cloned().unwrap_or_default(),
+            world: None,
+        }),
+    }
 }
 
 fn expanded(page: &Page, ctx: &RenderContext<'_>) -> Page {
@@ -476,7 +525,7 @@ pub fn render_section(page: &Page, node: &str, offset: usize, season: &str, ctx:
     if page.when.as_ref().is_some_and(|c| !evaluate(c, ctx)) {
         return Err(RenderError::NotFound);
     }
-    let page = styled(expanded(page, ctx), ctx.experience, &ctx.placements);
+    let page = dressed(page, ctx);
     let mut r = Renderer::new(&page, ctx);
     let (sections, _) = r.sections();
     let found = r.find(sections, node).ok_or(RenderError::NotFound)?;
@@ -681,7 +730,9 @@ fn list_like(c: &str) -> bool {
 impl<'a> Renderer<'a> {
     fn new(page: &'a Page, ctx: &'a RenderContext<'a>) -> Self {
         let mut l = ctx.profile.clone().with_viewport(&ctx.viewport);
-        if let Some(look) = ctx.experience {
+        let own = world_of(page, ctx);
+        let look = ctx.experience.filter(|_| own.is_none());
+        if let Some(look) = look {
             l = l.with_density(look.pages.density.trim());
         }
         // The profile's spacing for every page, then this page's own choice over it.
@@ -702,13 +753,19 @@ impl<'a> Renderer<'a> {
         if let Some(p) = r.personal("density") {
             l = l.with_density(&p.density);
         }
-        l.shell = ctx
-            .experience
-            .filter(|_| page.frame != "fullscreen")
-            .map(|look| shell_for(look, &l.form_factor).arranged(&ctx.placements, &l.form_factor));
+        l.shell = match own {
+            _ if page.frame == "fullscreen" => None,
+            Some((module, world)) => Some(crate::world::shell(module, world, page, &r.address(), ctx)),
+            None => look.map(|look| shell_for(look, &l.form_factor).arranged(&ctx.placements, &l.form_factor)),
+        };
         l.reduced_motion |= ctx.capabilities.iter().any(|c| c == "reducedMotion");
         r.l = Rc::new(l);
         r
+    }
+
+    /// The server's look, which a page in a module's world has nothing of.
+    fn look(&self) -> Option<&'a Experience> {
+        self.ctx.experience.filter(|_| world_of(self.page, self.ctx).is_none())
     }
 
     /// Whether the page is drawn without the app's bars.
@@ -1506,7 +1563,7 @@ impl<'a> Renderer<'a> {
             _ => {}
         }
         // A look with cards of its own draws films and shows in them.
-        let look = self.ctx.experience.map_or("", |l| &l.pages.card_style);
+        let look = self.look().map_or("", |l| &l.pages.card_style);
         let wide = spec.yields.iter().any(|y| matches!(y.as_str(), "movie" | "show" | "episode" | "video" | "recording"));
         if !look.is_empty() && wide { look.into() } else { spec.card_style.clone() }
     }
@@ -1698,7 +1755,7 @@ impl<'a> Renderer<'a> {
         match p.text("seeAllCard") {
             "always" => true,
             "never" => false,
-            _ => self.l.form_factor == "tv" || self.ctx.experience.is_some_and(|l| l.pages.see_all_card),
+            _ => self.l.form_factor == "tv" || self.look().is_some_and(|l| l.pages.see_all_card),
         }
     }
 

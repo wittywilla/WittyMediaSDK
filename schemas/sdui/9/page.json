@@ -41,6 +41,15 @@
       "description": "app (the usual) or fullscreen: drawn without the app's bars, which are the menu, the status bar and the dock.",
       "type": "string"
     },
+    "world": {
+      "description": "In a module's file: the world of the module's it is in, which gives it its menu, its look and its way back to the server. With `frame` fullscreen it has the look alone.",
+      "type": "string"
+    },
+    "keys": {
+      "description": "What keys of a remote, a controller and a keyboard do on the page: {\"key\", \"label\"} and where it goes or what it runs, as a guide's `keys`.",
+      "type": "array",
+      "items": true
+    },
     "parental": {
       "description": "In a module's file: the switch of its `declares.parental` that guards this. A host leaves it out while the switch is off for the person.",
       "type": "string"

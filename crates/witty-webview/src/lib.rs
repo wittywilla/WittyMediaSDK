@@ -179,6 +179,7 @@ mod tests {
             heading_end: 0.0,
             control_radius: None,
             heading_font: None,
+            values: Default::default(),
         };
         theme.tokens.surface = "#102030".into();
         assert_eq!(theme.surface_rgba(), (0x10, 0x20, 0x30, 255));

@@ -160,6 +160,11 @@ impl Runtime {
         })
     }
 
+    /// Says that the module runs as an app of its own, without a server. Before the page is loaded.
+    pub fn set_alone(&mut self) {
+        self.session.set_alone();
+    }
+
     pub fn open(&self) -> &Open {
         &self.open
     }
@@ -513,7 +518,14 @@ pub(crate) mod fake {
             platform: "linux".into(),
             locale: "en-GB".into(),
             params,
-            theme: Theme { dark: true, tokens: tokens(), heading_end: 0.0, control_radius: None, heading_font: None },
+            theme: Theme {
+                dark: true,
+                tokens: tokens(),
+                heading_end: 0.0,
+                control_radius: None,
+                heading_font: None,
+                values: Default::default(),
+            },
             server: "https://server.example".into(),
             reader,
             gamepad: false,

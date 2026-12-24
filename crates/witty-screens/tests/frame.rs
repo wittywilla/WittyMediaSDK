@@ -493,8 +493,9 @@ fn the_name_keeps_its_own_reading_order() {
                     pieces.sort_by(|a, b| a.0.x.total_cmp(&b.0.x));
                     let order: Vec<_> = pieces.iter().map(|p| p.1.as_str()).collect();
                     assert_eq!(&order, expected, "{} {what}, right to left {right_to_left}", look.id);
+                    // A part's box is rounded up, its place is not.
                     for two in pieces.windows(2) {
-                        assert!((two[0].0.x + two[0].0.w - two[1].0.x).abs() < 0.5, "{} {what}: side by side", look.id);
+                        assert!((two[0].0.x + two[0].0.w - two[1].0.x).abs() <= 1.0, "{} {what}: side by side", look.id);
                     }
                     seen += 1;
                 }

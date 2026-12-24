@@ -13,6 +13,10 @@ const dark = matchMedia('(prefers-color-scheme: dark)')
 const still = matchMedia('(prefers-reduced-motion: reduce)')
 const contrast = matchMedia('(prefers-contrast: more)')
 const touch = matchMedia('(pointer: coarse)')
+/** Whether the device has power to spare for a background that moves. */
+const strong = (navigator.hardwareConcurrency ?? 4) > 2 && (navigator.deviceMemory ?? 4) > 2
+/** How long the lights behind a world's pages take to drift there and back, as `.drifts` has it. */
+const DRIFT_MS = 96000
 
 /** What the app is, from /app/state. */
 let state
@@ -656,6 +660,17 @@ class Place {
         n.style.background = `linear-gradient(${paint.down ? 'to bottom' : isRtl() ? 'to left' : 'to right'}, ${paint.from}, ${paint.to})`
         n.style.borderRadius = `${paint.corner}px`
         return n
+      case 'glow': {
+        const [r, g, b, a] = [1, 3, 5, 7].map((i) => parseInt(paint.colour.slice(i, i + 2), 16))
+        const stops = [[0, 1], [25, 0.78], [50, 0.4], [75, 0.11], [100, 0]].map(([at, part]) => `rgb(${r} ${g} ${b} / ${((a / 255) * part).toFixed(3)}) ${at}%`)
+        n.style.background = `radial-gradient(closest-side, ${stops.join(', ')})`
+        if (this.d?.world?.background?.moves && strong) {
+          n.classList.add('drifts')
+          // Where it would be by now, so painting the page again doesn't start it anew.
+          n.style.animationDelay = `${-(performance.now() % DRIFT_MS)}ms`
+        }
+        return n
+      }
       case 'text': {
         const { size, line, weight, font, italic } = paint.style
         Object.assign(n.style, { color: paint.colour, font: `${italic ? 'italic ' : ''}${weight} ${size}px/${line}px "${font}", sans-serif` })
@@ -1239,13 +1254,20 @@ function colours(d) {
   s.fontSize = ''
 }
 
+/** The families a world's theme may name. */
+const FAMILIES = { plain: '"Inter", system-ui, sans-serif', narrow: '"Witty Narrow", sans-serif', mono: '"Witty Mono", monospace', serif: '"Witty Serif", serif' }
+
 function viewLook() {
+  const world = top()?.d?.world ?? base?.d?.world
   const c = top()?.d?.colours ?? base?.d?.colours ?? {}
   return {
-    mode: isDark() ? 'dark' : 'light',
+    mode: world?.scheme ?? (isDark() ? 'dark' : 'light'),
+    ...(world?.values && { values: world.values }),
+    ...(world?.shape && { controlRadius: world.shape.button }),
+    ...(world?.heading && { headingFont: FAMILIES[world.heading] }),
     tokens: {
       surface: c.bg, surfaceRaised: c.bg2, text: c.fg, textMuted: c.fg2, accent: c.accent, onAccent: c.accentFg, border: c.border, field: c.bg3,
-      danger: c.danger, focus: c.focus, radius: base?.d?.corners?.field ?? 8, font: '"Inter", system-ui, sans-serif',
+      danger: c.danger, focus: c.focus, radius: world?.shape?.field ?? base?.d?.corners?.field ?? 8, font: FAMILIES[world?.body] ?? FAMILIES.plain,
     },
   }
 }
@@ -1396,6 +1418,9 @@ const PAGE_KEYS = {
   MediaPlay: 'play', MediaPlayPause: 'play', Info: 'info', ContextMenu: 'menu',
 }
 
+/** The letters that stand for a controller's keys, where the page has a use for them and nobody types. */
+const LETTER_KEYS = { x: 'x', y: 'y', '[': 'l1', ']': 'r1', m: 'start', i: 'select' }
+
 /** The keys that go through a guide by pages, by days and to now, which the app knows the way of. */
 const GUIDE_KEYS = ['PageUp', 'PageDown', 'ChannelUp', 'ChannelDown', 'Home', 'End', 'MediaRewind', 'MediaFastForward', 'MediaTrackPrevious', 'MediaTrackNext', 'Guide']
 
@@ -1430,6 +1455,13 @@ addEventListener('keydown', (e) => {
     const p = top()
     const at = p.focus ?? { area: 'page', node: '', part: '' }
     p.say('key', { node: at.area === 'page' ? at.node : '', key: own }).then((action) => action && p.act(action, at)).catch(failed)
+    return
+  }
+  const letter = !typing && !e.altKey && !e.ctrlKey && !e.metaKey && !e.repeat && LETTER_KEYS[e.key.toLowerCase()]
+  if (letter) {
+    const p = top()
+    const at = p.focus ?? { area: 'page', node: '', part: '' }
+    p.say('key', { node: at.area === 'page' ? at.node : '', key: letter }).then((action) => action && p.act(action, at)).catch(failed)
     return
   }
   const guided = GUIDE_KEYS.includes(e.key) || (e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight'))

@@ -185,6 +185,8 @@ impl Core {
                 };
             }
             ("settings", _) => return own_page(own::SETTINGS, given).ok_or_else(|| gone("there are no settings")),
+            // A view asks for it by this name: the app's folders are the first of its settings.
+            ("page", "folders") => return own_page(own::SETTINGS, given).ok_or_else(|| gone("there are no settings")),
             _ => {}
         }
         let Some(found) = self.ui.route(route) else { return Err(gone(&format!("nothing is at {path}"))) };
@@ -250,13 +252,17 @@ impl Core {
         STOCK.contains(&id) && self.has_shelves() && !["person", "collection", "album", "artist", "show"].iter().any(|k| given(k))
     }
 
-    /// The place the app starts at: the first page for one that has no folder yet, a server's home over
-    /// its folders for a module that scans, else the module's own first page or view.
+    /// The place the app starts at: the first page for one that has no folder yet, then the module's own
+    /// home when it has one, a server's home over its folders for a module that scans, else the module's
+    /// first page or view.
     fn first(&self, given: &mut BTreeMap<String, String>) -> Option<Leads> {
         let boxed = |p: Page| Leads::Page(Box::new(p));
         if !self.kinds().is_empty() {
             if !self.config().welcomed {
                 return own::page(self, own::WELCOME, given).map(boxed);
+            }
+            if let Some(home) = self.own_home() {
+                return Some(home);
             }
             let mut home = self.ui.with_inserts(catalogue::stock_page("home")?.clone());
             home.sections.retain(|s| !matches!(s.id.as_str(), "setup" | "welcome"));
@@ -265,12 +271,10 @@ impl Core {
             }
             return Some(boxed(home));
         }
-        let page = self
-            .ui
-            .navigation()
-            .find_map(|n| self.ui.page(&n.page))
-            .or_else(|| self.ui.pages().find(|p| p.id.split('-').next() != Some(own::MODULE)));
-        if let Some(p) = page {
+        if let Some(home) = self.own_home() {
+            return Some(home);
+        }
+        if let Some(p) = self.first_page() {
             return Some(boxed(p.clone()));
         }
         let (e, views) = (&self.setup.manifest.extends, &self.setup.manifest.views);
@@ -282,6 +286,21 @@ impl Core {
             Some(name) => Some(Leads::View(Shows { name: name.clone(), params: Map::new(), reads: None, whole: false })),
             None => own::page(self, own::SETTINGS, given).map(boxed),
         }
+    }
+
+    /// The first page of the module's own.
+    fn first_page(&self) -> Option<&Page> {
+        let named = self.ui.navigation().find_map(|n| self.ui.page(&n.page));
+        named.or_else(|| self.ui.pages().find(|p| p.id.split('-').next() != Some(own::MODULE)))
+    }
+
+    /// The home the module itself has: that of the world its first page is in.
+    fn own_home(&self) -> Option<Leads> {
+        let mut home = self.ui.world_home(self.first_page()?)?.clone();
+        if !self.kinds().is_empty() && self.config().folders.is_empty() {
+            home.sections.insert(0, self.no_folders());
+        }
+        Some(Leads::Page(Box::new(home)))
     }
 
     fn no_folders(&self) -> witty_screens::Section {

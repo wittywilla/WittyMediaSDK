@@ -458,6 +458,18 @@ fn paint(
                         let line = ((0.0, f64::from(rect.y)), (0.0, f64::from(rect.bottom())));
                         canvas.gradient(Gradient::new_linear(line.0, line.1).with_stops([color(*from), color(*to)]));
                     }
+                    Fill::Glow(middle) => {
+                        // Softer than a straight fade: no ring shows where it begins or ends.
+                        let part = |share: f32| {
+                            let [r, g, b, a] = middle.0;
+                            color(Rgba([r, g, b, (f32::from(a) * share).round() as u8]))
+                        };
+                        let stops = witty_scene::GLOW_STOPS.map(|(at, share)| (at, part(share)));
+                        let place =
+                            Affine::translate((f64::from(rect.x + rect.w / 2.0), f64::from(rect.y + rect.h / 2.0)))
+                                * Affine::scale_non_uniform(f64::from(rect.w / 2.0), f64::from(rect.h / 2.0));
+                        canvas.placed_gradient(Gradient::new_radial((0.0, 0.0), 1.0).with_stops(stops), place);
+                    }
                     Fill::Horizontal(from, to) => {
                         let line = ((f64::from(rect.x), 0.0), (f64::from(rect.right()), 0.0));
                         canvas.gradient(Gradient::new_linear(line.0, line.1).with_stops([color(*from), color(*to)]));

@@ -31,6 +31,7 @@ mod carousel;
 mod form;
 mod guide;
 mod parts;
+mod world;
 
 /// The name of the weight each type role is set in, read from the catalogue once.
 static TYPE_WEIGHTS: LazyLock<HashMap<&'static str, &'static str>> = LazyLock::new(|| {
@@ -75,6 +76,10 @@ pub struct DockScene<'d> {
     pub side: bool,
     /// How wide it is: the window's width, or the column's.
     pub width: f32,
+    /// Where its keys may begin, from the side reading starts: after the menu of a module's world that is in the middle
+    /// of the same band. An app that draws the keys its own way leaves out those before it.
+    #[serde(skip_serializing_if = "nowhere")]
+    pub keys_from: f32,
     /// What is in it.
     pub scene: Scene<'d>,
 }
@@ -83,7 +88,7 @@ impl<'d> Stage<'d> {
     /// Measures a page for a window.
     pub fn new(doc: &'d Document, window: &Window, theme: &Theme, measure: &mut dyn TextMeasure) -> Self {
         let layout = doc.layout.as_ref().map_or_else(|| Cow::Owned(profile_for("web", "")), Cow::Borrowed);
-        let theme = Rc::new(doc.theme.as_ref().map_or_else(|| theme.clone(), |t| theme.with(&t.tokens)));
+        let theme = Rc::new(doc.theme.as_ref().map_or_else(|| theme.clone(), |t| theme.scoped(t)));
         let mut s = Self {
             doc,
             layout,
@@ -106,6 +111,8 @@ impl<'d> Stage<'d> {
             y += if h > 0.0 { h + pen.section_gap() } else { 0.0 };
         }
         let bar = match doc.dock() {
+            // The frame of a world has counted a page's keys already.
+            Some(_) if pen.in_world() && pen.dock_bar() && !doc.dock_has_buttons() => 0.0,
             Some(n) if pen.dock_bar() && !(pen.dock_side() && doc.dock_has_buttons()) => pen.dock(n, false, false).1,
             Some(_) if pen.dock_bar() => pen.l.dock.height as f32,
             _ => 0.0,
@@ -210,9 +217,14 @@ impl<'d> Stage<'d> {
         let mut scene = Scene::default();
         let mut pen = Pen { window: if side { &narrow } else { &self.window }, ..self.pen(view, measure, Some(&mut scene)) };
         let (width, h) = pen.dock(n, sheet, side);
+        let keys_from = pen.band().filter(|_| !sheet && !self.doc.dock_has_buttons()).map_or(0.0, |[_, from]| from);
         (scene.height, scene.covers) = (h, [0.0, 0.0]);
-        Some(DockScene { sheet, side, width, scene })
+        Some(DockScene { sheet, side, width, keys_from, scene })
     }
+}
+
+fn nowhere(from: &f32) -> bool {
+    *from <= 0.0
 }
 
 /// How wide a dock at the side is: three times a bar's height, so its buttons have room for words.
@@ -413,7 +425,7 @@ impl<'d> Pen<'_, 'd> {
                 .max(if button { 600 } else { 0 })
                 .saturating_add(if self.window.bold_text { 200 } else { 0 })
                 .min(900),
-            family: if heading { Family::Display } else { Family::Body },
+            family: self.theme.family(heading),
             italic: false,
         }
     }
@@ -862,6 +874,7 @@ impl<'d> Pen<'_, 'd> {
         self.node = &self.doc.root;
         let ground = self.role("background");
         self.fill(all, ground, 0.0);
+        self.backdrop(all);
         self.inside = self.say("", "main", &self.doc.page.title, all, None, None);
         if self.near(0.0, 200.0) {
             self.page_title(x, w);
@@ -2557,12 +2570,15 @@ impl<'d> Pen<'_, 'd> {
             }
             self.node = n;
         }
+        let band = self.band().filter(|_| places.is_empty() && !sheet);
         let h = if sheet {
             (pad + buttons.clone().count() as f32 * (bh + pad) + self.insets()[2]).max(bh + 2.0 * pad)
         } else if places.is_empty() {
-            // Keys alone: a bar as high as they are.
+            // Keys alone: a bar as high as they are, or as the menu they stand beside.
             let run = n.children.iter().any(|c| objects(&c.props, "entries").any(|e| e.contains_key("run")));
-            (self.style("caption").line + 2.0 * pad).max(if run { self.window.min_target } else { 0.0 })
+            (self.style("caption").line + 2.0 * pad)
+                .max(if run { self.window.min_target } else { 0.0 })
+                .max(band.map_or(0.0, |[high, _]| high))
         } else {
             let rows = (row + 1) as f32;
             (self.l.dock.height as f32).max(rows * bh + (rows + 1.0) * pad)
@@ -2571,8 +2587,18 @@ impl<'d> Pen<'_, 'd> {
         let ground = if self.tv() { self.theme.colour("bg") } else { self.role("background") };
         let edge = self.role("border");
         let whole = Rect::new(0.0, 0.0, self.window.width, h);
-        self.fill(whole, ground, 0.0);
-        self.fill(Rect { h: 1.0, ..whole }, edge, 0.0);
+        if self.in_world() && places.is_empty() && !sheet {
+            // Keys alone at a world's foot: the page fades out above them, so their words are on its colour.
+            let ground = self.theme.colour("bg");
+            // Beside the menu it does so in the room the page keeps from it, never over what is in view.
+            let high = if band.is_some() { self.space("s") } else { h };
+            let fade = Rect { y: -high, h: high, ..whole };
+            self.put(fade, When::Always, Paint::Fade { from: Colour(ground.0 & !255), to: ground, down: true, corner: 0.0 });
+            self.fill(Rect { h: h + self.l.safe_area.bottom as f32, ..whole }, ground, 0.0);
+        } else {
+            self.fill(whole, ground, 0.0);
+            self.fill(Rect { h: 1.0, ..whole }, edge, 0.0);
+        }
         self.inside = self.say("", "toolbar", n.props.text_or("title", self.word("options")), whole, None, None);
         let rows = places.last().map_or(1, |p| p.1 + 1) as f32;
         let first = (h - rows * bh - (rows - 1.0) * pad) / 2.0;
@@ -2593,6 +2619,7 @@ impl<'d> Pen<'_, 'd> {
         if let Some(k) = n.children.iter().find(|c| c.component == "KeyLegend").filter(|_| !sheet) {
             self.node = k;
             let mut end = x + w;
+            let bx = band.map_or(bx, |[_, from]| from);
             let line = self.style("caption").line;
             let entries: Vec<_> = objects(&k.props, "entries").collect();
             let count = entries.len();

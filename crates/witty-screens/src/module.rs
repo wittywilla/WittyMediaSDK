@@ -47,6 +47,8 @@ wire! {
         card_styles: BTreeMap<String, String>,
         /// Places in the app that open its pages: `/tv/watch/{key}`.
         routes: Vec<crate::RouteSpec>,
+        /// Its own full-screen worlds.
+        worlds: Vec<crate::World>,
         /// The view of its own that keeps playing in a corner when its page is left.
         corner: Option<ModuleCorner>,
     }

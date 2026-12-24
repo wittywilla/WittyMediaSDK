@@ -68,8 +68,10 @@ export interface PageInfo {
   params?: Record<string, string>;
   /** How much of it a television offers. */
   tv?: string;
-  /** app or fullscreen. A fullscreen page is drawn without the app's bars. */
+  /** app, fullscreen or world. A fullscreen page is drawn without the app's bars; one in a world has the world's (`layout.shell.world`). */
   frame?: string;
+  /** The world it is in. */
+  world?: string;
 }
 
 /** One component of a rendered page. */
@@ -319,6 +321,8 @@ export interface Shell {
   drawer?: number;
   /** Where every region is. */
   placements?: Record<string, Placement>;
+  /** The module's world the page is in: the frame is that world's, and not the server's. */
+  world?: WorldShell;
 }
 
 /** Where one region of the app's frame is. */
@@ -331,12 +335,97 @@ export interface Placement {
   style?: string;
 }
 
+/** The world a document's page is in, as the frame draws it. */
+export interface WorldShell {
+  /** The module it is of. */
+  module: string;
+  /** Its name. */
+  id: string;
+  /** What it is called. */
+  title: string;
+  /** Its icon. */
+  icon: string;
+  /** The route of its first page. */
+  home: string;
+  /** The widest its content gets, in points. */
+  width?: number;
+  /** This is its first page: Back leaves the world. */
+  atHome?: boolean;
+  /** The entry of the menu the page is, or belongs under. */
+  current?: string;
+  /** What is in the menu for this person. */
+  menu?: DockEntry[];
+  /** The way back to the server. None: the app has no server. */
+  back?: WorldBack;
+}
+
+/** One destination of the system dock. */
+export interface DockEntry {
+  /** Its name. */
+  id: string;
+  /** What it is called. */
+  label: string;
+  /** Its icon. */
+  icon: string;
+  /** The place it opens. */
+  route: string;
+  /** "layer" shows the place over the screen. */
+  as?: string;
+  /** Marks the entry a page belongs under when none opens it. */
+  current?: boolean;
+}
+
+/** The way back to the server. */
+export interface WorldBack {
+  /** What it says, the server's name in it: "Back to Riverside". */
+  label: string;
+}
+
 /** A theme scope and the colours it changes. */
 export interface ThemeScope {
   /** Its name. */
   scope: string;
-  /** Token to colour. */
+  /** Token to colour. In a world, every colour of its theme. */
   tokens?: Record<string, string>;
+  /** The look of the world the page is in, besides its colours. */
+  world?: WorldLook;
+}
+
+/** The look a world's page is drawn in, besides its colours, which are the scope's `tokens`. */
+export interface WorldLook {
+  /** The theme's name. */
+  id: string;
+  /** What it is called. */
+  label: string;
+  /** dark or light. */
+  scheme: Scheme;
+  /** Its corners and its focus ring, in points, by part. */
+  shape?: Record<string, number>;
+  /** The weights of its type: body, medium, strong and heading. */
+  weights?: Record<string, number>;
+  /** What is read in: plain, narrow, mono or serif. */
+  body?: string;
+  /** What headings are in. */
+  heading?: string;
+  /** What is behind its pages. None: the page's colour alone. */
+  background?: WorldBackdrop;
+  /** Plain words, numbers and switches for the module's own views and drawings. */
+  values?: Record<string, unknown>;
+}
+
+/** Dark or light: which way text and outlines move to stay readable, and which a device that follows its own setting picks. */
+export type Scheme = 'dark' | 'light';
+
+/** What is behind a world's page, ready to draw: every text of the theme can be read on it. */
+export interface WorldBackdrop {
+  /** gradient, glow or picture. */
+  kind: string;
+  /** A gradient's from the top; a glow's, as see-through as they are drawn; what covers a picture. */
+  colours?: string[];
+  /** Where a picture is. */
+  url?: string;
+  /** An app that can move it for next to nothing may, slowly. */
+  moves?: boolean;
 }
 
 /** A profile's own arrangement of a page. */
@@ -385,22 +474,6 @@ export interface StatusItem {
   kind: string;
   /** What it says. */
   text?: string;
-}
-
-/** One destination of the system dock. */
-export interface DockEntry {
-  /** Its name. */
-  id: string;
-  /** What it is called. */
-  label: string;
-  /** Its icon. */
-  icon: string;
-  /** The place it opens. */
-  route: string;
-  /** "layer" shows the place over the screen. */
-  as?: string;
-  /** Marks the entry a page belongs under when none opens it. */
-  current?: boolean;
 }
 
 /** A profile's time for playing is over. */

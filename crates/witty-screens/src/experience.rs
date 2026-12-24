@@ -62,6 +62,8 @@ wire! {
         drawer: i64,
         /// Where every region is.
         placements: RegionPlacements,
+        /// The module's world the page is in: the frame is that world's, and not the server's.
+        world: Option<crate::WorldShell>,
     }
 }
 
@@ -179,6 +181,7 @@ pub fn shell_for(look: &Experience, form_factor: &str) -> Shell {
         drawer: if look.nav_expand == "drawer" { drawer } else { 0 },
         placements: merge_placements(&[&look.placements]),
         nav,
+        world: None,
     }
 }
 

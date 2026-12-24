@@ -29,7 +29,8 @@ pub use resolve::{
 };
 
 use crate::catalogue::{self, catalogue};
-use colour::{for_distance, mix_rgb, opaque_rgb, same_colour};
+use colour::{for_distance, opaque_rgb, same_colour};
+pub(crate) use colour::{mix_rgb, readable_on, with_alpha};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -1188,6 +1189,7 @@ impl crate::scene::Theme {
             colours,
             shape: t.shape.each().iter().map(|(k, v)| ((*k).to_owned(), *v as f32)).collect(),
             weights: t.type_tokens.weights.clone(),
+            families: [None; 2],
         }
     }
 }

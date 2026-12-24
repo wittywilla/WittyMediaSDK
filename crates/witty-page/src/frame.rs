@@ -5,9 +5,18 @@ use std::sync::Arc;
 
 use self_cell::self_cell;
 use witty_scene::{Action, Axis, Direction, EVERYTHING, NodeId, Paint, Rect, Rgba, Scene, Scroller};
-use witty_screens::{Document, Frame, FrameCorner, FrameState, Menu, ServerName, scene as screens};
+use witty_screens::{Document, Frame, FrameCorner, FrameState, Menu, ServerName, Shell, ThemeScope, scene as screens};
 
 use crate::{How, Measure, Space, action, append, dress, part_id, rect, window};
+
+/// The world of a module's a page is in: its frame and its look.
+type World = (Shell, ThemeScope);
+
+/// The world a document's page is in, when it is drawn with the world's frame.
+fn world_of(document: &Document) -> Option<World> {
+    let shell = document.layout.as_ref()?.shell.as_ref().filter(|shell| shell.world.is_some())?;
+    Some((shell.clone(), document.theme.clone().unwrap_or_default()))
+}
 
 /// What the frame's IDs start with, so none is mistaken for a page's.
 const PREFIX: &str = "frame/";
@@ -61,12 +70,27 @@ impl screens::TextMeasure for Rough {
     }
 }
 
-fn build(parts: &Arc<Parts>, space: &Space, theme: &screens::Theme, text: &mut dyn witty_scene::TextMeasure) -> Built {
+fn build(
+    parts: &Arc<Parts>,
+    space: &Space,
+    theme: &screens::Theme,
+    world: Option<&World>,
+    text: &mut dyn witty_scene::TextMeasure,
+) -> Built {
     Built::new(parts.clone(), |parts| {
-        let shell = parts.menu.shell.clone().unwrap_or_default();
-        let theme = dress::theme(theme, parts.menu.form_factor == "tv");
+        let tv = parts.menu.form_factor == "tv";
+        let (shell, theme) = match world {
+            // A module's world has its own look, corners and all.
+            Some((shell, scope)) => (shell.clone(), theme.scoped(scope)),
+            None => (parts.menu.shell.clone().unwrap_or_default(), dress::theme(theme, tv)),
+        };
         Frame::new(&parts.menu, &shell, &window(space), &theme, &parts.server, &mut Measure(text))
     })
+}
+
+/// The frame in use: the world's while the page is in one.
+fn laid<'b>(server: &'b Built, world: &'b Option<(World, Built)>) -> &'b Built {
+    world.as_ref().map_or(server, |(_, built)| built)
 }
 
 /// Whether a page is drawn in the frame: a page that isn't has the whole screen.
@@ -88,6 +112,8 @@ pub enum CornerEnd {
 /// The frame, and what it shows now.
 pub struct Chrome {
     built: Built,
+    /// The world of a module's the page on screen is in, and the frame laid out for it.
+    world: Option<(World, Built)>,
     parts: Arc<Parts>,
     /// The window it was laid out for, before it took room from it.
     base: Space,
@@ -121,9 +147,10 @@ impl Chrome {
     ) -> Option<Self> {
         menu.shell.as_ref()?;
         let parts = Arc::new(Parts { menu, server });
-        let built = build(&parts, space, theme, text);
+        let built = build(&parts, space, theme, None, text);
         Some(Self {
             built,
+            world: None,
             parts,
             base: space.clone(),
             theme: theme.clone(),
@@ -144,6 +171,7 @@ impl Chrome {
     pub fn renewed(self, menu: Menu, server: ServerName, text: &mut dyn witty_scene::TextMeasure) -> Option<Self> {
         let mut next = Self::new(menu, server, &self.base, &self.theme, text)?;
         (next.state, next.shown, next.ended) = (self.state, self.shown, self.ended);
+        next.enter_world(self.world.map(|(world, _)| world), text);
         Some(next)
     }
 
@@ -151,12 +179,38 @@ impl Chrome {
     pub fn set_look(&mut self, space: &Space, theme: &screens::Theme, text: &mut dyn witty_scene::TextMeasure) {
         if self.base != *space || self.theme != *theme {
             (self.base, self.theme) = (space.clone(), theme.clone());
-            self.built = build(&self.parts, space, theme, text);
+            self.built = build(&self.parts, space, theme, None, text);
+            let world = self.world.take().map(|(world, _)| world);
+            self.enter_world(world, text);
         }
     }
 
+    /// Lays the frame out for the world the page is in, or for none. Call it with a page before anything else about
+    /// it is asked ([`Chrome::page_space`], [`Chrome::show`]). `true` when the frame is another one now.
+    pub fn set_world(&mut self, document: &Document, text: &mut dyn witty_scene::TextMeasure) -> bool {
+        let world = world_of(document);
+        if self.world.as_ref().map(|(world, _)| world) == world.as_ref() {
+            return false;
+        }
+        self.enter_world(world, text);
+        self.view = screens::View::default();
+        true
+    }
+
+    fn enter_world(&mut self, world: Option<World>, text: &mut dyn witty_scene::TextMeasure) {
+        self.world = world.map(|world| {
+            let built = build(&self.parts, &self.base, &self.theme, Some(&world), text);
+            (world, built)
+        });
+    }
+
+    /// Whether the page on screen is in a module's world.
+    pub fn in_world(&self) -> bool {
+        self.world.is_some()
+    }
+
     fn frame(&self) -> &Frame<'_> {
-        self.built.borrow_dependent()
+        laid(&self.built, &self.world).borrow_dependent()
     }
 
     /// The window a page is laid out in: the screen, less what the frame takes. A page that has no frame has all of it.
@@ -223,14 +277,14 @@ impl Chrome {
 
     /// Moves the view in the corner by what a pointer dragged it, in points. `true` when the frame looks different for it.
     pub fn drag_corner(&mut self, dx: f32, dy: f32) -> bool {
-        self.built.borrow_dependent().move_corner(self.shown.as_ref(), &mut self.state, [dx, dy])
+        laid(&self.built, &self.world).borrow_dependent().move_corner(self.shown.as_ref(), &mut self.state, [dx, dy])
     }
 
     /// Moves it a step with an arrow key, while its Move button is on. `true` when it took the key; focus moves with it
     /// otherwise.
     pub fn nudge_corner(&mut self, direction: Direction) -> bool {
         let Some(towards) = towards(direction) else { return false };
-        self.built.borrow_dependent().nudge_corner(self.shown.as_ref(), &mut self.state, towards)
+        laid(&self.built, &self.world).borrow_dependent().nudge_corner(self.shown.as_ref(), &mut self.state, towards)
     }
 
     /// Ends moving it with the arrows, as Back does. `false` when it wasn't being moved.
@@ -294,7 +348,10 @@ impl Chrome {
         let status =
             self.shown.as_ref().and_then(|shown| shown.regions.as_ref()).is_some_and(|r| !r.status_bar.is_empty());
         let screen = matches!(self.parts.menu.form_factor.as_str(), "tv" | "headset");
-        self.shown.is_some() && (status || (screen && placed.is_some_and(|place| place.visible == Some(true))))
+        self.shown.is_some()
+            && (status
+                || (screen && self.world.is_some())
+                || (screen && placed.is_some_and(|place| place.visible == Some(true))))
     }
 
     /// Sets the time the clock shows. `true` when it changed.
@@ -313,7 +370,8 @@ impl Chrome {
     pub fn paint(&mut self, scene: &mut Scene, before: Option<&Scene>, text: &mut dyn witty_scene::TextMeasure) {
         self.ids.clear();
         let Some(shown) = &self.shown else { return };
-        let from = self.built.borrow_dependent().scene(&self.state, Some(shown), &mut Measure(text));
+        let from =
+            laid(&self.built, &self.world).borrow_dependent().scene(&self.state, Some(shown), &mut Measure(text));
         let first = scene.scrollers.len();
         for row in &from.scrollers {
             let id = NodeId::of(&format!("{PREFIX}{}", row.node));
@@ -377,6 +435,12 @@ impl Chrome {
         })
     }
 
+    /// Whether focus that can go no further this way on the page goes into the frame ([`Chrome::enter_towards`]): towards
+    /// the menu, and in a module's world also up, to the way back to the server.
+    pub fn leads(&self, direction: Direction) -> bool {
+        self.shown.is_some() && towards(direction).is_some_and(|towards| self.frame().leads(towards))
+    }
+
     /// Whether Back on the page goes to the menu before it goes back: on a television.
     pub fn back_to_menu(&self) -> bool {
         self.shown.is_some() && self.frame().back_to_menu()
@@ -393,6 +457,22 @@ impl Chrome {
     pub fn enter(&self, from: Rect) -> Option<NodeId> {
         let from = screens::Rect { x: from.x, y: from.y, w: from.w, h: from.h };
         let stop = self.asking(|frame, scene| frame.enter(scene, &self.state, from, &self.view))??;
+        self.ids.get(stop).copied()
+    }
+
+    /// Whether focus goes this way from one of the frame's stops onto the page, though the frame has a stop further on:
+    /// in a module's world the page lies between the way back and the menu. Ask it before [`Chrome::next`], and go on
+    /// with that when the page has nothing to focus.
+    pub fn leaves(&self, stop: usize, direction: Direction) -> bool {
+        let Some(towards) = towards(direction) else { return false };
+        self.asking(|frame, scene| frame.leaves(scene, stop, towards)).unwrap_or_default()
+    }
+
+    /// [`Chrome::enter`] for focus that comes this way, where [`Chrome::leads`] says it may.
+    pub fn enter_towards(&self, from: Rect, direction: Direction) -> Option<NodeId> {
+        let from = screens::Rect { x: from.x, y: from.y, w: from.w, h: from.h };
+        let way = towards(direction)?;
+        let stop = self.asking(|frame, scene| frame.enter_towards(scene, &self.state, from, way, &self.view))??;
         self.ids.get(stop).copied()
     }
 
@@ -526,7 +606,7 @@ impl Chrome {
     /// What using a stop of the frame does: an action for the app, or nothing when it only opened or closed something.
     pub fn pick(&mut self, stop: usize) -> Option<Action> {
         let shown = self.shown.as_ref()?;
-        let frame = self.built.borrow_dependent();
+        let frame = laid(&self.built, &self.world).borrow_dependent();
         let scene = frame.scene(&self.state, Some(shown), &mut Rough);
         let had = self.state.corner.clone();
         let picked = frame.pick(&scene, stop, &mut self.state);

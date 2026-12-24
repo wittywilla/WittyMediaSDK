@@ -113,6 +113,7 @@ pub struct Page {
     options: bool,
     space: Space,
     theme: screens::Theme,
+    device: Option<witty_screens::Held>,
     view: screens::View,
     /// Where the page's sections were before some of their items came, when it hasn't been drawn since.
     held: Vec<(String, f32, f32)>,
@@ -134,7 +135,9 @@ pub struct Measure<'a>(pub &'a mut dyn witty_scene::TextMeasure);
 impl screens::TextMeasure for Measure<'_> {
     fn measure(&mut self, text: &str, style: &screens::TextStyle, width: f32, lines: u32) -> screens::TextSize {
         let style = text_style(style, screens::Colour::default(), lines, Align::Start);
-        let size = self.0.measure(text, &style, width);
+        // Spaces alone are none of them left out by some measures, and are counted once here.
+        let words = if lines <= 1 { text.trim_end_matches(' ') } else { text };
+        let size = self.0.measure(words, &style, width);
         // One line is as wide as it is drawn up to where the next thing begins: its last spaces too.
         let spaces = if lines <= 1 { end_spaces(&mut *self.0, text, &style) } else { 0.0 };
         screens::TextSize { width: size.width + spaces, lines: size.lines }
@@ -276,6 +279,15 @@ impl Page {
         self.foot = foot;
     }
 
+    /// How far from the window's foot the dock stands: on what covers it. A world's menu shares the foot with a page's keys.
+    fn dock_foot(&self) -> f32 {
+        let document = self.document();
+        match document.layout.as_ref().filter(|_| dress::in_world(document) && !document.dock_has_buttons()) {
+            Some(layout) => layout.safe_area.bottom as f32,
+            None => self.space.insets.bottom,
+        }
+    }
+
     /// How much higher the page is for them.
     fn foot_height(&self) -> f32 {
         if self.foot.is_empty() {
@@ -307,6 +319,7 @@ impl Page {
             options: false,
             space,
             theme: theme.clone(),
+            device: None,
             view,
             held: Vec::new(),
             rise: false,
@@ -315,6 +328,12 @@ impl Page {
             tick: None,
             hidden: false,
         }
+    }
+
+    /// What the person has in hand: the page's keys are named as they are printed on it from the next scene on. Until
+    /// it is said, a television's are a remote's and any other's a keyboard's.
+    pub fn set_held(&mut self, held: witty_screens::Held) {
+        self.device = Some(held);
     }
 
     /// Draws in other colours from now on, if they're not the ones it has. For a theme that changed, such as when
@@ -444,16 +463,18 @@ impl Page {
         let foot = self.foot_height();
         let view = &mut self.view;
         let theme = &self.theme;
+        let held = self.device;
         self.sheet.with_dependent_mut(|document, laid| {
             view.page = view.page.clamp(0.0, (laid.stage.height + foot - space.size.1).max(0.0));
             laid.scene = laid.stage.scene(view, &mut Measure(text));
             laid.dock = laid.stage.dock(view, &mut Measure(text));
-            let theme = dress::theme(theme, dress::tv(document));
+            let theme = dress::theme_of(theme, document);
             let window = dress::page_window(space, document);
             dress::page(&mut laid.scene, document, &theme, &window, &mut Measure(text));
             if let Some(dock) = &mut laid.dock {
                 dress::buttons(&mut dock.scene, document, &theme, &mut Measure(text));
-                dress::legend(&mut dock.scene, document, &theme, &window, &mut Measure(text));
+                let from = dock.keys_from;
+                dress::legend(&mut dock.scene, document, &theme, &window, held, from, &mut Measure(text));
             }
         });
         let ticks = self.sheet.borrow_dependent().scene.ticks;
@@ -755,14 +776,19 @@ impl Page {
         view
     }
 
+    /// The theme what the app adds to the page is drawn in: its own, or that of the module's world the page is in.
+    fn look(&self) -> std::borrow::Cow<'_, screens::Theme> {
+        dress::scoped(&self.theme, self.document())
+    }
+
     /// The dock: a bar fixed at the foot, or on a small window a button that opens it as a sheet over the page.
     fn add_dock(&self, scene: &mut Scene, dock: &witty_screens::DockScene<'_>) {
         let (width, height) = self.space.size;
         let rtl = self.space.right_to_left;
         let shown = Rect::new(0.0, 0.0, width, height);
-        let role = |name: &str| rgba(self.theme.role("Dock", name));
-        let ground =
-            if dress::tv(self.document()) { self.theme.colour("bg") } else { self.theme.role("Dock", "background") };
+        let theme = self.look();
+        let role = |name: &str| rgba(theme.role("Dock", name));
+        let ground = if dress::tv(self.document()) { theme.colour("bg") } else { theme.role("Dock", "background") };
         let put = |scene: &mut Scene| {
             let how = How {
                 rtl,
@@ -772,7 +798,7 @@ impl Page {
                 base: scene.scrollers.len(),
                 frame: false,
                 // A bar stands above what covers the foot: a bar of the frame's, its key hints, or the system's own.
-                top: height - dock.scene.height - if dock.sheet { 0.0 } else { self.space.insets.bottom },
+                top: height - dock.scene.height - if dock.sheet { 0.0 } else { self.dock_foot() },
                 left: 0.0,
                 sections: None,
             };
@@ -780,7 +806,8 @@ impl Page {
         };
         if !dock.sheet {
             let under = self.space.insets.bottom;
-            if under > 0.0 {
+            // In a module's world the page goes on around the menu.
+            if under > 0.0 && !dress::in_world(self.document()) {
                 // The bar's own ground goes to the edge, so nothing of the page shows below it.
                 let paint = Paint::Box { fill: Fill::Solid(rgba(ground)), radius: 0.0, border: None };
                 scene.push("page/dock/ground", Rect::new(0.0, height - under, width, under), None, paint);
@@ -880,9 +907,10 @@ impl Page {
     /// slide before and after have no drawn button; a screen reader still has one for each.
     fn add_slide_controls(&self, scene: &mut Scene, from: &screens::Scene<'_>, hero: &Node, whole: Rect, count: usize) {
         let (rtl, tv) = (self.space.right_to_left, dress::tv(self.document()));
-        let ink = rgba(self.theme.colour("fg"));
-        let quiet = rgba(self.theme.colour("fg2"));
-        let ring_colour = if tv { ink } else { rgba(self.theme.colour("focus")) };
+        let theme = self.look();
+        let ink = rgba(theme.colour("fg"));
+        let quiet = rgba(theme.colour("fg2"));
+        let ring_colour = if tv { ink } else { rgba(theme.colour("focus")) };
         let mirrored = |x: f32, w: f32| if rtl { whole.x * 2.0 + whole.w - x - w } else { x };
         // WittyScreens' own dots can't be pressed, so these take their place, at the same end of the column.
         let dots: Vec<Rect> = from
@@ -974,7 +1002,8 @@ impl Page {
 
     fn add_foot(&self, scene: &mut Scene, top: f32) {
         let size = 16.0 * self.space.text_scale;
-        let colour = |token: &str| rgba(self.theme.colour(token));
+        let theme = self.look();
+        let colour = |token: &str| rgba(theme.colour(token));
         let (insets, least) = (&self.space.insets, self.space.min_target);
         let widths: Vec<f32> = self
             .foot
@@ -1017,7 +1046,7 @@ impl Page {
         let laid = self.sheet.borrow_dependent();
         let (stage, from) = (&laid.stage, &laid.scene);
         let document = self.document();
-        let mut scene = Scene::new(document.page.title.as_str(), self.space.size, &app_theme(&self.theme));
+        let mut scene = Scene::new(document.page.title.as_str(), self.space.size, &app_theme(&self.look()));
         (scene.id, scene.ring) = (id, None);
         let (width, height) = self.space.size;
         let window = Rect::new(0.0, 0.0, width, height);
@@ -1319,6 +1348,7 @@ fn paint(paint: &screens::Paint, rtl: bool) -> Option<Paint> {
             };
             Paint::Box { fill, radius: *corner, border: None }
         }
+        screens::Paint::Glow { colour } => Paint::Box { fill: Fill::Glow(rgba(*colour)), radius: 0.0, border: None },
         screens::Paint::Text { text, style, colour, lines, align } => {
             let align = match (align, rtl) {
                 (screens::Align::Centre, _) => Align::Center,
@@ -1361,7 +1391,7 @@ fn lay_out<'d>(
     text: &mut dyn witty_scene::TextMeasure,
 ) -> Laid<'d> {
     let window = dress::page_window(space, document);
-    let theme = dress::theme(theme, dress::tv(document));
+    let theme = dress::theme_of(theme, document);
     Laid {
         stage: Stage::new(document, &window, &theme, &mut Measure(text)),
         scene: screens::Scene::default(),
@@ -1610,6 +1640,10 @@ fn sections_of(document: &Document) -> HashMap<String, String> {
 /// The op of a list that is played in another order, which the app does itself.
 pub const SHUFFLED: &str = "app:shuffled";
 
+/// The [`Action::App`] of a world's way back: the app goes to the place in the server the person came from
+/// ([`witty_screens::way_back`]), or to its Home.
+pub const LEAVE_WORLD: &str = "app:leaveWorld";
+
 /// What an action of WittyScreens' does in this app. `section` is where on the page it was pressed.
 pub fn action(from: &witty_screens::Action, section: &str) -> Option<Action> {
     Some(match from.kind.as_str() {
@@ -1628,6 +1662,7 @@ pub fn action(from: &witty_screens::Action, section: &str) -> Option<Action> {
             queue: from.params.array("queue").iter().filter_map(|id| id.as_str().map(str::to_owned)).collect(),
             start: usize::try_from(from.params.int("start", -1)).ok(),
         },
+        "back" if from.leaves_world() => Action::App(LEAVE_WORLD),
         "back" => Action::Back,
         "overview" | "pause" => Action::Command {
             op: if from.kind == "pause" { PAUSE } else { OVERVIEW }.to_owned(),
@@ -1674,13 +1709,16 @@ pub fn still(
 mod tests {
     use super::*;
 
-    /// Measures as the app's letters do: ten wide each, and the spaces a line ends in aren't counted.
+    /// Measures as the app's letters do: ten wide each, and the spaces a line ends in aren't counted, but those of a
+    /// line that has nothing else are.
     struct Trimming;
 
     impl witty_scene::TextMeasure for Trimming {
         fn measure(&mut self, text: &str, _: &TextStyle, _: f32) -> witty_scene::TextSize {
             witty_scene::TextSize {
-                width: text.trim_end_matches(' ').chars().count() as f32 * 10.0,
+                width: Some(text.trim_end_matches(' ')).filter(|t| !t.is_empty()).unwrap_or(text).chars().count()
+                    as f32
+                    * 10.0,
                 height: 20.0,
                 lines: 1,
             }

@@ -12,12 +12,15 @@
 //! screen, with insets where the frame is.
 
 use crate::scene::{
-    Access, Align, Colour, Family, Paint, Piece, Rect, Scene, Scroller, Stop, TextMeasure, TextStyle, Theme, Towards, View, When, Window,
+    Access, Align, Colour, Paint, Piece, Rect, Scene, Scroller, Stop, TextMeasure, TextStyle, Theme, Towards, View, When, Window,
 };
 use crate::{Action, Document, Focus, Layout, Menu, MenuEntry, Placement, Shell, catalogue, profile_for};
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 use unicode_bidi::{BidiInfo, Level};
+
+mod world;
+pub(crate) use world::band_of;
 
 wire! {
     /// The server's name as the server sends it: its parts ready to draw, each in its own colour,
@@ -327,6 +330,8 @@ struct Geom {
 #[derive(Debug, Clone, Copy, Default)]
 struct Ink {
     background: Colour,
+    /// The ground of a page's own bar of buttons.
+    dock: Colour,
     surface: Colour,
     text: Colour,
     hint: Colour,
@@ -392,6 +397,8 @@ struct Run<'d> {
     w: f32,
     /// Its width without the spaces it ends in: what a line that ends with it takes.
     ink: f32,
+    /// Its width measured alone, without those spaces.
+    own: f32,
     colour: NameHue,
     bold: bool,
     /// Which way it runs within the name.
@@ -513,6 +520,8 @@ pub struct Frame<'d> {
     mark: String,
     focus: Vec<Vec<Focus>>,
     geoms: [Geom; 2],
+    /// The module's world the page is in, whose frame is drawn in place of all the rest.
+    world: Option<Box<world::WorldFrame>>,
 }
 
 /// The text style of a type role, as a page sets it.
@@ -530,7 +539,7 @@ fn style(l: &Layout, theme: &Theme, window: &Window, role: &str, bold: bool) -> 
             .unwrap_or(if bold { 600 } else { 400 })
             .saturating_add(if window.bold_text { 200 } else { 0 })
             .min(900),
-        family: if heading { Family::Display } else { Family::Body },
+        family: theme.family(heading),
         italic: false,
     }
 }
@@ -538,6 +547,16 @@ fn style(l: &Layout, theme: &Theme, window: &Window, role: &str, bold: bool) -> 
 /// The style of a menu entry while it is the current one, which is what every entry is measured in.
 fn heavy(style: &TextStyle, ty: &Type) -> TextStyle {
     TextStyle { weight: ty.name.weight.max(style.weight), ..*style }
+}
+
+/// How high what is pressed in the frame is.
+fn target(form_factor: &str, line: f32, control: f32, window: &Window) -> f32 {
+    let least = match form_factor {
+        "tv" => 66.0,
+        "phone" | "tablet" | "headset" => 44.0,
+        _ => 36.0,
+    };
+    ((line + 14.0).max(least) * control).round().max(window.min_target)
 }
 
 /// One colour laid over another by a share of it, 0 to 1.
@@ -583,6 +602,7 @@ impl<'d> Frame<'d> {
         let role = |r: &str| theme.role("Frame", r);
         let ink = Ink {
             background: role("background"),
+            dock: if tv { theme.colour("bg") } else { theme.role("Dock", "background") },
             surface: role("surface"),
             text: role("text"),
             hint: role("hintText"),
@@ -697,14 +717,7 @@ impl<'d> Frame<'d> {
         let system = placed("systemDock");
         let pad = l.space("s") as f32;
         let gap = l.space("m") as f32;
-        let least = if tv {
-            66.0
-        } else if matches!(ff, "phone" | "tablet" | "headset") {
-            44.0
-        } else {
-            36.0
-        };
-        let bh = ((ty.label.line + 14.0).max(least) * control).round().max(window.min_target);
+        let bh = target(ff, ty.label.line, control, window);
         let size = (shell.size as f32 * control).round();
         let xs = l.space("xs") as f32;
         let ts = window.text_scale.max(1.0);
@@ -743,7 +756,13 @@ impl<'d> Frame<'d> {
         let bidi = BidiInfo::new(&whole, None);
         let name_level = bidi.paragraphs.first().map_or(Level::ltr(), |p| p.level);
         let mut from = 0;
+        // The name is set as one line: a part is where the line has got to after all that is before it, and not after
+        // the widths of the parts, each rounded up. A line begins anew where the weight changes.
+        let (mut line, mut line_at, mut bold) = (0, 0.0, None);
         for r in runs {
+            if bold.replace(r.bold) != Some(r.bold) {
+                (line, line_at) = (from, at);
+            }
             let style = if r.bold { TextStyle { weight: ty.name.weight.max(700), ..ty.name } } else { ty.name };
             // Cut where the direction changes: the space before a Latin word in a Hebrew name belongs to the name.
             // And after each word, so a name too long for its room breaks or ends between words.
@@ -757,14 +776,17 @@ impl<'d> Frame<'d> {
                     continue;
                 }
                 let text = &r.text[start..next];
-                let w = wide(measure, text, &style);
-                let ink = if text.ends_with(' ') { wide(measure, text.trim_end_matches(' '), &style) } else { w };
-                name.push(Run { text, at, w, ink, colour: r.colour, bold: r.bold, level });
-                at += w;
+                let mut to = |k: usize| (line_at + measure.measure(&whole[line..from + k], &style, f32::INFINITY, 1).width).max(at);
+                let end = to(next);
+                let ink = to(start + text.trim_end_matches(' ').len()) - at;
+                let own = wide(measure, text.trim_end_matches(' '), &style);
+                name.push(Run { text, at, w: end - at, ink: ink.max(own), own, colour: r.colour, bold: r.bold, level });
+                at = end;
                 start = next;
             }
             from += r.text.len();
         }
+        let name_w = name.last().map_or(0.0, |last| at.max(last.at + last.ink));
         let mark = if server.mark.is_empty() {
             server.name.chars().next().map(|c| c.to_uppercase().collect()).unwrap_or_default()
         } else {
@@ -836,13 +858,18 @@ impl<'d> Frame<'d> {
             more_w: 0.0,
             clock_w: if clock_at.is_empty() { 0.0 } else { clock_w },
             name,
-            name_w: at,
+            name_w,
             ground: theme.colour("bg"),
             mark,
             focus,
             geoms: [Geom::default(), Geom::default()],
+            world: None,
             l,
         };
+        if let Some(world) = &shell.world {
+            f.world = Some(Box::new(f.world_frame(world, &shell.nav, measure)));
+            return f;
+        }
         f.widths = widths;
         let plan = Plan { brand_at, clock_at, group_w, more_label, overflow_scroll: menu.overflow == "scroll" };
         f.geoms = [f.geom(false, &plan), f.geom(true, &plan)];
@@ -1548,6 +1575,9 @@ impl<'d> Frame<'d> {
 
     /// The page's insets, read from the left: top, end, bottom, start.
     fn page_insets(&self, doc: Option<&Document>) -> [f32; 4] {
+        if let Some(world) = &self.world {
+            return world.insets();
+        }
         let mut ins = self.frame_insets(doc);
         if self.side_dock(doc) {
             ins[1] += crate::stage::side_dock_width(&self.l);
@@ -1558,7 +1588,10 @@ impl<'d> Frame<'d> {
     /// Whether the page has a dock that is a column at the end edge: one with buttons, as a dock
     /// with only a key legend is a bar.
     fn side_dock(&self, doc: Option<&Document>) -> bool {
-        self.dock == Some("side") && self.l.dock.placement == "bottom" && doc.is_some_and(Document::dock_has_buttons)
+        self.world.is_none()
+            && self.dock == Some("side")
+            && self.l.dock.placement == "bottom"
+            && doc.is_some_and(Document::dock_has_buttons)
     }
 
     /// The insets of the frame's own parts, without the page's dock: top, end, bottom, start.
@@ -1620,7 +1653,9 @@ impl<'d> Frame<'d> {
         let g = self.geom_for(doc);
         let [top, end, bottom, start] = self.page_insets(doc);
         let mut floor = h - bottom;
-        if state.dock > 0.0 && self.dock == Some("bottom") {
+        if let Some(world) = &self.world {
+            floor = world.floor(h);
+        } else if state.dock > 0.0 && self.dock == Some("bottom") {
             floor = floor.min(g.foot - state.dock);
         }
         let share = if self.tv {
@@ -1639,6 +1674,9 @@ impl<'d> Frame<'d> {
     /// The regions of the frame and where they are on the screen: statusBar, brand (the row at
     /// the top), nav, search (when it floats), legend, dock (the column a dock at the side has). A region that isn't drawn isn't here.
     pub fn parts(&self, doc: Option<&Document>) -> Vec<(&'static str, Rect)> {
+        if let Some(world) = &self.world {
+            return world.parts().into_iter().map(|(n, r)| (n, self.turned(r))).collect();
+        }
         let g = self.geom_for(doc);
         let mut out: Vec<_> = g.parts.iter().map(|(n, r)| (*n, self.turned(*r))).collect();
         if self.side_dock(doc) {
@@ -1655,13 +1693,16 @@ impl<'d> Frame<'d> {
 
     /// Whether the menu lies over the page rather than taking room beside it.
     pub fn overlays(&self) -> bool {
-        self.overlay || matches!(self.kind, Kind::Tabs | Kind::Ornament)
+        self.world.is_some() || self.overlay || matches!(self.kind, Kind::Tabs | Kind::Ornament)
     }
 
     /// The direction from the page into the menu: Up to a bar at the top, Down to one at the
     /// foot, Left or Right to a side menu (mirrored for a language read from the right).
     pub fn edge(&self) -> Option<Towards> {
         let rtl = self.window.right_to_left;
+        if let Some(world) = &self.world {
+            return world.edge(rtl);
+        }
         Some(match self.edge {
             Edge::Top => Towards::Up,
             Edge::Bottom => Towards::Down,
@@ -1672,14 +1713,40 @@ impl<'d> Frame<'d> {
         })
     }
 
-    /// Whether Back on a page goes to the menu first, before it goes back: on a television.
+    /// Whether focus that can't go further this way on the page goes into the frame: towards the menu
+    /// ([`Frame::edge`]), and in a module's world also up, to the way back to the server.
+    pub fn leads(&self, towards: Towards) -> bool {
+        self.edge() == Some(towards) || (towards == Towards::Up && self.world.as_ref().is_some_and(|w| w.has_back()))
+    }
+
+    /// Whether focus goes this way from one of the frame's stops onto the page, though the frame has a stop further
+    /// on: in a module's world the page lies between the way back and the menu. Ask it before [`Scene::next`], and
+    /// go on with that when the page has nothing to focus.
+    pub fn leaves(&self, scene: &Scene<'_>, stop: usize, towards: Towards) -> bool {
+        let (Some(world), Some(stop)) = (&self.world, scene.stops.get(stop)) else { return false };
+        world.leaves(stop.part, towards, self.window.right_to_left)
+    }
+
+    /// Whether Back on a page goes to the menu first, before it goes back: on a television. In a
+    /// module's world it goes one step back, and from the world's first page to the server.
     pub fn back_to_menu(&self) -> bool {
-        self.tv
+        self.tv && self.world.is_none()
+    }
+
+    /// [`Frame::enter`] for focus that comes this way, where [`Frame::leads`] says it may.
+    pub fn enter_towards(&self, scene: &Scene<'_>, state: &FrameState, from: Rect, towards: Towards, view: &View) -> Option<usize> {
+        match &self.world {
+            Some(world) => world.enter(scene, from, Some(towards), self.window.right_to_left, view),
+            None => self.enter(scene, state, from, view),
+        }
     }
 
     /// The stop focus goes to when it comes into the frame from the page: the current entry,
     /// else the one nearest `from` (a place on the screen) that way, else the first.
     pub fn enter(&self, scene: &Scene<'_>, state: &FrameState, from: Rect, view: &View) -> Option<usize> {
+        if let Some(world) = &self.world {
+            return world.enter(scene, from, None, self.window.right_to_left, view);
+        }
         let current = scene
             .stops
             .iter()
@@ -1691,6 +1758,9 @@ impl<'d> Frame<'d> {
     /// bar there; under the bar at the top; or a column at the end edge, in the room the page
     /// leaves it, centred between the bars, as the dock's region says. `None`: the dock is hidden.
     pub fn dock_at(&self, doc: Option<&Document>, width: f32, height: f32) -> Option<Rect> {
+        if let Some(world) = &self.world {
+            return Some(Rect::new(0.0, world.dock_top(self, doc, height), self.window.width, height));
+        }
         let g = self.geom_for(doc);
         let at = self.dock?;
         if at == "side" {
@@ -1707,6 +1777,9 @@ impl<'d> Frame<'d> {
     /// action to carry out, and closes what was open.
     pub fn pick<'s>(&'s self, scene: &Scene<'_>, stop: usize, state: &mut FrameState) -> Option<Cow<'s, Action>> {
         let s = scene.stops.get(stop)?;
+        if let Some(action) = self.world.as_ref().and_then(|w| w.pick(s.node, s.part)) {
+            return Some(Cow::Borrowed(action));
+        }
         let close = |state: &mut FrameState| {
             state.more = false;
             state.group.clear();
@@ -1938,6 +2011,10 @@ impl<'d> Frame<'d> {
             hover: (self.ink.hover, self.ink.pressed),
             lit: false,
         };
+        if let Some(world) = &self.world {
+            self.world_scene(world, &mut b, state, doc, measure);
+            return out;
+        }
         let bevel = self.finish == Finish::Bevel;
         // A bar that lies over the page has no surface of its own until the page is scrolled under it.
         let see_through = self.overlay && !state.scrolled;
@@ -2543,7 +2620,10 @@ impl<'d> Frame<'d> {
                 let s = set(if run.bold { style.weight.max(700) } else { style.weight });
                 let align = if run.level.is_rtl() == self.window.right_to_left { Align::Start } else { Align::End };
                 let text = if k == last { run.text.trim_end_matches(' ') } else { run.text };
-                b.text(node, Cow::Borrowed(text), s, self.hue(run.colour, lit), Rect::new(places[k], y, widths[k], line), align);
+                // Its box is as wide as it is alone, which may be a hair more than its share of the line: it is never cut.
+                let room = widths[k].max(run.own * scale);
+                let x = if align == Align::Start { places[k] } else { places[k] + widths[k] - room };
+                b.text(node, Cow::Borrowed(text), s, self.hue(run.colour, lit), Rect::new(x, y, room, line), align);
             }
         }
     }

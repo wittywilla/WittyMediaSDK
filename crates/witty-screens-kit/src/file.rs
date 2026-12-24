@@ -6,7 +6,11 @@
 use crate::{codes, generate::schema_of};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
-use std::{path::Path, sync::LazyLock};
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+    sync::LazyLock,
+};
 use witty_diag::{Code, Diagnostic, position};
 use witty_schemas::Validator;
 use witty_schemas::{compile, mismatches};
@@ -45,6 +49,10 @@ pub struct Declared {
     pub views: Vec<(String, String)>,
     /// The kinds of library it adds.
     pub library_kinds: Vec<String>,
+    /// The settings of its settings.json, and whether each is a text that each person sets.
+    pub settings: BTreeMap<String, bool>,
+    /// The module's folder, for the pictures its worlds name.
+    pub dir: Option<PathBuf>,
 }
 
 /// What the witty.json in a module's folder declares. Nothing when there is no manifest, or it can't be
@@ -57,7 +65,53 @@ pub fn declared(dir: &Path) -> Declared {
     library_kinds.extend(m.declares.library_kinds.iter().map(|k| k.id.clone()));
     library_kinds.sort();
     library_kinds.dedup();
-    Declared { views: m.views.into_iter().map(|(name, v)| (name, v.title)).collect(), library_kinds }
+    let schema = if m.settings.is_empty() { String::new() } else { std::fs::read_to_string(dir.join(&m.settings)).unwrap_or_default() };
+    let schema: Value = serde_json::from_str(&schema).unwrap_or_default();
+    let own = |s: &Value| s["x-witty-scope"] == "person" && (s["type"] == "string" || s["enum"].is_array());
+    let settings = schema["properties"].as_object().into_iter().flatten().map(|(k, s)| (k.clone(), own(s))).collect();
+    Declared { views: m.views.into_iter().map(|(name, v)| (name, v.title)).collect(), library_kinds, settings, dir: Some(dir.to_owned()) }
+}
+
+/// What the module's other files say against its worlds: the settings that hold a person's choice, and the
+/// pictures behind the pages.
+fn world_files(ui: &ModuleUi, declared: &Declared) -> Vec<(String, String, &'static str)> {
+    let mut out = Vec::new();
+    let Some(dir) = &declared.dir else { return out };
+    let rows: Vec<&str> = ui.settings.iter().flat_map(|s| &s.groups).flat_map(|g| &g.rows).map(|r| r.key.as_str()).collect();
+    for (i, w) in ui.worlds.iter().enumerate() {
+        let named =
+            [("themeSetting", &w.theme_setting), ("accentSetting", &w.accent_setting), ("backgroundSetting", &w.background_setting)];
+        for (field, key) in named.into_iter().filter(|(_, k)| !k.is_empty()) {
+            let at = format!("/worlds/{i}/{field}");
+            match declared.settings.get(key) {
+                Some(true) => {}
+                Some(false) => out.push((
+                    at,
+                    format!("{key:?} isn't a text that each person sets, so nobody could choose for themselves"),
+                    "Give it \"type\": \"string\" and \"x-witty-scope\": \"person\" in settings.json.",
+                )),
+                None if rows.contains(&key.as_str()) => {}
+                None => out.push((
+                    at,
+                    format!("the module has no setting {key:?}"),
+                    "Add it to settings.json with \"x-witty-scope\": \"person\", or leave this out.",
+                )),
+            }
+        }
+        for (j, t) in w.themes.iter().enumerate().filter(|(_, t)| !t.background.picture.is_empty()) {
+            let file = Path::new(&t.background.picture);
+            // Only a file inside the folder is looked for: the catalogue's rules refuse any other.
+            let inside = file.components().all(|c| matches!(c, std::path::Component::Normal(_)));
+            if inside && !dir.join(file).is_file() {
+                out.push((
+                    format!("/worlds/{i}/themes/{j}/background/picture"),
+                    format!("there is no file {:?} in the module", t.background.picture),
+                    "Put the picture there, or name another.",
+                ));
+            }
+        }
+    }
+    out
 }
 
 /// Reads and checks a file in a folder. There is no file when it can't be read or isn't SDUI.
@@ -118,6 +172,10 @@ pub fn read(path: &str, text: &str, declared: Declared) -> (Option<File>, Vec<Di
             if i.fix.is_empty() { d } else { d.fix(i.fix.as_str()) }
         })
         .collect();
+    if let Some(Content::Module(m)) = &content {
+        let wrong = world_files(m, &declared).into_iter();
+        found.extend(wrong.map(|(at, why, fix)| Diagnostic::new(&codes::CATALOGUE, sentence(&why)).at(path, at).fix(fix)));
+    }
     for m in mismatches(schema, &v) {
         // The catalogue's words for the same place are better than the schema's.
         if issues.iter().any(|i| i.path == m.pointer || m.keyword == "required" && parent(&i.path) == m.pointer) {

@@ -401,6 +401,7 @@ fn shown(d: &Shared, p: &Place, at: &At) -> Value {
             "guide": l.document.is_some_and(Document::has_guide),
             "colours": colours,
             "corners": corners,
+            "world": l.document.and_then(|d| d.theme.as_ref()?.world.as_ref()),
         })
     });
     drop(measure);
