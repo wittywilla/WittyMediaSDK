@@ -49,6 +49,8 @@ struct Drawn {
     low: bool,
     /// Where now is along the page, while the times in view have it.
     now: Option<f32>,
+    /// How thick the line of what has gone by is.
+    gone: f32,
 }
 
 /// Where the parts above a guide's times are.
@@ -292,6 +294,11 @@ impl<'d> Pen<'_, 'd> {
             wide: self.window.height >= 600.0 && self.window.width >= 2.2 * self.window.height,
             low,
             now: None,
+            gone: match shape.progress {
+                ProgressStyle::Bar => 3.0,
+                ProgressStyle::Line => 2.0,
+                ProgressStyle::Blocks => 4.0,
+            } + if self.tv() { 1.0 } else { 0.0 },
         }
     }
 
@@ -1334,21 +1341,14 @@ impl<'d> Pen<'_, 'd> {
                 x -= small + 2.0;
             }
         }
-        if on
-            && d.parts.progress
-            && let Some(f) = if self.view.elapsed > 0 {
-                let (from, to) = (p.int("start", 0), p.int("end", 0));
-                Some((now - from) as f64 / (to - from).max(1) as f64)
-            } else {
-                p.num("progress")
-            }
-        {
-            let f = f.clamp(0.0, 1.0) as f32;
+        if let Some(x) = d.now.filter(|_| on && d.parts.progress) {
             let ink = if bare { t.accent } else { t.progress };
-            self.guide_progress(d, r, pad, f, two && line + small > r.h - 14.0, ink, When::Always);
-            // On the highlight's own colour it is seen in the words'.
-            if slot.action.is_some() && ink.contrast(mark) < 3.0 {
-                self.guide_progress(d, r, pad, f, two && line + small > r.h - 14.0, focused, When::Focused);
+            self.guide_progress(d, r, x, ink, When::Always);
+            // On the highlight's own colour it is seen in the words', and inside a ring.
+            if slot.action.is_some() && (ring || ink.contrast(mark) < 3.0) {
+                let up = if ring { d.ring } else { 0.0 };
+                let inside = Rect::new(r.x + up, r.y, r.w - 2.0 * up, r.h - up);
+                self.guide_progress(d, inside, x, if ring { t.accent } else { focused }, When::Focused);
             }
         }
         let label = slot_label(&self.doc.meta.language, p, on);
@@ -1359,30 +1359,39 @@ impl<'d> Pen<'_, 'd> {
         self.node = before;
     }
 
-    /// How much of a programme has gone by, at the foot of its cell. `tight`: its words leave little room.
-    #[allow(clippy::too_many_arguments)]
-    fn guide_progress(&mut self, d: &Drawn, r: Rect, pad: f32, f: f32, tight: bool, ink: Colour, when: When) {
-        let mut put = |r: Rect, fill: Colour, corner: f32| {
-            self.put(r, when, Paint::Box { fill, line: Colour::default(), thick: 0.0, corner });
+    /// How much of a programme has gone by: along the foot of its cell, over as much of it as is seen, to the line
+    /// at now (`x`).
+    fn guide_progress(&mut self, d: &Drawn, r: Rect, x: f32, ink: Colour, when: When) {
+        let (track, to) = (Colour(ink.0 & !255 | 0x42), (x - r.x).clamp(0.0, r.w));
+        let mut put = |from: f32, to: f32, y: f32, h: f32, fill: Colour| {
+            if to > from {
+                self.put(
+                    Rect::new(r.x + from, y, to - from, h),
+                    when,
+                    Paint::Box { fill, line: Colour::default(), thick: 0.0, corner: 0.0 },
+                );
+            }
         };
-        let track = Colour(ink.0 & !255 | 0x40);
-        let thick = if tight { 2.0 } else { 3.0 };
-        // Inside the ring of a look that has one.
-        let up = if d.shape.focus == FocusStyle::Ring { d.ring } else { 0.0 };
-        let at = Rect::new(r.x + pad, r.bottom() - thick - up - if tight { 0.0 } else { 2.0 }, (r.w - 2.0 * pad).max(0.0), thick);
-        match d.shape.progress {
-            ProgressStyle::Bar => {
-                put(at, track, 1.5);
-                put(Rect { w: at.w * f, ..at }, ink, 1.5);
+        let y = r.bottom() - d.gone;
+        if d.shape.progress == ProgressStyle::Blocks {
+            let step = r.w / 10.0;
+            for i in 0..10 {
+                let (from, end) = (i as f32 * step, (i + 1) as f32 * step - (step / 4.0).min(3.0));
+                put(from, end.min(to), y, d.gone, ink);
+                put(from.max(to), end, y, d.gone, track);
             }
-            ProgressStyle::Line => put(Rect::new(r.x, r.bottom() - 2.0, r.w * f, 2.0), ink, 0.0),
-            ProgressStyle::Blocks => {
-                let step = (at.w / 10.0).min(14.0);
-                for i in 0..10 {
-                    let lit = f * 10.0 >= i as f32 + 0.5;
-                    put(Rect::new(at.x + i as f32 * step, at.y, (step - 2.0).max(1.0), at.h), if lit { ink } else { track }, 0.0);
-                }
-            }
+            return;
+        }
+        // A round corner takes a little more off each point further down.
+        let c = d.corner.min(r.h / 2.0);
+        let strips = if c > 0.0 { d.gone as usize } else { 1 };
+        let h = d.gone / strips as f32;
+        for i in 0..strips {
+            let down = (c - d.gone + (i as f32 + 0.5) * h).max(0.0);
+            let off = if c > 0.0 { c - (c * c - down * down).max(0.0).sqrt() } else { 0.0 };
+            let (y, end) = (y + i as f32 * h, r.w - off);
+            put(off, to.min(end), y, h, ink);
+            put(to.max(off), end, y, h, track);
         }
     }
 }
