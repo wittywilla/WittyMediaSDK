@@ -2234,6 +2234,10 @@
           {
             "value": "minRating",
             "label": "Score at least"
+          },
+          {
+            "value": "within",
+            "label": "Time you have"
           }
         ]
       },
