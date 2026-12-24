@@ -495,6 +495,13 @@ class Place {
 
   show(d) {
     const same = this.id === d.visit
+    const old = same && this.at.page > 0 && this.d?.page
+    if (old && d.page && old.height !== d.page.height) {
+      // Sections above may have come in and be higher or lower: what is at the top of the window stays there.
+      const kept = old.stops.find((s) => s.rect.y >= this.at.page)
+      const now = kept && d.page.stops.find((s) => s.node === kept.node && s.part === kept.part)
+      if (now) this.at.page = Math.max(0, this.at.page + now.rect.y - kept.rect.y)
+    }
     this.id = d.visit
     this.route = d.route
     this.d = d

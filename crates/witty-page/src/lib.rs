@@ -114,6 +114,8 @@ pub struct Page {
     space: Space,
     theme: screens::Theme,
     view: screens::View,
+    /// Where the page's sections were before some of their items came, when it hasn't been drawn since.
+    held: Vec<(String, f32, f32)>,
     /// The page goes back to its top when it is next drawn.
     rise: bool,
     /// When the page came: what counts down on it does so from then.
@@ -262,6 +264,9 @@ impl Page {
         } else {
             add(&mut document, items);
         }
+        if self.held.is_empty() {
+            self.held = self.sheet.borrow_dependent().stage.sections().collect();
+        }
         self.put(document, text);
         self.filled = true;
     }
@@ -303,6 +308,7 @@ impl Page {
             space,
             theme: theme.clone(),
             view,
+            held: Vec::new(),
             rise: false,
             came: Instant::now(),
             live: Rereads::new(0.0),
@@ -425,6 +431,8 @@ impl Page {
         if let Some(before) = before.filter(|before| before.id == id) {
             self.view = self.view_of(before);
         }
+        let held = std::mem::take(&mut self.held);
+        self.view.page = self.sheet.borrow_dependent().stage.held(&held, self.view.page);
         if std::mem::take(&mut self.rise) {
             self.view.page = 0.0;
         }

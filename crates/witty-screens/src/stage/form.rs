@@ -89,7 +89,7 @@ impl<'d> Pen<'_, 'd> {
         smaller.into_iter().find(|style| self.widest_in(text, style) <= w).unwrap_or(own)
     }
 
-    fn widest_in(&mut self, text: &str, style: &TextStyle) -> f32 {
+    pub(super) fn widest_in(&mut self, text: &str, style: &TextStyle) -> f32 {
         words(text).map(|(_, word)| self.measure.measure(word, style, f32::INFINITY, 1).width).fold(0.0, f32::max)
     }
 
@@ -98,7 +98,7 @@ impl<'d> Pen<'_, 'd> {
         words(text).map(|(_, word)| self.wide(word, role)).fold(0.0, f32::max)
     }
 
-    fn lines(&mut self, text: &str, style: &TextStyle, w: f32) -> u32 {
+    pub(super) fn lines(&mut self, text: &str, style: &TextStyle, w: f32) -> u32 {
         if text.is_empty() { 0 } else { self.measure.measure(text, style, w.max(1.0), LINES).lines }
     }
 

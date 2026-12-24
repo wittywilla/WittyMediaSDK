@@ -4,7 +4,7 @@
 //! Lays out a carousel: covers in a row, the one in front large and in the middle, its neighbours
 //! smaller at its sides, and the front one's words under it.
 
-use super::{Pen, aspect, card_style, text_of};
+use super::{Pen, Room, aspect, card_style, text_of};
 use crate::scene::{Align, Rect, Snap};
 use crate::{Node, PropsExt};
 
@@ -18,7 +18,9 @@ impl<'d> Pen<'_, 'd> {
         let shape = card_style(style).map_or("1/1", |s| s.aspect.as_str());
         let tall = aspect(w, shape).round();
         let (title, small, pad) = (self.style("title").line, self.style("caption").line, self.space("s"));
-        let h = tall + if titles { 2.0 * pad + title + small } else { 0.0 };
+        let first = &n.children[..n.children.len().min(self.l.budget.shelf_items.max(1))];
+        let facts = first.is_empty() || first.iter().any(|c| !c.props.text("subtitle").is_empty());
+        let h = tall + if titles { 2.0 * pad + title + if facts { small } else { 0.0 } } else { 0.0 };
         let count = n.children.len();
         if !self.drawing() || count == 0 {
             return h;
@@ -42,13 +44,14 @@ impl<'d> Pen<'_, 'd> {
                 let wide = if i == front { w } else { (w * side).round() };
                 let high = aspect(wide, shape).round();
                 let at = Rect::new(middle + i as f32 * step - wide / 2.0, r.y + (tall - high) / 2.0, wide, high);
-                pen.one_card(c, n, at, false, [i + 1, total]);
+                pen.one_card(c, n, at, false, Room::default(), [i + 1, total]);
             }
             if titles && let Some(c) = n.children.get(front) {
                 let words = r.w.min(2.0 * step);
                 let at = Rect::new(middle + front as f32 * step - words / 2.0, r.y + tall + 2.0 * pad, words, 0.0);
                 pen.title(text_of(&c.props, "title"), "title", "text", at, 1, Align::Centre);
-                pen.title(text_of(&c.props, "subtitle"), "caption", "secondaryText", Rect { y: at.y + title, ..at }, 1, Align::Centre);
+                let subtitle = if facts { text_of(&c.props, "subtitle") } else { "".into() };
+                pen.title(subtitle, "caption", "secondaryText", Rect { y: at.y + title, ..at }, 1, Align::Centre);
             }
             if front + seen >= count {
                 pen.want(&n.props);
