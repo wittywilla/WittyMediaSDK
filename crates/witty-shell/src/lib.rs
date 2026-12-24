@@ -17,11 +17,15 @@ mod capitals;
 mod clock;
 mod comfort;
 mod draw;
+#[cfg(vega)]
+mod draw_host;
 mod drops;
 #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))]
 mod frame;
 mod geometry;
 mod hands;
+#[cfg(vega)]
+pub mod host;
 #[cfg(any(target_os = "android", test))]
 mod key_pads;
 mod keys;
@@ -43,7 +47,7 @@ mod power;
 mod presses;
 #[cfg(any(target_os = "ios", target_os = "tvos"))]
 mod scenes;
-#[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
+#[cfg(any(windows, target_os = "macos", all(target_os = "linux", not(vega)), target_os = "freebsd"))]
 mod single;
 pub mod speech;
 pub mod system;
@@ -60,6 +64,8 @@ pub use clock::local_time;
 pub use comfort::{Comfort, MOST_TEXT};
 pub use geometry::Geometry;
 pub use hands::{Held, Input, MOUSE, Phase, Rumble, Sense};
+#[cfg(vega)]
+pub use host::Host;
 pub use keys::{Key, NamedKey};
 
 /// The maker whose controllers confirm with the button on the right.
@@ -78,7 +84,7 @@ pub fn confirm_swapped() -> bool {
 }
 pub use opening::{address, arguments, on_open, opened};
 pub use raw_window_handle::RawWindowHandle;
-#[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
+#[cfg(any(windows, target_os = "macos", all(target_os = "linux", not(vega)), target_os = "freebsd"))]
 pub use single::handed_over;
 pub use window::{Options, Waker, run};
 #[cfg(target_os = "android")]

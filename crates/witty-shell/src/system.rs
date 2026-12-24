@@ -9,12 +9,12 @@ use std::path::Path;
 
 /// Whether there is a browser to open an address in.
 pub const fn can_open() -> bool {
-    !cfg!(target_os = "tvos")
+    !cfg!(any(target_os = "tvos", vega))
 }
 
 /// Whether words can be put on the clipboard.
 pub const fn can_copy() -> bool {
-    !cfg!(target_os = "tvos")
+    !cfg!(any(target_os = "tvos", vega))
 }
 
 /// Whether the system has a keyboard of its own to put on the screen, which may take spoken words too.
@@ -40,10 +40,10 @@ pub fn open_app(package: &str, activity: &str, extras: &[(&str, &str)]) -> Resul
 
 /// Whether a folder can be shown in the file manager. A phone's app folder is the app's own, which nothing else opens.
 pub const fn can_show_folder() -> bool {
-    !cfg!(any(target_os = "android", target_os = "ios", target_os = "tvos"))
+    !cfg!(any(target_os = "android", target_os = "ios", target_os = "tvos", vega))
 }
 
-#[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))]
+#[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos", vega)))]
 mod platform {
     use std::path::Path;
     use std::sync::Mutex;
@@ -298,7 +298,7 @@ mod platform {
     }
 }
 
-#[cfg(target_os = "tvos")]
+#[cfg(any(target_os = "tvos", vega))]
 mod platform {
     use std::path::Path;
 
@@ -334,9 +334,9 @@ pub fn open_link(url: &str) -> Result<(), String> {
 
 /// What is on the clipboard, on a computer. A phone's keyboard pastes by itself.
 pub fn paste() -> Result<String, String> {
-    #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))]
+    #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos", vega)))]
     return platform::paste();
-    #[cfg(any(target_os = "android", target_os = "ios", target_os = "tvos"))]
+    #[cfg(any(target_os = "android", target_os = "ios", target_os = "tvos", vega))]
     Err("The system's keyboard pastes here.".into())
 }
 
