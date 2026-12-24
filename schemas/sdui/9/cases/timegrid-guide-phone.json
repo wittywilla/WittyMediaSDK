@@ -182,6 +182,7 @@
             "props": {
               "shift": {"type": "navigate", "to": "/page/madeuptv"},
               "look": {"name": "modern"},
+              "preview": {"mode": "highlight", "settleMs": 600, "sound": false, "bar": "over"},
               "start": 1794425400,
               "end": 1794430800,
               "day": "Wednesday 11 November",
@@ -197,7 +198,20 @@
                   "title": "Harbour One",
                   "itemId": "c1",
                   "number": "1",
-                  "logo": {"url": "/api/v2/modules/madeuptv/files/logos/c1.png?w=480", "width": 480, "height": 480, "aspect": "", "kind": "logo"}
+                  "logo": {"url": "/api/v2/modules/madeuptv/files/logos/c1.png?w=480", "width": 480, "height": 480, "aspect": "", "kind": "logo"},
+                  "preview": {
+                    "title": "Morning Tide",
+                    "text": "Part two",
+                    "time": "6:30 PM to 7:45 PM",
+                    "next": "7:45 PM The Lantern Hour",
+                    "picture": {
+                      "url": "/api/v2/modules/madeuptv/files/logos/c1.png?w=1920",
+                      "width": 1920,
+                      "height": 1920,
+                      "aspect": "16:9",
+                      "kind": "backdrop"
+                    }
+                  }
                 },
                 "children": [
                   {
@@ -265,7 +279,19 @@
                   "title": "Copper Kite TV",
                   "itemId": "c2",
                   "number": "2.1",
-                  "logo": {"url": "/api/v2/modules/madeuptv/files/logos/c2.png?w=480", "width": 480, "height": 480, "aspect": "", "kind": "logo"}
+                  "logo": {"url": "/api/v2/modules/madeuptv/files/logos/c2.png?w=480", "width": 480, "height": 480, "aspect": "", "kind": "logo"},
+                  "preview": {
+                    "title": "Paper Rivers",
+                    "time": "7:00 PM to 8:00 PM",
+                    "next": "8:30 PM Seven Lanterns Live",
+                    "picture": {
+                      "url": "/api/v2/modules/madeuptv/files/logos/c2.png?w=1920",
+                      "width": 1920,
+                      "height": 1920,
+                      "aspect": "16:9",
+                      "kind": "backdrop"
+                    }
+                  }
                 },
                 "children": [
                   {
@@ -315,7 +341,12 @@
               {
                 "type": "TimeRow",
                 "id": "guide:c3",
-                "props": {"title": "Moss and Stone", "itemId": "c3", "number": "3"},
+                "props": {
+                  "title": "Moss and Stone",
+                  "itemId": "c3",
+                  "number": "3",
+                  "preview": {"title": "Quiet Orchard", "text": "Season 2, episode 9", "time": "7:15 PM to 9:15 PM"}
+                },
                 "children": [
                   {
                     "type": "TimeSlot",
@@ -342,7 +373,13 @@
               {
                 "type": "TimeRow",
                 "id": "guide:c4",
-                "props": {"title": "Locked Channel", "itemId": "c4", "number": "40", "dim": true},
+                "props": {
+                  "title": "Locked Channel",
+                  "itemId": "c4",
+                  "number": "40",
+                  "dim": true,
+                  "preview": {"title": "A Made-Up Film", "time": "7:30 PM to 9:30 PM"}
+                },
                 "children": [
                   {
                     "type": "TimeSlot",
@@ -418,7 +455,7 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-04fe4a30d5a800bef01810b378ed3af6\"",
+        "etag": "W/\"sha256-d68d7a20d24e79113688cddea298a1c3\"",
         "source": "builtin",
         "ttlSeconds": 300
       }

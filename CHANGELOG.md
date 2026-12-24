@@ -10,6 +10,7 @@ What changed in WittyMediaSDK (WittyModule before), newest first. What changed b
 - **A world's `values`** reach the module's views: `theme.values`, `--v-<name>`.
 - **An app of one module opens on the home of the module's world**, when its first page is in one.
 - **A view knows it is in an app without a server:** `hello.app`; `navigate({ page: "folders" })` opens that app's folders.
+- A guide on a phone shows its preview as a strip unless it is switched off; it was left out until someone chose it.
 - **The book's own letters:** a book the app draws can be read in the fonts it brings (`Letters::Own`, offered when `Book::own_letters`).
 - **A library of comics** opens on its series, with words of its own: the condition `flag: comicsOnly`.
 - **An app opens a packed module** that bundles parts for several systems: `check_packed` looks for this one's alone.
@@ -34,6 +35,9 @@ What changed in WittyMediaSDK (WittyModule before), newest first. What changed b
 - **A least size for what is pressed:** an app sets `min_target` (`Comfort`, `Space`, `Window`; 44 in a headset), and every button, link, dot, tab, row and menu entry of a page and its frame is at least that high and wide.
 - **A module that was idle goes on:** its token is renewed while it has nothing to ask, and one that ran out while the computer slept still gets a new one (for a week). Before, a module that asked the host nothing for 15 minutes could ask nothing more.
 - **The server's name is always whole** in the frame, never ended by an ellipsis: beside it in a bar, what doesn't fit goes under More, and only then is the name drawn smaller.
+- **Titles are whole:** a page's title has up to 3 lines on phones and tablets and 2 elsewhere, a section's up to 2, a
+  size smaller where that saves a line, and more only with large letters on a small screen. Buttons and "See all" go
+  under a title that leaves them no room.
 - **Forms say everything whole:** a form's labels, help, choices and buttons wrap, and a field with no room beside its
   label stands under it. The card a field opens wraps too, and keeps the field above an on-screen keyboard.
 - **The looks of live TV are whole:** each guide has its own cells, type, rules, focus, progress and marks. `classic`, `satellite`, `teletext` and `newspaper` have a large clock beside the picture, `bigpicture` has the picture beside the channels. `listings` is now called `newspaper`.

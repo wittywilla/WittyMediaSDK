@@ -94,7 +94,8 @@ impl<'d> Pen<'_, 'd> {
             }
             let name = run[0].props.text("group");
             if !name.is_empty() {
-                let h = self.text(name, "title", "text", Rect { y, ..r }, 1, Align::Start);
+                let (words, style, lines) = self.fitted(name.into(), "title", r.w, 2);
+                let h = self.styled(words, style, "text", Rect { y, ..r }, lines, Align::Start);
                 self.say("", "heading 3", name, Rect { y, h, ..r }, None, None);
                 y += h + self.space("s");
             }
