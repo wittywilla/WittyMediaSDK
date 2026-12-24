@@ -1,6 +1,8 @@
-:root { color-scheme: light; font: 1rem/1.5 system-ui, sans-serif; }
-:root[data-mode='dark'] { color-scheme: dark; }
-body { margin: 0; background: Canvas; color: CanvasText; }
+/* The view bridge sets the app's look on :root: its colours, corners and fonts. What stands behind each comma or
+   in the first rule is for the moment before it answers. */
+:root { --text: CanvasText; --accent: ButtonFace; --on-accent: ButtonText; --focus: Highlight; font-size: 100%; }
+body { margin: 0; background: transparent; color: var(--text); font: 1rem/1.5 var(--font, system-ui, sans-serif); }
 main { max-width: 40rem; margin: auto; padding: 2rem; text-align: center; }
-button { font: inherit; min-height: 2.75rem; padding: 0 1.25rem; border-radius: 0.5rem; }
-button:focus-visible { outline: 3px solid Highlight; outline-offset: 2px; }
+h1 { font-family: var(--heading-font, inherit); }
+button { font: inherit; min-height: 2.75rem; padding: 0 1.25rem; border: 0; border-radius: var(--control-radius, 0.5rem); background: var(--accent); color: var(--on-accent); }
+button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
