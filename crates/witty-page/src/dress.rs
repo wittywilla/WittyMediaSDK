@@ -203,7 +203,8 @@ fn slideshow<'d>(
             match &mut piece.paint {
                 screens::Paint::Fade { from, to, down, corner: round } => {
                     if *down {
-                        *to = ground;
+                        // As strong as it was: on a phone two of these meet, and a step between them shows as a band.
+                        *to = screens::Colour(ground.0 & !255 | to.0 & 255);
                     } else if *from == scrim {
                         *from = with_alpha(ground, SHADE.0);
                         let wide = piece.rect.w * SHADE.1;

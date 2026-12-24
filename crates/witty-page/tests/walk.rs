@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 
 use witty_page::{Page, Space, parse, parse_items};
-use witty_scene::{Direction, NodeId, Scene};
+use witty_scene::{Direction, Fill, NodeId, Paint, Scene};
 use witty_screens::scene::Theme;
 use witty_text::Text;
 
@@ -186,4 +186,22 @@ fn a_page_opens_on_a_row_and_not_on_a_button_in_it() {
         assert!(scene.node(NodeId::of("resume#Start over")).is_some(), "the button is there too");
         assert_eq!(scene.default_focus, Some(NodeId::of("resume")));
     }
+}
+
+/// The two fades under a phone's slideshow go over into each other: a step between them is a band across the picture.
+#[test]
+fn a_phones_slideshow_has_no_band_across_its_picture() {
+    let (_, form, size) = PAGES[2];
+    let walk = Walk::new(&witty_mock_server::page("home", form, "").unwrap(), size, false);
+    let mut fades: Vec<_> = (walk.scene.nodes.iter())
+        .filter(|node| node.rect.w >= size.0)
+        .filter_map(|node| match &node.paint {
+            Paint::Box { fill: Fill::Vertical(from, to), .. } => Some((node.rect, *from, *to)),
+            _ => None,
+        })
+        .collect();
+    fades.sort_by(|a, b| a.0.y.total_cmp(&b.0.y));
+    let [(above, _, ends), (below, starts, _)] = fades[..] else { panic!("two fades: {fades:?}") };
+    assert_eq!(ends, starts);
+    assert_eq!(above.y + above.h, below.y);
 }
