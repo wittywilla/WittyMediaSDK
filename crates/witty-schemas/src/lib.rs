@@ -571,7 +571,10 @@ mod tests {
             ("/modules/0/versions/0/changelog", json!("x".repeat(20001)), "/modules/0/versions/0/changelog"),
             ("/modules/0/versions/0/packages/0/sha256", json!("abc"), "/modules/0/versions/0/packages/0/sha256"),
             ("/modules/0/versions/0/packages/0/size", json!(0), "/modules/0/versions/0/packages/0/size"),
-            ("/modules/0/versions/0/packages/0/url", json!("downloads/a.wmod"), "/modules/0/versions/0/packages/0/url"),
+            ("/modules/0/versions/0/packages/0/url", json!("../a.wmod"), "/modules/0/versions/0/packages/0/url"),
+            ("/modules/0/versions/0/packages/0/url", json!("/a.wmod"), "/modules/0/versions/0/packages/0/url"),
+            ("/modules/0/versions/0/packages/0/url", json!("packages/../../a.wmod"), "/modules/0/versions/0/packages/0/url"),
+            ("/modules/0/versions/0/packages/0/url", json!("https://"), "/modules/0/versions/0/packages/0/url"),
         ] {
             let mut doc = fine.clone();
             let (parent, key) = path.rsplit_once('/').unwrap();

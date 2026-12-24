@@ -745,13 +745,20 @@ impl Page {
                 none: None,
                 base: scene.scrollers.len(),
                 frame: false,
-                top: height - dock.scene.height,
+                // A bar stands above what covers the foot: a bar of the frame's, its key hints, or the system's own.
+                top: height - dock.scene.height - if dock.sheet { 0.0 } else { self.space.insets.bottom },
                 left: 0.0,
                 sections: None,
             };
             append(scene, &dock.scene, &how);
         };
         if !dock.sheet {
+            let under = self.space.insets.bottom;
+            if under > 0.0 {
+                // The bar's own ground goes to the edge, so nothing of the page shows below it.
+                let paint = Paint::Box { fill: Fill::Solid(role("background")), radius: 0.0, border: None };
+                scene.push("page/dock/ground", Rect::new(0.0, height - under, width, under), None, paint);
+            }
             return put(scene);
         }
         if self.options {

@@ -41,7 +41,7 @@ fn webkit_comes_with_the_first_view_and_not_before() {
         std::env::set_var("WAYLAND_DISPLAY", "");
         std::env::set_var("GDK_BACKEND", "x11");
     }
-    let mut host = Library::at(library, Arc::new(|| {}));
+    let mut host = Library::at(library, "Sample", Arc::new(|| {}));
     assert!(!host.available(), "there is no window yet");
     host.attach(RawWindowHandle::Xlib(XlibWindowHandle::new(1)));
     assert!(host.available());
