@@ -76,6 +76,30 @@ pub(crate) enum Parts {
     Chapters(Vec<String>),
 }
 
+/// A word of a page of pictures, and where it is.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Word {
+    /// Its letters.
+    pub text: String,
+    /// On the page as it is shown, in the units of the page's own size.
+    pub at: Rect,
+    /// What comes after it.
+    pub after: After,
+}
+
+/// What comes after a word.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum After {
+    /// The next word, with nothing between.
+    Nothing,
+    /// A space.
+    Space,
+    /// The end of a line.
+    Line,
+    /// The end of a paragraph.
+    Paragraph,
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct Reading {
     /// The page or chapter that is open, from 0.
@@ -327,6 +351,33 @@ impl Book {
             before: text(&h["prefix"]),
         };
         Ok(got["hits"].as_array().into_iter().flatten().map(hit).collect())
+    }
+
+    /// The words of a page of pictures, in the order they are read. None when the page is only a picture, or the
+    /// module doesn't say them.
+    pub async fn words(&self, page: usize) -> Result<Vec<Word>, Problem> {
+        let o = &*self.0;
+        if !matches!(o.parts, Parts::Pages(n) if page < n) {
+            return Ok(Vec::new());
+        }
+        let got = match o.core.host.reader_ask("", &o.core.me, &o.view, Some(&o.item), "reader.words", json!({"n": page})).await {
+            Err(p) if p.status == 501 => return Ok(Vec::new()),
+            got => got?,
+        };
+        let word = |w: &Value| {
+            let side = |i: usize| w["box"][i].as_f64().unwrap_or_default() as f32;
+            Word {
+                text: w["text"].as_str().unwrap_or_default().to_owned(),
+                at: Rect::new(side(0), side(1), side(2), side(3)),
+                after: match w["after"].as_str() {
+                    Some("nothing") => After::Nothing,
+                    Some("line") => After::Line,
+                    Some("paragraph") => After::Paragraph,
+                    _ => After::Space,
+                },
+            }
+        };
+        Ok(got["words"].as_array().into_iter().flatten().map(word).collect())
     }
 
     /// Goes to words that were found.

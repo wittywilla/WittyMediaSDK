@@ -1103,9 +1103,9 @@ class Place {
   }
 
   makeFrame(view) {
-    const features = { fullscreen: 'fullscreen', autoplay: 'autoplay', gamepad: 'gamepad', 'clipboard-write': 'clipboard-write' }
+    const features = { fullscreen: 'fullscreen', autoplay: 'autoplay', gamepad: 'gamepad', 'clipboard-write': 'clipboard-write', motion: ['accelerometer', 'gyroscope'] }
     const meta = state.views[view.name] ?? {}
-    const allowed = (meta.features ?? []).map((f) => features[f]).filter(Boolean)
+    const allowed = (meta.features ?? []).flatMap((f) => features[f] ?? [])
     const box = `allow-scripts${(meta.features ?? []).includes('pointer-lock') ? ' allow-pointer-lock' : ''}`
     return el('iframe', { title: meta.title || view.name, sandbox: box, allow: allowed.map((a) => `${a} *`).join('; '), allowFullscreen: allowed.includes('fullscreen'), src: `${state.viewsAt}${view.name}/index.html` })
   }

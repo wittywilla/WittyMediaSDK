@@ -182,6 +182,22 @@ pub fn shell_for(look: &Experience, form_factor: &str) -> Shell {
     }
 }
 
+impl Shell {
+    /// The frame with its regions where someone put them. A menu at the side has its names beside its icons, or its
+    /// icons alone, as they chose.
+    pub fn arranged(mut self, placements: &RegionPlacements, form_factor: &str) -> Shell {
+        self.placements = merge_placements(&[&self.placements, placements]);
+        let nav = match (self.nav.as_str(), self.placements.get("nav").map_or("", |p| p.style.as_str())) {
+            ("sidebar", "icons") => "rail",
+            ("rail" | "railDrawer", "names") => "sidebar",
+            _ => return self,
+        };
+        (self.size, self.open, self.drawer) = nav_size(nav, form_factor);
+        self.nav = nav.into();
+        self
+    }
+}
+
 /// Lays each set of placements over the one before. The result has every region.
 pub fn merge_placements(layers: &[&RegionPlacements]) -> RegionPlacements {
     let place = |r: &Region| {
@@ -201,9 +217,21 @@ pub fn merge_placements(layers: &[&RegionPlacements]) -> RegionPlacements {
 }
 
 /// A page changed for a look, made of the catalogue's own components, so an app draws it like
-/// any other.
-pub(crate) fn styled(mut page: Page, look: Option<&Experience>) -> Page {
-    let Some(st) = look.map(|l| &l.pages).filter(|s| **s != PageStyle::default()) else { return page };
+/// any other. The spotlight is as someone arranged it, or else as the look has it.
+pub(crate) fn styled(mut page: Page, look: Option<&Experience>, placements: &RegionPlacements) -> Page {
+    let spotlight = placements.get("hero");
+    if spotlight.is_some_and(|p| p.visible == Some(false)) {
+        page.sections.retain(|s| s.component != "Hero");
+        page.variants.iter_mut().for_each(|v| v.sections.retain(|s| s.component != "Hero"));
+    }
+    let mut st = look.map(|l| l.pages.clone()).unwrap_or_default();
+    if let Some(style) = spotlight.map(|p| &p.style).filter(|s| !s.is_empty()) {
+        st.hero.clone_from(style);
+    }
+    if st == PageStyle::default() {
+        return page;
+    }
+    let st = &st;
     let kind = page.kind.clone();
     let lists = std::iter::once(&mut page.sections).chain(page.variants.iter_mut().map(|v| &mut v.sections));
     for list in lists {
@@ -449,5 +477,40 @@ pub(crate) fn object(v: Value) -> Props {
     match v {
         Value::Object(m) => m,
         _ => Props::new(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_side_menu_shows_names_or_icons_as_someone_chose() {
+        let shell = |nav: &str| Shell { nav: nav.into(), ..Shell::default() };
+        let style = |s: &str| RegionPlacements::from([("nav".to_owned(), Placement { style: s.into(), ..Placement::default() })]);
+        let of = |nav: &str, s: &str| {
+            let out = shell(nav).arranged(&style(s), "desktop");
+            (out.nav.clone(), out.size)
+        };
+        assert_eq!(of("sidebar", "icons"), ("rail".into(), 80));
+        assert_eq!(of("railDrawer", "names"), ("sidebar".into(), 240));
+        assert_eq!(of("sidebar", "names"), ("sidebar".into(), 0), "as it was");
+        assert_eq!(of("topTabs", "icons"), ("topTabs".into(), 0), "a menu on top has no such choice");
+    }
+
+    #[test]
+    fn the_spotlight_is_as_someone_arranged_it() {
+        let section = |c: &str| Section { component: c.into(), ..Section::default() };
+        let page = Page { sections: vec![section("Hero"), section("Shelf")], ..Page::default() };
+        let placed = |p: Placement| RegionPlacements::from([("hero".to_owned(), p)]);
+        let of = |page: Page| page.sections.iter().map(|s| s.component.clone()).collect::<Vec<_>>();
+
+        assert_eq!(styled(page.clone(), None, &RegionPlacements::new()), page);
+        let hidden = placed(Placement { visible: Some(false), ..Placement::default() });
+        assert_eq!(of(styled(page.clone(), None, &hidden)), ["Shelf"]);
+        let row = placed(Placement { style: "row".into(), ..Placement::default() });
+        assert_eq!(of(styled(page.clone(), None, &row)), ["Shelf", "Shelf"]);
+        let banner = placed(Placement { style: "banner".into(), ..Placement::default() });
+        assert_eq!(styled(page, None, &banner).sections[0].props.text("style"), "banner");
     }
 }

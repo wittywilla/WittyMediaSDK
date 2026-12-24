@@ -898,7 +898,7 @@
           ]
         },
         "features": {
-          "description": "Frame features asked for.",
+          "description": "Frame features asked for. motion is the device's movement (accelerometer and gyroscope), such as a phone tilted in a game.",
           "type": "array",
           "uniqueItems": true,
           "items": {
@@ -907,7 +907,8 @@
               "pointer-lock",
               "gamepad",
               "autoplay",
-              "clipboard-write"
+              "clipboard-write",
+              "motion"
             ]
           }
         },

@@ -162,18 +162,7 @@ impl WithGpu {
             gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, to);
             gl.disable(glow::SCISSOR_TEST);
             gl.color_mask(true, true, true, true);
-            gl.blit_framebuffer(
-                0,
-                0,
-                across,
-                down,
-                0,
-                down,
-                across,
-                0,
-                glow::COLOR_BUFFER_BIT,
-                glow::NEAREST,
-            );
+            gl.blit_framebuffer(0, 0, across, down, 0, down, across, 0, glow::COLOR_BUFFER_BIT, glow::NEAREST);
             gl.bind_framebuffer(glow::READ_FRAMEBUFFER, None);
         }
         Ok(())

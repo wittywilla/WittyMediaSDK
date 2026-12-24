@@ -170,7 +170,7 @@ pub struct Described {
     /// The year it came out. 0 means none: a year the item had is taken away. Left out, it stays as it was.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub year: Option<i64>,
-    /// What the module keeps in the item. A name without a dot, such as a facet's id, gets the module's name in front: console is wittyplay.console in Item.fields.
+    /// What the module keeps in the item. Every name gets the module's in front, so console is wittyplay.console in Item.fields, unless it starts with the module's own id already. No module writes another one's fields: other.x becomes wittyplay.other.x.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub fields: BTreeMap<String, Value>,
 }
@@ -280,6 +280,12 @@ pub struct RequestContext {
     /// The host and port the device used to reach the server, on requests and on the opening of sockets: for an address the module gives the same device, such as one for a second screen. Absent when it isn't known. The server says only an address it accepts itself, by its own checks of the Host header and of the proxies it trusts, and never what a header said unchecked. It comes from the device all the same: never decide with it what somebody may do.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reached: Option<Reached>,
+    /// The time zone the person goes by, as an IANA name such as Europe/London: their device's, or the one they chose. A time the module writes itself is in it. Left out when it isn't known: the server's own.
+    #[serde(rename = "timeZone", default, skip_serializing_if = "Option::is_none")]
+    pub time_zone: Option<String>,
+    /// Whether the person reads times on a 12-hour or a 24-hour clock. Left out when it isn't known: as is usual for the locale.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clock: Option<RequestContextClock>,
 }
 
 /// The calling app's device. Absent when no app session is behind the call (jobs, events, the host's own calls).
@@ -287,7 +293,7 @@ pub struct RequestContext {
 pub struct Device {
     /// The same words as hello.device of a view's bridge.
     pub kind: DeviceKind,
-    /// platform
+    /// The system the app runs on. firetv is Fire TV's own system, an older Fire TV is androidtv. headset is a headset that isn't Apple's, on its own or on a computer. A value a module doesn't know is a device with a screen like any other.
     pub platform: DevicePlatform,
 }
 
@@ -618,6 +624,18 @@ pub enum RequestContextKind {
 
 /// One of these.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum RequestContextClock {
+    /// `h12`
+    #[default]
+    #[serde(rename = "h12")]
+    H12,
+    /// `h24`
+    #[serde(rename = "h24")]
+    H24,
+}
+
+/// One of these.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DeviceKind {
     /// `tv`
     #[default]
@@ -665,6 +683,15 @@ pub enum DevicePlatform {
     /// `web`
     #[serde(rename = "web")]
     Web,
+    /// `visionos`
+    #[serde(rename = "visionos")]
+    Visionos,
+    /// `firetv`
+    #[serde(rename = "firetv")]
+    Firetv,
+    /// `headset`
+    #[serde(rename = "headset")]
+    Headset,
 }
 
 /// One of these.

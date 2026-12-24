@@ -632,7 +632,7 @@ function bridge(f, name) {
       if (logoPick === '') return null
       return logoPick === 'none' ? { none: true } : { ref: logoPick }
     },
-    media: (p) => ask('POST', '/api/media', { person, view: name, operationId: p.operationId, path: p.path ?? {}, query: p.query ?? {} }),
+    media: (p) => ask('POST', '/api/media', p.stream === undefined ? { person, view: name, operationId: p.operationId, path: p.path ?? {}, query: p.query ?? {} } : { person, view: name, stream: p.stream }),
     socket: (p) => ask('POST', '/api/socket', { person, view: name, operationId: p.operationId, path: p.path ?? {}, query: p.query ?? {} }),
     copy: async (p) => {
       if (typeof p.text !== 'string' || new TextEncoder().encode(p.text).length > 1024 * 1024) throw new Failed('A host refuses this: text is a string of at most 1 MiB')

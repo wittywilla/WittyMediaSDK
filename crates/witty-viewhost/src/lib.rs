@@ -550,11 +550,24 @@ async fn socket_url(State(d): Shares, Json(s): Json<Socket>) -> Answer {
     Ok(Json(json!({ "url": url })))
 }
 
-/// What a view's `media` asks for: an address to play a route of the module from.
-async fn media_url(State(d): Shares, Json(s): Json<Socket>) -> Answer {
+/// What a view's `media` asks for: a route of the module, or a stream it started.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Media {
+    Stream { person: String, view: String, stream: String },
+    Route(Socket),
+}
+
+/// Answers a view's `media` with an address to play from.
+async fn media_url(State(d): Shares, Json(m): Json<Media>) -> Answer {
     let host = running(&d)?;
-    let person = person_of(&host, &s.person)?;
-    let url = host.media_url(&base(&d), &person, &wanted(s))?;
+    let url = match m {
+        Media::Stream { person, view, stream } => host.stream_url(&base(&d), &person_of(&host, &person)?, &view, &stream)?,
+        Media::Route(s) => {
+            let person = person_of(&host, &s.person)?;
+            host.media_url(&base(&d), &person, &wanted(s))?
+        }
+    };
     Ok(Json(json!({ "url": url })))
 }
 

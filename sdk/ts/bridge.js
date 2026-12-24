@@ -437,12 +437,16 @@ export async function connect({ timeout = 10000 } = {}) {
      * for this person and works for about 10 minutes; the host passes the request, with its Range,
      * to the module and the answer back as it comes. Use it as an `<audio>` or `<video>` `src`
      * (or an image's); ask again when it has run out.
-     * @param {string} operation the route's operationId
-     * @param {{ path?: Record<string, string | number>, query?: Record<string, string | number | boolean> }} [opts]
+     *
+     * Or, with `{ stream }` alone, the address of a stream the module started with `startTranscode`
+     * for this person: give it the `url` that was answered. That address lasts a day, or until the
+     * stream ends.
+     * @param {string | { stream: string }} from the route's operationId, or a stream
+     * @param {{ path?: Record<string, string | number>, query?: Record<string, string | number | boolean> }} [opts] for a route
      * @returns {Promise<string>} the address
      */
-    media: async (operation, { path, query } = {}) => {
-      const { url } = await ask('media', { operationId: operation, ...(path && { path }), ...(query && { query }) })
+    media: async (from, { path, query } = {}) => {
+      const { url } = await ask('media', typeof from === 'string' ? { operationId: from, ...(path && { path }), ...(query && { query }) } : { stream: from.stream })
       return url
     },
     /**
@@ -482,6 +486,13 @@ export async function connect({ timeout = 10000 } = {}) {
        * @returns {Promise<{ hits: SearchHit[] }>}
        */
       search: (q) => ask('reader.search', { q }),
+      /**
+       * The words of a page (from 0) in the order they are read, each with its place on the page
+       * (left, top, width, height) and what comes after it. It fails with status 501 when the module doesn't say them.
+       * @param {number} n
+       * @returns {Promise<{ words: { text: string, box: [number, number, number, number], after?: 'nothing' | 'line' | 'paragraph' }[] }>}
+       */
+      words: (n) => ask('reader.words', { n }),
       /**
        * Saves where the person is: the chapter or page plus how far into it as a fraction (it is
        * `params.start` next time), and how many there are. The host keeps every call, so the view

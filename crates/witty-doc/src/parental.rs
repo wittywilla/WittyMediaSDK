@@ -16,7 +16,7 @@ use std::collections::{BTreeMap, BTreeSet};
 const PARENTAL: &str = "parental";
 
 /// The operations a book reader's host calls (`extends.readers[].book`).
-const BOOK_OPERATIONS: [&str; 4] = ["readerInfo", "readerPage", "readerChapter", "readerSearch"];
+const BOOK_OPERATIONS: [&str; 5] = ["readerInfo", "readerPage", "readerChapter", "readerSearch", "readerWords"];
 
 /// The field of `witty.json` and of a screens file.
 pub const FIELD: &str = "parental";

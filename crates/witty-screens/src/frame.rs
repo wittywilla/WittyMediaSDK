@@ -881,6 +881,8 @@ impl<'d> Frame<'d> {
         let mut insets = [st, se, sb, ss];
         match self.kind {
             Kind::Column => {
+                // The page starts under a module's status row.
+                insets[0] = insets[0].max(top);
                 let inner = if self.named { (self.window.width * 0.45).min(self.named_w()) } else { self.rail_w() };
                 let side = if self.edge == Edge::Start { ss } else { se };
                 let cw = side + inner;

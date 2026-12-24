@@ -321,7 +321,8 @@ mod system {
             let tree = tree();
             let said = words(&tree, super::ANNOUNCER);
             let focus = words(&tree, tree.focus);
-            let new = [(&said, &self.said), (&focus, &self.focus)].map(|(now, before)| if now == before { "" } else { now });
+            let new =
+                [(&said, &self.said), (&focus, &self.focus)].map(|(now, before)| if now == before { "" } else { now });
             let new = new.join(". ");
             let new = new.trim_matches([' ', '.', '\u{a0}']);
             if !new.is_empty() {

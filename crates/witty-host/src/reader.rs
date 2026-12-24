@@ -607,11 +607,12 @@ impl WittyHost {
         Ok((kind, body.to_vec()))
     }
 
-    /// `reader.info` or `reader.search` from the module's route, checked as the bridge's answer is.
+    /// `reader.info`, `reader.search` or `reader.words` from the module's route, checked as the bridge's answer is.
     async fn book_json(&self, person: &Person, method: &str, item: &str, params: &Value) -> Result<Value, Problem> {
         let id = witty_api::rt::escape(item);
         let (operation, target) = match method {
             "reader.info" => ("readerInfo", format!("/reader/{id}/info")),
+            "reader.words" => ("readerWords", format!("/reader/{id}/pages/{}/words", params["n"].as_u64().unwrap_or_default())),
             _ => ("readerSearch", format!("/reader/{id}/search?q={}", witty_api::rt::escape(params["q"].as_str().unwrap_or_default()))),
         };
         let (_, bytes) = self.book_route(person, operation, &target, CHAPTER_MOST).await?;
@@ -627,7 +628,7 @@ impl WittyHost {
     }
 
     /// Answers a reader call as a real host does. With a module that takes this book's format apart
-    /// (`book: true`), `reader.info` and `reader.search` are the module's answers, and
+    /// (`book: true`), `reader.info`, `reader.search` and `reader.words` are the module's answers, and
     /// `reader.page` and `reader.chapter` give addresses that [`reader_page`](Self::reader_page)
     /// and [`reader_chapter`](Self::reader_chapter) answer from the module. Everything else is
     /// the host's, as [`reader_call`](Self::reader_call) answers it.
@@ -640,7 +641,7 @@ impl WittyHost {
         method: &str,
         params: Value,
     ) -> Result<Value, Problem> {
-        if matches!(method, "reader.info" | "reader.search") {
+        if matches!(method, "reader.info" | "reader.search" | "reader.words") {
             let b = self.reader_ready(view, item, method, &params)?;
             if self.takes_books(&b.format) {
                 return self.book_json(person, method, &b.item, &params).await;
@@ -753,6 +754,8 @@ impl WittyHost {
                 }
                 Ok(json!({"hits": hits}))
             }
+            // The test library has no words with places: a module that gives them is asked instead.
+            "reader.words" => Err(wrong_kind(&b.item, method)),
             "reader.progress" => {
                 let n = |k: &str| p[k].as_f64().unwrap_or_default();
                 r.stopped(&person.id, &b.item, Stopped { position: n("position"), total: n("total"), at: Some(jiff::Timestamp::now()) })?;
