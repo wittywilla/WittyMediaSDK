@@ -12,12 +12,14 @@
 //! screen, with insets where the frame is.
 
 use crate::scene::{
-    Access, Align, Colour, Family, Paint, Piece, Rect, Scene, Scroller, Stop, TextMeasure, TextStyle, Theme, Towards, View, When, Window,
+    Access, Align, Colour, Paint, Piece, Rect, Scene, Scroller, Stop, TextMeasure, TextStyle, Theme, Towards, View, When, Window,
 };
 use crate::{Action, Document, Focus, Layout, Menu, MenuEntry, Placement, Shell, catalogue, profile_for};
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 use unicode_bidi::{BidiInfo, Level};
+
+mod world;
 
 wire! {
     /// The server's name as the server sends it: its parts ready to draw, each in its own colour,
@@ -517,6 +519,8 @@ pub struct Frame<'d> {
     mark: String,
     focus: Vec<Vec<Focus>>,
     geoms: [Geom; 2],
+    /// The module's world the page is in, whose frame is drawn in place of all the rest.
+    world: Option<Box<world::WorldFrame>>,
 }
 
 /// The text style of a type role, as a page sets it.
@@ -534,7 +538,7 @@ fn style(l: &Layout, theme: &Theme, window: &Window, role: &str, bold: bool) -> 
             .unwrap_or(if bold { 600 } else { 400 })
             .saturating_add(if window.bold_text { 200 } else { 0 })
             .min(900),
-        family: if heading { Family::Display } else { Family::Body },
+        family: theme.family(heading),
         italic: false,
     }
 }
@@ -848,8 +852,13 @@ impl<'d> Frame<'d> {
             mark,
             focus,
             geoms: [Geom::default(), Geom::default()],
+            world: None,
             l,
         };
+        if let Some(world) = &shell.world {
+            f.world = Some(Box::new(f.world_frame(world, &shell.nav, measure)));
+            return f;
+        }
         f.widths = widths;
         let plan = Plan { brand_at, clock_at, group_w, more_label, overflow_scroll: menu.overflow == "scroll" };
         f.geoms = [f.geom(false, &plan), f.geom(true, &plan)];
@@ -1545,6 +1554,9 @@ impl<'d> Frame<'d> {
 
     /// The page's insets, read from the left: top, end, bottom, start.
     fn page_insets(&self, doc: Option<&Document>) -> [f32; 4] {
+        if let Some(world) = &self.world {
+            return world.insets();
+        }
         let mut ins = self.frame_insets(doc);
         if self.side_dock(doc) {
             ins[1] += crate::stage::side_dock_width(&self.l);
@@ -1555,7 +1567,10 @@ impl<'d> Frame<'d> {
     /// Whether the page has a dock that is a column at the end edge: one with buttons, as a dock
     /// with only a key legend is a bar.
     fn side_dock(&self, doc: Option<&Document>) -> bool {
-        self.dock == Some("side") && self.l.dock.placement == "bottom" && doc.is_some_and(Document::dock_has_buttons)
+        self.world.is_none()
+            && self.dock == Some("side")
+            && self.l.dock.placement == "bottom"
+            && doc.is_some_and(Document::dock_has_buttons)
     }
 
     /// The insets of the frame's own parts, without the page's dock: top, end, bottom, start.
@@ -1617,7 +1632,9 @@ impl<'d> Frame<'d> {
         let g = self.geom_for(doc);
         let [top, end, bottom, start] = self.page_insets(doc);
         let mut floor = h - bottom;
-        if state.dock > 0.0 && self.dock == Some("bottom") {
+        if let Some(world) = &self.world {
+            floor = world.floor(h);
+        } else if state.dock > 0.0 && self.dock == Some("bottom") {
             floor = floor.min(g.foot - state.dock);
         }
         let share = if self.tv {
@@ -1636,6 +1653,9 @@ impl<'d> Frame<'d> {
     /// The regions of the frame and where they are on the screen: statusBar, brand (the row at
     /// the top), nav, search (when it floats), legend, dock (the column a dock at the side has). A region that isn't drawn isn't here.
     pub fn parts(&self, doc: Option<&Document>) -> Vec<(&'static str, Rect)> {
+        if let Some(world) = &self.world {
+            return world.parts().into_iter().map(|(n, r)| (n, self.turned(r))).collect();
+        }
         let g = self.geom_for(doc);
         let mut out: Vec<_> = g.parts.iter().map(|(n, r)| (*n, self.turned(*r))).collect();
         if self.side_dock(doc) {
@@ -1652,13 +1672,16 @@ impl<'d> Frame<'d> {
 
     /// Whether the menu lies over the page rather than taking room beside it.
     pub fn overlays(&self) -> bool {
-        self.overlay || matches!(self.kind, Kind::Tabs | Kind::Ornament)
+        self.world.is_some() || self.overlay || matches!(self.kind, Kind::Tabs | Kind::Ornament)
     }
 
     /// The direction from the page into the menu: Up to a bar at the top, Down to one at the
     /// foot, Left or Right to a side menu (mirrored for a language read from the right).
     pub fn edge(&self) -> Option<Towards> {
         let rtl = self.window.right_to_left;
+        if let Some(world) = &self.world {
+            return world.edge(rtl);
+        }
         Some(match self.edge {
             Edge::Top => Towards::Up,
             Edge::Bottom => Towards::Down,
@@ -1669,14 +1692,40 @@ impl<'d> Frame<'d> {
         })
     }
 
-    /// Whether Back on a page goes to the menu first, before it goes back: on a television.
+    /// Whether focus that can't go further this way on the page goes into the frame: towards the menu
+    /// ([`Frame::edge`]), and in a module's world also up, to the way back to the server.
+    pub fn leads(&self, towards: Towards) -> bool {
+        self.edge() == Some(towards) || (towards == Towards::Up && self.world.as_ref().is_some_and(|w| w.has_back()))
+    }
+
+    /// Whether focus goes this way from one of the frame's stops onto the page, though the frame has a stop further
+    /// on: in a module's world the page lies between the way back and the menu. Ask it before [`Scene::next`], and
+    /// go on with that when the page has nothing to focus.
+    pub fn leaves(&self, scene: &Scene<'_>, stop: usize, towards: Towards) -> bool {
+        let (Some(world), Some(stop)) = (&self.world, scene.stops.get(stop)) else { return false };
+        world.leaves(stop.part, towards, self.window.right_to_left)
+    }
+
+    /// Whether Back on a page goes to the menu first, before it goes back: on a television. In a
+    /// module's world it goes one step back, and from the world's first page to the server.
     pub fn back_to_menu(&self) -> bool {
-        self.tv
+        self.tv && self.world.is_none()
+    }
+
+    /// [`Frame::enter`] for focus that comes this way, where [`Frame::leads`] says it may.
+    pub fn enter_towards(&self, scene: &Scene<'_>, state: &FrameState, from: Rect, towards: Towards, view: &View) -> Option<usize> {
+        match &self.world {
+            Some(world) => world.enter(scene, from, Some(towards), self.window.right_to_left, view),
+            None => self.enter(scene, state, from, view),
+        }
     }
 
     /// The stop focus goes to when it comes into the frame from the page: the current entry,
     /// else the one nearest `from` (a place on the screen) that way, else the first.
     pub fn enter(&self, scene: &Scene<'_>, state: &FrameState, from: Rect, view: &View) -> Option<usize> {
+        if let Some(world) = &self.world {
+            return world.enter(scene, from, None, self.window.right_to_left, view);
+        }
         let current = scene
             .stops
             .iter()
@@ -1688,6 +1737,9 @@ impl<'d> Frame<'d> {
     /// bar there; under the bar at the top; or a column at the end edge, in the room the page
     /// leaves it, centred between the bars, as the dock's region says. `None`: the dock is hidden.
     pub fn dock_at(&self, doc: Option<&Document>, width: f32, height: f32) -> Option<Rect> {
+        if let Some(world) = &self.world {
+            return Some(Rect::new(0.0, world.dock_top(self, doc, height), self.window.width, height));
+        }
         let g = self.geom_for(doc);
         let at = self.dock?;
         if at == "side" {
@@ -1704,6 +1756,9 @@ impl<'d> Frame<'d> {
     /// action to carry out, and closes what was open.
     pub fn pick<'s>(&'s self, scene: &Scene<'_>, stop: usize, state: &mut FrameState) -> Option<Cow<'s, Action>> {
         let s = scene.stops.get(stop)?;
+        if let Some(action) = self.world.as_ref().and_then(|w| w.pick(s.node, s.part)) {
+            return Some(Cow::Borrowed(action));
+        }
         let close = |state: &mut FrameState| {
             state.more = false;
             state.group.clear();
@@ -1935,6 +1990,10 @@ impl<'d> Frame<'d> {
             hover: (self.ink.hover, self.ink.pressed),
             lit: false,
         };
+        if let Some(world) = &self.world {
+            self.world_scene(world, &mut b, state, doc, measure);
+            return out;
+        }
         let bevel = self.finish == Finish::Bevel;
         // A bar that lies over the page has no surface of its own until the page is scrolled under it.
         let see_through = self.overlay && !state.scrolled;

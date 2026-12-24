@@ -229,6 +229,9 @@ pub trait TextMeasure {
     fn measure(&mut self, text: &str, style: &TextStyle, max_width: f32) -> TextSize;
 }
 
+/// How a [`Fill::Glow`] goes from its middle (0) to its edge (1), and how much of its colour is there.
+pub const GLOW_STOPS: [(f32, f32); 5] = [(0.0, 1.0), (0.25, 0.78), (0.5, 0.4), (0.75, 0.11), (1.0, 0.0)];
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Fill {
     Solid(Rgba),
@@ -236,6 +239,8 @@ pub enum Fill {
     Vertical(Rgba, Rgba),
     /// From the first colour at the start edge to the second at the end edge.
     Horizontal(Rgba, Rgba),
+    /// A soft light: the colour in the middle, nothing at the edge of the oval the box holds.
+    Glow(Rgba),
 }
 
 #[derive(Clone, Debug, PartialEq)]

@@ -212,6 +212,20 @@ pub enum Button {
     RightStick,
 }
 
+impl Button {
+    /// The key of a page it is (`witty_screens::Document::key_action`). The triggers and the stick are the app's.
+    pub fn page_key(self) -> Option<&'static str> {
+        Some(match self {
+            Self::Options => "x",
+            Self::Search => "y",
+            Self::LeftBumper => "l1",
+            Self::RightBumper => "r1",
+            Self::Menu => "start",
+            Self::LeftTrigger | Self::RightTrigger | Self::RightStick => return None,
+        })
+    }
+}
+
 /// What a person has in hand, by what they used last: the keys an app names on the screen are that one's.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Hand {
@@ -533,6 +547,12 @@ pub trait App {
     /// Whether something can be done with a node besides pressing it, so that OK held down on it asks what
     /// ([`Event::Context`]) and OK pressed waits to be let go.
     fn offers(&self, _id: NodeId) -> bool {
+        false
+    }
+
+    /// Whether the page on screen has a use of its own for a button of a controller, so that it is told of it before
+    /// the button does what it usually does.
+    fn uses_button(&self, _button: Button) -> bool {
         false
     }
 

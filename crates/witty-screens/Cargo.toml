@@ -94,3 +94,7 @@ required-features = ["scene", "tools"]
 [[test]]
 name = "looks"
 required-features = ["tools"]
+
+[[test]]
+name = "worlds"
+required-features = ["scene", "tools"]

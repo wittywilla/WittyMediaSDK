@@ -1716,7 +1716,12 @@
           ],
           "description": "One of the built-in icons."
         },
-        "variant": {"type": "string", "enum": ["primary", "secondary", "ghost"], "description": "Look", "default": "secondary"},
+        "variant": {
+          "type": "string",
+          "enum": ["primary", "secondary", "ghost"],
+          "description": "One primary button a page, for what most people come to do. Name the look of every other one.",
+          "default": "primary"
+        },
         "to": {"type": "string", "description": "A place in the app, such as /library/3 or /page/family-night."},
         "native": {
           "type": "string",

@@ -92,6 +92,8 @@ pub struct Theme {
     pub shape: BTreeMap<String, f32>,
     /// body, medium, strong and heading to a font weight.
     pub weights: BTreeMap<String, u16>,
+    /// The typefaces what is read and headings are in, where they aren't the usual.
+    pub(crate) families: [Option<Family>; 2],
     /// What each component's colour roles come to in this theme, worked out when it is made.
     pub(crate) roles: HashMap<&'static str, HashMap<&'static str, Colour>>,
 }
@@ -114,7 +116,7 @@ impl Theme {
         }
         let f: File = serde_json::from_str(text)?;
         let colours = f.colors.iter().filter_map(|(k, v)| Some((k.clone(), Colour::parse(v)?))).collect();
-        Ok(Self { roles: roles_of(&colours), colours, shape: f.shape, weights: f.kind.weights })
+        Ok(Self { roles: roles_of(&colours), colours, shape: f.shape, weights: f.kind.weights, families: [None; 2] })
     }
 
     /// The house theme, for previews and tests.
@@ -127,7 +129,24 @@ impl Theme {
     pub fn with(&self, tokens: &BTreeMap<String, String>) -> Self {
         let mut colours = self.colours.clone();
         colours.extend(tokens.iter().filter_map(|(k, v)| Some((k.clone(), Colour::parse(v)?))));
-        Self { roles: roles_of(&colours), colours, shape: self.shape.clone(), weights: self.weights.clone() }
+        Self { roles: roles_of(&colours), colours, shape: self.shape.clone(), weights: self.weights.clone(), families: self.families }
+    }
+
+    /// This theme with what a page's scope changes: colours, and in a world its corners and type too.
+    #[must_use]
+    pub fn scoped(&self, scope: &crate::ThemeScope) -> Self {
+        let mut out = self.with(&scope.tokens);
+        if let Some(look) = &scope.world {
+            out.shape.extend(look.shape.iter().map(|(k, v)| (k.clone(), *v as f32)));
+            out.weights.extend(look.weights.iter().map(|(k, v)| (k.clone(), *v)));
+            out.families = [&look.body, &look.heading].map(|name| Family::named(name));
+        }
+        out
+    }
+
+    /// The family of what is read, or of a heading.
+    pub(crate) fn family(&self, heading: bool) -> Family {
+        self.families[usize::from(heading)].unwrap_or(if heading { Family::Display } else { Family::Body })
     }
 
     /// The colour of a token; nothing at all when the theme has none.
@@ -259,6 +278,16 @@ pub enum Family {
 }
 
 impl Family {
+    /// The one a world's theme names; None for the plain one.
+    fn named(name: &str) -> Option<Self> {
+        match name {
+            "narrow" => Some(Self::Narrow),
+            "mono" => Some(Self::Mono),
+            "serif" => Some(Self::Serif),
+            _ => None,
+        }
+    }
+
     /// The font it is drawn with, as the apps load it: Inter, but for a guide's looks.
     pub fn font(self) -> &'static str {
         match self {
@@ -448,6 +477,11 @@ pub enum Paint<'d> {
         down: bool,
         /// Its corners.
         corner: f32,
+    },
+    /// A soft light: its colour in the middle of the box, nothing at the box's edge.
+    Glow {
+        /// The colour in the middle.
+        colour: Colour,
     },
     /// A text.
     Text {

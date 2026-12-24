@@ -67,6 +67,7 @@ app applies it with `apply` without losing its place.
 
 A module's file can also:
 
+- have a full screen of its own, with a menu, looks and a way back: see [A world of its own](#a-world-of-its-own);
 - draw a page without the app's bars: `"frame": "fullscreen"` on the page (the document's `page.frame`; its `layout.shell` and `regions` are left out);
 - fold a kind of library into a menu entry: `"folds": ["games"]` on a `navigation` entry, so those libraries get no menu entries while it is shown;
 - choose the card style of a kind of library: `"cardStyles": {"games": "case"}`, over the built-in one and under a section's own `cardStyle`.
@@ -247,6 +248,97 @@ optical size held at 14 so the browser can't change it with the text's size. Ser
 Inter. Measured that way, every golden
 frame comes out the same as the Rust apps' own. A package built with `--golden` adds `Frame.golden`,
 `Frame.normalise` and `goldenDocument`, to write `<id>.frame.json` for `--layouts`; a page never loads that one.
+
+## A world of its own
+
+A module can have up to four **worlds**: a full screen with its own menu, look and background instead of the server's, and
+one way back that every world has in the same place. Say what they are in `worlds` of the module's screens file, and put a page
+in one with `"world": "<id>"`. A menu entry of the server's opens it like any other place.
+
+```json world
+{
+  "sdui": 9,
+  "module": "wittyplay",
+  "worlds": [{
+    "id": "play",
+    "title": "Play",
+    "icon": "game",
+    "home": "/page/wittyplay",
+    "menu": [
+      { "id": "home", "label": "Home", "icon": "home", "route": "/page/wittyplay" },
+      { "id": "together", "label": "Together", "icon": "users", "route": "/page/wittyplay-together",
+        "when": { "not": { "profileKind": ["kids"] } } }
+    ],
+    "nav": { "tv": "dock", "phone": "bottomTabs" },
+    "themeSetting": "worldTheme",
+    "accentSetting": "worldAccent",
+    "backgroundSetting": "worldBackground",
+    "themes": [
+      { "id": "glow", "label": "Blue glow", "scheme": "dark",
+        "seeds": { "bg": "#0b1024", "bg2": "#141b38", "bg3": "#1d274d", "bg4": "#2a3767", "fg": "#f2f5ff", "fg2": "#c6cff0",
+          "fg3": "#a9b4de", "accent": "#5ce0b8", "danger": "#ff9aa4", "ok": "#5ce0b8", "warn": "#ffc861" },
+        "radius": 16, "controlRadius": 24, "focusWidth": 3,
+        "background": { "kind": "glow", "colours": ["#2b4dff", "#7a3cff", "#5ce0b8"], "moves": true },
+        "values": { "rows": 7, "clock": "left" } },
+      { "id": "paper", "label": "Paper", "scheme": "light",
+        "seeds": { "bg": "#f6f1e7", "bg2": "#fffdf8", "bg3": "#efe8da", "bg4": "#e2d9c6", "fg": "#2b2620", "fg2": "#544c41",
+          "fg3": "#696052", "accent": "#8a3b12", "danger": "#a3222f", "ok": "#1f6b3a", "warn": "#7a5200" },
+        "radius": 6, "heading": "serif",
+        "values": { "rows": 9, "clock": "right" } }
+    ]
+  }],
+  "settings": [{ "id": "wittyplay-look", "title": "Look", "groups": [{ "rows": [
+    { "key": "worldTheme", "kind": "enum", "label": "Look", "scope": "profile", "default": "glow",
+      "options": [{ "value": "glow", "label": "Blue glow" }, { "value": "paper", "label": "Paper" }] },
+    { "key": "worldAccent", "kind": "colour", "label": "Accent", "scope": "profile" },
+    { "key": "worldBackground", "kind": "enum", "label": "Background", "scope": "profile", "default": "moving",
+      "options": [{ "value": "moving", "label": "Moving" }, { "value": "still", "label": "Still" }, { "value": "plain", "label": "Plain" }] }
+  ] }] }],
+  "pages": [
+    { "id": "wittyplay", "kind": "custom", "title": "Home", "world": "play",
+      "keys": [{ "key": "y", "label": "Together", "to": "/page/wittyplay-together" }],
+      "sections": [
+        { "id": "hello", "component": "Text", "props": { "text": "{greeting}, {user}", "role": "pageTitle" } },
+        { "id": "again", "component": "Shelf", "props": { "title": "Play again" }, "source": { "type": "recommended" } }
+      ] },
+    { "id": "wittyplay-together", "kind": "custom", "title": "Together", "world": "play",
+      "sections": [{ "id": "all", "component": "Grid", "source": { "type": "recommended" } }] }
+  ]
+}
+```
+
+**The menu** has up to eight entries, all to pages of the same world. An entry is left out for whoever its `when`, its
+`parental` switch or the page it opens isn't for. `nav` says how each device draws it: `dock` (round buttons at the foot),
+`bottomTabs`, `topTabs`, `rail` or `sidebar`. Left out it is `bottomTabs` on a phone and `dock` elsewhere. `width` (960 to
+1600 points) is the widest the content gets in the middle of a wide window; a television's fills the screen.
+
+**The way back** reads "Back to" and the server's name in its own colours. The frame draws it, never the module, and nothing
+lies over it. Up from the page's first row goes to it. In an app without a server there is none.
+
+**A theme** is written as the server's looks are: `seeds`, and `overrides` for single colours. `radius`, `controlRadius` and
+`focusWidth` are its corners and its focus ring; `body` and `heading` are `plain`, `narrow`, `mono` or `serif`. Behind the pages is
+a `background`: `plain`, `gradient` (two colours), `glow` (up to three) or `picture` (a file of the package). A glow and a
+picture are drawn only as strong as every text can be read on; a gradient that can't be read on is an error of `witty check`, as
+is any text of a theme below 4.5:1. `values` are up to 40 plain words, numbers and switches for the module's own views: see
+[VIEWS.md](../VIEWS.md).
+
+**What a person chose** is in settings of the module that each person sets: a theme's `id`, an accent as `#rrggbb`, and for the
+background a theme's `id`, `still`, `moving` or `plain`. None of it is trusted: an accent is moved until it can be told
+from the page, and a theme that isn't there is the first one.
+
+**Keys.** A page's `keys` work wherever focus is: `x`, `y`, `l1`, `r1`, `start` and `select` of a controller besides those a
+KeyLegend has. `x` and `blue` are one key, as are `y` and `yellow`, `start` and `menu`, `select` and `info`.
+
+What an app does:
+
+1. The document has the world in `layout.shell.world` and its look in `theme.world`, so `Frame::new(&menu, &shell, …)` with the
+   document's own shell and `theme.scoped(&document.theme)` draws it. Make that frame again when the world, or its theme, changes.
+2. `frame.leads(towards)` says whether focus may leave the page that way, and `frame.enter_towards` where it goes.
+   `frame.leaves` says whether it goes from the frame back onto the page.
+3. Back goes one page back. On the world's first page (`world.atHome`), and for the action `{"type": "back", "to": "server"}`,
+   it leaves: `way_back` finds the last place outside of a world in the app's history, and without one the app goes to `/`.
+   What plays goes on.
+4. A server answers `Resolver::setting` and `Resolver::world_picture`.
 
 ## A profile's choices
 

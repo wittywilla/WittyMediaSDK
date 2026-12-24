@@ -393,12 +393,12 @@ A module lists its switches in `declares.parental` (`id`, `label`, at most 4), a
 | Where | Field |
 |---|---|
 | `witty.json`: `views.<name>`, `extends.menus[]`, `actions[]`, `playerControls[]`, `players[]`, `readers[]`, `visualizer`, `settingsPages[]` | `parental` |
-| screens file: `pages[]`, `sources[]`, `commands[]`, `navigation[]`, `settings[]`, `inserts[]` | `parental` |
+| screens file: `pages[]`, `worlds[].menu[]`, `sources[]`, `commands[]`, `navigation[]`, `settings[]`, `inserts[]` | `parental` |
 | routes document: an operation (a socket and an upload are one) | `x-witty-parental` |
 
 Each names one switch, by its id. A thing also takes over the switches of what it opens or calls: an entry, those of its `run`'s route, page or view; a command, its route's; a player or reader, its view's and its stream's; a menu entry of `navigation`, its page's; a settings page with `launch`, that page's; a view's `fallback` page, the view's.
 
-Not guarded, and why: `extends.setup`, `jobs`, `scan`, `checks`, `diagnose` and `doctor` are the administrator's or the server's, with nobody's limits; `declares.libraryKinds` and `mediaKinds` are names, and who sees a library is the server's to say; `notifyKinds` are sent by the module, which asks `cx` first; `provides` is called by modules, not people; `presets`, `components`, `cardStyles` and `theme` are what pages are made of, and the sources and commands in them are guarded themselves; `routes` of the screens file and `corner` follow their page and view.
+Not guarded, and why: `extends.setup`, `jobs`, `scan`, `checks`, `diagnose` and `doctor` are the administrator's or the server's, with nobody's limits; `declares.libraryKinds` and `mediaKinds` are names, and who sees a library is the server's to say; `notifyKinds` are sent by the module, which asks `cx` first; `provides` is called by modules, not people; `presets`, `components`, `cardStyles`, `theme` and `worlds` (their looks, not their menus) are what pages are made of, and the sources and commands in them are guarded themselves; `routes` of the screens file and `corner` follow their page and view.
 
 While a switch is off for the person:
 

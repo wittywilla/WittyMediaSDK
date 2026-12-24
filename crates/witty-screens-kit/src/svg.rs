@@ -119,6 +119,19 @@ impl Painter<'_> {
                     let _ = write!(self.out, "<rect {place}{}{fill}{node}/>", round(*corner));
                 }
             }
+            Paint::Glow { colour } => {
+                self.count += 1;
+                let id = format!("{}-{}", self.name, self.count);
+                let [.., strong] = colour.parts();
+                let _ = write!(self.defs, "<radialGradient id=\"g{id}\">");
+                for (at, share) in [(0.0, 1.0f32), (0.25, 0.78), (0.5, 0.4), (0.75, 0.11), (1.0, 0.0)] {
+                    let part = Colour(colour.0 & !255 | (f32::from(strong) * share).round() as u32);
+                    let stop = ink("stop-color", part).replace("stop-color-opacity", "stop-opacity");
+                    let _ = write!(self.defs, "<stop offset=\"{at}\"{stop}/>");
+                }
+                let _ = write!(self.defs, "</radialGradient>");
+                let _ = write!(self.out, "<rect {place} fill=\"url(#g{id})\"{node}/>");
+            }
             Paint::Fade { from, to, down, corner } => {
                 self.count += 1;
                 let id = format!("{}-{}", self.name, self.count);

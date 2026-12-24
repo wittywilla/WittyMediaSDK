@@ -30,6 +30,7 @@ use std::sync::LazyLock;
 mod carousel;
 mod guide;
 mod parts;
+mod world;
 
 /// The name of the weight each type role is set in, read from the catalogue once.
 static TYPE_WEIGHTS: LazyLock<HashMap<&'static str, &'static str>> = LazyLock::new(|| {
@@ -82,7 +83,7 @@ impl<'d> Stage<'d> {
     /// Measures a page for a window.
     pub fn new(doc: &'d Document, window: &Window, theme: &Theme, measure: &mut dyn TextMeasure) -> Self {
         let layout = doc.layout.as_ref().map_or_else(|| Cow::Owned(profile_for("web", "")), Cow::Borrowed);
-        let theme = Rc::new(doc.theme.as_ref().map_or_else(|| theme.clone(), |t| theme.with(&t.tokens)));
+        let theme = Rc::new(doc.theme.as_ref().map_or_else(|| theme.clone(), |t| theme.scoped(t)));
         let mut s = Self {
             doc,
             layout,
@@ -375,7 +376,7 @@ impl<'d> Pen<'_, 'd> {
                 .max(if button { 600 } else { 0 })
                 .saturating_add(if self.window.bold_text { 200 } else { 0 })
                 .min(900),
-            family: if heading { Family::Display } else { Family::Body },
+            family: self.theme.family(heading),
             italic: false,
         }
     }
@@ -748,6 +749,7 @@ impl<'d> Pen<'_, 'd> {
         self.node = &self.doc.root;
         let ground = self.role("background");
         self.fill(all, ground, 0.0);
+        self.backdrop(all);
         self.inside = self.say("", "main", &self.doc.page.title, all, None, None);
         if self.near(0.0, 200.0) {
             self.page_title(x, w);
@@ -2494,8 +2496,16 @@ impl<'d> Pen<'_, 'd> {
         let ground = if self.tv() { self.theme.colour("bg") } else { self.role("background") };
         let edge = self.role("border");
         let whole = Rect::new(0.0, 0.0, self.window.width, h);
-        self.fill(whole, ground, 0.0);
-        self.fill(Rect { h: 1.0, ..whole }, edge, 0.0);
+        if self.in_world() && places.is_empty() && !sheet {
+            // Keys alone under a world's menu: the page fades out above them, so their words are on its colour.
+            let ground = self.theme.colour("bg");
+            let fade = Rect { y: -h, ..whole };
+            self.put(fade, When::Always, Paint::Fade { from: Colour(ground.0 & !255), to: ground, down: true, corner: 0.0 });
+            self.fill(Rect { h: h + self.l.safe_area.bottom as f32, ..whole }, ground, 0.0);
+        } else {
+            self.fill(whole, ground, 0.0);
+            self.fill(Rect { h: 1.0, ..whole }, edge, 0.0);
+        }
         self.inside = self.say("", "toolbar", n.props.text_or("title", self.word("options")), whole, None, None);
         let rows = places.last().map_or(1, |p| p.1 + 1) as f32;
         let first = (h - rows * bh - (rows - 1.0) * pad) / 2.0;

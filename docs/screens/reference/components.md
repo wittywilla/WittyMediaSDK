@@ -1129,7 +1129,7 @@ A button that opens a place in the app, one of the app's own screens, or a web p
 |---|---|---|
 | `label` (required) | text | Label |
 | `icon` | icon | One of the built-in icons. |
-| `variant` | `primary`, `secondary`, `ghost` | Look Default: `"secondary"`. |
+| `variant` | `primary`, `secondary`, `ghost` | One primary button a page, for what most people come to do. Name the look of every other one. Default: `"primary"`. |
 | `to` | route | A place in the app, such as /library/3 or /page/family-night. |
 | `native` | `settings`, `profiles`, `downloads`, `remote`, `nowPlaying`, `pair`, `collections`, `player`, `moduleSettings` | A screen the app draws itself. moduleSettings opens the settings of the module in item, or of the module the page belongs to. |
 | `url` | url | An http or https address, opened in the browser. Left out on a television. Only on: phone, tablet, desktop, web. |

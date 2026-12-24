@@ -64,7 +64,11 @@
         "variant": {"description": "The variant used.", "type": "string"},
         "params": {"description": "What it was opened with.", "type": "object", "additionalProperties": {"type": "string"}},
         "tv": {"description": "How much of it a television offers.", "type": "string"},
-        "frame": {"description": "app or fullscreen. A fullscreen page is drawn without the app's bars.", "type": "string"}
+        "frame": {
+          "description": "app, fullscreen or world. A fullscreen page is drawn without the app's bars; one in a world has the world's (`layout.shell.world`).",
+          "type": "string"
+        },
+        "world": {"description": "The world it is in.", "type": "string"}
       },
       "additionalProperties": false,
       "required": ["id", "kind", "title"]
@@ -451,7 +455,11 @@
         "overlay": {"description": "The menu lies over the page.", "type": "boolean"},
         "open": {"description": "How wide the menu is while it is open.", "type": "integer"},
         "drawer": {"description": "How wide its library drawer is.", "type": "integer"},
-        "placements": {"description": "Where every region is.", "type": "object", "additionalProperties": {"$ref": "#/$defs/Placement"}}
+        "placements": {"description": "Where every region is.", "type": "object", "additionalProperties": {"$ref": "#/$defs/Placement"}},
+        "world": {
+          "description": "The module's world the page is in: the frame is that world's, and not the server's.",
+          "anyOf": [{"$ref": "#/$defs/WorldShell"}, {"type": "null"}]
+        }
       },
       "additionalProperties": false,
       "required": ["experience", "nav", "size"]
@@ -466,15 +474,120 @@
       },
       "additionalProperties": false
     },
+    "WorldShell": {
+      "description": "The world a document's page is in, as the frame draws it.",
+      "type": "object",
+      "properties": {
+        "module": {"description": "The module it is of.", "type": "string"},
+        "id": {"description": "Its name.", "type": "string"},
+        "title": {"description": "What it is called.", "type": "string"},
+        "icon": {"description": "Its icon.", "type": "string"},
+        "home": {"description": "The route of its first page.", "type": "string"},
+        "width": {"description": "The widest its content gets, in points.", "type": "integer"},
+        "atHome": {"description": "This is its first page: Back leaves the world.", "type": "boolean"},
+        "current": {"description": "The entry of the menu the page is, or belongs under.", "type": "string"},
+        "menu": {"description": "What is in the menu for this person.", "type": "array", "items": {"$ref": "#/$defs/DockEntry"}},
+        "back": {
+          "description": "The way back to the server. None: the app has no server.",
+          "anyOf": [{"$ref": "#/$defs/WorldBack"}, {"type": "null"}]
+        }
+      },
+      "additionalProperties": false,
+      "required": ["module", "id", "title", "icon", "home"]
+    },
+    "DockEntry": {
+      "description": "One destination of the system dock.",
+      "type": "object",
+      "properties": {
+        "id": {"description": "Its name.", "type": "string"},
+        "label": {"description": "What it is called.", "type": "string"},
+        "icon": {"description": "Its icon.", "type": "string"},
+        "route": {"description": "The place it opens.", "type": "string"},
+        "as": {"description": "\"layer\" shows the place over the screen.", "type": "string"},
+        "current": {"description": "Marks the entry a page belongs under when none opens it.", "type": "boolean"}
+      },
+      "additionalProperties": false,
+      "required": ["id", "label", "icon", "route"]
+    },
+    "WorldBack": {
+      "description": "The way back to the server.",
+      "type": "object",
+      "properties": {"label": {"description": "What it says, the server's name in it: \"Back to Riverside\".", "type": "string"}},
+      "additionalProperties": false,
+      "required": ["label"]
+    },
     "ThemeScope": {
       "description": "A theme scope and the colours it changes.",
       "type": "object",
       "properties": {
         "scope": {"description": "Its name.", "type": "string"},
-        "tokens": {"description": "Token to colour.", "type": "object", "additionalProperties": {"type": "string"}}
+        "tokens": {
+          "description": "Token to colour. In a world, every colour of its theme.",
+          "type": "object",
+          "additionalProperties": {"type": "string"}
+        },
+        "world": {
+          "description": "The look of the world the page is in, besides its colours.",
+          "anyOf": [{"$ref": "#/$defs/WorldLook"}, {"type": "null"}]
+        }
       },
       "additionalProperties": false,
       "required": ["scope"]
+    },
+    "WorldLook": {
+      "description": "The look a world's page is drawn in, besides its colours, which are the scope's `tokens`.",
+      "type": "object",
+      "properties": {
+        "id": {"description": "The theme's name.", "type": "string"},
+        "label": {"description": "What it is called.", "type": "string"},
+        "scheme": {"description": "dark or light.", "$ref": "#/$defs/Scheme"},
+        "shape": {
+          "description": "Its corners and its focus ring, in points, by part.",
+          "type": "object",
+          "additionalProperties": {"type": "number"}
+        },
+        "weights": {
+          "description": "The weights of its type: body, medium, strong and heading.",
+          "type": "object",
+          "additionalProperties": {"type": "integer", "maximum": 65535, "minimum": 0}
+        },
+        "body": {"description": "What is read in: plain, narrow, mono or serif.", "type": "string"},
+        "heading": {"description": "What headings are in.", "type": "string"},
+        "background": {
+          "description": "What is behind its pages. None: the page's colour alone.",
+          "anyOf": [{"$ref": "#/$defs/WorldBackdrop"}, {"type": "null"}]
+        },
+        "values": {
+          "description": "Plain words, numbers and switches for the module's own views and drawings.",
+          "type": "object",
+          "additionalProperties": true
+        }
+      },
+      "additionalProperties": false,
+      "required": ["id", "label", "scheme"]
+    },
+    "Scheme": {
+      "description": "Dark or light: which way text and outlines move to stay readable, and which a device that follows its own setting picks.",
+      "oneOf": [
+        {"description": "Light text on dark surfaces.", "type": "string", "const": "dark"},
+        {"description": "Dark text on light surfaces.", "type": "string", "const": "light"}
+      ]
+    },
+    "WorldBackdrop": {
+      "description": "What is behind a world's page, ready to draw: every text of the theme can be read on it.",
+      "type": "object",
+      "properties": {
+        "kind": {"description": "gradient, glow or picture.", "type": "string"},
+        "colours": {
+          "description": "A gradient's from the top; a glow's, as see-through as they are drawn; what covers a picture.",
+          "type": "array",
+          "items": {"type": "string"}
+        },
+        "url": {"description": "Where a picture is.", "type": "string"},
+        "moves": {"description": "An app that can move it for next to nothing may, slowly.", "type": "boolean"}
+      },
+      "additionalProperties": false,
+      "required": ["kind"]
     },
     "PersonalInfo": {
       "description": "A profile's own arrangement of a page.",
@@ -530,20 +643,6 @@
       },
       "additionalProperties": false,
       "required": ["id", "kind"]
-    },
-    "DockEntry": {
-      "description": "One destination of the system dock.",
-      "type": "object",
-      "properties": {
-        "id": {"description": "Its name.", "type": "string"},
-        "label": {"description": "What it is called.", "type": "string"},
-        "icon": {"description": "Its icon.", "type": "string"},
-        "route": {"description": "The place it opens.", "type": "string"},
-        "as": {"description": "\"layer\" shows the place over the screen.", "type": "string"},
-        "current": {"description": "Marks the entry a page belongs under when none opens it.", "type": "boolean"}
-      },
-      "additionalProperties": false,
-      "required": ["id", "label", "icon", "route"]
     },
     "ScreenTime": {
       "description": "A profile's time for playing is over.",
@@ -1979,7 +2078,12 @@
           ],
           "description": "One of the built-in icons."
         },
-        "variant": {"type": "string", "enum": ["primary", "secondary", "ghost"], "description": "Look", "default": "secondary"},
+        "variant": {
+          "type": "string",
+          "enum": ["primary", "secondary", "ghost"],
+          "description": "One primary button a page, for what most people come to do. Name the look of every other one.",
+          "default": "primary"
+        },
         "to": {"type": "string", "description": "A place in the app, such as /library/3 or /page/family-night."},
         "native": {
           "type": "string",

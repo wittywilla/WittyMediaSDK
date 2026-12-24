@@ -1,0 +1,302 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! A module's own full-screen world: the example of docs/screens/README.md, on every kind of screen.
+
+use serde_json::{Value, json};
+use witty_screens::{
+    Action, Document, Each, Facet, Frame, FrameState, Item, Menu, ModuleSet, ModuleUi, RenderContext, Resolver, ServerName, SourceError,
+    SourceRequest, SourceResult, profile_for, render,
+    scene::{Rect, RoughMeasure, Theme, Towards, View, Window},
+    themes, validate_module, way_back,
+};
+
+/// The five screens a world is made for: the device, the window, and what a system keeps for itself.
+const SCREENS: [(&str, f32, f32, [f32; 4]); 5] = [
+    ("tv", 1920.0, 1080.0, [0.0; 4]),
+    ("desktop", 1440.0, 900.0, [0.0; 4]),
+    ("desktop", 3440.0, 1440.0, [0.0; 4]),
+    ("phone", 390.0, 844.0, [47.0, 0.0, 34.0, 0.0]),
+    ("headset", 1600.0, 1000.0, [0.0; 4]),
+];
+
+struct Person {
+    settings: Value,
+    server: bool,
+}
+
+impl Resolver for Person {
+    fn items(&self, _: &SourceRequest) -> Result<SourceResult, SourceError> {
+        let item = |i: usize| Item { id: i.to_string(), kind: "game".into(), title: format!("Game {i}"), ..Item::default() };
+        Ok(SourceResult { items: (1..9).map(item).collect(), total: 8, ..SourceResult::default() })
+    }
+    fn each(&self, _: &str, _: &[String], _: usize) -> Result<Vec<Each>, SourceError> {
+        Ok(Vec::new())
+    }
+    fn subject(&self) -> Result<Item, SourceError> {
+        Err(SourceError::NotFound)
+    }
+    fn seasons(&self, _: &str) -> Result<Vec<Item>, SourceError> {
+        Ok(Vec::new())
+    }
+    fn facets(&self, _: &str, _: &[String]) -> Result<Vec<Facet>, SourceError> {
+        Ok(Vec::new())
+    }
+    fn setting(&self, module: &str, key: &str) -> Option<Value> {
+        assert_eq!(module, "wittyplay");
+        self.settings.get(key).cloned()
+    }
+    fn has_server(&self) -> bool {
+        self.server
+    }
+}
+
+fn example() -> Value {
+    let docs = include_str!("../../../docs/screens/README.md");
+    let text = docs.split_once("```json world\n").and_then(|(_, rest)| rest.split_once("```")).expect("the chapter has its example").0;
+    serde_json::from_str(text).expect("the example is JSON")
+}
+
+fn module(v: Value) -> ModuleUi {
+    serde_json::from_value(v).expect("it is a module's screens file")
+}
+
+fn open(ui: &ModuleUi, page: &str, form: &str, kind: &str, person: &Person) -> Document {
+    let set = ModuleSet::new(vec![ui.clone()]);
+    let page = set.page(page).expect("the page is there").clone();
+    let ctx = RenderContext {
+        profile: profile_for(form, ""),
+        locale: "en".into(),
+        profile_kind: kind.into(),
+        server_name: "Riverside Home".into(),
+        modules: vec!["wittyplay".into()],
+        resolver: Some(person),
+        ui: Some(&set),
+        ..RenderContext::default()
+    };
+    render(&page, &ctx).expect("the page is made")
+}
+
+fn person(settings: Value) -> Person {
+    Person { settings, server: true }
+}
+
+fn name() -> ServerName {
+    let parts = json!({"name": "Riverside Home", "parts": [{"text": "River"}, {"text": "side", "accent": true}, {"text": " Home"}]});
+    serde_json::from_value(parts).unwrap()
+}
+
+/// Lays the frame of a document out, and hands it over with its theme.
+fn frame<T>(doc: &Document, window: &Window, with: impl FnOnce(&Frame<'_>, &Theme) -> T) -> T {
+    let shell = doc.layout.as_ref().and_then(|l| l.shell.clone()).expect("a page of a world has a frame");
+    let theme = Theme::sample().scoped(doc.theme.as_ref().expect("a page of a world has its theme"));
+    let menu = Menu { form_factor: doc.layout.as_ref().unwrap().form_factor.clone(), ..Menu::default() };
+    let name = name();
+    let frame = Frame::new(&menu, &shell, window, &theme, &name, &mut RoughMeasure);
+    with(&frame, &theme)
+}
+
+fn inside(a: Rect, w: &Window) -> bool {
+    a.x >= -0.5 && a.y >= -0.5 && a.x + a.w <= w.width + 0.5 && a.y + a.h <= w.height + 0.5
+}
+
+fn apart(a: Rect, b: Rect) -> bool {
+    a.x + a.w <= b.x + 0.5 || b.x + b.w <= a.x + 0.5 || a.y + a.h <= b.y + 0.5 || b.y + b.h <= a.y + 0.5
+}
+
+#[test]
+fn the_example_of_the_docs_has_nothing_wrong_with_it() {
+    let issues = validate_module(&module(example()), "wittyplay", &[], &[]);
+    assert!(issues.is_empty(), "{issues:#?}");
+}
+
+#[test]
+fn the_way_back_is_there_on_every_screen_and_nothing_covers_it() {
+    let ui = module(example());
+    for (form, width, height, insets) in SCREENS {
+        let doc = open(&ui, "wittyplay", form, "adult", &person(Value::Null));
+        // Whoever points from afar needs more to hit.
+        let min_target = if form == "headset" { 60.0 } else { 0.0 };
+        for (rtl, scale) in [(false, 1.0), (true, 1.0), (false, 2.0), (true, 2.0)] {
+            let at = format!("{form} {width} rtl {rtl} text {scale}");
+            let window = Window { insets, min_target, right_to_left: rtl, text_scale: scale, ..Window::new(width, height) };
+            frame(&doc, &window, |frame, _| {
+                let state = FrameState { clock: "20:00".into(), ..FrameState::default() };
+                let scene = frame.scene(&state, Some(&doc), &mut RoughMeasure);
+                let parts = frame.parts(Some(&doc));
+                let (_, back) = *parts.iter().find(|(id, _)| *id == "back").unwrap_or_else(|| panic!("{at}: no way back"));
+                assert!(inside(back, &window), "{at}: {back:?}");
+                assert!(back.h >= min_target.max(40.0) && back.w >= min_target.max(40.0), "{at}: too small to hit");
+                for stop in &scene.stops {
+                    assert!(stop.rect.w >= min_target && stop.rect.h >= min_target, "{at}: {} is too small to hit", stop.node);
+                }
+                for (id, other) in parts.iter().filter(|(id, _)| *id != "back") {
+                    assert!(inside(*other, &window), "{at}: {id} {other:?}");
+                    assert!(apart(back, *other), "{at}: {id} lies over the way back");
+                }
+                let page = frame.page(Some(&doc));
+                assert!(page.insets[0] >= back.y + back.h, "{at}: the page starts under it");
+                assert!(
+                    page.insets[1] + page.insets[3] < width * 0.8 && page.insets[0] + page.insets[2] < height * 0.8,
+                    "{at}: no room is left"
+                );
+
+                // A remote and a keyboard come to it from the page and from the menu, and it leaves the world.
+                assert!(frame.leads(Towards::Up), "{at}");
+                let middle = Rect { x: width / 2.0, y: height / 2.0, w: 10.0, h: 10.0 };
+                let stop = frame.enter_towards(&scene, &state, middle, Towards::Up, &View::default()).expect("Up goes to it");
+                let picked = frame.pick(&scene, stop, &mut state.clone()).expect("it does something").into_owned();
+                assert!(picked.leaves_world(), "{at}: {picked:?}");
+                assert_eq!(picked, Action::back_to_server());
+                let said = scene.access.iter().find(|a| a.part == scene.stops[stop].part && a.node == scene.stops[stop].node).unwrap();
+                assert_eq!(said.label, "Back to Riverside Home", "{at}");
+
+                // So is each entry of the menu, the one the page is marked.
+                let edge = frame.edge().expect("the menu is somewhere");
+                assert!(frame.leads(edge), "{at}");
+                let entry = frame.enter_towards(&scene, &state, middle, edge, &View::default()).expect("the menu has a stop");
+                assert_eq!(scene.stops[entry].node, "home", "{at}");
+                // Out of either of them again, onto the page that lies between.
+                assert!(frame.leaves(&scene, stop, Towards::Down) && !frame.leaves(&scene, stop, Towards::Up), "{at}");
+                assert!(frame.leaves(&scene, entry, Towards::Up) && !frame.leaves(&scene, entry, Towards::Right), "{at}");
+                for id in ["home", "together"] {
+                    assert!(scene.stops.iter().any(|s| s.node == id), "{at}: {id}");
+                }
+            });
+        }
+    }
+}
+
+#[test]
+fn the_way_back_is_at_the_same_place_whatever_the_world() {
+    let mut other = example();
+    other["worlds"][0]["width"] = json!(960);
+    other["worlds"][0]["title"] = json!("A longer name");
+    for (form, width, height, insets) in SCREENS {
+        let window = Window { insets, ..Window::new(width, height) };
+        let mut places = Vec::new();
+        for nav in ["dock", "bottomTabs", "topTabs", "rail", "sidebar"] {
+            other["worlds"][0]["nav"] = json!({form: nav});
+            let doc = open(&module(other.clone()), "wittyplay", form, "adult", &person(Value::Null));
+            places.push(frame(&doc, &window, |f, _| f.parts(Some(&doc)).into_iter().find(|(id, _)| *id == "back").unwrap().1));
+        }
+        assert!(places.iter().all(|p| (p.x, p.y) == (places[0].x, places[0].y)), "{form}: {places:?}");
+    }
+}
+
+#[test]
+fn a_menu_names_nothing_that_is_not_for_the_person() {
+    let mut v = example();
+    let ids = |v: &Value, kind: &str| {
+        let doc = open(&module(v.clone()), "wittyplay", "tv", kind, &person(Value::Null));
+        let world = doc.layout.unwrap().shell.unwrap().world.unwrap();
+        world.menu.into_iter().map(|e| e.id).collect::<Vec<_>>()
+    };
+    assert_eq!(ids(&v, "adult"), ["home", "together"]);
+    assert_eq!(ids(&v, "kids"), ["home"]);
+    // The page's own guard counts too, when the entry forgets it.
+    v["worlds"][0]["menu"][1].as_object_mut().unwrap().remove("when");
+    v["pages"][1]["when"] = json!({"not": {"profileKind": ["kids"]}});
+    assert_eq!(ids(&v, "kids"), ["home"]);
+    // A switch nobody said is on is off.
+    v["worlds"][0]["menu"][1]["parental"] = json!("friends");
+    assert_eq!(ids(&v, "adult"), ["home"]);
+}
+
+#[test]
+fn what_a_person_chose_is_never_trusted() {
+    let ui = module(example());
+    let look = |settings: Value| open(&ui, "wittyplay", "desktop", "adult", &person(settings)).theme.unwrap();
+    let first = look(Value::Null);
+    let world = |t: &witty_screens::ThemeScope| t.world.clone().unwrap();
+    assert_eq!(world(&first).id, "glow");
+    assert_eq!(world(&look(json!({"worldTheme": "paper"}))).id, "paper");
+    for wrong in [json!("gone"), json!(7), json!("</style>")] {
+        assert_eq!(look(json!({"worldTheme": wrong, "worldAccent": wrong, "worldBackground": wrong})), first, "{wrong}");
+    }
+    assert!(world(&look(json!({"worldBackground": "plain"}))).background.is_none());
+    assert!(!world(&look(json!({"worldBackground": "still"}))).background.unwrap().moves);
+    // Any accent is moved until the ring and a button can be told from the page, and their words read.
+    for accent in ["#0b1024", "#000000", "#ffffff", "#1d274d", "#f6f1e7", "#ffff00"] {
+        for theme in ["glow", "paper"] {
+            let t = look(json!({"worldTheme": theme, "worldAccent": accent}));
+            let ratio = |a: &str, b: &str| themes::contrast_ratio(&t.tokens[a], &t.tokens[b]).unwrap();
+            assert!(ratio("accent", "bg") >= 3.0, "{accent} on {theme}");
+            assert!(ratio("focus", "bg") >= 3.0, "{accent} on {theme}");
+            assert!(ratio("accentFg", "accent") >= 4.5, "{accent} on {theme}");
+            assert!(ratio("accentText", "bg") >= 4.5, "{accent} on {theme}");
+        }
+    }
+}
+
+#[test]
+fn leaving_goes_where_the_person_came_from_or_home() {
+    let in_world = |p: &&str| p.starts_with("/page/wittyplay");
+    let history = ["/", "/library/3", "/page/wittyplay", "/page/wittyplay-together", "/page/wittyplay"];
+    assert_eq!(way_back(&history, in_world), Some((3, &"/library/3")));
+    // A link opened the world, or the app was started again in it: the app goes to Home.
+    assert_eq!(way_back(&history[2..], in_world), None);
+    assert_eq!(way_back(&[], in_world), None);
+}
+
+#[test]
+fn an_app_without_a_server_has_no_way_back() {
+    let doc = open(&module(example()), "wittyplay", "desktop", "adult", &Person { settings: Value::Null, server: false });
+    let window = Window::new(1440.0, 900.0);
+    frame(&doc, &window, |frame, _| {
+        assert!(frame.parts(Some(&doc)).iter().all(|(id, _)| *id != "back"));
+        assert!(!frame.leads(Towards::Up));
+        assert!(frame.leads(Towards::Down));
+    });
+}
+
+#[test]
+fn a_page_s_keys_work_wherever_focus_is() {
+    let doc = open(&module(example()), "wittyplay", "tv", "adult", &person(Value::Null));
+    for key in ["y", "yellow"] {
+        assert_eq!(doc.key_action("again", key).map(|a| a.to), Some("/page/wittyplay-together".into()), "{key}");
+        assert_eq!(doc.key_action("", key).map(|a| a.to), Some("/page/wittyplay-together".into()), "{key}");
+    }
+    assert_eq!(doc.key_action("again", "x"), None);
+    // The left and the top button have other letters on other controllers.
+    use witty_screens::{Held, PAGE_KEYS, key_cap};
+    assert_eq!([key_cap("y", Held::Letters), key_cap("yellow", Held::Crossed), key_cap("y", Held::Shapes)], ["Y", "X", "Triangle"]);
+    for held in [Held::Keyboard, Held::Remote, Held::Letters, Held::Crossed, Held::Shapes] {
+        for key in &PAGE_KEYS[7..] {
+            assert_eq!(key_cap(key, held).is_empty(), held == Held::Remote && matches!(*key, "l1" | "r1"), "{key} {held:?}");
+        }
+    }
+}
+
+#[test]
+fn a_mistake_is_named_at_its_place() {
+    let said = |change: &dyn Fn(&mut Value)| {
+        let mut v = example();
+        change(&mut v);
+        validate_module(&module(v), "wittyplay", &[], &[]).into_iter().map(|i| i.path).collect::<Vec<_>>()
+    };
+    type Change<'c> = (&'static str, &'c dyn Fn(&mut Value));
+    let cases: [Change<'_>; 13] = [
+        ("/pages/0/world", &|v| v["pages"][0]["world"] = json!("plya")),
+        ("/worlds/0/home", &|v| v["worlds"][0]["home"] = json!("/page/wittyplay-gone")),
+        ("/worlds/0/menu/1/route", &|v| v["worlds"][0]["menu"][1]["route"] = json!("/library/3")),
+        ("/worlds/0/menu/1/route", &|v| drop(v["pages"][1].as_object_mut().unwrap().remove("world"))),
+        ("/worlds/0/nav/tv", &|v| v["worlds"][0]["nav"]["tv"] = json!("tvTopMenu")),
+        ("/worlds/0/width", &|v| v["worlds"][0]["width"] = json!(400)),
+        ("/worlds/0/themeSetting", &|v| v["settings"][0]["groups"][0]["rows"][0]["scope"] = json!("server")),
+        ("/worlds/0/home", &|v| v["pages"][0]["tv"] = json!("desktopOnly")),
+        ("/worlds/0/themes/0/seeds", &|v| v["worlds"][0]["themes"][0]["seeds"]["fg2"] = json!("#333a55")),
+        ("/worlds/0/themes/1/background/colours", &|v| {
+            v["worlds"][0]["themes"][1]["background"] = json!({"kind": "gradient", "colours": ["#f6f1e7", "#40362a"]})
+        }),
+        ("/worlds/0/themes/0/background/picture", &|v| {
+            v["worlds"][0]["themes"][0]["background"] = json!({"kind": "picture", "picture": "../night.webp"})
+        }),
+        ("/worlds/0/themes/0/values/clock", &|v| v["worlds"][0]["themes"][0]["values"]["clock"] = json!("left;}</style>")),
+        ("/keys/0", &|v| v["pages"][0]["keys"][0]["key"] = json!("z")),
+    ];
+    for (at, change) in cases {
+        let found = said(change);
+        assert!(found.iter().any(|p| p.starts_with(at) || (at == "/keys/0" && p.contains(at))), "{at}: {found:?}");
+    }
+}

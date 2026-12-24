@@ -230,3 +230,30 @@ fn a_remote_reaches_every_button_modules_add_to_a_title() {
     let lost: Vec<_> = unreachable(&scene, &view).into_iter().map(|i| (scene.stops[i].node, scene.stops[i].part)).collect();
     assert!(lost.is_empty(), "no press leads to {lost:?}");
 }
+
+/// A world's settings and pictures are in the module's other files.
+#[test]
+fn a_world_names_settings_and_pictures_that_are_there() {
+    let docs = include_str!("../../../docs/screens/README.md");
+    let text = docs.split_once("```json world\n").and_then(|(_, rest)| rest.split_once("```")).unwrap().0;
+    let mut v: serde_json::Value = serde_json::from_str(text).unwrap();
+    let dir = std::env::temp_dir().join(format!("witty-kit-world-{}", std::process::id()));
+    std::fs::create_dir_all(dir.join("art")).unwrap();
+    std::fs::write(dir.join("art/night.webp"), "a picture").unwrap();
+    let declared = || witty_screens_kit::Declared {
+        settings: [("mine".to_owned(), true), ("everyones".to_owned(), false)].into(),
+        dir: Some(dir.clone()),
+        ..Default::default()
+    };
+    let mut said = |setting: &str, picture: &str| {
+        v["worlds"][0]["accentSetting"] = setting.into();
+        v["worlds"][0]["themes"][0]["background"] = serde_json::json!({"kind": "picture", "picture": picture});
+        let (_, found) = witty_screens_kit::read("screens.json", &v.to_string(), declared());
+        found.into_iter().map(|d| d.pointer).collect::<Vec<_>>()
+    };
+    assert_eq!(said("mine", "art/night.webp"), [""; 0]);
+    assert_eq!(said("worldAccent", "art/night.webp"), [""; 0], "a row of the screens file is one too");
+    assert_eq!(said("everyones", "art/day.webp"), ["/worlds/0/accentSetting", "/worlds/0/themes/0/background/picture"]);
+    assert_eq!(said("gone", "art/night.webp"), ["/worlds/0/accentSetting"]);
+    std::fs::remove_dir_all(&dir).unwrap();
+}

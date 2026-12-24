@@ -20,6 +20,8 @@ use std::sync::LazyLock;
 
 use crate::rules::*;
 
+mod worlds;
+
 /// Checks a page against the catalogue and the modules in use. A section of a module that isn't
 /// in use is a warning: it is left out until the module is back.
 pub fn validate_page(p: &Page, modules: &ModuleSet) -> Vec<Issue> {
@@ -336,6 +338,8 @@ impl<'m> Validator<'m> {
         }
         self.tv("/tv", &p.tv);
         self.frame("/frame", &p.frame);
+        let keys: Props = [("keys".to_owned(), Value::from(p.keys.clone()))].into_iter().collect();
+        self.keys(&keys, "/keys");
         if !p.slot.is_empty() {
             self.slot("/slot", &p.slot);
             if p.kind != "custom" {
@@ -1436,6 +1440,7 @@ impl Validator<'_> {
             ("inserts", ui.inserts.len(), 32),
             ("presets", ui.presets.len(), 64),
             ("routes", ui.routes.len(), 32),
+            ("worlds", ui.worlds.len(), limits::WORLDS),
         ];
         for (field, n, most) in counts.into_iter().filter(|(_, n, most)| n > most) {
             self.err(
@@ -1469,6 +1474,7 @@ impl Validator<'_> {
             }
         }
         self.module_routes(ui);
+        self.module_worlds(ui);
         if let Some(c) = &ui.corner {
             if !self.modules.has_view(&c.view) || module_of(&c.view) != m {
                 self.err(
