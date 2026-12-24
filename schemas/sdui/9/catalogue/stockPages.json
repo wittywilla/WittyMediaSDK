@@ -2765,7 +2765,14 @@
         ],
         "when": {
           "not": {
-            "flag": "comicsOnly"
+            "any": [
+              {
+                "flag": "comicsOnly"
+              },
+              {
+                "flag": "documentsOnly"
+              }
+            ]
           }
         }
       },
@@ -2880,6 +2887,93 @@
         ],
         "when": {
           "flag": "comicsOnly"
+        }
+      },
+      {
+        "id": "documents",
+        "component": "Tabs",
+        "props": {
+          "style": "segments"
+        },
+        "children": [
+          {
+            "id": "documents-list",
+            "component": "Tab",
+            "props": {
+              "icon": "book",
+              "label": "Documents"
+            },
+            "children": [
+              {
+                "id": "documents-filters",
+                "component": "FilterBar",
+                "props": {
+                  "fields": [
+                    "reading",
+                    "format"
+                  ],
+                  "sorts": [
+                    "title",
+                    "added"
+                  ],
+                  "target": "documents-all"
+                }
+              },
+              {
+                "id": "documents-all",
+                "component": "Grid",
+                "props": {
+                  "cardStyle": "book",
+                  "empty": "message",
+                  "emptyAction": {
+                    "item": "$library",
+                    "label": "Scan for changes",
+                    "op": "library.scan",
+                    "when": {
+                      "admin": true
+                    }
+                  },
+                  "emptyHint": "Change the filters, or add documents to the library's folders.",
+                  "emptyText": "No documents match."
+                },
+                "source": {
+                  "filterable": true,
+                  "library": "$library",
+                  "type": "books"
+                }
+              }
+            ]
+          },
+          {
+            "id": "documents-authors",
+            "component": "Tab",
+            "props": {
+              "icon": "user",
+              "label": "Authors"
+            },
+            "children": [
+              {
+                "id": "documents-by-author",
+                "component": "Shelf",
+                "props": {
+                  "cardStyle": "book",
+                  "title": "{each}"
+                },
+                "source": {
+                  "author": "$each",
+                  "library": "$library",
+                  "sort": "series",
+                  "type": "books"
+                },
+                "repeat": {
+                  "over": "bookAuthors"
+                }
+              }
+            ]
+          }
+        ],
+        "when": {
+          "flag": "documentsOnly"
         }
       }
     ]

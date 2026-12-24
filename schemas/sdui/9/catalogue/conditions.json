@@ -343,6 +343,10 @@
         "label": "The page's library has comics and no other books"
       },
       {
+        "value": "documentsOnly",
+        "label": "The page's library has documents, such as PDFs, and no other books"
+      },
+      {
         "value": "hasQuery",
         "label": "Something was searched for"
       },
