@@ -1609,10 +1609,6 @@ impl<'a> Renderer<'a> {
         let rows = list_like(&s.component);
         let shelf = s.component == "Shelf";
         let mut style = self.style_for(p, &s.source, each);
-        // A phone's row of libraries is a row of chips: wide tiles would take a screen for four words.
-        if style == "tile" && shelf && s.source_type() == "libraries" && self.l.form_factor == "phone" {
-            style = "chip".into();
-        }
         // A profile can see a grid of games as boxed cases, cartridges or spines.
         if s.component == "Grid" && style == "game" {
             style = match self.view(&at.id, &["cases", "carts", "spines"]) {
@@ -1642,6 +1638,14 @@ impl<'a> Renderer<'a> {
         }
         if !rows {
             self.card_props(n, &style, &size);
+            // Two of a phone's libraries and some of the next stand beside each other.
+            if style == "tile" && shelf && s.source_type() == "libraries" && self.l.form_factor == "phone" {
+                n.props.entry("card").and_modify(|card| {
+                    let width = card["width"].as_i64().unwrap_or(0) * 2 / 3;
+                    card["width"] = width.into();
+                    card["height"] = aspect_height(width, card["aspect"].as_str().unwrap_or("16/9")).into();
+                });
+            }
             if !p.flag("showTitles", true) {
                 n.props.insert("showTitles".into(), false.into());
             }
