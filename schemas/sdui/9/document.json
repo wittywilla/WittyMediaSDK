@@ -1431,7 +1431,7 @@
         "look": {"$ref": "#/$defs/GuideLook", "description": "The look it is drawn in"},
         "shape": {
           "type": "string",
-          "enum": ["auto", "box", "modern", "receiver", "teletext", "newspaper", "cinema", "outline", "compact"],
+          "enum": ["auto", "box", "modern", "receiver", "teletext", "newspaper", "cinema", "outline", "compact", "daytime", "latenight"],
           "description": "Proportions, corners, rules, clock and focus, when they aren't the look's own.",
           "default": "auto"
         },

@@ -1193,12 +1193,12 @@
         },
         "look": {
           "type": "string",
-          "enum": ["modern", "classic", "satellite", "teletext", "newspaper", "bigpicture", "outline", "compact", "custom"],
+          "enum": ["modern", "classic", "satellite", "teletext", "newspaper", "bigpicture", "outline", "compact", "daytime", "latenight", "custom"],
           "description": "How the guide looks, and with it whatever else shows channels. Modern, Big picture, Outline, Compact and Custom take their colours from the app's theme; the others have their own. The person's own choice comes first, then the look the chosen theme goes with, then this one or the source's ownerLook, then the app look's, then Modern."
         },
         "shape": {
           "type": "string",
-          "enum": ["auto", "box", "modern", "receiver", "teletext", "newspaper", "cinema", "outline", "compact"],
+          "enum": ["auto", "box", "modern", "receiver", "teletext", "newspaper", "cinema", "outline", "compact", "daytime", "latenight"],
           "description": "Proportions, corners, rules, clock and focus, when they aren't the look's own.",
           "default": "auto"
         },

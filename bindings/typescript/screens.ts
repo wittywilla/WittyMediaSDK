@@ -914,7 +914,7 @@ export interface TimeGridProps {
   /** The look it is drawn in */
   look?: GuideLook;
   /** Proportions, corners, rules, clock and focus, when they aren't the look's own. */
-  shape?: 'auto' | 'box' | 'modern' | 'receiver' | 'teletext' | 'newspaper' | 'cinema' | 'outline' | 'compact';
+  shape?: 'auto' | 'box' | 'modern' | 'receiver' | 'teletext' | 'newspaper' | 'cinema' | 'outline' | 'compact' | 'daytime' | 'latenight';
   /** Type */
   typeface?: 'auto' | 'plain' | 'narrow' | 'mono' | 'serif';
   /** Row size */
