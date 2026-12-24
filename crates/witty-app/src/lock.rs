@@ -230,7 +230,9 @@ mod tests {
         lock.listen(move |open| tell.send(open).unwrap()).unwrap();
         let real = there(d.path());
         let mut s = TcpStream::connect(&real.at).unwrap();
-        write!(s, "POST / HTTP/1.1\r\nHost: {}\r\n\r\n{{\"secret\":\"{}\",\"open\":[]}}\n", real.at, real.secret).unwrap();
+        let post = format!("POST / HTTP/1.1\r\nHost: {}\r\n\r\n{{\"secret\":\"{}\",\"open\":[]}}\n", real.at, real.secret);
+        // It hangs up at the first line, which may be before the rest is sent.
+        let _ = s.write_all(post.as_bytes());
         let mut answer = String::new();
         let _ = s.read_to_string(&mut answer);
         assert!(!answer.contains("ok") && told.try_recv().is_err());
