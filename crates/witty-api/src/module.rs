@@ -317,6 +317,9 @@ pub struct Person {
     /// The kinds of channel this person's limits leave out: library (channels made of a library) and tuner (channels a tuner receives). Absent or empty when none.
     #[serde(rename = "channelsOff", default, skip_serializing_if = "Vec::is_empty")]
     pub channels_off: Vec<PersonChannelsOff>,
+    /// Whether this person may see where photos and videos were taken, as an administrator set it on the server. Left out means no: a module then shows no place, on a map, in details or in a file it hands out.
+    #[serde(rename = "seesPlaces", default, skip_serializing_if = "Option::is_none")]
+    pub sees_places: Option<bool>,
 }
 
 /// Hashes of the whole file, in lower case hex: only the ones the manifest's extends.scan.hashes asks for, and only for a file sent to this module. The host caches them by the file's path, size and modified time, so a file that hasn't changed is read once for all scans.

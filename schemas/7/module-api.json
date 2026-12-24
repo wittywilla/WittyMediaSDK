@@ -1413,6 +1413,10 @@
               "$ref": "#/components/schemas/PersonChannelsOff"
             },
             "description": "The kinds of channel this person's limits leave out: library (channels made of a library) and tuner (channels a tuner receives). Absent or empty when none."
+          },
+          "seesPlaces": {
+            "type": "boolean",
+            "description": "Whether this person may see where photos and videos were taken, as an administrator set it on the server. Left out means no: a module then shows no place, on a map, in details or in a file it hands out."
           }
         },
         "additionalProperties": false,

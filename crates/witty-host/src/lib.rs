@@ -937,6 +937,8 @@ pub fn people() -> [Person; 3] {
             admin,
             max_age: made::ceiling(id),
             kinds_off: made::kinds_off(id),
+            // Only the administrator, until a test says otherwise with `change_limits`.
+            sees_places: Some(admin),
             ..Default::default()
         };
         p.limited = made::limited(&p);
@@ -1357,6 +1359,7 @@ impl WittyHost {
         if let Some(k) = self.state().people.iter().find(|k| k.id == p.id) {
             (p.limited, p.limits, p.max_age) = (k.limited, k.limits.clone(), k.max_age);
             (p.kinds_off, p.channels_off) = (k.kinds_off.clone(), k.channels_off.clone());
+            p.sees_places = k.sees_places;
         }
         let own = format!("{}.", self.0.o.manifest.id);
         p.limits.retain(|l| l.starts_with(&own));
@@ -2699,8 +2702,8 @@ impl WittyHost {
         }
     }
 
-    /// Changes what a person may see and play, as an administrator does: `max_age`, `kinds_off`, `channels_off`
-    /// and `limits`, which may name another module's parental features too (nothing else of the person changes). What the host answers for them follows at once, and a module
+    /// Changes what a person may see and play, as an administrator does: `max_age`, `kinds_off`, `channels_off`,
+    /// `sees_places` and `limits`, which may name another module's parental features too (nothing else of the person changes). What the host answers for them follows at once, and a module
     /// that may read people hears `user.limits.changed`, with who and not what. Someone who isn't there is
     /// 404, and what changes nothing tells nobody.
     pub fn change_limits(&self, person: &str, change: impl FnOnce(&mut Person)) -> Result<(), Problem> {
@@ -2710,6 +2713,7 @@ impl WittyHost {
             let (old, mut new) = (p.clone(), p.clone());
             change(&mut new);
             (p.max_age, p.kinds_off, p.channels_off, p.limits) = (new.max_age, new.kinds_off, new.channels_off, new.limits);
+            p.sees_places = new.sees_places;
             p.limited = made::limited(p) || !p.limits.is_empty();
             if *p == old {
                 return Ok(());

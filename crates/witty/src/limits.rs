@@ -69,6 +69,12 @@ impl From<PersonLimits> for Limits {
 }
 
 impl Cx {
+    /// Whether the person who asked may see where photos and videos were taken ([`Person::sees_places`]). No when
+    /// nobody is there, or the server doesn't say.
+    pub fn sees_places(&self) -> bool {
+        self.person().is_some_and(|p| p.sees_places == Some(true))
+    }
+
     /// What a person's limits are now, for a job, an event, or a stream that runs on
     /// (`GET /v1/users/{id}/limits`, with `users.read`). When the host doesn't say within 5 seconds,
     /// refuses, or doesn't know the person, they are [`Limits::UNKNOWN`]: everything is left out. For the

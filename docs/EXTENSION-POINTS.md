@@ -855,6 +855,8 @@ Who asks comes with their limits: `limited`, `maxAge`, `kindsOff`, `channelsOff`
 
 **No answer means every limit.** On an error, a timeout or 404 a module leaves out everything a limit could leave out. In Rust, `cx.limits_of(person).await` does so: `limited()`, `max_age()`, `kind_off(kind)`, `channel_off(kind)` and `parental_off(id)` all say the strictest thing when the host didn't answer. `cx.person_limits()` is the same for who asked.
 
+`seesPlaces` on who asks says whether they may see where photos and videos were taken, as the server's administrator set it (`cx.sees_places()`). Left out means no. It is about privacy, not about age, so it isn't among the limits and doesn't count in `limited`.
+
 ### Announcing what is next over the credits: `PlayoutEntry.squeeze`
 
 An item of a playout list may have `squeeze: { next: { title, image?, picture?, at? } }`. From the item's **credits marker** to the end of the entry the host shrinks the picture and shows beside it what comes next, with the sound going on. `next` is what a slate's `next` is, and is checked the same way. An item whose credits aren't known, or that ends before them, plays as it is: the host never guesses. A slate has no squeeze. `WittyHost::session_squeezes` says where they are.
