@@ -36,6 +36,10 @@ An app that uses `winit`, `wgpu`, `vello_gpu`, `vello_cpu`, `parley` or `accessk
 
 Tell the page what it can't know: `Page::changed(topic)` when the server says something changed, `Page::answered` with a command's answer, `Page::set_hidden` when the window can't be seen, and `Page::key` before a colour key, Play, Info or Menu does what it usually does.
 
+### Web views
+
+A page (`open_page`) has the controllers through the browser's Gamepad API, and so has a view whose `Open::gamepad` is true: set it when the view's `features` in `witty.json` list `gamepad`. The app reads them only while such a page or view is on the screen. A frame in the page has them when its `allow` gives it `gamepad`, or when it is of the page's own origin and `allow` says nothing. `vibrationActuator` plays `dual-rumble` for at most 5 seconds on Windows and Linux, and is null on macOS, where `gilrs` can't shake a controller.
+
 ## Linux and FreeBSD
 
 Building needs the development packages of the system's web view and of udev. On Debian and Ubuntu:

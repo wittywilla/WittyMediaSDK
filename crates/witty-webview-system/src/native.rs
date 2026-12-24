@@ -21,7 +21,7 @@ use wry::http::{Request, Response};
 use wry::{NewWindowResponse, PermissionKind, PermissionResponse, WebView, WebViewBuilder};
 
 #[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
-use crate::pads::{self, Pads};
+use crate::pads::{Heard, Pads};
 use witty_webview::runtime::{Backend, Event, Files, Open, Runtime, Served, Surface, Waker};
 use witty_webview::serve::{Origins, SHELL_SCHEME, VIEW_SCHEME};
 use witty_webview::session::Control;
@@ -131,6 +131,9 @@ struct Shown {
     closed: Option<Receiver<()>>,
     at: Option<Bounds>,
     visible: bool,
+    /// What it is told of the controllers, when it may have them.
+    #[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
+    pads: Option<Rc<RefCell<Heard>>>,
     /// Held so the thread ends with the view.
     _jobs: Sender<Job>,
 }
@@ -145,7 +148,7 @@ pub struct WebHost {
     origins: Origins,
     #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     gtk: bool,
-    /// The controllers, read once a page that is a game is open.
+    /// The controllers, read once a page or view that may have them is open.
     #[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
     pads: Option<Pads>,
     #[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
@@ -214,6 +217,8 @@ impl WebHost {
             return Err("This window can't hold a web view.".into());
         }
         self.close(key);
+        #[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
+        let pads = open.gamepad.then(|| self.hear_pads());
         let Some(parent) = &self.parent else { return Err("There is no window to show a view in yet.".into()) };
         #[cfg(any(target_os = "linux", target_os = "freebsd"))]
         if !self.gtk {
@@ -235,11 +240,19 @@ impl WebHost {
             })
             .map_err(|error| error.to_string())?;
         let listen = runtime.listener();
+        #[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
+        let asks = pads.clone();
         let (shell, view) = (self.origins.shell.clone(), self.origins.view.clone());
         let builder = WebViewBuilder::new()
             .with_asynchronous_custom_protocol(SHELL_SCHEME.into(), serve(files.clone(), true, jobs.clone()))
             .with_asynchronous_custom_protocol(VIEW_SCHEME.into(), serve(files.clone(), false, jobs.clone()))
-            .with_ipc_handler(move |request| listen(request.into_body()))
+            .with_ipc_handler(move |request| {
+                #[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
+                if asks.as_ref().is_some_and(|pads| pads.borrow_mut().hear(request.body())) {
+                    return;
+                }
+                listen(request.into_body());
+            })
             .with_url(files.start())
             .with_visible(false)
             .with_devtools(false)
@@ -253,11 +266,26 @@ impl WebHost {
             .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
             .with_permission_handler(|_| PermissionResponse::Deny)
             .with_download_started_handler(|_, _| false);
+        #[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
+        let builder = match &pads {
+            Some(pads) => builder.with_initialization_script_for_main_only(pads.borrow().script(), false),
+            None => builder,
+        };
         let (web, window, closed) = build_web(builder, parent, &title, &self.wake)?;
         *late.0.borrow_mut() = Some(web.clone());
         self.shown.insert(
             key.to_owned(),
-            Shown { kind: Kind::View(Box::new(runtime)), web, window, closed, at: None, visible: false, _jobs: jobs },
+            Shown {
+                kind: Kind::View(Box::new(runtime)),
+                web,
+                window,
+                closed,
+                at: None,
+                visible: false,
+                #[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
+                pads,
+                _jobs: jobs,
+            },
         );
         Ok(())
     }
@@ -290,6 +318,10 @@ impl WebHost {
                     }
                     let _ = shown.web.set_visible(true);
                     shown.visible = true;
+                    #[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
+                    if let Some(pads) = &shown.pads {
+                        pads.borrow_mut().show(true);
+                    }
                     if let Kind::View(runtime) = &mut shown.kind {
                         runtime.visibility(true);
                     }
@@ -304,6 +336,17 @@ impl WebHost {
                     }
                     let _ = shown.web.set_visible(false);
                     shown.visible = false;
+                    #[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
+                    if let Some(pads) = &shown.pads {
+                        // Let go before the page runs it: the page may answer at once.
+                        let script = pads.borrow_mut().show(false);
+                        if let Some(script) = script {
+                            let _ = shown.web.evaluate_script(&script);
+                        }
+                        if let Some(read) = &mut self.pads {
+                            read.still();
+                        }
+                    }
                     if let Kind::View(runtime) = &mut shown.kind {
                         runtime.visibility(false);
                     }
@@ -379,24 +422,46 @@ impl WebHost {
         }
     }
 
-    /// Gives the pages that are games what the controllers did, when it is time to look.
+    /// What a page or view that may have the controllers is told them with. They are read from now on.
+    #[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
+    fn hear_pads(&mut self) -> Rc<RefCell<Heard>> {
+        if !self.pads_tried {
+            self.pads_tried = true;
+            self.pads = Pads::new();
+        }
+        Rc::new(RefCell::new(Heard::new(witty_webview::runtime::unguessable())))
+    }
+
+    /// Whether something on the screen may have the controllers.
+    #[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
+    fn pads_wanted(&self) -> bool {
+        self.shown.values().any(|shown| shown.pads.as_ref().is_some_and(|pads| pads.borrow().shown()))
+    }
+
+    /// Gives the pages and views on the screen what the controllers did, when it is time to look, and shakes the
+    /// controllers as they asked.
     #[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
     fn tell_pads(&mut self, now: Instant) {
-        let games = self.shown.values().any(|shown| matches!(shown.kind, Kind::Page(_)));
-        if !games {
+        if !self.pads_wanted() {
             self.pads_due = None;
             return;
         }
         if self.pads_due.is_some_and(|due| due > now) {
             return;
         }
-        let Some(pads) = &mut self.pads else { return };
-        self.pads_due = Some(now + pads.interval());
-        if let Some(script) = pads.poll() {
-            for shown in self.shown.values().filter(|shown| matches!(shown.kind, Kind::Page(_))) {
-                if let Err(error) = shown.web.evaluate_script(&script) {
-                    log::warn!("A page couldn't be given the controllers: {error}");
-                }
+        let Some(read) = &mut self.pads else { return };
+        let script = read.look();
+        self.pads_due = Some(now + read.interval());
+        for shown in self.shown.values() {
+            let Some(pads) = shown.pads.as_ref().filter(|pads| pads.borrow().shown()) else { continue };
+            let changed = pads.borrow_mut().tell(&script);
+            if let Some(script) = changed
+                && let Err(error) = shown.web.evaluate_script(&script)
+            {
+                log::warn!("A page couldn't be given the controllers: {error}");
+            }
+            for rumble in pads.borrow_mut().asked() {
+                read.shake(rumble);
             }
         }
     }
@@ -414,12 +479,7 @@ impl WebHost {
         #[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
         let waiting = waiting
             .into_iter()
-            .chain(
-                self.pads
-                    .as_ref()
-                    .filter(|_| self.shown.values().any(|shown| matches!(shown.kind, Kind::Page(_))))
-                    .map(|_| self.pads_due.unwrap_or(now)),
-            )
+            .chain(self.pads.as_ref().filter(|_| self.pads_wanted()).map(|_| self.pads_due.unwrap_or(now)))
             .min();
         #[cfg(any(target_os = "linux", target_os = "freebsd"))]
         if self.gtk && !self.shown.is_empty() {
@@ -473,11 +533,19 @@ impl WebHost {
     /// Closes a view: its web view goes, and focus returns to the app.
     pub fn close(&mut self, key: &str) {
         if let Some(shown) = self.shown.remove(key) {
+            #[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
+            if let Some(read) = self.pads.as_mut().filter(|_| shown.pads.is_some()) {
+                read.still();
+            }
             let _ = shown.web.focus_parent();
         }
     }
 
     pub fn close_all(&mut self) {
+        #[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
+        if let Some(read) = &mut self.pads {
+            read.still();
+        }
         self.shown.clear();
         self.early.clear();
     }
@@ -518,6 +586,8 @@ impl WebHost {
             return Err("This window can't hold a web view.".into());
         }
         self.close(key);
+        #[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
+        let pads = self.hear_pads();
         let Some(parent) = &self.parent else { return Err("There is no window to show a page in yet.".into()) };
         #[cfg(any(target_os = "linux", target_os = "freebsd"))]
         if !self.gtk {
@@ -536,10 +606,7 @@ impl WebHost {
         let inside = origin.clone();
         let from = origin.clone();
         #[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
-        if !self.pads_tried {
-            self.pads_tried = true;
-            self.pads = Pads::new();
-        }
+        let asks = pads.clone();
         // Besides back and the edges: when a film of the page starts and stops, so that the app's bar and music can make
         // way.
         let keys = witty_webview::page::page_script(&nonce) + &witty_webview::page::media_script(&nonce);
@@ -547,6 +614,10 @@ impl WebHost {
             .with_url_and_headers(url, headers)
             .with_initialization_script(script(keys))
             .with_ipc_handler(move |request| {
+                #[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
+                if asks.borrow_mut().hear(request.body()) {
+                    return;
+                }
                 let Some(said) = witty_webview::page::said_by_page(&nonce, request.body()) else { return };
                 if told.send(said).is_ok() {
                     wake();
@@ -585,25 +656,35 @@ impl WebHost {
                     None => false,
                 }
             });
+        #[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
+        let builder = builder.with_initialization_script_for_main_only(pads.borrow().script(), false);
         let (web, window, closed) = build_web(builder, parent, "WittyMediaClient", &self.wake)?;
         let (jobs, _) = channel::<Job>();
         self.shown.insert(
             key.to_owned(),
-            Shown { kind: Kind::Page(heard), web, window, closed, at: None, visible: false, _jobs: jobs },
+            Shown {
+                kind: Kind::Page(heard),
+                web,
+                window,
+                closed,
+                at: None,
+                visible: false,
+                #[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
+                pads: Some(pads),
+                _jobs: jobs,
+            },
         );
         self.early.push((key.to_owned(), Event::Ready));
         Ok(())
     }
 }
 
-/// What goes in a page of the server before the page's own scripts: the keys that mean going back, and where the
-/// system can have controllers, the controllers.
+/// What goes in a page of the server before the page's own scripts: the keys that mean going back, and on an iPhone or
+/// iPad the batteries.
 fn script(keys: String) -> String {
-    #[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
-    return format!("{keys};{}", pads::POLYFILL);
     #[cfg(target_os = "ios")]
     return format!("{keys};{}", crate::battery::POLYFILL);
-    #[cfg(not(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd", target_os = "ios")))]
+    #[cfg(not(target_os = "ios"))]
     keys
 }
 
