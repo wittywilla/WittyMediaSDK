@@ -240,7 +240,7 @@
           "role": "button",
           "label": "Film 1, Adventure, Family",
           "text": {"subtitle": "Adventure, Family", "title": "Film 1"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"subtitle": 1, "title": 2},
           "image": "poster 480",
           "shows": ["title", "subtitle"],
           "action": "navigate /item/101"
@@ -252,7 +252,7 @@
           "role": "button",
           "label": "Film 2, Adventure, Family",
           "text": {"subtitle": "Adventure, Family", "title": "Film 2"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"subtitle": 1, "title": 2},
           "image": "poster 480",
           "shows": ["title", "subtitle"],
           "action": "navigate /item/102"
@@ -264,7 +264,7 @@
           "role": "button",
           "label": "Film 3, Adventure, Family",
           "text": {"subtitle": "Adventure, Family", "title": "Film 3"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"subtitle": 1, "title": 2},
           "image": "poster 480",
           "shows": ["title", "subtitle"],
           "action": "navigate /item/103"

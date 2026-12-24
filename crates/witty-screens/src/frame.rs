@@ -311,6 +311,8 @@ struct Geom {
     strip: Option<Rect>,
     nav: Rect,
     slots: Vec<Slot>,
+    /// The entries under More, in order.
+    more: Vec<usize>,
     /// The menu's scrolling part and how long its content is.
     scroll: Option<(Rect, f32)>,
     /// Where things at the foot stand on: the top of a bar at the foot, or the safe area.
@@ -457,8 +459,6 @@ pub struct Frame<'d> {
     size: f32,
     /// How wide each entry's label is.
     widths: Vec<f32>,
-    /// The entries under More, in order.
-    more: Vec<usize>,
     /// Each entry's label, in capitals for teletext keys.
     shout: Vec<String>,
     actions: Vec<Action>,
@@ -771,7 +771,7 @@ impl<'d> Frame<'d> {
             pad,
             gap,
             corner: theme.corner("button"),
-            ring: (theme.corner("focusWidth") + if window.high_contrast { 1.0 } else { 0.0 }, theme.corner("focusOffset")),
+            ring: theme.focus_ring(tv, window),
             row_gap: xs,
             bare_cluster: false,
             search,
@@ -782,7 +782,6 @@ impl<'d> Frame<'d> {
             system_side: system.position == "side",
             clock_dock: clock_at == "dock",
             size,
-            more: Vec::new(),
             widths: Vec::new(),
             shout,
             actions,
@@ -801,7 +800,7 @@ impl<'d> Frame<'d> {
         f.widths = widths;
         let plan = Plan { brand_at, clock_at, group_w, more_label, overflow_scroll: menu.overflow == "scroll" };
         f.geoms = [f.geom(false, &plan), f.geom(true, &plan)];
-        let more_w = f.more.iter().map(|i| f.widths[*i]).fold(more_label, f32::max);
+        let more_w = f.geoms.iter().flat_map(|g| &g.more).map(|i| f.widths[*i]).fold(more_label, f32::max);
         f.more_w = (more_w + f.bh * 2.0).min(f.window.width - 2.0 * f.gap);
         f
     }
@@ -1000,7 +999,7 @@ impl<'d> Frame<'d> {
                     );
                     g.clock = Some(r);
                 }
-                self.more = more;
+                g.more = more;
             }
             Kind::Bar => {
                 let bar_h = self.size.max(self.bh + 2.0 * self.l.space("xs") as f32);
@@ -1059,6 +1058,8 @@ impl<'d> Frame<'d> {
                 let has_brand = !strip && !brand.is_empty();
                 let brand_least = if has_brand { self.brand_w() + self.gap } else { 0.0 };
                 let clock_w = if p.clock_at == "top" { self.clock_w + self.gap } else { 0.0 };
+                // Judged with their names, whatever the layout before this one found.
+                self.bare_cluster = false;
                 let named_end: f32 = cluster.iter().map(|i| self.cluster_w(*i) + self.pad).sum();
                 // A television names its buttons at the end while the name and a tab still fit beside them.
                 self.bare_cluster = self.tv && ex - x - named_end - clock_w < brand_least + least_tabs;
@@ -1186,7 +1187,7 @@ impl<'d> Frame<'d> {
                 if let Some(s) = g.strip {
                     insets[0] = insets[0].max(s.y + s.h);
                 }
-                self.more = more;
+                g.more = more;
             }
             Kind::Tabs | Kind::Ornament => {
                 // The server's name, search and You in a row at the top.
@@ -1346,7 +1347,7 @@ impl<'d> Frame<'d> {
                         insets[2] = insets[2].max(h - foot);
                     }
                 }
-                self.more = more;
+                g.more = more;
             }
         }
         // Search as a round button over the page, at the foot on the end side.
@@ -1957,12 +1958,13 @@ impl<'d> Frame<'d> {
             for s in &g.slots {
                 b.scroller = if s.scrolls { scroller } else { None };
                 b.lit = lit(s);
-                self.slot(&mut b, s, s.rect, state, bevel, &mut at, self.named || self.kind != Kind::Column);
+                self.slot(&mut b, s, s.rect, state, bevel, &mut at, self.named || self.kind != Kind::Column, &g.more);
             }
         } else {
-            for s in g.slots.iter().filter(|s| !s.column) {
+            // The open menu has the server's name whole: the one it lies over isn't drawn as well.
+            for s in g.slots.iter().filter(|s| !s.column && s.what != What::Name) {
                 b.lit = lit(s);
-                self.slot(&mut b, s, s.rect, state, bevel, &mut at, true);
+                self.slot(&mut b, s, s.rect, state, bevel, &mut at, true, &g.more);
             }
         }
         b.lit = false;
@@ -1994,23 +1996,27 @@ impl<'d> Frame<'d> {
             b.fill("frame.nav", col, self.ink.background, 0.0);
             b.outline("frame.nav", col, self.ink.border, 1.0, 0.0);
             let inner_x = if self.edge == Edge::Start { col.x + self.safe()[3] } else { col.x };
+            // Its names are seen as wide as it is now, not as wide as it is closed.
+            if let (Some(i), Some((room, _))) = (scroller, g.scroll) {
+                b.out.scrollers[i].rect = b.turned(Rect { x: col.x, w: col.w, ..room });
+            }
             b.inside = Some(root);
             for s in g.slots.iter().filter(|s| s.column) {
                 b.scroller = if s.scrolls { scroller } else { None };
                 let r = Rect { x: inner_x + self.pad, w: self.open_w - 2.0 * self.pad, ..s.rect };
-                self.slot(&mut b, s, r, state, false, &mut at, true);
+                self.slot(&mut b, s, r, state, false, &mut at, true, &g.more);
             }
             b.scroller = None;
         }
         if let Some(lib) = state.drawer.filter(|_| self.drawer_w > 0.0) {
             self.drawer(&mut b, g, lib, state, opened, root);
         }
-        if state.more && !self.more.is_empty() {
+        if state.more && !g.more.is_empty() {
             let anchor = g.slots.iter().find(|s| s.what == What::More).map_or(nav, |s| s.rect);
-            self.list(&mut b, g, anchor, &self.more, MORE, state, root);
+            self.list(&mut b, g, anchor, &g.more, MORE, state, root);
         } else if !state.group.is_empty() {
             let members: Vec<usize> =
-                (0..self.menu.items.len()).filter(|i| self.menu.items[*i].group == state.group && !self.more.contains(i)).collect();
+                (0..self.menu.items.len()).filter(|i| self.menu.items[*i].group == state.group && !g.more.contains(i)).collect();
             if let Some(anchor) = g.slots.iter().find(|s| matches!(s.what, What::Group(i) if self.menu.items[i].group == state.group)) {
                 self.list(&mut b, g, anchor.rect, &members, GROUP, state, root);
             }
@@ -2020,7 +2026,7 @@ impl<'d> Frame<'d> {
 
     /// Paints one thing of the frame.
     #[allow(clippy::too_many_arguments)]
-    fn slot<'s>(&'s self, b: &mut Brush<'_, 's>, s: &Slot, r: Rect, state: &FrameState, bevel: bool, at: &mut [usize; 8], named: bool) {
+    fn slot<'s>(&'s self, b: &mut Brush<'_, 's>, s: &Slot, r: Rect, state: &FrameState, bevel: bool, at: &mut [usize; 8], named: bool, more: &[usize]) {
         match s.what {
             What::Brand => self.brand(b, r, bevel, named, at),
             What::Name => self.name_in(b, "frame.brand", r, self.ty.name, false),
@@ -2120,7 +2126,7 @@ impl<'d> Frame<'d> {
                 }
             }
             What::More => {
-                let here = self.more.iter().any(|i| self.menu.items[*i].id == state.current);
+                let here = more.iter().any(|i| self.menu.items[*i].id == state.current);
                 let label = if here { "More: the page open is here" } else { "More" };
                 b.say("frame.more", "more", "button", label, r, here, Some(state.more));
                 if self.kind == Kind::Tabs {

@@ -3387,6 +3387,41 @@
         }
       },
       {
+        "id": "browse",
+        "component": "Shelf",
+        "props": {
+          "cardStyle": "tile",
+          "seeAll": "never",
+          "empty": "hide",
+          "title": "Your libraries"
+        },
+        "source": {
+          "type": "libraries"
+        },
+        "when": {
+          "not": {
+            "flag": "hasQuery"
+          }
+        }
+      },
+      {
+        "id": "new",
+        "component": "Shelf",
+        "props": {
+          "seeAll": "never",
+          "title": "Recently added"
+        },
+        "source": {
+          "limit": 20,
+          "type": "recentlyAdded"
+        },
+        "when": {
+          "not": {
+            "flag": "hasQuery"
+          }
+        }
+      },
+      {
         "id": "narrow",
         "component": "FilterBar",
         "props": {

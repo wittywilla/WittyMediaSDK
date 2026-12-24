@@ -214,6 +214,30 @@ fn mirror(t: Towards) -> Towards {
     }
 }
 
+/// More lists only what the bar has no room for: an entry is never in both.
+#[test]
+fn an_entry_is_in_the_bar_or_under_more_and_never_in_both() {
+    for (case, doc) in cases() {
+        let (menu, shell, theme) = (case.menu(), case.shell(), Theme::sample());
+        for width in [1.0, 0.8, 0.65] {
+            let mut window = case.window();
+            window.width *= width;
+            let frame = Frame::new(&menu, &shell, &window, &theme, &case.server, &mut RoughMeasure);
+            let mut state = case.state.clone();
+            (state.more, state.group, state.drawer) = (false, String::new(), None);
+            let of = |s: &Scene<'_>| s.stops.iter().filter(|s| s.part.is_empty()).map(|s| s.node.to_string()).collect::<Vec<_>>();
+            let bar = of(&frame.scene(&state, doc.as_ref(), &mut RoughMeasure));
+            state.more = true;
+            let open = of(&frame.scene(&state, doc.as_ref(), &mut RoughMeasure));
+            // A look may draw an entry in two places of its own; opening More adds none that already shows.
+            let times = |list: &[String], node: &String| list.iter().filter(|n| *n == node).count();
+            for node in &bar {
+                assert!(times(&open, node) <= times(&bar, node), "{} at {width}: {node} is in the bar and under More: {open:?}", case.id);
+            }
+        }
+    }
+}
+
 #[test]
 fn picking_entries_opens_and_goes() {
     for (case, doc) in cases() {

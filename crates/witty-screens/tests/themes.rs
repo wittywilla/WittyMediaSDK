@@ -52,7 +52,8 @@ impl Rng {
 }
 
 // LAY-004, LAY-013, LAY-014: every built-in theme, worked out from its seeds and the few colours
-// it sets itself, has exactly the 29 colours 0.9 shipped.
+// it sets itself, has exactly the 29 colours 0.9 shipped, but for the main button of three light
+// themes pointed at, whose white words were too faint.
 #[test]
 fn the_built_in_themes_are_what_shipped() {
     let all = shipped();
