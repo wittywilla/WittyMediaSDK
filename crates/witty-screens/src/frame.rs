@@ -420,6 +420,42 @@ const PROFILE: usize = 6;
 const SYSTEM: usize = 7;
 const CORNER: usize = 8;
 
+/// The most columns a list under More stands in.
+const COLUMNS: usize = 4;
+
+/// The column each step of a list goes in, and the height of the highest: the fewest columns, `most` of them, in
+/// which it fits `room`, and as even as they can be.
+fn columns(steps: &[f32], room: f32, most: usize) -> (Vec<usize>, f32) {
+    let flow = |limit: f32| {
+        let (mut at, mut y, mut high) = (0, 0.0, 0.0f32);
+        let of = steps
+            .iter()
+            .map(|s| {
+                if y > 0.0 && y + s > limit + 0.5 {
+                    (at, y) = (at + 1, 0.0);
+                }
+                y += s;
+                high = high.max(y);
+                at
+            })
+            .collect::<Vec<usize>>();
+        (of, high)
+    };
+    let all: f32 = steps.iter().sum();
+    let count = |of: &[usize]| of.last().map_or(1, |c| c + 1);
+    let want = count(&flow(room).0).min(most);
+    // The limits worth trying are the heights of every run of steps; growing by the smallest step finds the first that will do.
+    let by = steps.iter().copied().fold(f32::INFINITY, f32::min).max(1.0) / 4.0;
+    let mut limit = all / want as f32;
+    loop {
+        let (of, high) = flow(limit);
+        if count(&of) <= want || limit >= all {
+            return (of, high);
+        }
+        limit += by;
+    }
+}
+
 /// The menu and the regions around a page, laid out for one window.
 pub struct Frame<'d> {
     menu: &'d Menu,
@@ -2763,23 +2799,50 @@ impl<'d> Frame<'d> {
     fn list<'s>(&'s self, b: &mut Brush<'_, 's>, g: &Geom, anchor: Rect, items: &[usize], group: usize, state: &FrameState, root: usize) {
         let (w, h) = (self.window.width, self.window.height);
         let heading_h = self.ty.small.line + self.pad;
-        let headings = items
-            .iter()
-            .enumerate()
-            .filter(|(k, i)| {
-                !self.menu.items[**i].group.is_empty() && (*k == 0 || self.menu.items[items[k - 1]].group != self.menu.items[**i].group)
-            })
-            .count()
-            * usize::from(group == MORE);
-        let tall = items.len() as f32 * (self.bh + self.row_gap) + headings as f32 * heading_h + 2.0 * self.pad;
         let sheet = self.kind == Kind::Tabs;
         let widest = items.iter().map(|i| self.widths[*i] + self.bh * 2.0).fold(anchor.w, f32::max);
-        let lw = if sheet { w - 2.0 * self.gap } else { self.more_w.max(widest).min(w - 2.0 * self.gap) };
+        let one = self.more_w.max(widest).min(w - 2.0 * self.gap);
         let up = anchor.y + anchor.h / 2.0 > h / 2.0;
         let room = if up { anchor.y - self.pad - g.insets[0] } else { h - anchor.y - anchor.h - self.pad - self.safe()[2] };
+        // How far down each entry begins past the one before it: its row, and its group's heading over the first of one.
+        let headed = |k: usize| {
+            let g = &self.menu.items[items[k]].group;
+            group == MORE && !g.is_empty() && (k == 0 || self.menu.items[items[k - 1]].group != *g)
+        };
+        let steps: Vec<f32> = (0..items.len()).map(|k| self.bh + self.row_gap + if headed(k) { heading_h } else { 0.0 }).collect();
+        // One column where it has room; a longer list stands in as few columns as show all of it, as wide as the
+        // window lets it. Only what is still too long then scrolls.
+        // Beside a menu down a side such a list has the whole height, not only what is over or under its button.
+        let aside = matches!(self.edge, Edge::Start | Edge::End) && !sheet && steps.iter().sum::<f32>() + 2.0 * self.pad > room;
+        let (room, wide) = if aside {
+            let free = if self.edge == Edge::Start { w - anchor.x - anchor.w } else { anchor.x };
+            (h - g.insets[0] - g.insets[2].max(self.safe()[2]) - 2.0 * self.pad, free - self.pad - self.gap)
+        } else {
+            (room, w - 2.0 * self.gap)
+        };
+        let one = one.min(wide);
+        let inner = (room.max(self.bh * 2.0) - 2.0 * self.pad).max(1.0);
+        let fit = ((wide / one.max(1.0)) as usize).clamp(1, COLUMNS);
+        let (columns, content) = columns(&steps, inner, fit);
+        let count = columns.last().map_or(1, |c| c + 1);
+        let lw = if sheet { w - 2.0 * self.gap } else { one * count as f32 };
+        let tall = content + 2.0 * self.pad;
         let lh = tall.min(room.max(self.bh * 2.0));
-        let x = if sheet { self.gap } else { (anchor.x + anchor.w - lw).clamp(self.gap, (w - lw - self.gap).max(self.gap)) };
-        let y = if up { anchor.y - self.pad - lh } else { anchor.y + anchor.h + self.pad };
+        let x = match self.edge {
+            _ if sheet => self.gap,
+            Edge::Start if aside => anchor.x + anchor.w + self.pad,
+            _ if aside => anchor.x - self.pad - lw,
+            _ => (anchor.x + anchor.w - lw).clamp(self.gap, (w - lw - self.gap).max(self.gap)),
+        };
+        let y = if aside {
+            // As near its button as the window lets it stand.
+            let top = g.insets[0] + self.pad;
+            (anchor.y + (anchor.h - lh) / 2.0).clamp(top, (top + room - lh).max(top))
+        } else if up {
+            anchor.y - self.pad - lh
+        } else {
+            anchor.y + anchor.h + self.pad
+        };
         let r = Rect::new(x, y, lw, lh);
         let corner = self.corner.min(16.0);
         b.inside = Some(root);
@@ -2803,19 +2866,20 @@ impl<'d> Frame<'d> {
             b.scroller = Some(b.out.scrollers.len() - 1);
         }
         let mut y = r.y + self.pad;
-        let mut last = "";
+        let cw = r.w / count as f32;
         for (k, &i) in items.iter().enumerate() {
             let e = &self.menu.items[i];
-            if !e.group.is_empty() && e.group != last {
-                last = &e.group;
-                if group == MORE {
-                    let hr = Rect::new(r.x + self.gap, y, r.w - 2.0 * self.gap, heading_h);
-                    b.say(GROUPS[group], "", "heading 2", &e.group, hr, false, None);
-                    b.text(GROUPS[group], Cow::Borrowed(e.group.as_str()), self.ty.small, self.ink.hint, hr, Align::Start);
-                    y += heading_h;
-                }
+            if k > 0 && columns[k] != columns[k - 1] {
+                y = r.y + self.pad;
             }
-            let rr = Rect::new(r.x + self.pad, y, r.w - 2.0 * self.pad, self.bh);
+            let cx = r.x + cw * columns[k] as f32;
+            if headed(k) {
+                let hr = Rect::new(cx + self.gap, y, cw - 2.0 * self.gap, heading_h);
+                b.say(GROUPS[group], "", "heading 2", &e.group, hr, false, None);
+                b.text(GROUPS[group], Cow::Borrowed(e.group.as_str()), self.ty.small, self.ink.hint, hr, Align::Start);
+                y += heading_h;
+            }
+            let rr = Rect::new(cx + self.pad, y, cw - 2.0 * self.pad, self.bh);
             let here = state.current == e.id;
             b.say(&e.id, "", "link", &e.label, rr, here, None);
             if here {
