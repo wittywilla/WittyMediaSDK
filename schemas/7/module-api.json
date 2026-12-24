@@ -1333,8 +1333,8 @@
           },
           "clock": {
             "enum": [
-              "12",
-              "24"
+              "h12",
+              "h24"
             ],
             "description": "Whether the person reads times on a 12-hour or a 24-hour clock. Left out when it isn't known: as is usual for the locale."
           }

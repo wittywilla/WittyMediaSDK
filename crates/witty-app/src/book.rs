@@ -79,18 +79,24 @@ pub(crate) enum Parts {
 /// A word of a page of pictures, and where it is.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Word {
+    /// Its letters.
     pub text: String,
     /// On the page as it is shown, in the units of the page's own size.
     pub at: Rect,
+    /// What comes after it.
     pub after: After,
 }
 
 /// What comes after a word.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum After {
+    /// The next word, with nothing between.
     Nothing,
+    /// A space.
     Space,
+    /// The end of a line.
     Line,
+    /// The end of a paragraph.
     Paragraph,
 }
 
