@@ -385,6 +385,35 @@ impl Range {
     }
 }
 
+/// What a field takes, for the keyboard a phone or a TV puts on the screen.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(i32)]
+pub enum Keyboard {
+    /// Letters just as they are typed: nothing is suggested, and the keyboard learns nothing from it.
+    #[default]
+    Plain,
+    /// Words of a language. The access's `value` is then what the field holds, as for the web and mail addresses.
+    Words,
+    Password,
+    Number,
+    /// Digits that are kept secret.
+    Pin,
+    Url,
+    Email,
+}
+
+/// What the Return key of that keyboard says. What it does is the field's action.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(i32)]
+pub enum Enter {
+    #[default]
+    Done,
+    Next,
+    Go,
+    Search,
+    Send,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Access {
     pub role: Role,
@@ -410,11 +439,20 @@ pub struct Access {
     /// Kept from a screen reader: a picture for looks, or a part only a pointer presses, of something that is read
     /// as a whole.
     pub hidden: bool,
+    /// For a field: what is typed in it, and what the Return key says.
+    pub keyboard: Keyboard,
+    pub enter: Enter,
 }
 
 impl Access {
     pub fn new(role: Role, label: impl Into<String>) -> Self {
+        let (keyboard, enter) = match role {
+            Role::SearchField => (Keyboard::Words, Enter::Search),
+            _ => Default::default(),
+        };
         Self {
+            keyboard,
+            enter,
             role,
             label: label.into(),
             value: None,
@@ -437,6 +475,12 @@ impl Access {
 
     pub fn value(mut self, value: impl Into<String>) -> Self {
         self.value = Some(value.into());
+        self
+    }
+
+    /// What a field takes, and what the Return key says there.
+    pub fn typing(mut self, keyboard: Keyboard, enter: Enter) -> Self {
+        (self.keyboard, self.enter) = (keyboard, enter);
         self
     }
 
@@ -615,6 +659,9 @@ impl Scroller {
         (self.content - size).max(0.0)
     }
 }
+
+/// How far above a keyboard the field is that is typed in, in points.
+const ABOVE: f32 = 12.0;
 
 /// Nothing is missing from the scene, wherever it's scrolled.
 pub const EVERYTHING: (f32, f32) = (0.0, f32::INFINITY);
@@ -871,6 +918,23 @@ impl Scene {
         }
     }
 
+    /// Moves the whole screen up, as far as a keyboard over its foot needs for this node to be seen: `foot` is how much
+    /// is covered, and nothing goes further up than that.
+    pub fn clear_of(&mut self, id: NodeId, foot: f32) {
+        let Some((rect, clip)) = self.node(id).map(|node| self.on_screen(node)) else { return };
+        let seen = rect.intersect(&clip);
+        if seen.is_empty() {
+            return;
+        }
+        let up = (seen.bottom() + ABOVE - (self.size.1 - foot)).min(seen.y).clamp(0.0, foot);
+        for node in self.nodes.iter_mut().filter(|node| node.scroller.is_none()) {
+            node.rect.y -= up;
+        }
+        for scroller in self.scrollers.iter_mut().filter(|scroller| scroller.parent.is_none()) {
+            scroller.viewport.y -= up;
+        }
+    }
+
     /// Whether a node of the scene before isn't in this one only because it's far from what's on the screen.
     pub fn outgrown_by(&self, id: NodeId, before: Option<&Self>) -> bool {
         let everything = self.scrollers.iter().all(|scroller| scroller.covers == EVERYTHING);
@@ -945,6 +1009,24 @@ mod tests {
         assert_eq!(rect, Rect::new(40.0, 40.0, 50.0, 50.0));
         assert_eq!(rect.intersect(&clip), rect);
         assert_eq!(scene.hit(50.0, 50.0).map(|node| node.id), Some(id));
+    }
+
+    #[test]
+    fn a_field_under_a_keyboard_comes_up_above_it() {
+        let mut scene = scrolling();
+        scene.push("field", Rect::new(0.0, 80.0, 50.0, 10.0), None, Paint::None);
+        let id = NodeId::of("field");
+        let (mut low, mut inside) = (scene.clone(), scene.clone());
+        scene.clear_of(id, 5.0);
+        assert_eq!(scene.node(id).unwrap().rect.y, 75.0);
+        assert_eq!(scene.scrollers[0].viewport.y, -5.0);
+        low.clear_of(id, 0.0);
+        assert_eq!(low.node(id).unwrap().rect.y, 80.0);
+        // One in a scroller goes up with it, once.
+        let far = NodeId::of("far");
+        inside.reveal(far);
+        inside.clear_of(far, 60.0);
+        assert_eq!(inside.on_screen(inside.node(far).unwrap()).0.y, 0.0);
     }
 
     #[test]

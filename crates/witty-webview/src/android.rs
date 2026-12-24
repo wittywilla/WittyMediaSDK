@@ -1,4 +1,4 @@
-//! A module's view in Android System WebView, as a child of the NativeActivity's content: the same page, bridge,
+//! A module's view in Android System WebView, in a window of its own over the NativeActivity's: the same page, bridge,
 //! content rules and lockdown as the other systems (`runtime`, `serve`, `page`), with a small Java class
 //! (`packaging/android/java/.../Views.java`) holding the web views, because the web view can only be made, and its
 //! requests answered, from Java. This calls it over JNI; it calls back through the three functions at the foot, which

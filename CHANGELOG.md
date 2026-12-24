@@ -5,6 +5,9 @@ What changed in WittyMediaSDK (WittyModule before), newest first. What changed b
 
 ## 0.10.0-alpha (not released)
 
+- **Android: any language on the keyboard on the screen.** Composed words, emoji and Chinese, Japanese and Korean are typed into a Java class an app adds (`Typing.java`, see [docs/app](docs/app/README.md#android)). A field says what it takes with `Access::typing`, for the right keyboard and Return key, and is never under the keyboard.
+- **A view may show a video on the whole screen:** its frame allows `fullscreen`.
+- **witty-shell:** `open_app` starts the other app in a task of its own, and `open_link` takes `otpauth://` addresses.
 - **`witty test` opens a reader with a real book:** the made-up novel, comic and paper are whole files now, for a module that takes books apart itself. A view that opens may take the focus.
 - **witty-shell: `App::pressed_with`** says before each press whether it is a mouse, a finger or a pen.
 - **Rooms:** `Rooms::list` says of each room since when it runs, its limits, and whether it has the graphics card or makes code. On Windows its channel opens only for the server's own account when the module is in no sandbox of the kit's.

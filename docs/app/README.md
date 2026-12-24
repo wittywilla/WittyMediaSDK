@@ -63,6 +63,17 @@ winit leaves out the sticks of a game controller. `vendor/winit-android` is a co
 winit-android = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "<commit>" }
 ```
 
+The keyboard on the screen types into a small Java class, `crates/witty-shell/android/java/com/wittywilla/shell/Typing.java`. An app compiles it into its package from the checkout Cargo made, so that it is always the one its `witty-shell` was built with:
+
+```bash
+shell=$(cargo metadata --format-version 1 | python3 -c 'import json,sys; print(next(p["manifest_path"] for p in json.load(sys.stdin)["packages"] if p["name"] == "witty-shell"))')
+javac ... $(find packaging/android/java "$(dirname "$shell")/android/java" -name '*.java')
+```
+
+An app that shrinks its classes keeps `com.wittywilla.shell.Typing`, which is found by name. Without the class only keys are heard: no composed words, and nothing of how much the keyboard covers.
+
+A field says what is typed in it with `Access::typing(Keyboard::Password, Enter::Go)`, which chooses the keyboard and what its Return key says. Without that it is `Keyboard::Plain`: nothing is suggested or learned. With `Words`, `Url` and `Email` the access's `value` has to be what the field holds. While the keyboard is up it counts in `Viewport::insets.bottom`, and the shell moves the screen up when the field would still be under it.
+
 ## Licences
 
 These crates came from WittyMediaClient and keep its licence, GPL-3.0-only: each has it in its `LICENSE`. In `witty-credits` only `src/app` does. The rest of the repository is AGPL-3.0-or-later.
