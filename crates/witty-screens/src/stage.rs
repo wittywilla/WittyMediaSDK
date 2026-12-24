@@ -524,7 +524,9 @@ impl<'d> Pen<'_, 'd> {
             self.tints(r, corner);
         }
         let line = self.style("body").line;
-        let side = r.h * 0.4;
+        // In a button wider than it needs, the icon and the words are in its middle together.
+        let spare = if b.icon.is_empty() { 0.0 } else { (r.w - self.button_width(&b)) / 2.0 };
+        let side = r.h * 0.4 + if spare > 1.0 { spare } else { 0.0 };
         let mut inner = Rect::new(r.x + side, r.y + (r.h - line) / 2.0, (r.w - 2.0 * side).max(0.0), line);
         if !b.icon.is_empty() {
             self.icon(b.icon, Rect { w: line, ..inner }, ink);
@@ -559,6 +561,16 @@ impl<'d> Pen<'_, 'd> {
             x += w + gap;
         }
         y + h - r.y
+    }
+
+    /// A title's buttons. On a phone the main one is as wide as the page, with the others under it.
+    fn title_buttons(&mut self, mut list: Vec<Press<'d>>, r: Rect) -> f32 {
+        if !self.compact() || list.first().is_none_or(|b| b.style != Style::Primary) {
+            return self.buttons(list, r);
+        }
+        let (h, gap) = (self.button_height(), self.space("s"));
+        self.button(list.remove(0), Rect { h, ..r });
+        if list.is_empty() { h } else { h + gap + self.buttons(list, Rect { y: r.y + h + gap, ..r }) }
     }
 
     /// The buttons of an `actions` property. `on_image`: over a picture.
@@ -1727,7 +1739,7 @@ impl<'d> Pen<'_, 'd> {
             self.bar(f, Rect::new(words.x, y + gap, words.w.min(320.0), 4.0));
             y += gap + 4.0;
         }
-        let h = self.buttons(self.actions(p, false), Rect { y: y + self.space("m"), ..words });
+        let h = self.title_buttons(self.actions(p, false), Rect { y: y + self.space("m"), ..words });
         y += if h > 0.0 { h + self.space("m") } else { 0.0 };
         y += self.overview(p, Rect { y: y + gap, ..prose }, gap);
         y.max(foot).max(top) - r.y
