@@ -8,7 +8,7 @@ use std::sync::Arc;
 use parley::fontique::{Blob, FontInfoOverride};
 use parley::{
     Alignment, AlignmentOptions, FontContext, FontFamily, FontStyle, FontWeight, Layout, LayoutContext, LineHeight,
-    StyleProperty,
+    OverflowWrap, StyleProperty,
 };
 use witty_scene::{Align, Family, TextMeasure, TextSize, TextStyle};
 
@@ -202,6 +202,8 @@ impl Text {
         if style.italic {
             builder.push_default(StyleProperty::FontStyle(FontStyle::Italic));
         }
+        // A word wider than the box is broken, so that it wraps or is cut and never runs into what stands beside it.
+        builder.push_default(StyleProperty::OverflowWrap(OverflowWrap::BreakWord));
         let mut layout = builder.build(text);
         // Lines are placed as they're broken, so this has to come first.
         let align = match style.align {
@@ -290,6 +292,7 @@ mod tests {
         assert_eq!(text.layout(words, &style.lines(2), 120.0).len(), 2);
         assert!(text.measure(words, &style, 120.0).width <= 120.0);
         assert!(text.layout(words, &style.lines(99), 120.0).len() > 2);
+        assert!(text.measure("Unbreakablyverylongsingleword", &style, 80.0).width <= 80.0);
         assert!(text.layout("שלום עולם", &style, 300.0).is_rtl());
         let mut first = |style| {
             let layout = text.layout("Play", &style, 300.0);
