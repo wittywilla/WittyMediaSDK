@@ -1023,7 +1023,12 @@ impl Page {
         self.add_foot(&mut scene, stage.height);
         // The row itself before the buttons in it: a press on opening does what the row says, never what a button beside it does.
         let default = |stop: &&screens::Stop| stop.focus.is_some_and(|focus| focus.default);
-        let start = from.stops.iter().filter(default).find(|stop| stop.part.is_empty()).or_else(|| from.stops.iter().find(default));
+        let start = from
+            .stops
+            .iter()
+            .filter(default)
+            .find(|stop| stop.part.is_empty())
+            .or_else(|| from.stops.iter().find(default));
         scene.default_focus = start.or(from.stops.first()).map(|stop| part_id("", stop.node, stop.part));
         // A column at the side is put where the frame says, once the frame is known.
         if let Some(dock) = laid.dock.as_ref().filter(|dock| !dock.side) {

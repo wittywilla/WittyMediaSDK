@@ -29,7 +29,8 @@ struct Opened {
     waker: Option<Waker>,
 }
 
-static OPENED: Mutex<Opened> = Mutex::new(Opened { hears: None, waiting: Vec::new(), files: Vec::new(), front: false, waker: None });
+static OPENED: Mutex<Opened> =
+    Mutex::new(Opened { hears: None, waiting: Vec::new(), files: Vec::new(), front: false, waker: None });
 
 fn state() -> MutexGuard<'static, Opened> {
     OPENED.lock().unwrap_or_else(PoisonError::into_inner)

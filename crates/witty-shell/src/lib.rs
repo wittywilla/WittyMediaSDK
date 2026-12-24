@@ -22,10 +22,10 @@ mod drops;
 mod frame;
 mod geometry;
 mod hands;
-#[cfg(not(vega))]
-pub mod hosted;
 #[cfg(vega)]
 pub mod host;
+#[cfg(not(vega))]
+pub mod hosted;
 #[cfg(any(target_os = "android", test))]
 mod key_pads;
 mod keys;
@@ -34,7 +34,14 @@ mod links;
 mod opening;
 #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
 mod pads;
-#[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "ios", target_os = "tvos", target_os = "android"))]
+#[cfg(any(
+    windows,
+    target_os = "macos",
+    target_os = "linux",
+    target_os = "ios",
+    target_os = "tvos",
+    target_os = "android"
+))]
 mod power;
 #[cfg(any(target_os = "ios", target_os = "tvos", target_os = "visionos"))]
 mod presses;
@@ -44,10 +51,10 @@ mod scenes;
 mod single;
 pub mod speech;
 pub mod system;
-#[cfg(any(target_os = "ios", target_os = "tvos", target_os = "visionos"))]
-mod uikit_input;
 #[cfg(any(target_os = "android", test))]
 mod typing;
+#[cfg(any(target_os = "ios", target_os = "tvos", target_os = "visionos"))]
+mod uikit_input;
 mod window;
 
 use std::path::PathBuf;
@@ -61,10 +68,10 @@ pub use clock::local_time;
 pub use comfort::{Comfort, MOST_TEXT};
 pub use geometry::Geometry;
 pub use hands::{Held, Input, MOUSE, Phase, Rumble, Sense};
-#[cfg(not(vega))]
-pub use hosted::Hosted;
 #[cfg(vega)]
 pub use host::Host;
+#[cfg(not(vega))]
+pub use hosted::Hosted;
 pub use keys::{Key, NamedKey};
 
 /// The maker whose controllers confirm with the button on the right.
@@ -282,7 +289,8 @@ impl FieldHint {
             return Self::Url;
         }
         // A name beside a password is who signs in.
-        let signs_in = || scene.nodes.iter().any(|node| node.access.as_ref().is_some_and(|other| password(&other.label)));
+        let signs_in =
+            || scene.nodes.iter().any(|node| node.access.as_ref().is_some_and(|other| password(&other.label)));
         if (word("name") || word("username")) && signs_in() {
             return Self::Username;
         }

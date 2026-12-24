@@ -20,7 +20,9 @@ use objc2_core_haptics::{
 use objc2_foundation::{NSArray, NSError};
 #[cfg(not(target_os = "macos"))]
 use objc2_game_controller::GCHapticsLocalityDefault;
-use objc2_game_controller::{GCColor, GCController, GCControllerButtonInput, GCControllerDirectionPad, GCDevice, GCDeviceBatteryState};
+use objc2_game_controller::{
+    GCColor, GCController, GCControllerButtonInput, GCControllerDirectionPad, GCDevice, GCDeviceBatteryState,
+};
 
 #[cfg(not(target_os = "macos"))]
 use crate::Rumble;
@@ -60,7 +62,9 @@ fn steady(strong: f32, weak: f32, seconds: f64) -> Result<Retained<CHHapticPatte
         .map(|(strength, sharp)| {
             // SAFETY: plain objects of the framework, made from numbers in the range it takes.
             unsafe {
-                let set = |id, value| CHHapticEventParameter::initWithParameterID_value(CHHapticEventParameter::alloc(), id, value);
+                let set = |id, value| {
+                    CHHapticEventParameter::initWithParameterID_value(CHHapticEventParameter::alloc(), id, value)
+                };
                 let how = NSArray::from_retained_slice(&[
                     set(CHHapticEventParameterIDHapticIntensity, strength.clamp(0.0, 1.0)),
                     set(CHHapticEventParameterIDHapticSharpness, sharp),
@@ -77,7 +81,11 @@ fn steady(strong: f32, weak: f32, seconds: f64) -> Result<Retained<CHHapticPatte
         .collect();
     // SAFETY: as above.
     unsafe {
-        CHHapticPattern::initWithEvents_parameters_error(CHHapticPattern::alloc(), &NSArray::from_retained_slice(&events), &NSArray::new())
+        CHHapticPattern::initWithEvents_parameters_error(
+            CHHapticPattern::alloc(),
+            &NSArray::from_retained_slice(&events),
+            &NSArray::new(),
+        )
     }
 }
 
@@ -155,7 +163,10 @@ fn moved(controller: &GCController, wanted: bool) -> Option<([f32; 3], [f32; 3])
         }
         let (felt, turning) = (motion.acceleration(), motion.rotationRate());
         // The system counts what pulls, and games what holds against it.
-        Some(([-felt.x as f32, -felt.y as f32, -felt.z as f32], [turning.x, turning.y, turning.z].map(|rate| rate.to_degrees() as f32)))
+        Some((
+            [-felt.x as f32, -felt.y as f32, -felt.z as f32],
+            [turning.x, turning.y, turning.z].map(|rate| rate.to_degrees() as f32),
+        ))
     }
 }
 

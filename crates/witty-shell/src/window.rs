@@ -186,7 +186,12 @@ pub fn run(
         small: None,
         title_bar: 0.0,
         edge: None,
-        wants_keyboard: cfg!(not(any(target_os = "android", target_os = "ios", target_os = "tvos", target_os = "visionos"))),
+        wants_keyboard: cfg!(not(any(
+            target_os = "android",
+            target_os = "ios",
+            target_os = "tvos",
+            target_os = "visionos"
+        ))),
         layout: true,
         retry: None,
         pulsing: None,
@@ -390,7 +395,10 @@ const REPEAT: (Duration, Duration) = (Duration::from_millis(400), Duration::from
 
 #[cfg(any(target_os = "ios", target_os = "tvos", target_os = "visionos"))]
 fn repeats(key: NamedKey) -> bool {
-    matches!(key, NamedKey::ArrowUp | NamedKey::ArrowDown | NamedKey::ArrowLeft | NamedKey::ArrowRight | NamedKey::Backspace)
+    matches!(
+        key,
+        NamedKey::ArrowUp | NamedKey::ArrowDown | NamedKey::ArrowLeft | NamedKey::ArrowRight | NamedKey::Backspace
+    )
 }
 
 /// Where a window is, in points.
@@ -399,7 +407,10 @@ fn geometry(window: &dyn Window) -> Geometry {
     let size = window.surface_size();
     Geometry {
         size: ((f64::from(size.width) / scale) as f32, (f64::from(size.height) / scale) as f32),
-        position: window.outer_position().ok().map(|at| ((f64::from(at.x) / scale) as i32, (f64::from(at.y) / scale) as i32)),
+        position: window
+            .outer_position()
+            .ok()
+            .map(|at| ((f64::from(at.x) / scale) as i32, (f64::from(at.y) / scale) as i32)),
         fullscreen: window.fullscreen().is_some(),
     }
 }
@@ -509,11 +520,16 @@ impl Shell {
                 window.set_theme(Some(if dark { Theme::Dark } else { Theme::Light }));
             }
             #[cfg(target_os = "macos")]
-            tint_title_bar(window.as_ref(), [_colours[0], _colours[1]], (!self.options.own_frame).then_some(&self.title));
+            tint_title_bar(
+                window.as_ref(),
+                [_colours[0], _colours[1]],
+                (!self.options.own_frame).then_some(&self.title),
+            );
             #[cfg(windows)]
             {
                 use winit::platform::windows::{Color, WindowExtWindows};
-                let [ground, words, edge] = _colours.map(|colour| Color::from_rgb(colour.0[0], colour.0[1], colour.0[2]));
+                let [ground, words, edge] =
+                    _colours.map(|colour| Color::from_rgb(colour.0[0], colour.0[1], colour.0[2]));
                 window.set_title_background_color(Some(ground));
                 window.set_title_text_color(words);
                 window.set_border_color(Some(edge));
@@ -693,7 +709,10 @@ impl Shell {
         self.dress();
     }
 
-    #[cfg_attr(any(target_os = "android", target_os = "ios", target_os = "tvos", target_os = "visionos"), expect(unused_variables))]
+    #[cfg_attr(
+        any(target_os = "android", target_os = "ios", target_os = "tvos", target_os = "visionos"),
+        expect(unused_variables)
+    )]
     fn set_fullscreen(&mut self, on: bool) {
         #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos", target_os = "visionos")))]
         if let Some(window) = &self.window {
@@ -705,7 +724,10 @@ impl Shell {
     }
 
     /// A small window in the bottom right corner that stays over the others, or the window as it was.
-    #[cfg_attr(any(target_os = "android", target_os = "ios", target_os = "tvos", target_os = "visionos"), expect(unused_variables))]
+    #[cfg_attr(
+        any(target_os = "android", target_os = "ios", target_os = "tvos", target_os = "visionos"),
+        expect(unused_variables)
+    )]
     fn set_small(&mut self, on: bool, event_loop: &dyn ActiveEventLoop) {
         #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos", target_os = "visionos")))]
         {
@@ -1002,7 +1024,8 @@ impl Shell {
                 }
                 if down {
                     self.asked = Some(Instant::now());
-                    let modifier = matches!(key, Key::Named(NamedKey::Shift | NamedKey::Control | NamedKey::Alt | NamedKey::Meta));
+                    let modifier =
+                        matches!(key, Key::Named(NamedKey::Shift | NamedKey::Control | NamedKey::Alt | NamedKey::Meta));
                     if modifier {
                         return;
                     }
@@ -1172,7 +1195,10 @@ impl Shell {
     #[cfg(target_os = "ios")]
     fn of_a_pad(&self, key: NamedKey) -> bool {
         let key = if key == NamedKey::ContextMenu { NamedKey::GoBack } else { key };
-        self.apple.pad_keys.iter().any(|(each, let_go)| *each == key && let_go.is_none_or(|at| at.elapsed() < Duration::from_millis(300)))
+        self.apple
+            .pad_keys
+            .iter()
+            .any(|(each, let_go)| *each == key && let_go.is_none_or(|at| at.elapsed() < Duration::from_millis(300)))
     }
 
     /// A finger on a Siri Remote moves focus a step for so far along, and on a slider or seek bar in finer steps.
@@ -1199,8 +1225,11 @@ impl Shell {
                 }
                 let across = *self.apple.across.get_or_insert(dx.abs() > dy.abs());
                 // Turning the corner takes a clear move the other way.
-                let turned =
-                    if across { dy.abs() > dx.abs() * 2.0 && dy.abs() > 200.0 } else { dx.abs() > dy.abs() * 2.0 && dx.abs() > 220.0 };
+                let turned = if across {
+                    dy.abs() > dx.abs() * 2.0 && dy.abs() > 200.0
+                } else {
+                    dx.abs() > dy.abs() * 2.0 && dx.abs() > 220.0
+                };
                 let across = if turned { !across } else { across };
                 self.apple.across = Some(across);
                 let step = match (across, slider) {
@@ -1403,7 +1432,10 @@ impl Shell {
         // Search is the exception there: its results come in beside the app's own keyboard as each letter is chosen.
         let own = |field: NodeId| {
             cfg!(not(target_os = "tvos"))
-                || self.scene.as_ref().is_some_and(|scene| crate::FieldHint::of(scene, field) == crate::FieldHint::Search)
+                || self
+                    .scene
+                    .as_ref()
+                    .is_some_and(|scene| crate::FieldHint::of(scene, field) == crate::FieldHint::Search)
         };
         if let Some(field) = self
             .field()
@@ -1486,7 +1518,9 @@ impl Shell {
             match typed {
                 Some(words) if self.takes(words).is_some() => self.typed(words, event_loop),
                 Some(" ") if !own => self.confirm(event_loop),
-                Some("c" | "C") if !own && !self.modifiers.alt_key() && !self.focused.is_some_and(|id| self.app.long_list(id)) => {
+                Some("c" | "C")
+                    if !own && !self.modifiers.alt_key() && !self.focused.is_some_and(|id| self.app.long_list(id)) =>
+                {
                     self.tell(Event::Customise, event_loop);
                 }
                 _ if self.field().is_none() => tell(self, plain),
@@ -1673,10 +1707,9 @@ impl Shell {
                 crate::pads::Press::Key(key) => {
                     // The same arrow again this soon is one that is held down.
                     let now = Instant::now();
-                    let again = self
-                        .arrow
-                        .replace((key, now))
-                        .is_some_and(|(before, at)| before == key && now.duration_since(at) < Duration::from_millis(450));
+                    let again = self.arrow.replace((key, now)).is_some_and(|(before, at)| {
+                        before == key && now.duration_since(at) < Duration::from_millis(450)
+                    });
                     let held = again && !matches!(key, NamedKey::Enter | NamedKey::Escape);
                     self.key(&Key::Named(key), None, held, event_loop);
                 }
@@ -1766,7 +1799,13 @@ impl Shell {
     }
 
     /// A finger or the mouse, for a game. `true` when it took it.
-    fn game_finger(&mut self, id: u64, position: PhysicalPosition<f64>, phase: Phase, event_loop: &dyn ActiveEventLoop) -> bool {
+    fn game_finger(
+        &mut self,
+        id: u64,
+        position: PhysicalPosition<f64>,
+        phase: Phase,
+        event_loop: &dyn ActiveEventLoop,
+    ) -> bool {
         let took = self.fingers.contains(&id);
         // One the game didn't take when it went down is the app's until it lifts.
         if !took && (phase != Phase::Down || !self.app.plays()) {
@@ -1804,7 +1843,8 @@ impl Shell {
         let Some(scene) = &self.scene else { return };
         let over = position.map(|at| self.points(at)).and_then(|(x, y)| scene.hit(x, y)).map(|node| node.id);
         if over != self.hovered {
-            let shows = |id: Option<NodeId>| id.is_some_and(|id| scene.nodes.iter().any(|node| node.when == When::Hovered(id)));
+            let shows =
+                |id: Option<NodeId>| id.is_some_and(|id| scene.nodes.iter().any(|node| node.when == When::Hovered(id)));
             let changed = shows(over) || shows(self.hovered);
             self.hovered = over;
             let changes = self.app.hovered(scene, over);
@@ -1893,7 +1933,8 @@ impl Shell {
         let (end_x, end_y) = self.points(position);
         let Some(scene) = &self.scene else { return };
         let hit = scene.hit(x, y).filter(|node| scene.hit(end_x, end_y).is_some_and(|end| end.id == node.id));
-        let Some((id, action, focusable, field)) = hit.map(|node| (node.id, node.action.clone(), node.focus.is_some(), is_field(node)))
+        let Some((id, action, focusable, field)) =
+            hit.map(|node| (node.id, node.action.clone(), node.focus.is_some(), is_field(node)))
         else {
             return;
         };
@@ -1948,7 +1989,13 @@ impl Shell {
     }
 
     /// The source of a drag said what it holds. That may be after it was dropped.
-    fn dragged_files(&mut self, id: DataTransferId, serial: AsyncRequestSerial, value: &dyn TypedData, event_loop: &dyn ActiveEventLoop) {
+    fn dragged_files(
+        &mut self,
+        id: DataTransferId,
+        serial: AsyncRequestSerial,
+        value: &dyn TypedData,
+        event_loop: &dyn ActiveEventLoop,
+    ) {
         let Some(drag) = self.drag.take_if(|drag| drag.id == id && drag.asked == serial) else { return };
         let files = crate::drops::files(value);
         if files.is_empty() || !self.tell(Event::FilesOver(files.len()), event_loop) {
@@ -1980,7 +2027,8 @@ impl Shell {
     }
 
     fn screen_reader(&mut self, event_loop: &dyn ActiveEventLoop) {
-        let requests = std::mem::take(&mut *self.requests.queue.lock().unwrap_or_else(|poisoned| poisoned.into_inner()));
+        let requests =
+            std::mem::take(&mut *self.requests.queue.lock().unwrap_or_else(|poisoned| poisoned.into_inner()));
         for request in requests {
             match request {
                 Request::Tree => self.redraw(),
@@ -2064,7 +2112,9 @@ impl Shell {
             _ => (scene.id, Instant::now()),
         });
         self.pulse_due = None;
-        let seen = fades.zip(self.pulsing).map_or(1.0, |(pulse, (_, since))| pulse.seen(since.elapsed().as_secs_f64() * 1000.0));
+        let seen = fades
+            .zip(self.pulsing)
+            .map_or(1.0, |(pulse, (_, since))| pulse.seen(since.elapsed().as_secs_f64() * 1000.0));
         let (pictures, video) = self.app.sources();
         match drawing.draw(window, scene, viewport.scale, marks, &mut self.text, pictures, video, &self.views, seen) {
             Ok(Drawn::Done) => {
@@ -2299,7 +2349,9 @@ impl ApplicationHandler for Shell {
             }
             WindowEvent::ModifiersChanged(modifiers) => self.modifiers = modifiers.state(),
             WindowEvent::KeyboardInput { device_id, ref event, .. } if self.game_key(device_id, event, event_loop) => {}
-            WindowEvent::KeyboardInput { device_id: _device, event, is_synthetic: false, .. } if event.state == ElementState::Pressed => {
+            WindowEvent::KeyboardInput { device_id: _device, event, is_synthetic: false, .. }
+                if event.state == ElementState::Pressed =>
+            {
                 self.asked = Some(Instant::now());
                 #[cfg(target_os = "android")]
                 if let Some(press) = pad_press(event_loop, _device, &event.logical_key) {
@@ -2319,7 +2371,10 @@ impl ApplicationHandler for Shell {
                 #[cfg(not(target_os = "android"))]
                 let _ = device_id;
                 #[cfg(target_os = "android")]
-                let ok = matches!(pad_press(event_loop, device_id, &event.logical_key), Some(crate::keys::PadPress::Key(NamedKey::Enter)));
+                let ok = matches!(
+                    pad_press(event_loop, device_id, &event.logical_key),
+                    Some(crate::keys::PadPress::Key(NamedKey::Enter))
+                );
                 #[cfg(not(target_os = "android"))]
                 let ok = false;
                 if ok || matches!(event.logical_key, Key::Named(NamedKey::Enter | NamedKey::Select)) {
@@ -2348,7 +2403,9 @@ impl ApplicationHandler for Shell {
             {
                 self.pointer = position;
             }
-            WindowEvent::PointerButton { state, position, primary: false, button: ButtonSource::Touch { .. }, .. } => {
+            WindowEvent::PointerButton {
+                state, position, primary: false, button: ButtonSource::Touch { .. }, ..
+            } => {
                 match state {
                     // A third finger changes nothing. Two are no tap, and nothing is held with them.
                     ElementState::Pressed if self.second.is_none() && self.press.is_some() => {
@@ -2359,7 +2416,9 @@ impl ApplicationHandler for Shell {
                     ElementState::Released => self.second = None,
                 }
             }
-            WindowEvent::PointerMoved { position, primary, source: PointerSource::Touch { .. }, .. } if self.second.is_some() => {
+            WindowEvent::PointerMoved { position, primary, source: PointerSource::Touch { .. }, .. }
+                if self.second.is_some() =>
+            {
                 self.pinch(primary, position, event_loop);
             }
             WindowEvent::PinchGesture { delta, .. } if delta.is_finite() => {
@@ -2525,7 +2584,14 @@ impl ApplicationHandler for Shell {
         let held = self.press.as_ref().and_then(Press::holds_until).into_iter().chain(self.ok.map(|(_, at)| at)).min();
         #[cfg(any(target_os = "ios", target_os = "tvos", target_os = "visionos"))]
         let held = held.into_iter().chain(self.apple_timers(event_loop)).min();
-        #[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "ios", target_os = "tvos", target_os = "android"))]
+        #[cfg(any(
+            windows,
+            target_os = "macos",
+            target_os = "linux",
+            target_os = "ios",
+            target_os = "tvos",
+            target_os = "android"
+        ))]
         if self.app.plays() && self.power_read.is_none_or(|read| read.elapsed() > Duration::from_secs(60)) {
             self.power_read = Some(Instant::now());
             if let Some((full, charging)) = crate::power::read(event_loop) {
@@ -2589,10 +2655,12 @@ impl ApplicationHandler for Shell {
         // A game that starts or stops says how controllers are to be read.
         #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
         self.pads.whole(self.app.plays());
-        event_loop.set_control_flow(match self.app.alarm().into_iter().chain(self.retry).chain(self.pulse_due).chain(held).min() {
-            Some(alarm) => ControlFlow::WaitUntil(alarm),
-            None => ControlFlow::Wait,
-        });
+        event_loop.set_control_flow(
+            match self.app.alarm().into_iter().chain(self.retry).chain(self.pulse_due).chain(held).min() {
+                Some(alarm) => ControlFlow::WaitUntil(alarm),
+                None => ControlFlow::Wait,
+            },
+        );
     }
 }
 
@@ -2610,7 +2678,11 @@ fn moved_by(source: &PointerSource) -> u64 {
 
 /// What a controller's button is, with A and B the other way round where that controller's maker or the person wants it.
 #[cfg(target_os = "android")]
-fn pad_press(event_loop: &dyn ActiveEventLoop, device: Option<winit::event::DeviceId>, key: &Key) -> Option<crate::keys::PadPress> {
+fn pad_press(
+    event_loop: &dyn ActiveEventLoop,
+    device: Option<winit::event::DeviceId>,
+    key: &Key,
+) -> Option<crate::keys::PadPress> {
     use crate::keys::PadPress;
     use winit::platform::android::ActiveEventLoopExtAndroid;
     let press = crate::keys::pad_button(key)?;
@@ -2648,7 +2720,8 @@ fn double_click() -> DoubleClick {
     #[cfg(target_os = "macos")]
     {
         use objc2_foundation::{NSString, NSUserDefaults};
-        let chosen = NSUserDefaults::standardUserDefaults().stringForKey(&NSString::from_str("AppleActionOnDoubleClick"));
+        let chosen =
+            NSUserDefaults::standardUserDefaults().stringForKey(&NSString::from_str("AppleActionOnDoubleClick"));
         match chosen.map(|chosen| chosen.to_string()).as_deref() {
             Some("Minimize") => return DoubleClick::Minimise,
             Some("None") => return DoubleClick::Nothing,
@@ -2692,7 +2765,9 @@ mod tests {
 /// colour a title bar it draws itself.
 #[cfg(target_os = "macos")]
 fn tint_title_bar(window: &dyn winit::window::Window, [ground, words]: [witty_scene::Rgba; 2], title: Option<&String>) {
-    use objc2_app_kit::{NSAccessibility, NSAutoresizingMaskOptions, NSColor, NSFont, NSLineBreakMode, NSTextField, NSWindowButton};
+    use objc2_app_kit::{
+        NSAccessibility, NSAutoresizingMaskOptions, NSColor, NSFont, NSLineBreakMode, NSTextField, NSWindowButton,
+    };
     use objc2_foundation::{NSPoint, NSRect, NSSize, NSString};
     use raw_window_handle::RawWindowHandle;
     let Ok(handle) = window.window_handle() else { return };
@@ -2730,8 +2805,13 @@ fn tint_title_bar(window: &dyn winit::window::Window, [ground, words]: [witty_sc
             let (button, whole, high) = (last.frame(), bar.bounds().size, label.frame().size.height);
             let left = button.origin.x + button.size.width + 14.0;
             let foot = button.origin.y + (button.size.height - high) / 2.0;
-            label.setFrame(NSRect::new(NSPoint::new(left, foot), NSSize::new((whole.width - left - 14.0).max(0.0), high)));
-            label.setAutoresizingMask(NSAutoresizingMaskOptions::ViewWidthSizable | NSAutoresizingMaskOptions::ViewMinYMargin);
+            label.setFrame(NSRect::new(
+                NSPoint::new(left, foot),
+                NSSize::new((whole.width - left - 14.0).max(0.0), high),
+            ));
+            label.setAutoresizingMask(
+                NSAutoresizingMaskOptions::ViewWidthSizable | NSAutoresizingMaskOptions::ViewMinYMargin,
+            );
             bar.addSubview(&label);
             window.setTitleVisibility(objc2_app_kit::NSWindowTitleVisibility::Hidden);
             label

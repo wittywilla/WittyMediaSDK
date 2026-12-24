@@ -10,9 +10,9 @@ pub mod release;
 mod types;
 
 pub use check::{
-    CODES, CheckOptions, Checked, MOST_TEMPLATE_NAMES, UiCheck, address_template, beside_name, beside_pattern, check, check_packed, check_with, copyleft,
-    files, is_library, is_refused, lacks_vc_runtime, needs_vc_runtime, packed, parse, pe_imports, picture_origin, picture_origins,
-    plain_name, refuse, unpacked, vc_runtime,
+    CODES, CheckOptions, Checked, MOST_TEMPLATE_NAMES, UiCheck, address_template, beside_name, beside_pattern, check, check_packed,
+    check_with, copyleft, files, is_library, is_refused, lacks_vc_runtime, needs_vc_runtime, packed, parse, pe_imports, picture_origin,
+    picture_origins, plain_name, refuse, unpacked, vc_runtime,
 };
 pub use types::*;
 
