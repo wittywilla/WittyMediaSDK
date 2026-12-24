@@ -37,8 +37,8 @@ Needs a data source.
 
 | Name | Type | What it does |
 |---|---|---|
-| `title` | text | Named to assistive technology; not drawn. |
-| `style` | `billboard`, `banner` | A full billboard, or a shorter banner. Default: `"billboard"`. |
+| `title` | text | Named to assistive technology; drawn only with the style continue, as the small line over the name: "Go on where you stopped". |
+| `style` | `billboard`, `banner`, `continue` | A full billboard, a shorter banner, or one wide piece that goes on with the first title: its cover in its form, the title prop as a small line over its name, what the source says of it, its buttons, and what was on the screen when it was left. Default: `"billboard"`. |
 | `autoAdvanceSec` | int | How long each title stays before the next one. 0 never moves by itself. Default: `8`. |
 | `showSynopsis` | bool | Two or three lines about the title. Default: `true`. |
 | `showLogo` | bool | The title's logo art in place of its name, when it has one. Default: `true`. |
@@ -227,6 +227,7 @@ Added by the server:
 | `console` | string | A game's console |
 | `form` | `cartridge`, `cartridge-wide`, `cartridge-notched`, `card`, `disc`, `box`, `tape`, `marquee`, `floppy` | The form its cover is drawn in |
 | `formColour` | string | The colour of that form, #rrggbb |
+| `screen` | object of Picture | What was on the screen when it was left |
 | `image` | object of Picture | Picture |
 | `logo` | object of Picture | Logo |
 | `now` | object of Programme | On now |

@@ -441,10 +441,10 @@ export interface PageProps {
 
 /** A large rotating spotlight of a few titles: backdrop, title or logo, a line of facts, a synopsis and buttons. */
 export interface HeroProps {
-  /** Named to assistive technology; not drawn. */
+  /** Named to assistive technology; drawn only with the style continue, as the small line over the name: "Go on where you stopped". */
   title?: string;
-  /** A full billboard, or a shorter banner. */
-  style?: 'billboard' | 'banner';
+  /** A full billboard, a shorter banner, or one wide piece that goes on with the first title: its cover in its form, the title prop as a small line over its name, what the source says of it, its buttons, and what was on the screen when it was left. */
+  style?: 'billboard' | 'banner' | 'continue';
   /** How long each title stays before the next one. 0 never moves by itself. */
   autoAdvanceSec?: number;
   /** Two or three lines about the title. */
@@ -611,6 +611,8 @@ export interface CardProps {
   form?: 'cartridge' | 'cartridge-wide' | 'cartridge-notched' | 'card' | 'disc' | 'box' | 'tape' | 'marquee' | 'floppy';
   /** The colour of that form, #rrggbb */
   formColour?: string;
+  /** What was on the screen when it was left */
+  screen?: Picture;
   /** Control */
   control?: Control;
 }

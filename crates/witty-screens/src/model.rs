@@ -846,7 +846,8 @@ wire! {
         now: Option<Programme>,
         /// What is on it next.
         next: Option<Programme>,
-        /// Its pictures on this server by kind: poster, backdrop, square, logo.
+        /// Its pictures on this server by kind: poster, backdrop, square, logo, and screen: what was on the screen when
+        /// the person left it, for a Hero that goes on.
         images: BTreeMap<String, String>,
         /// Its place in the app.
         route: String,
@@ -868,9 +869,9 @@ wire! {
         next_id: String,
         /// A game's console.
         console: String,
-        /// What a game came on, for the form its cover is drawn in with the card style `case`: `cartridge`,
-        /// `cartridge-wide`, `cartridge-notched`, `card`, `disc`, `box`, `tape`, `marquee` or `floppy`. Any other, or
-        /// none, is drawn as a plain picture.
+        /// What a game came on, for the form its cover is drawn in with the card style `case` and in a Hero that goes
+        /// on: `cartridge`, `cartridge-wide`, `cartridge-notched`, `card`, `disc`, `box`, `tape`, `marquee` or `floppy`.
+        /// Any other, or none, is drawn as a plain picture.
         form: String,
         /// The colour of that form, `#rrggbb`.
         form_colour: String,

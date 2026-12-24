@@ -31,6 +31,7 @@ mod carousel;
 mod forms;
 mod guide;
 mod parts;
+mod resume;
 
 /// The name of the weight each type role is set in, read from the catalogue once.
 static TYPE_WEIGHTS: LazyLock<HashMap<&'static str, &'static str>> = LazyLock::new(|| {
@@ -217,6 +218,8 @@ enum Style {
     OnImage,
     /// One of a row of round-ended links, such as the libraries.
     Chip,
+    /// Beside the main one on a panel: only a quiet line around its words.
+    Lined,
 }
 
 /// One button to draw.
@@ -327,7 +330,7 @@ impl<'d> Pen<'_, 'd> {
     }
 
     fn bleeds(&self, n: &Node) -> bool {
-        matches!(n.component.as_str(), "Hero" | "DetailHeader")
+        matches!(n.component.as_str(), "Hero" | "DetailHeader") && n.props.text("style") != "continue"
     }
 
     fn dock_bar(&self) -> bool {
@@ -620,6 +623,7 @@ impl<'d> Pen<'_, 'd> {
             Style::Primary => (self.role("accent"), Colour::default(), "onAccent"),
             Style::Secondary => (Colour::default(), self.role("outline"), "text"),
             Style::Ghost => (Colour::default(), Colour::default(), "text"),
+            Style::Lined => (Colour::default(), Colour(self.role("hintText").0 & !255 | 150), "text"),
             Style::Chosen => (self.role("selected"), self.role("selectedBorder"), "selectedText"),
             Style::OnImage => (self.role("scrim"), self.role("outline"), "onImage"),
         };
@@ -1754,6 +1758,9 @@ impl<'d> Pen<'_, 'd> {
     // Larger sections.
 
     fn hero(&mut self, n: &'d Node, r: Rect) -> f32 {
+        if n.props.text("style") == "continue" {
+            return self.resume(n, r);
+        }
         let full = Rect { x: 0.0, w: self.window.width, ..r };
         let size = n.props.object("size").map_or((16, 9), |s| (s.int("width", 16).max(1), s.int("height", 9)));
         let most = self.window.height * if self.compact() { 0.7 } else { 0.8 };

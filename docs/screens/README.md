@@ -134,6 +134,21 @@ A game's cover is drawn in the form the game came on when its item says which. T
 
 Cards of the style `case` have the form, in a row and in a grid. `"cardStyle": "poster"` shows plain pictures instead.
 
+A page can open with the game to go on with: a Hero with `"style": "continue"`. Its `title` is the small line over the name. It takes the first item of its source: `subtitle` is the line under the name, `actions` its buttons (up to three, the first the main one), and `images.screen` what was on the screen when it was left. Without that picture the frame has a drawing of its own.
+
+```json
+{
+  "id": "7", "kind": "game", "title": "Lantern Run", "route": "/item/7",
+  "subtitle": "Sixteen · played yesterday · 6 times",
+  "form": "cartridge", "formColour": "#8f7cf2",
+  "images": { "poster": "/api/covers/7", "screen": "/api/saves/7/picture" },
+  "actions": [
+    { "id": "resume", "label": "Resume", "icon": "play", "action": { "type": "navigate", "to": "/play/7" } },
+    { "id": "details", "label": "Details", "action": { "type": "navigate", "to": "/item/7" } }
+  ]
+}
+```
+
 ### What moves, and what is lit
 
 - **Time.** Set `view.elapsed` to how many seconds ago the page came. A Countdown and a guide's line at now

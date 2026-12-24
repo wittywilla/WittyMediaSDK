@@ -460,6 +460,29 @@ impl<'d> Pen<'_, 'd> {
         self.put(at, When::Always, Paint::Text { text: name, style, colour: WHITE, lines: most, align: Align::Start });
     }
 
+    /// A screen at rest: rings in a colour going out from a play mark in its middle, cut at its edges.
+    pub(super) fn resting(&mut self, own: Colour, r: Rect, corner: f32) {
+        let (from, to) = (dim(own, 130), dim(own, 205));
+        let ground = [Corner(0.0, 0.0, corner), Corner(r.w, 0.0, corner), Corner(r.w, r.h, corner), Corner(0.0, r.h, corner)];
+        let ground = Paint::Shape {
+            path: path(&ground, 1.0, (0.0, 0.0)),
+            fill: from,
+            to: Some(to),
+            down: true,
+            line: Colour::default(),
+            thick: 0.0,
+        };
+        self.put(r, When::Always, ground);
+        let (x, y) = (r.w / 2.0, r.h / 2.0);
+        for (part, alpha) in [(0.46, 26), (0.34, 34), (0.22, 230)] {
+            let ink = Colour(lit(own, 70).0 & !255 | alpha);
+            self.shape(r, circle(x, y, r.h * part, 1.0), ink);
+        }
+        let s = r.h * 0.1;
+        let play = [Corner(x - s * 0.7, y - s, s * 0.15), Corner(x + s, y, s * 0.15), Corner(x - s * 0.7, y + s, s * 0.15)];
+        self.shape(r, path(&play, 1.0, (0.0, 0.0)), dim(own, 215));
+    }
+
     /// The outline of a card's form in its box, `by` points further out, as a path from the corner of a box that
     /// is larger by `around` on each side. A picture without a form has none.
     fn around(&self, p: &Props, r: Rect, by: f32, around: f32) -> Option<String> {

@@ -1786,7 +1786,9 @@ impl<'a> Renderer<'a> {
     /// Fills a Hero: each title a card with its backdrop, facts, synopsis and buttons.
     fn hero(&mut self, n: &mut Node, at: &Instance<'_>) -> Result<bool, RenderError> {
         let (s, p, l) = (at.sec, &at.sec.props, self.l.clone());
-        let limit = (p.int("maxItems", 5).max(0) as usize).min(l.budget.hero_items);
+        // One that goes on is about one title.
+        let goes_on = p.text("style") == "continue";
+        let limit = if goes_on { 1 } else { (p.int("maxItems", 5).max(0) as usize).min(l.budget.hero_items) };
         let Ok((res, _)) = or_missing(self.ask(&s.source, at.each.as_ref(), 0, limit))? else { return Ok(false) };
         if res.items.is_empty() {
             return Ok(false);
@@ -1798,7 +1800,7 @@ impl<'a> Renderer<'a> {
             n.props.insert("title".into(), title.into());
         }
         let advance = p.int("autoAdvanceSec", 8);
-        if advance > 0 && !l.reduced_motion {
+        if advance > 0 && !l.reduced_motion && !goes_on {
             n.props.insert("autoAdvanceSec".into(), advance.into());
         }
         n.props.insert("size".into(), json!({"width": l.hero.width, "height": l.hero.height}));
@@ -1819,7 +1821,14 @@ impl<'a> Renderer<'a> {
             if let Some((_, src)) = first_image(it, &["logo"]).filter(|_| p.flag("showLogo", true)) {
                 c.props.insert("logo".into(), self.picture(src, l.hero.width / 3, "", "logo"));
             }
-            let facts = facts(&self.ctx.locale, it, &["year", "runtime", "contentRating", "genres"]);
+            let mut facts = facts(&self.ctx.locale, it, &["year", "runtime", "contentRating", "genres"]);
+            if goes_on {
+                self.goes_on(&mut c, it);
+                // What the source says of it, such as where and when it was played, comes in place of what it is.
+                if !it.subtitle.is_empty() {
+                    facts = vec![json!({"id": "subtitle", "value": truncate(&it.subtitle, l.text_limits.synopsis)})];
+                }
+            }
             if !facts.is_empty() {
                 c.props.insert("facts".into(), facts.into());
             }
@@ -1841,6 +1850,13 @@ impl<'a> Renderer<'a> {
                     _ => {}
                 }
             }
+            // The source's own buttons come in place of the usual ones.
+            if goes_on {
+                let own = sound_actions(&it.actions, 3);
+                if !own.is_empty() {
+                    buttons = own.iter().filter_map(|a| Some(button(&a.id, &a.label, &a.icon, a.action.clone()?))).collect();
+                }
+            }
             set_buttons(&mut c, buttons);
             if !it.route.is_empty() {
                 c.action = Some(Box::new(Action::navigate(&it.route)));
@@ -1848,6 +1864,21 @@ impl<'a> Renderer<'a> {
             n.children.push(c);
         }
         Ok(true)
+    }
+
+    /// What the slide of a Hero that goes on has besides: the cover and its form, and what was on the screen.
+    fn goes_on(&self, c: &mut Node, it: &Item) {
+        c.props.remove("image");
+        if let Some((kind, src)) = first_image(it, &["poster", "square"]) {
+            c.props.insert("image".into(), self.picture(src, self.l.cards["case"].width["l"], "7/10", kind));
+        }
+        if let Some((kind, src)) = first_image(it, &["screen", "backdrop"]) {
+            c.props.insert("screen".into(), self.picture(src, self.l.hero.width / 3, "4/3", kind));
+        }
+        crate::cards::form(it, |k, v| drop(c.props.insert(k.into(), v)));
+        if in_progress(it.progress) {
+            c.props.insert("progress".into(), round3(it.progress));
+        }
     }
 
     /// Fills a SeasonList: the show's seasons, and the chosen one's episodes.

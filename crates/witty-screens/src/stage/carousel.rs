@@ -5,7 +5,7 @@
 //! smaller at its sides, and the front one's words under it.
 
 use super::{Pen, aspect, card_style, text_of};
-use crate::scene::{Align, Rect, Snap};
+use crate::scene::{Align, Flow, Rect, Snap, Turn};
 use crate::{Node, PropsExt};
 
 /// How large the covers at the sides are, beside the one in front.
@@ -55,5 +55,14 @@ impl<'d> Pen<'_, 'd> {
             }
         });
         h
+    }
+
+    /// The last pieces drawn are turned together, about the middle of a box.
+    pub(super) fn turn(&mut self, count: usize, about: Rect, tilt: f32, flow: Option<Flow>, shaded: bool) {
+        let at = self.turned(about);
+        if let Some(out) = self.out.as_mut().filter(|_| count > 0) {
+            let to = out.pieces.len();
+            out.turns.push(Turn { pieces: [to - count, to], about: [at.x + at.w / 2.0, at.y + at.h / 2.0], tilt, flow, shaded });
+        }
     }
 }

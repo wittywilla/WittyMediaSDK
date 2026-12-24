@@ -1,4 +1,5 @@
-//! A made-up page of games as an app draws it: covers in the forms they came on. With `WITTY_SNAPSHOTS` naming a folder it writes the pictures too.
+//! A made-up page of games as an app draws it: covers in the forms they came on, and the piece that goes on
+//! with the last one. With `WITTY_SNAPSHOTS` naming a folder it writes the pictures too.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -62,6 +63,20 @@ impl Resolver for Games {
         if asked.source.get("type") == Some(&"random".into()) {
             items.truncate(2);
             (items[0].form, items[1].form_colour) = ("spaceship".into(), "blue".into());
+        } else if asked.limit == 1 {
+            let (id, action) = ("0", |id: &str| json!({"type": "navigate", "to": format!("/{id}/0")}));
+            items = vec![Item {
+                subtitle: "Sixteen · The mill at the river · 3 h 20 min · played yesterday".into(),
+                actions: serde_json::from_value(json!([
+                    {"id": "resume", "label": "Resume", "icon": "play", "action": action("play")},
+                    {"id": "restart", "label": "From the start", "icon": "replay", "action": action("restart")},
+                ]))
+                .unwrap(),
+                ..game(id.parse().unwrap())
+            }];
+            if asked.source.get("type") == Some(&"continueWatching".into()) {
+                items[0].images.insert("screen".into(), "/screen/0".into());
+            }
         }
         Ok(SourceResult { total: items.len(), items, ..SourceResult::default() })
     }
@@ -248,6 +263,31 @@ fn covers_are_drawn_in_their_forms_and_a_plain_picture_can_be_chosen() {
             let last = grid.card("Paper Boats");
             grid.save(&format!("grid-{screen}-{theme}"), scale, Some(last));
         }
+    }
+}
+
+fn goes_on(source: &str) -> Value {
+    let props = json!({"style": "continue", "title": "Go on where you stopped"});
+    json!({"id": "again", "component": "Hero", "props": props, "source": {"type": source}})
+}
+
+#[test]
+fn a_page_opens_with_the_game_to_go_on_with() {
+    for (screen, form, size, scale) in SCREENS {
+        for theme in ["glow", "paper"] {
+            let sections = |source| json!([goes_on(source), shelf("m", "Your games", json!({}))]);
+            let mut shown = Shown::new(form, size, theme, sections("continueWatching"), |_| ());
+            let (resume, first) = (shown.card("Resume"), shown.card("Paper Boats"));
+            let at = |id| shown.scene.on_screen(shown.scene.node(id).unwrap()).0;
+            let (a, b) = (at(resume), at(first));
+            assert!(a.bottom() < b.y, "{screen}: the buttons are over the row: {a:?} {b:?}");
+            shown.save(&format!("home-{screen}-{theme}"), scale, Some(resume));
+            let mut bare = Shown::new(form, size, theme, sections("recommended"), |_| ());
+            bare.save(&format!("home-bare-{screen}-{theme}"), scale, None);
+        }
+        let sections = json!([goes_on("continueWatching"), shelf("m", "Your games", json!({}))]);
+        let mut large = Shown::new(form, size, "glow", sections, |s| (s.text_scale, s.right_to_left) = (2.0, true));
+        large.save(&format!("home-large-rtl-{screen}"), scale, None);
     }
 }
 
