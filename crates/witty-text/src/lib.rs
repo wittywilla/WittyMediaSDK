@@ -238,7 +238,11 @@ impl Text {
     }
 
     fn shorten(&mut self, text: &str, style: &TextStyle, max_width: f32, full: &Layout<()>) -> Layout<()> {
-        let end = full.get(style.max_lines.saturating_sub(1)).map_or(0, |line| line.text_range().end);
+        let last = style.max_lines.saturating_sub(1);
+        // The last line goes on to its edge, into a word that doesn't fit whole: "The Extraor…", not "The…". Its spaces
+        // don't break, so what is too long shows as one line too many.
+        let from = full.get(last).map_or(0, |line| line.text_range().start);
+        let end = full.get(last + 1).or_else(|| full.get(last)).map_or(0, |line| line.text_range().end);
         // Cuts are between characters; the longest that fits is found by halving.
         let cuts: Vec<usize> = text.char_indices().map(|(at, _)| at).take_while(|at| *at <= end).collect();
         let (mut low, mut high) = (0, cuts.len().saturating_sub(1));
@@ -246,7 +250,9 @@ impl Text {
         while low <= high {
             let middle = (low + high) / 2;
             let cut = cuts.get(middle).copied().unwrap_or(0);
-            let shorter = self.shape(&format!("{}…", text[..cut].trim_end()), style, max_width);
+            let kept = text[..cut].trim_end();
+            let (before, line) = kept.split_at(from.min(kept.len()));
+            let shorter = self.shape(&format!("{before}{}…", line.replace(' ', "\u{a0}")), style, max_width);
             if shorter.len() <= style.max_lines {
                 best = Some(shorter);
                 low = middle + 1;
@@ -326,6 +332,12 @@ mod tests {
         assert!(text.layout(words, &style.lines(99), 120.0).len() > 2);
         assert!(text.measure("Unbreakablyverylongsingleword", &style, 80.0).width <= 80.0);
         assert!(text.layout("שלום עולם", &style, 300.0).is_rtl());
+        // A cut line goes on to its edge, also into a long word.
+        for lines in [1, 2] {
+            let cut = text.layout("The Extraordinary Lighthousekeepers", &style.lines(lines), 110.0);
+            let line = cut.lines().last().unwrap();
+            assert!(line.metrics().advance > 80.0, "{} on {lines}", line.metrics().advance);
+        }
         let mut first = |style| {
             let layout = text.layout("Play", &style, 300.0);
             layout.lines().next().and_then(|line| line.items().next()).map(|item| match item {

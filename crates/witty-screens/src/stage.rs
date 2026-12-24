@@ -387,6 +387,26 @@ impl<'d> Pen<'_, 'd> {
         self.l.dock.placement == "bottom" && self.doc.dock().is_some()
     }
 
+    /// Whether a dock that is always in sight has a button that opens this control of a section's: it is drawn there then,
+    /// and not a second time by the section.
+    fn docked(&self, control: &str, target: &str) -> bool {
+        let opens = |a: &Action| {
+            let on = a.params.text("target");
+            a.op == "control.open" && a.params.text("control") == control && (on.is_empty() || on == target)
+        };
+        self.dock_bar() && self.doc.dock().is_some_and(|d| d.children.iter().filter_map(|c| c.action.as_deref()).any(opens))
+    }
+
+    /// How many there are of what a dock's filter bar is for, when every control of the bar is in the dock: it is said
+    /// there too then, beside them.
+    fn docked_count(&self, bar: &'d Node) -> Option<&'d str> {
+        let p = &bar.props;
+        let target = p.text("target");
+        let (sort, fields) = (p.contains_key("sort"), !p.array("fields").is_empty());
+        let there = (!sort || self.docked("sort", target)) && (!fields || self.docked("filter", target));
+        ((sort || fields) && there && !self.dock_side()).then(|| p.text("countText"))
+    }
+
     /// The look puts the dock at the side.
     fn dock_side(&self) -> bool {
         self.l.shell.as_ref().and_then(|s| s.placements.get("dock")).is_some_and(|p| p.position == "side")
@@ -1698,7 +1718,9 @@ impl<'d> Pen<'_, 'd> {
         let length = p.num("durationSec").filter(|_| !track || list.flag("showDuration", true)).map(|d| clock(d as i64));
         let trailing = length.map_or_else(|| text_of(p, "trailing"), Cow::Owned);
         // A track's note, a short result such as "Done", stands before its length.
-        for words in [trailing, if track { text_of(p, "note") } else { Cow::Borrowed("") }] {
+        // A row's short labels, such as "This one", stand there too.
+        let labels: Vec<&str> = p.array("badges").iter().filter_map(Value::as_str).collect();
+        for words in [trailing, if track { text_of(p, "note") } else { Cow::Owned(labels.join(" · ")) }] {
             if !words.is_empty() {
                 let w = self.wide(&words, "caption").min(r.w / 3.0);
                 self.text(words, "caption", "secondaryText", Rect::new(end - w, middle(small), w, 0.0), 1, Align::End);
@@ -2012,6 +2034,11 @@ impl<'d> Pen<'_, 'd> {
             self.picture(i, "backdrop", box_, 0.0, true);
             let ground = self.role("background");
             self.put(box_, When::Always, Paint::Fade { from: Colour(ground.0 & !255 | 64), to: ground, down: true, corner: 0.0 });
+            if self.in_world() {
+                // What is behind a world's pages comes back little by little under the picture, not at an edge.
+                let under = Rect { y: box_.y + h, h: (h * 0.5).round(), ..box_ };
+                self.put(under, When::Always, Paint::Fade { from: ground, to: Colour(ground.0 & !255), down: true, corner: 0.0 });
+            }
             y += if self.compact() { h - gap } else { h * 0.45 };
         } else {
             y += self.insets()[0] + self.space("m");
@@ -2320,7 +2347,7 @@ impl<'d> Pen<'_, 'd> {
         let p = &n.props;
         let mut list = Vec::new();
         let choice = |m: &'d Props| objects(m, "options").find(|o| o.text("value") == m.text("value")).map(|o| o.text("label"));
-        if let Some(s) = p.object("sort") {
+        if let Some(s) = p.object("sort").filter(|_| !self.docked("sort", p.text("target"))) {
             list.push(Press {
                 part: "sort",
                 label: self.word_with("sortBy", &[("value", choice(s).unwrap_or(""))]).into(),
@@ -2329,13 +2356,16 @@ impl<'d> Pen<'_, 'd> {
                 action: None,
             });
         }
-        for f in objects(p, "fields") {
+        // The dock's one button opens every filter.
+        let apart = !self.docked("filter", p.text("target"));
+        for f in objects(p, "fields").filter(|_| apart) {
             let label = choice(f).map_or_else(|| text_of(f, "label"), |c| format!("{}: {c}", f.text("label")).into());
             list.push(Press { part: f.text("id"), label, icon: "", style: Style::Secondary, action: None });
         }
+        let gap = if list.is_empty() { 0.0 } else { self.space("s") };
         let h = self.buttons(list, r);
-        let gap = self.space("s");
-        let used = self.text(text_of(p, "countText"), "caption", "secondaryText", Rect { y: r.y + h + gap, ..r }, 1, Align::Start);
+        let count = if self.docked_count(n).is_some() { Cow::Borrowed("") } else { text_of(p, "countText") };
+        let used = self.text(count, "caption", "secondaryText", Rect { y: r.y + h + gap, ..r }, 1, Align::Start);
         h + if used > 0.0 { gap + used } else { 0.0 }
     }
 
@@ -2613,14 +2643,16 @@ impl<'d> Pen<'_, 'd> {
         let ground = if self.tv() { self.theme.colour("bg") } else { self.role("background") };
         let edge = self.role("border");
         let whole = Rect::new(0.0, 0.0, self.window.width, h);
-        if self.in_world() && places.is_empty() && !sheet {
-            // Keys alone at a world's foot: the page fades out above them, so their words are on its colour.
+        if self.in_world() && !sheet {
+            // At a world's foot the page fades out above the keys and the buttons, so their words are on its colour.
             let ground = self.theme.colour("bg");
             // Beside the menu it does so in the room the page keeps from it, never over what is in view.
-            let high = if band.is_some() { self.space("s") } else { h };
+            let high = if band.is_some() || !places.is_empty() { self.space("s") } else { h };
             let fade = Rect { y: -high, h: high, ..whole };
             self.put(fade, When::Always, Paint::Fade { from: Colour(ground.0 & !255), to: ground, down: true, corner: 0.0 });
-            self.fill(Rect { h: h + self.l.safe_area.bottom as f32, ..whole }, ground, 0.0);
+            // Buttons stand above the menu, which has the safe area.
+            let under = if places.is_empty() { self.l.safe_area.bottom as f32 } else { 0.0 };
+            self.fill(Rect { h: h + under, ..whole }, ground, 0.0);
         } else {
             self.fill(whole, ground, 0.0);
             self.fill(Rect { h: 1.0, ..whole }, edge, 0.0);
@@ -2640,6 +2672,18 @@ impl<'d> Pen<'_, 'd> {
                 let b = self.lone_button(c);
                 self.say("", "button", &b.label, at, None, None);
                 self.button(b, at);
+            }
+        }
+        fn bar(n: &Node) -> Option<&Node> {
+            if n.component == "FilterBar" { Some(n) } else { n.children.iter().find_map(bar) }
+        }
+        let count = bar(&self.doc.root).filter(|_| !places.is_empty()).and_then(|b| self.docked_count(b)).unwrap_or("");
+        if !count.is_empty() {
+            let (line, wide) = (self.style("caption").line, self.wide(count, "caption"));
+            if bx + wide <= x + w {
+                let y = first + (rows - 1.0) * (bh + pad) + (bh - line) / 2.0;
+                self.text(count, "caption", "secondaryText", Rect::new(bx, y, wide, 0.0), 1, Align::Start);
+                bx += wide + pad;
             }
         }
         if let Some(k) = n.children.iter().find(|c| c.component == "KeyLegend").filter(|_| !sheet) {
