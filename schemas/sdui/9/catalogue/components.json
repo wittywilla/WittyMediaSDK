@@ -6498,6 +6498,7 @@
         "focus": "focus",
         "hover": "hover",
         "info": "accentText",
+        "link": "accentText",
         "onAccent": "accentFg",
         "outline": "borderStrong",
         "pressed": "pressed",

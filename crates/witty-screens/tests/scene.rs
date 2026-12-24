@@ -655,3 +655,22 @@ fn a_header_has_its_ambient_wash_and_keeps_its_words_readable() {
     let pictured = part(&mut doc.root, "DetailHeader").unwrap().props.get("images").is_some_and(|i| i.get("backdrop").is_some());
     assert!(!pictured || washes(&doc, &window, &dark).0.is_empty(), "none over a backdrop");
 }
+
+/// Any row, card or line of a page may lead somewhere, whatever the golden cases happen to have, and is then drawn in
+/// a colour its component has: drawing one that has none stops a debug build.
+#[test]
+fn everything_can_lead_somewhere() {
+    fn lead(n: &mut Node) {
+        if n.action.is_none() && !n.children.iter().any(|c| c.component == "Tab") {
+            n.action = serde_json::from_value(serde_json::json!({"type": "command", "op": "library.scan", "item": "1"})).unwrap();
+        }
+        n.children.iter_mut().for_each(lead);
+    }
+    for (id, mut doc, window) in documents() {
+        lead(&mut doc.root);
+        let stage = Stage::new(&doc, &window, &Theme::sample(), &mut RoughMeasure);
+        let mut drawn = 0;
+        everywhere(&stage, &window, |s, _| drawn += s.pieces.len());
+        assert!(drawn > 0, "{id}");
+    }
+}
