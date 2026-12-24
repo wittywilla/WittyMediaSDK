@@ -22,14 +22,14 @@ pub mod wire;
 pub mod android;
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
 pub mod library;
-#[cfg(target_os = "tvos")]
+#[cfg(any(target_os = "tvos", target_os = "visionos"))]
 mod none;
 
 #[cfg(target_os = "android")]
 pub use android::WebHost;
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
 pub use library::Library;
-#[cfg(target_os = "tvos")]
+#[cfg(any(target_os = "tvos", target_os = "visionos"))]
 pub use none::WebHost;
 
 use std::path::PathBuf;
