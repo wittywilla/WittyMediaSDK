@@ -1211,6 +1211,47 @@ async fn sockets_close_when_the_module_stops_and_hold_off_an_idle_stop() {
     h.stop().await;
 }
 
+/// An app that shows the module itself has a socket with no view, no address and no connection.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_socket_of_this_program_carries_text_and_bytes_and_is_held_to_the_same() {
+    use witty_hostkit::socket::Message as M;
+    let (_d, h) = start(json!({}), |o| {
+        o.sockets = SocketLimits { message: 1000, open: 1, idle: Duration::from_millis(300), ..SocketLimits::default() };
+    });
+    let (admin, sam) = (people()[0].clone(), people()[1].clone());
+    let own = |op: &str, path: &[(&str, &str)]| SocketWanted { view: String::new(), ..wanted(op, path, &[]) };
+    let mut s = h.socket_for(&sam, &own("echo", &[])).await.unwrap().here();
+    s.send("hi").await.unwrap();
+    assert_eq!(s.next().await, Some(M::Text("echo hi".into())));
+    s.send(vec![1, 2, 3]).await.unwrap();
+    assert_eq!(s.next().await, Some(M::Binary(vec![3, 2, 1].into())));
+    tokio::time::sleep(Duration::from_millis(700)).await;
+    assert_eq!(s.closed(), None, "a quiet one stays open: this program can't be lost");
+
+    let refused = |r: Result<witty_hostkit::socket::Opened, Problem>| r.unwrap_err().status;
+    assert_eq!(refused(h.socket_for(&sam, &own("echo", &[])).await), 429, "one is open, and no more may be");
+    assert_eq!(refused(h.socket_for(&sam, &own("ask", &[("what", "x")])).await), 400, "not a socket");
+    assert_eq!(refused(h.socket_for(&sam, &own("nope", &[])).await), 404);
+    assert_eq!(refused(h.socket_for(&sam, &own("room", &[])).await), 400, "its path name is missing");
+
+    // Over the limit, from this side and from the module's.
+    let (to, mut from) = s.split();
+    to.send("a".repeat(1001)).await.unwrap();
+    assert_eq!(from.next().await, None);
+    let why = from.closed().unwrap();
+    assert!(why.code == 1009 && why.reason.starts_with("WM5008"), "{why:?}");
+    assert!(to.send("more").await.unwrap_err().detail.starts_with("WM5008"));
+    let mut left = 100;
+    while h.open_sockets() > 0 && left > 0 {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        left -= 1;
+    }
+    let mut s = h.socket_for(&admin, &own("flood", &[])).await.unwrap().here();
+    assert_eq!(s.next().await, None);
+    assert_eq!(s.closed().map(|c| c.code), Some(1009));
+    h.stop().await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_socket_that_goes_quiet_is_closed() {
     let (_d, h) = start(json!({}), |o| o.sockets = SocketLimits { idle: Duration::from_millis(600), ..SocketLimits::default() });

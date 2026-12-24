@@ -21,7 +21,9 @@ fn host() -> (tempfile::TempDir, WittyHost) {
     });
     let routes = json!({"openapi": "3.1.0", "info": {"title": "T", "version": "1.0.0"}, "paths": {
         "/rec": {"get": {"operationId": "recordings", "x-witty-auth": "user", "x-witty-parental": "dvr", "responses": {"204": {}}}},
-        "/live": {"get": {"operationId": "live", "x-witty-auth": "user", "x-witty-socket": true, "responses": {"101": {}}}}
+        "/live": {"get": {"operationId": "live", "x-witty-auth": "user", "x-witty-socket": true, "responses": {"101": {}}}},
+        "/tape": {"get": {"operationId": "tape", "x-witty-auth": "user", "x-witty-parental": "dvr", "x-witty-socket": true, "responses": {"101": {}}}},
+        "/rule": {"get": {"operationId": "rule", "x-witty-auth": "admin", "x-witty-socket": true, "responses": {"101": {}}}}
     }});
     std::fs::write(
         d.path().join("screens.json"),
@@ -64,6 +66,15 @@ async fn an_address_is_checked_when_it_is_signed_and_when_it_is_used() {
     assert!(h.open_socket(&ticket, "live", None).await.is_err());
     // The same for someone who signed in before the change.
     assert!(h.hidden(Some(&admin), Part::View, "record"));
+}
+
+#[tokio::test]
+async fn a_socket_with_no_view_is_refused_by_the_routes_switch_and_permission() {
+    let (_d, h) = host();
+    let sam = people()[1].clone();
+    let ask = |operation: &str| SocketWanted { operation: operation.into(), ..wanted("") };
+    assert_eq!(h.socket_for(&sam, &ask("tape")).await.unwrap_err().code, "WM2012");
+    assert_eq!(h.socket_for(&sam, &ask("rule")).await.unwrap_err().code, "WM2007");
 }
 
 #[tokio::test]

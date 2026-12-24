@@ -74,3 +74,4 @@ pub use crate::{
     shelf::Entry,
     visit::Shows,
 };
+pub use witty_hostkit::socket::{Message, Socket, SocketClosed, SocketReceiver, SocketSender};

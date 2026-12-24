@@ -1911,24 +1911,35 @@ impl WittyHost {
     pub async fn open_socket(&self, ticket: &str, operation: &str, from: Option<&str>) -> Result<sockets::Opened, Problem> {
         let id = &self.0.o.manifest.id;
         let (person, w) = self.0.sockets.read(&self.0.signer, id, ticket, operation, from)?;
-        self.may_open(&person, &w.view)?;
-        if self.hidden(Some(&person), Part::Route, operation) {
+        self.socket_for(&person, &w).await
+    }
+
+    /// Opens the module's side of a socket for a person, for an app that shows the module itself and
+    /// needs no address: what [`open_socket`](Self::open_socket) does for a ticket. `w.view` is empty
+    /// when no view asks. Join it to this program with [`sockets::Opened::here`].
+    pub async fn socket_for(&self, person: &Person, w: &Wanted) -> Result<sockets::Opened, Problem> {
+        let operation = w.operation.as_str();
+        self.may_open(person, &w.view)?;
+        if self.hidden(Some(person), Part::Route, operation) {
             return Err(parental::turned_off(operation));
         }
         let routes = self.0.routes.as_ref().ok_or_else(|| Problem::not_answered("any route: the manifest has no routes"))?;
-        let op = routes.named(operation).filter(|o| sockets::is_socket(o)).ok_or_else(|| Problem::not_answered(operation))?;
+        let op = Sockets::may(routes, person, w)?;
         let slot = self.0.sockets.slot()?;
-        let name = self.0.o.manifest.main().unwrap_or("main");
-        let lease = self.process("")?.acquire().await?;
-        let mut asked = self.asked(Some(&person), name, Duration::from_secs(30));
+        let name = match routes::process(op) {
+            "" => self.0.o.manifest.main().unwrap_or("main"),
+            n => n,
+        };
+        let lease = self.process(name)?.acquire().await?;
+        let mut asked = self.asked(Some(person), name, Duration::from_secs(30));
         asked.context.deadline = None; // it lasts as long as the person keeps it open
         asked.context.reached = self.state().reached.clone();
-        let d = json!({"method": "GET", "path": sockets::Sockets::address(op, &w)?, "socket": true, "for": person.name});
-        let opened = sockets::open(lease, slot, &asked, op, &w, self.0.sockets.limits()).await;
+        let d = json!({"method": "GET", "path": Sockets::address(op, w)?, "socket": true, "for": person.name});
+        let opened = sockets::open(lease, slot, &asked, op, w, self.0.sockets.limits()).await;
         let mut d = d;
         d["problem"] = json!(opened.as_ref().err().map(ToString::to_string));
         self.0.record.add(Kind::RouteCall, "", d);
-        let over = self.until_off(&person, &[(Part::Route, operation), (Part::View, &w.view)]);
+        let over = self.until_off(person, &[(Part::Route, operation), (Part::View, &w.view)]);
         opened.map(|o| match over {
             Some(over) => o.until(over),
             None => o,

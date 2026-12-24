@@ -62,6 +62,7 @@ app.stop().await;
 | `App::play(what, at)`, `played(stream, at, ended)`, `stopped(stream)` | What the [app's own player](#playing) plays next, how far it is, and that it let go |
 | `App::events()` | What happens: `Go`, `Note`, `Scan`, `Changed`, `Live`, `Look`, `Settings`, `Closed` and `Quit`. It costs nothing while nothing happens |
 | `App::get(address, headers)` | The bytes of a picture or a stream a page names (`/api/app/picture/…`, `/api/v2/modules/…`) |
+| `App::socket(operation, path, query)` | [A socket](#sockets) to one of the module's routes, for an app that draws the module itself |
 | `App::folders()`, `add_folder(…)` | The folders the module scans, for a module that has libraries |
 | `App::entries()`, `entry(item)` | [What is in the folders](#more-than-one-module), as plain data |
 | `App::export()`, `import(kept)` | [What is kept](#what-is-kept), to move it |
@@ -96,6 +97,24 @@ A `Place` is a page or a view that is open. Keep it to come back to: what was ty
   page says nothing of it.
 
 `draw`, `step`, `pick` and `key` ask the module nothing, so they are for every frame. The others are `async` and wait for it.
+
+### Sockets
+
+`App::socket` opens a route that says `x-witty-socket`, as a view does with `witty.socket`, with no view and no address.
+
+```rust
+let mut socket = app.socket("play", [("id".into(), "7".into())].into(), BTreeMap::new()).await?;
+socket.send("ready").await?;                                // text, or bytes from a Vec<u8> or Bytes
+while let Some(message) = socket.next().await {             // Message::Text or Message::Binary
+    show(message);
+}
+let why = socket.closed();                                  // the code and words a view would get
+```
+
+- It is held to what a view's is: 1 MB a message, 64 open at once, the route's `x-witty-auth` and the parental switches, also
+  while it is open. A message over the limit closes it (1009, `WM5008`).
+- Dropping it closes it. `split()` gives the two ends to two tasks. A module that answers has to be read while it is sent to:
+  only a few messages wait on each side.
 
 ### Playing
 

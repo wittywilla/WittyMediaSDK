@@ -30,7 +30,8 @@ use std::{
 use tokio::sync::broadcast;
 use witty_api::{Problem, host as api, module};
 use witty_diag::Severity;
-use witty_host::{Kind, Options, Readers, WittyHost};
+use witty_host::{Kind, Options, Readers, SocketWanted, WittyHost};
+use witty_hostkit::socket::Socket;
 use witty_manifest::Manifest;
 use witty_screens::{
     EnumOption, Item as Shown, ModuleSet, ModuleUi, RouteSpec,
@@ -356,6 +357,20 @@ impl App {
     /// aren't the app's: get those yourself.
     pub async fn get(&self, address: &str, headers: &HeaderMap) -> Result<Response<Body>, Problem> {
         self.0.get(address, headers).await
+    }
+
+    /// Opens a socket to one of the module's routes that say `x-witty-socket`, for the person: what a
+    /// view does with `witty.socket`, for an app that draws the module itself. `operation` is the route's
+    /// `operationId`, and `path` and `query` are what stands in its address. The module's limits for
+    /// sockets, its permissions and its parental switches hold here as they do for a view.
+    pub async fn socket(
+        &self,
+        operation: &str,
+        path: BTreeMap<String, String>,
+        query: BTreeMap<String, String>,
+    ) -> Result<Socket, Problem> {
+        let w = SocketWanted { view: String::new(), operation: operation.to_owned(), path, query };
+        Ok(self.0.host.socket_for(&self.0.me, &w).await?.here())
     }
 
     /// Reads all of what [`get`](Self::get) gives: a picture an app draws itself.
