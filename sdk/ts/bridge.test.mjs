@@ -22,7 +22,7 @@ async function bridge(answer = () => ({}), device = 'phone') {
   globalThis.removeEventListener = () => {}
   const page = new Map()
   globalThis.document = {
-    documentElement: { style: { setProperty: (k, v) => style.set(k, v) }, setAttribute: (k, v) => page.set(k, v) },
+    documentElement: { style: { setProperty: (k, v) => style.set(k, v), removeProperty: (k) => style.delete(k) }, setAttribute: (k, v) => page.set(k, v) },
   }
   const { port1, port2 } = new MessageChannel()
   const toHost = []
@@ -50,6 +50,20 @@ async function bridge(answer = () => ({}), device = 'phone') {
   }
   return { witty, asked, press, tell, style, page, answers, close: () => (port1.close(), port2.close()) }
 }
+
+test('a world’s values are CSS variables when they are plain, and go with the look they came with', async () => {
+  const b = await bridge()
+  const values = { rows: 7, clock: 'left', bad: 'red; } body { display: none', 'no name': 1 }
+  b.tell({ method: 'theme.changed', params: { mode: 'dark', tokens: TOKENS, values } })
+  await new Promise((r) => setTimeout(r, 20))
+  assert.equal(b.style.get('--v-rows'), '7')
+  assert.equal(b.style.get('--v-clock'), 'left')
+  assert.deepEqual([b.style.has('--v-bad'), b.style.has('--v-no name')], [false, false])
+  b.tell({ method: 'theme.changed', params: { mode: 'dark', tokens: TOKENS } })
+  await new Promise((r) => setTimeout(r, 20))
+  assert.deepEqual([b.style.has('--v-rows'), b.style.has('--v-clock')], [false, false])
+  b.close()
+})
 
 test('the theme tokens are CSS variables in kebab-case, on hello and on theme.changed', async () => {
   const b = await bridge()

@@ -77,6 +77,8 @@ pub struct Theme {
     pub control_radius: Option<f32>,
     /// The `font-family` of the look's headings, where it isn't `tokens.font`.
     pub heading_font: Option<String>,
+    /// The values of the theme of the world the view's page is in: plain words, numbers and switches.
+    pub values: serde_json::Map<String, Value>,
 }
 
 impl Theme {
@@ -98,6 +100,13 @@ impl Theme {
         }
         if let Some(font) = &self.heading_font {
             look["headingFont"] = font.as_str().into();
+        }
+        // A view gets what a world's theme may hold, and nothing else.
+        let plain = |v: &&Value| v.is_string() || v.is_number() || v.is_boolean();
+        let values: Map<String, Value> =
+            self.values.iter().filter(|(_, v)| plain(v)).take(40).map(|(k, v)| (k.clone(), v.clone())).collect();
+        if !values.is_empty() {
+            look["values"] = values.into();
         }
         look
     }
@@ -498,7 +507,14 @@ mod tests {
         Session::new(
             who,
             params,
-            Theme { dark: true, tokens: tokens(), heading_end: 0.0, control_radius: None, heading_font: None },
+            Theme {
+                dark: true,
+                tokens: tokens(),
+                heading_end: 0.0,
+                control_radius: None,
+                heading_font: None,
+                values: Default::default(),
+            },
         )
         .unwrap()
     }
@@ -545,7 +561,14 @@ mod tests {
             Session::new(
                 who,
                 big,
-                Theme { dark: false, tokens: tokens(), heading_end: 0.0, control_radius: None, heading_font: None }
+                Theme {
+                    dark: false,
+                    tokens: tokens(),
+                    heading_end: 0.0,
+                    control_radius: None,
+                    heading_font: None,
+                    values: Default::default()
+                }
             )
             .is_err()
         );
@@ -723,14 +746,21 @@ mod tests {
                 tokens: tokens(),
                 heading_end: 0.0,
                 control_radius: None,
-                heading_font: None
+                heading_font: None,
+                values: Default::default(),
             })
             .is_empty()
         );
         let mut light = tokens();
         light.surface = "#ffffff".into();
-        let out =
-            s.restyle(Theme { dark: false, tokens: light, heading_end: 0.0, control_radius: None, heading_font: None });
+        let out = s.restyle(Theme {
+            dark: false,
+            tokens: light,
+            heading_end: 0.0,
+            control_radius: None,
+            heading_font: None,
+            values: Default::default(),
+        });
         let told = sent(&out[0]);
         assert_eq!((told["method"].as_str(), told["params"]["mode"].as_str()), (Some("theme.changed"), Some("light")));
         assert!(told["params"].get("headingEnd").is_none(), "no room is asked for when the app has no buttons there");
@@ -740,6 +770,7 @@ mod tests {
             heading_end: 96.0,
             control_radius: Some(22.0),
             heading_font: Some("Serif".into()),
+            values: Default::default(),
         });
         assert!(
             ["headingEnd", "controlRadius", "headingFont"].iter().all(|k| format!("{out:?}").contains(k)),

@@ -141,6 +141,8 @@ A view may start a worker (`new Worker(...)`, as pdf.js does) from its own files
 
 **Headings.** A look can write its headings in another font than its text: `theme.headingFont`, a `font-family` value. `connect()` sets it as `--heading-font`, and as the same as `--font` when the look has no other, so headings take `font-family: var(--heading-font)`.
 
+**A world's values.** A view on a page of a module's [world](screens/README.md#a-world-of-its-own) gets that world's theme: its colours, corners and fonts as ever, and the `values` the module gave it, such as how many rows a board has. They are in `theme.values`, and `connect()` sets each plain one as `--v-<name>`. They change with the theme the person chooses, so listen for `theme`.
+
 **Light and dark.** `connect()` sets `data-mode` on `:root` to `light` or `dark`, and `color-scheme` there too, so that a browser's own fields, lists and scroll bars go with the look. Don't set another one on `:root`: where it differs from the app's page, the browser gives the view an opaque background. An app that shows views in a page sets `color-scheme` on its own `:root` to the look's mode.
 
 **One heading.** A page whose view has `ownHeading` gets no title from the app, and the app puts its own buttons for the page (Customize, Manage) at the end of the view's first row, over the view. `theme.headingEnd` says how many pixels they take, and `connect()` sets it as `--heading-end`: give the first row `padding-inline-end: var(--heading-end, 0px)`.
