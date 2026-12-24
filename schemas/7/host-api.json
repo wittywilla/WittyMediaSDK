@@ -604,7 +604,7 @@
       "get": {
         "operationId": "listFacets",
         "summary": "How many items there are of each genre, year or other facet.",
-        "description": "Counts the items the person may see, by what they have in common: what a filter offers, and what a page of consoles says it holds. The facets are genre, studio, network, certificate, year, decade (such as 1990), kind, module, moduleKind, library, tag, and any of a module's own fields, as <module>.<name>. An item with several values of a facet counts for each. where, listItems' own, takes the same names.",
+        "description": "Counts the items the person may see, by what they have in common: what a filter offers, and what a page of consoles says it holds. The facets are genre, studio, network, certificate, year, decade (such as 1990), kind, module, moduleKind, library, tag, disc (dvd-iso, dvd-folder, bluray-iso, bluray-folder or cd-image, also for a disc no module claimed), and any of a module's own fields, as <module>.<name>. An item with several values of a facet counts for each. where, listItems' own, takes the same names.",
         "x-witty-since": "7.0",
         "tags": [
           "library"
@@ -8759,6 +8759,21 @@
             "minimum": 0,
             "maximum": 1,
             "description": "Its width, as a share of the first picture's; more than 0. Its height follows its shape."
+          },
+          "moves": {
+            "type": "array",
+            "maxItems": 500,
+            "items": {
+              "$ref": "#/components/schemas/SecondVideoMove"
+            },
+            "description": "Where it goes later on, in the order of at. Before the first move it is where x, y and width say."
+          },
+          "seeThrough": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "maximum": 255,
+            "description": "How much of the first picture shows through it: 0, or left out, is none, 255 all of it."
           }
         },
         "additionalProperties": false,
@@ -8769,6 +8784,42 @@
           "width"
         ],
         "description": "A picture over another. It lies within the first: x and width together are at most 1. A host that can't refuses the request (501, WM4061): it never plays the first alone without saying so."
+      },
+      "SecondVideoMove": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Seconds into the first at which it is there, at once."
+          },
+          "x": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "description": "Its left edge from then on, as a share of the first picture's width."
+          },
+          "y": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "description": "Its top edge from then on, as a share of the first picture's height."
+          },
+          "width": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "description": "Its width from then on, as a share of the first picture's; more than 0."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "at",
+          "x",
+          "y",
+          "width"
+        ],
+        "description": "One change of a second picture's place or size. It stays within the first: x and width together are at most 1."
       },
       "PersonLimits": {
         "$ref": "https://schemas.wittymediaserver.com/module/7/module-api.json#/components/schemas/PersonLimits",

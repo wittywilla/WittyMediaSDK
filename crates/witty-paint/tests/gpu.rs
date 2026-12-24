@@ -243,13 +243,8 @@ fn a_film_under_the_window_shows_through_it() {
             self.0.set(frame);
         }
     }
-    let subtitle = Overlay {
-        width: 4,
-        height: 2,
-        rgba: [0, 255, 0, 255].repeat(8).into(),
-        rect: [0.25, 0.5, 0.5, 0.25],
-        key: 7,
-    };
+    let subtitle =
+        Overlay { width: 4, height: 2, rgba: [0, 255, 0, 255].repeat(8).into(), rect: [0.25, 0.5, 0.5, 0.25], key: 7 };
     let subtitles = [subtitle];
     let mut text = Text::default();
     for (rect, frame, inside) in [

@@ -606,7 +606,9 @@ impl WittyHost {
                 }
                 i.year = crate::host::year(d.year, i.year);
                 let module = &self.0.o.manifest.id;
-                let whole = |k: String| if k.contains('.') { k } else { format!("{module}.{k}") };
+                // A module fills only fields of its own.
+                let own = format!("{module}.");
+                let whole = |k: String| if k.starts_with(&own) { k } else { format!("{own}{k}") };
                 i.fields = d.fields.into_iter().map(|(k, v)| (whole(k), v)).collect();
             }
             Err(p) => {

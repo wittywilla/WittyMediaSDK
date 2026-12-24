@@ -6,7 +6,7 @@ use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashMap};
 use witty_api::{
     Problem,
-    host::{Item, ItemDetail, ItemFacet, ItemFacetValue},
+    host::{Item, ItemDetail, ItemDetailSource, ItemDisc, ItemDiscFormat, ItemFacet, ItemFacetValue},
 };
 
 /// The most facets one call may name.
@@ -28,6 +28,7 @@ pub enum Facet<'a> {
     ModuleKind,
     Library,
     Tag,
+    Disc,
     /// A module's own field, as `<module>.<name>`.
     Field(&'a str),
 }
@@ -46,6 +47,7 @@ impl<'a> Facet<'a> {
             "moduleKind" => Self::ModuleKind,
             "library" => Self::Library,
             "tag" => Self::Tag,
+            "disc" => Self::Disc,
             _ if name.split_once('.').is_some_and(|(m, f)| !m.is_empty() && !f.is_empty()) => Self::Field(name),
             _ => {
                 return Err(Problem::new(400, "WM4052", "No such facet", format!("{name:?} isn't a facet"))
@@ -69,6 +71,17 @@ impl<'a> Facet<'a> {
             Self::ModuleKind => item.module_kind.iter().cloned().collect(),
             Self::Library => vec![item.library.clone()],
             Self::Tag => item.tags.clone(),
+            Self::Disc => {
+                let folder = detail.source == Some(ItemDetailSource::DiscFolder);
+                let word = |d: &ItemDisc| match (d.format, folder) {
+                    (ItemDiscFormat::Dvd, true) => "dvd-folder",
+                    (ItemDiscFormat::Dvd, false) => "dvd-iso",
+                    (ItemDiscFormat::Bluray, true) => "bluray-folder",
+                    (ItemDiscFormat::Bluray, false) => "bluray-iso",
+                    (ItemDiscFormat::Cd, _) => "cd-image",
+                };
+                detail.disc.iter().map(|d| word(d).to_owned()).collect()
+            }
             Self::Field(name) => match item.fields.get(name) {
                 Some(Value::Array(all)) => all.iter().filter_map(text).collect(),
                 Some(v) => text(v).into_iter().collect(),

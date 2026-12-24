@@ -5,6 +5,17 @@ What changed in WittyMediaSDK (WittyModule before), newest first. What changed b
 
 ## 0.10.0-alpha (not released)
 
+- **The words of a page:** `reader.words` gives a view the words of a PDF's page with their places, for selecting, highlighting and reading aloud, and `Book::words` gives them to an app. The module answers them with a fifth route, `readerWords`, which it may leave out.
+- **A person's clock:** `RequestContext.timeZone` and `clock` say the time zone and the 12-hour or 24-hour clock the person goes by.
+- **A view plays a stream its module started:** `witty.media({ stream })`, with the `url` of `startTranscode`.
+- **Pages:** a form with `sendAsIs` can be sent as it opens, `{name}` in a title is the page's own `name`, and a page beside a named menu starts under a module's status row.
+- **The facet `disc`** says what kind of disc a title is on.
+- **A module's described fields** always get the module's name in front, so none writes another one's.
+- **A second picture** may move and be see-through: `secondVideo.moves` and `seeThrough`.
+- **A view may read how the device is moved:** the feature `motion`.
+- **A hidden dock** takes no room.
+- **Newer devices:** `Device.platform` can be `visionos`, `firetv` (Fire TV's own system) or `headset`.
+- **The visualizer's flash guard has no visible tiles,** and a view may fetch its own files in every host.
 - **Android: any language on the keyboard on the screen.** Composed words, emoji and Chinese, Japanese and Korean are typed into a Java class an app adds (`Typing.java`, see [docs/app](docs/app/README.md#android)). A field says what it takes with `Access::typing`, for the right keyboard and Return key, and is never under the keyboard.
 - **A view may show a video on the whole screen:** its frame allows `fullscreen`.
 - **witty-shell:** `open_app` starts the other app in a task of its own, and `open_link` takes `otpauth://` addresses.

@@ -302,6 +302,7 @@ pub fn check_reader_result(method: &str, result: &Value) -> Vec<Mismatch> {
         "reader.page" | "reader.chapter" => "imageResult",
         "reader.file" => "readerFileResult",
         "reader.search" => "readerSearchResult",
+        "reader.words" => "readerWordsResult",
         "reader.progress" | "reader.report" => {
             return if result.as_object().is_some_and(serde_json::Map::is_empty) {
                 vec![]
@@ -315,8 +316,8 @@ pub fn check_reader_result(method: &str, result: &Value) -> Vec<Mismatch> {
 }
 
 /// Every call of the view bridge that is only for a reader view.
-pub const READER_METHODS: [&str; 7] =
-    ["reader.info", "reader.page", "reader.file", "reader.chapter", "reader.search", "reader.progress", "reader.report"];
+pub const READER_METHODS: [&str; 8] =
+    ["reader.info", "reader.page", "reader.file", "reader.chapter", "reader.search", "reader.words", "reader.progress", "reader.report"];
 
 /// Checks a document against one of the bridge's definitions.
 fn ref_to(def: &str, doc: &Value) -> Vec<Mismatch> {
@@ -650,6 +651,7 @@ mod tests {
             json!({"jsonrpc":"2.0","id":4,"method":"close"}),
             json!({"jsonrpc":"2.0","id":6,"method":"socket","params":{"operationId":"live"}}),
             json!({"jsonrpc":"2.0","id":6,"method":"media","params":{"operationId":"clip"}}),
+            json!({"jsonrpc":"2.0","id":6,"method":"media","params":{"stream":"/api/v2/module-transcodes/a1/index.m3u8"}}),
             json!({"jsonrpc":"2.0","id":6,"method":"media","params":{"operationId":"clip","path":{"id":4},"query":{"t":3,"hd":true,"q":"x"}}}),
             json!({"jsonrpc":"2.0","id":6,"method":"socket","params":{"operationId":"room","path":{"id":4},"query":{"since":"x","n":3,"all":true}}}),
             json!({"jsonrpc":"2.0","id":8,"method":"copy","params":{"text":"hello"}}),
@@ -684,6 +686,8 @@ mod tests {
             json!({"jsonrpc":"2.0","id":4,"method":"close","params":{"folders":["/a"]}}),
             json!({"jsonrpc":"2.0","id":6,"method":"media"}),
             json!({"jsonrpc":"2.0","id":6,"method":"media","params":{}}),
+            json!({"jsonrpc":"2.0","id":6,"method":"media","params":{"stream":"/api/v2/users"}}),
+            json!({"jsonrpc":"2.0","id":6,"method":"media","params":{"operationId":"a","stream":"/api/v2/module-transcodes/a1/index.m3u8"}}),
             json!({"jsonrpc":"2.0","id":6,"method":"media","params":{"operationId":"../x"}}),
             json!({"jsonrpc":"2.0","id":6,"method":"media","params":{"operationId":"a","url":"https://example.com/a.mp4"}}),
             json!({"jsonrpc":"2.0","id":6,"method":"socket"}),
@@ -942,6 +946,7 @@ mod tests {
             ("reader.file", Value::Null),
             ("reader.chapter", json!({"path":"OEBPS/one.xhtml"})),
             ("reader.search", json!({"q":"lantern"})),
+            ("reader.words", json!({"n":3})),
             ("reader.progress", json!({"position":2.5,"total":12})),
             ("reader.report", json!({"level":"warn","message":"a chapter could not be loaded"})),
             (
@@ -965,6 +970,8 @@ mod tests {
             ("reader.chapter", json!({"path":""})),
             ("reader.chapter", json!({"path":"x".repeat(1001)})),
             ("reader.chapter", json!({"path":"a.xhtml","url":"https://example.com"})),
+            ("reader.words", json!({})),
+            ("reader.words", json!({"n":-1})),
             ("reader.search", json!({})),
             ("reader.search", json!({"q":""})),
             ("reader.search", json!({"q":"x".repeat(201)})),
@@ -1043,6 +1050,8 @@ mod tests {
             ("reader.chapter", url.clone()),
             ("reader.file", json!({"url":"http://127.0.0.1:8080/api/reader/10/file?ticket=t","size":412})),
             ("reader.search", json!({"hits":[{"chapter":1,"snippet":"s","quote":"q","prefix":"p"}]})),
+            ("reader.words", json!({"words":[{"text":"Once","box":[72,72,30.5,12]},{"text":"upon","box":[105,72,28,12],"after":"line"}]})),
+            ("reader.words", json!({"words":[]})),
             ("reader.progress", json!({})),
             ("reader.report", json!({})),
         ] {
@@ -1057,6 +1066,7 @@ mod tests {
                 "reader.search",
                 json!({"hits":(0..201).map(|_| json!({"chapter":0,"snippet":"","quote":"","prefix":""})).collect::<Vec<_>>()}),
             ),
+            ("reader.words", json!({"words":[{"text":"Once","box":[72,72]}]})),
             ("reader.thing", json!({})),
         ] {
             assert_ne!(check_reader_result(method, &answer), [], "{method} {answer:.100}");

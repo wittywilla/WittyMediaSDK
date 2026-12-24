@@ -59,7 +59,7 @@ mod visit;
 
 pub use crate::{
     aloud::Sentence,
-    book::{Book, Content, Hit, Turn},
+    book::{After, Book, Content, Hit, Turn, Word},
     config::Folder,
     core::{App, Setup},
     data::{FORMAT, FileIs, Kept, KeptItem, Of, Reached, Taken, VERSION, file_is},

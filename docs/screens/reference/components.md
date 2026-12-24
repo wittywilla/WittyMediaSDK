@@ -1321,6 +1321,7 @@ A group of rows with controls (switches, choices, fields, sliders) saved togethe
 | `title` | text | The heading above the items. Placeholders such as {library} and {each} are filled in. |
 | `submitLabel` | text | Save button |
 | `cancelLabel` | text | Left out: no Cancel; Back still goes back. |
+| `sendAsIs` | bool | What the form opens with can be sent as it is: its button works without a change. Required and wrong values are still checked. |
 | `op` (required) | enum | The command Save runs, one of the catalogue's commands. The choices are the catalogue's commands (commands.json). |
 | `item` | ref | The command's item, such as $item. |
 | `params` | object | Values sent with every control's, each a text or a $variable. |
@@ -1332,7 +1333,7 @@ A group of rows with controls (switches, choices, fields, sliders) saved togethe
 
 - **desktop:** The rows in a column at most 720 points wide, Save and Cancel at its foot.
 - **phone:** The rows full width, a Save and Cancel bar fixed at the foot above the keyboard.
-- **tv:** The rows as a list, then a Dock of Save (primary) and Cancel; Save is disabled until something has changed.
+- **tv:** The rows as a list, then a Dock of Save (primary) and Cancel; Save is disabled until something has changed, unless sendAsIs.
 - **empty:** Left out.
 - **error:** The error under Save, in the danger tone; the values stay as typed.
 - **loading:** The rows as loading rows.

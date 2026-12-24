@@ -1431,15 +1431,17 @@ impl Checker<'_> {
         }
     }
 
-    /// A reader that says book needs the four routes that answer the book half of the reader bridge.
+    /// A reader that says book needs the four routes that answer the book half of the reader bridge, and may
+    /// have a fifth for the words of a page.
     fn book(&mut self, routes: Option<&Doc>) {
         let Some(first) = self.m.extends.readers.iter().position(|r| r.book) else { return };
         let at = pointer!["extends", "readers", first, "book"];
-        const NEEDS: [(&str, &str, &str, Option<&str>); 4] = [
+        const NEEDS: [(&str, &str, &str, Option<&str>); 5] = [
             ("readerInfo", "GET", "/reader/{item}/info", None),
             ("readerPage", "GET", "/reader/{item}/pages/{n}", None),
             ("readerChapter", "GET", "/reader/{item}/chapter", Some("path")),
             ("readerSearch", "GET", "/reader/{item}/search", Some("q")),
+            ("readerWords", "GET", "/reader/{item}/pages/{n}/words", None),
         ];
         for (id, method, path, query) in NEEDS {
             let want = format!(
@@ -1447,6 +1449,7 @@ impl Checker<'_> {
                 query.map(|q| format!(" with a query parameter {q}")).unwrap_or_default()
             );
             match routes.and_then(|d| d.ops.iter().find(|o| o.id == id)) {
+                None if id == "readerWords" => {}
                 None => self.bad(&WM1033, &at, format!("the routes document has no operation {id}: add {want}")),
                 Some(o) => {
                     let host = o.ext.get("x-witty-auth").and_then(Value::as_str) == Some("host");

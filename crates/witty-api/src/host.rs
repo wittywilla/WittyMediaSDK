@@ -2457,6 +2457,25 @@ pub struct SecondVideo {
     pub y: f64,
     /// Its width, as a share of the first picture's; more than 0. Its height follows its shape.
     pub width: f64,
+    /// Where it goes later on, in the order of at. Before the first move it is where x, y and width say.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub moves: Vec<SecondVideoMove>,
+    /// How much of the first picture shows through it: 0, or left out, is none, 255 all of it.
+    #[serde(rename = "seeThrough", default, skip_serializing_if = "Option::is_none")]
+    pub see_through: Option<i64>,
+}
+
+/// One change of a second picture's place or size. It stays within the first: x and width together are at most 1.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct SecondVideoMove {
+    /// Seconds into the first at which it is there, at once.
+    pub at: f64,
+    /// Its left edge from then on, as a share of the first picture's width.
+    pub x: f64,
+    /// Its top edge from then on, as a share of the first picture's height.
+    pub y: f64,
+    /// Its width from then on, as a share of the first picture's; more than 0.
+    pub width: f64,
 }
 
 /// What a person's limits are: the module API's PersonLimits.
