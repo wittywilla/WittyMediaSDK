@@ -544,33 +544,6 @@ pub fn guide_shape(look: &Props) -> &'static GuideShape {
     by(look.text("shape")).or_else(|| by(named(look.text("name")).shape)).unwrap_or(&GUIDE_SHAPES[0])
 }
 
-/// What a page and a person call a look's settings, and what the rendered look calls them.
-pub(crate) const LOOK_PROPS: [(&str, &str); 23] = [
-    ("shape", "shape"),
-    ("typeface", "typeface"),
-    ("density", "density"),
-    ("clock", "clock"),
-    ("clockSide", "clockSide"),
-    ("clockStyle", "clockStyle"),
-    ("panelOpacity", "panelOpacity"),
-    ("focusStyle", "focus"),
-    ("focusWidth", "focusWidth"),
-    ("motionMs", "motionMs"),
-    ("progressStyle", "progressStyle"),
-    ("badge", "badge"),
-    ("pageNumber", "pageNumber"),
-    ("keyColours", "keyColours"),
-    ("banner", "banner"),
-    ("nowLine", "nowLine"),
-    ("showProgress", "progress"),
-    ("episodeNames", "episodes"),
-    ("logos", "logos"),
-    ("art", "art"),
-    ("previewSide", "side"),
-    ("logoLook", "logoLook"),
-    ("showNames", "names"),
-];
-
 /// What a guide shows and leaves out.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -636,7 +609,7 @@ pub struct TvTheme {
 /// modern, and a choice there isn't is left out.
 pub fn tv_theme(look: &Props, theme: &Theme) -> TvTheme {
     let mut look = look.clone();
-    for (says, is) in LOOK_PROPS.iter().filter(|(says, is)| says != is) {
+    for (says, is) in crate::tvlook::LOOK_PROPS.iter().filter(|(says, is)| says != is) {
         if let Some(v) = look.get(*says).cloned() {
             look.entry(*is).or_insert(v);
         }

@@ -18,3 +18,30 @@ pub fn tv_look(mine: &str, theme: &str, owner: &str, experience: &str) -> &'stat
     let own = |name: &str| known(name).or_else(|| (name == CUSTOM).then_some(CUSTOM));
     own(mine).or_else(|| known(theme)).or_else(|| own(owner)).or_else(|| known(experience)).unwrap_or(TV_LOOKS[0])
 }
+
+/// What a page and a person call a look's settings, and what the rendered look calls them.
+pub(crate) const LOOK_PROPS: [(&str, &str); 23] = [
+    ("shape", "shape"),
+    ("typeface", "typeface"),
+    ("density", "density"),
+    ("clock", "clock"),
+    ("clockSide", "clockSide"),
+    ("clockStyle", "clockStyle"),
+    ("panelOpacity", "panelOpacity"),
+    ("focusStyle", "focus"),
+    ("focusWidth", "focusWidth"),
+    ("motionMs", "motionMs"),
+    ("progressStyle", "progressStyle"),
+    ("badge", "badge"),
+    ("pageNumber", "pageNumber"),
+    ("keyColours", "keyColours"),
+    ("banner", "banner"),
+    ("nowLine", "nowLine"),
+    ("showProgress", "progress"),
+    ("episodeNames", "episodes"),
+    ("logos", "logos"),
+    ("art", "art"),
+    ("previewSide", "side"),
+    ("logoLook", "logoLook"),
+    ("showNames", "names"),
+];

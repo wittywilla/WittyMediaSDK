@@ -630,7 +630,7 @@ fn guide_look(p: &Props, own: &Props, ctx: &RenderContext<'_>) -> Props {
     let theirs = if crate::tv_look(page, "", "", "") == page { page } else { crate::tv_look("", &ctx.tv_theme, "", experience) };
     let other = name != theirs;
     let none = Props::new();
-    for (key, name) in crate::guide::LOOK_PROPS {
+    for (key, name) in crate::tvlook::LOOK_PROPS {
         // These go with the look they were chosen for.
         let page = if other && !SHARED_LOOK.contains(&key) { &none } else { p };
         if let Some(v) = guide_choice(page, own, key).filter(|v| v.as_str() != Some("auto")) {
