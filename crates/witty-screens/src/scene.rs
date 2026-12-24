@@ -784,6 +784,9 @@ impl Scene<'_> {
     /// in front; but coming into a focus group again, it is the one focus was last on there.
     pub fn next(&self, from: usize, towards: Towards, view: &View) -> Option<usize> {
         let start = self.stops.get(from)?;
+        if let Some(under) = self.along_column(from, towards, view) {
+            return Some(under);
+        }
         let best = self.nearest(self.seen(start, view), Some(from), towards, view)?;
         let into = group_of(&self.stops[best]);
         if !into.is_empty() && into != group_of(start) {
@@ -791,6 +794,24 @@ impl Scene<'_> {
             return Some(last.unwrap_or(best));
         }
         Some(best)
+    }
+
+    /// In a list that stands in columns, up and down stay in the column, past a heading in it too: the row beside that
+    /// heading may be nearer.
+    fn along_column(&self, from: usize, towards: Towards, view: &View) -> Option<usize> {
+        let start = self.stops.get(from)?;
+        if !in_columns(group_of(start)) {
+            return None;
+        }
+        let at = self.seen(start, view);
+        let mine = |s: &Stop<'_>| group_of(s) == group_of(start) && (s.rect.x - start.rect.x).abs() < 1.0;
+        let rows = self.stops.iter().enumerate().filter(|(i, s)| *i != from && mine(s)).map(|(i, s)| (i, self.seen(s, view).y - at.y));
+        match towards {
+            Towards::Down => rows.filter(|(_, d)| *d > 1.0).min_by(|a, b| a.1.total_cmp(&b.1)),
+            Towards::Up => rows.filter(|(_, d)| *d < -1.0).max_by(|a, b| a.1.total_cmp(&b.1)),
+            _ => None,
+        }
+        .map(|(i, _)| i)
     }
 
     /// The stop focus goes to when it comes into this scene from a place outside it, `from` in
@@ -905,6 +926,11 @@ impl Scene<'_> {
         };
         page.clamp(0.0, (self.height - window.height).max(0.0))
     }
+}
+
+/// The frame's lists under More and under a group of the menu, which stand in columns when they are long.
+fn in_columns(group: &str) -> bool {
+    matches!(group, "frame.nav.more" | "frame.nav.group")
 }
 
 fn group_of<'a>(s: &'a Stop<'_>) -> &'a str {

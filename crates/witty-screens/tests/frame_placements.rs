@@ -6,7 +6,7 @@
 
 use std::collections::BTreeMap;
 use witty_screens::canned::{CannedLibrary, FrameCase};
-use witty_screens::scene::{Paint, Rect, RoughMeasure, Theme, Towards};
+use witty_screens::scene::{Paint, Rect, RoughMeasure, Theme, Towards, View};
 use witty_screens::{Frame, FrameState, Placement, ServerName};
 
 /// One frame laid out, with what the tests ask of it.
@@ -371,4 +371,61 @@ fn the_frame_says_its_own_words_in_the_menus_language() {
         scene.pieces.iter().filter_map(|p| if let Paint::Text { text, .. } = &p.paint { Some(text.to_string()) } else { None }).collect();
     assert!(said.iter().any(|t| t == "Mehr") && !said.iter().any(|t| t == "More"), "{said:?}");
     assert!(!said.iter().any(|t| t.contains("Back") || t.contains("Select")), "the key legend too: {said:?}");
+}
+
+#[test]
+fn a_long_list_under_more_stands_in_columns_a_remote_walks_down() {
+    let mut stood = 0;
+    let mut wrong = Vec::new();
+    for look in witty_screens::catalogue::catalogue().experiences.iter().map(|e| e.id.as_str()) {
+        for right_to_left in [false, true] {
+            let c = case(look, "tv", &[]);
+            let (mut menu, shell, mut window, theme) = (c.menu(), c.shell(), c.window(), Theme::sample());
+            let like = menu.items.iter().find(|e| e.placement == "more").or(menu.items.last()).cloned().unwrap();
+            menu.items.extend((0..26).map(|n| witty_screens::MenuEntry {
+                id: format!("more-{n}"),
+                label: format!("Library {n}"),
+                placement: "more".into(),
+                group: if n < 14 { "Libraries" } else { "Modules" }.into(),
+                ..like.clone()
+            }));
+            window.right_to_left = right_to_left;
+            let frame = Frame::new(&menu, &shell, &window, &theme, &c.server, &mut RoughMeasure);
+            let state = FrameState { current: "home".into(), more: true, ..FrameState::default() };
+            let scene = frame.scene(&state, None, &mut RoughMeasure);
+            let rows: Vec<usize> =
+                (0..scene.stops.len()).filter(|i| scene.stops[*i].focus.is_some_and(|f| f.group == "frame.nav.more")).collect();
+            if rows.len() < 20 {
+                continue;
+            }
+            stood += 1;
+            // A look with very large rows may still have to scroll; the others show all of it at once.
+            let scrolls = scene.scrollers.iter().any(|s| s.node == "frame.nav.more");
+            if scrolls && look != "bigpicture" {
+                wrong.push(format!("{look}: it scrolls"));
+            }
+            let at = |i: usize| scene.stops[i].rect;
+            for &i in &rows {
+                let r = at(i);
+                if r.x < 0.0 || r.x + r.w > window.width || !scrolls && (r.y < 0.0 || r.y + r.h > window.height) {
+                    wrong.push(format!("{look}: {r:?} is outside the screen"));
+                }
+                let down = scene.next(i, Towards::Down, &View::default());
+                let below = rows.iter().copied().filter(|n| at(*n).x == r.x && at(*n).y > r.y).min_by(|a, b| at(*a).y.total_cmp(&at(*b).y));
+                if below.is_some() && down != below {
+                    wrong.push(format!("{look}: down leaves the column at {r:?}"));
+                }
+            }
+            let mut columns: Vec<i64> = rows.iter().map(|i| at(*i).x as i64).collect();
+            columns.dedup();
+            if columns.len() < 2 || !columns.windows(2).all(|w| (w[0] < w[1]) != right_to_left) {
+                wrong.push(format!("{look}: columns at {columns:?}"));
+            }
+            if scene.next(rows[0], if right_to_left { Towards::Left } else { Towards::Right }, &View::default()).is_none() {
+                wrong.push(format!("{look}: nothing beside the first row"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    assert!(stood > 0, "no look put its libraries under More");
 }
