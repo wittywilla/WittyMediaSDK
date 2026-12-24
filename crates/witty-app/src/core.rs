@@ -533,6 +533,8 @@ impl Core {
                 self.settle_later();
                 false
             }
+            // A picture that came for one, or a file that was opened: what is shown of it is asked again.
+            ev::LIBRARY_ITEM_ADDED | ev::LIBRARY_ITEM_CHANGED => return self.say(Event::Changed),
             _ => return,
         };
         let name = self.config().folders.iter().find(|f| witty_host::folder_library_id(&f.path) == library).map(|f| f.name.clone());

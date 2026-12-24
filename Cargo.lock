@@ -6225,6 +6225,9 @@ name = "tracing-core"
 version = "0.1.37"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "35ce68ad442924d0ecb5b35745e9f6c4acff2825ebb76cfccafacef9eed5315f"
+dependencies = [
+ "valuable",
+]
 
 [[package]]
 name = "tree_magic_mini"
@@ -6443,6 +6446,12 @@ dependencies = [
  "outref",
  "vsimd",
 ]
+
+[[package]]
+name = "valuable"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ba73ea9cf16a25df0c8caa16c51acb937d5712a8429db78a3ee29d5dcacd3a65"
 
 [[package]]
 name = "vec_map"
@@ -7711,6 +7720,8 @@ dependencies = [
  "tokio-tungstenite 0.30.0",
  "tower",
  "tower-http",
+ "tracing",
+ "tracing-core",
  "witty-api",
  "witty-doc",
  "witty-screens",

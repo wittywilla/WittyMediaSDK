@@ -1237,6 +1237,16 @@ impl State {
         self.items.push(item);
     }
 
+    /// Takes out the item that was put in while it was described, keeping the picture it was given, and puts
+    /// what was there before back.
+    pub fn put_back(&mut self, item: &mut Item, old: Option<&Item>) {
+        if let Some(there) = self.item(&item.id) {
+            item.pictures = there.pictures.clone();
+        }
+        self.items.retain(|i| i.id != item.id);
+        self.items.extend(old.cloned());
+    }
+
     /// The items a folder library has now.
     pub fn folder_items(&self, library: &str) -> Vec<Item> {
         self.items.iter().filter(|i| i.library == library).cloned().collect()
@@ -2015,7 +2025,9 @@ impl HostApi for Api {
         data: Vec<u8>,
     ) -> Result<PictureMade, Problem> {
         let kind_of = headers.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok());
-        let made = self.0.get().ok_or_else(gone)?.state().put_picture(&id, &kind, kind_of, data)?;
+        let host = self.0.get().ok_or_else(gone)?;
+        let made = host.state().put_picture(&id, &kind, kind_of, data)?;
+        host.pictured(&id);
         Ok(PictureMade { id: made })
     }
 

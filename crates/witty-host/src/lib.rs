@@ -2715,6 +2715,13 @@ impl WittyHost {
         e
     }
 
+    /// Tells those who listen here, not the module, that an item has another picture.
+    pub(crate) fn pictured(&self, item: &str) {
+        let data = serde_json::json!({"item": item});
+        let e = module::Event { id: witty_hostkit::secret()[..16].to_owned(), r#type: api::events::LIBRARY_ITEM_CHANGED.into(), time: Timestamp::now(), source: "host".into(), data };
+        let _ = self.0.heard.send(e); // nobody may be listening
+    }
+
     /// The events the host sends from now on (a scan's progress, an item that came or went), whether or
     /// not the module subscribes to them: what an app shows of them.
     pub fn heard(&self) -> tokio::sync::broadcast::Receiver<module::Event> {

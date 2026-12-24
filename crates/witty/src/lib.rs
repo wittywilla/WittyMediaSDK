@@ -45,6 +45,7 @@ mod limits;
 mod parental;
 mod server;
 mod sockets;
+mod trace;
 
 pub use context::{Cx, HostToken};
 pub use limits::Limits;

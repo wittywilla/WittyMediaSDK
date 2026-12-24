@@ -13,6 +13,9 @@ What changed in WittyMediaSDK (WittyModule before), newest first. What changed b
 - **A page of documents** has its own words: the condition `documentsOnly`, beside `comicsOnly`.
 - **Out of a view with the remote:** on a television, an arrow key a view has no use for goes back to the app (`key`), which moves the focus on.
 - **Buttons in a module's page are as round as the app's:** `theme.controlRadius`, `--control-radius`.
+- **Headings in a module's page have the look's own font:** `theme.headingFont`, `--heading-font`.
+- **What a module writes with `tracing`** is in its log: warnings and errors, its own `info`, and lines with `cat`, a log topic, while that topic is on.
+- **An app without a server** shows real titles, authors and covers for books in folders and for single files, also covers that come later.
 - **A view's own fields and scroll bars are light or dark with the look:** `data-mode`, `color-scheme`.
 - **Alt and the left arrow go back** in every app of the shell.
 - **Key hints** name only what the keyboard or remote in use can press: the colour keys show with a remote alone.

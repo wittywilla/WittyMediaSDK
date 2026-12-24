@@ -20,7 +20,7 @@
  * pixels and `font` as a font-family.
  * @typedef {{ surface: string, surfaceRaised: string, text: string, textMuted: string, accent: string, onAccent: string, border: string, field: string, danger: string, focus: string, radius: number, font: string }} ThemeTokens
  */
-/** @typedef {{ mode: 'light' | 'dark', tokens: ThemeTokens, headingEnd?: number }} Theme */
+/** @typedef {{ mode: 'light' | 'dark', tokens: ThemeTokens, headingEnd?: number, controlRadius?: number, headingFont?: string }} Theme */
 /** @typedef {{ id: string, name: string, profile?: string, admin: boolean }} Person */
 /** What a view or page is opened with: at most 4 KB written out. @typedef {Record<string, string | number | boolean>} ViewParams */
 /** @typedef {'play' | 'pause' | 'seek' | 'skip' | 'stop' | 'next' | 'previous' | 'volume'} ControlAction */
@@ -70,7 +70,8 @@ export function applyTokens(tokens, style = globalThis.document?.documentElement
 }
 
 /**
- * Sets a look: its tokens, `--control-radius`, the corner of its buttons (`--radius` when the look says no other), and
+ * Sets a look: its tokens, `--control-radius`, the corner of its buttons (`--radius` when the look says no other),
+ * `--heading-font`, the font of its headings (`--font` when the look says no other), and
  * `--heading-end`, the room the app's own buttons take at the end of the first row of a view that draws the page's
  * heading itself (`0px` when they take none). `data-mode` on `:root` says `light` or `dark`, and `color-scheme` there
  * the same, for the browser's own fields, lists and scroll bars. It has to be on `:root`: the app's page says its own
@@ -82,6 +83,7 @@ function applyLook(theme) {
   const style = globalThis.document?.documentElement?.style
   style?.setProperty('--heading-end', `${theme?.headingEnd ?? 0}px`)
   style?.setProperty('--control-radius', `${theme?.controlRadius ?? theme?.tokens?.radius ?? 8}px`)
+  style?.setProperty('--heading-font', theme?.headingFont ?? theme?.tokens?.font ?? 'inherit')
   if (theme?.mode !== 'light' && theme?.mode !== 'dark') return
   globalThis.document?.documentElement?.setAttribute?.('data-mode', theme.mode)
   style?.setProperty('color-scheme', theme.mode)

@@ -409,6 +409,7 @@ impl WittyHost {
             };
             let Some(mut item) = self.items_of(&library, &all, &sent, &answers).into_iter().next() else { continue };
             item.added = Some(Timestamp::now());
+            let before = self.state().item(&item.id).map(|i| i.files.clone());
             if scan.describe && scanned {
                 // The module asks for the item it describes, and may give it a picture.
                 self.state().put_loose_item(item.clone());
@@ -425,6 +426,12 @@ impl WittyHost {
                 item.pictures = there.pictures;
             }
             s.put_loose_item(item.clone());
+            drop(s);
+            // As after a scan: a module gives a new item its picture when it hears of it.
+            if before.as_ref() != Some(&item.files) {
+                let which = if before.is_none() { events::LIBRARY_ITEM_ADDED } else { events::LIBRARY_ITEM_CHANGED };
+                self.send(which, json!({"item": item.id, "library": library, "kind": item.kind}));
+            }
             return Ok(item);
         }
         let mut s = self.state();
@@ -554,7 +561,7 @@ impl WittyHost {
                 old => {
                     i.added = old.and_then(|o| o.added).or_else(|| Some(Timestamp::now()));
                     if scan.describe {
-                        self.describe(i).await;
+                        self.describe_new(i, old).await;
                     }
                 }
             }
@@ -567,6 +574,14 @@ impl WittyHost {
             s.described.extend(items.iter().map(|i| i.id.clone()));
         }
         Ok(items)
+    }
+
+    /// Describes an item a scan found. The module asks for the item it describes and may give it a picture,
+    /// so it is there while it does; what the library had is put back, for the scan to say what changed.
+    async fn describe_new(&self, i: &mut Item, old: Option<&Item>) {
+        self.state().put_loose_item(i.clone());
+        self.describe(i).await;
+        self.state().put_back(i, old);
     }
 
     /// The hashes of a file the manifest asks for, made again only when the file changed.

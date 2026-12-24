@@ -75,6 +75,8 @@ pub struct Theme {
     pub heading_end: f32,
     /// The corner of the look's buttons in pixels, where it isn't `tokens.radius`.
     pub control_radius: Option<f32>,
+    /// The `font-family` of the look's headings, where it isn't `tokens.font`.
+    pub heading_font: Option<String>,
 }
 
 impl Theme {
@@ -93,6 +95,9 @@ impl Theme {
         }
         if let Some(radius) = self.control_radius {
             look["controlRadius"] = f64::from(radius).into();
+        }
+        if let Some(font) = &self.heading_font {
+            look["headingFont"] = font.as_str().into();
         }
         look
     }
@@ -490,7 +495,7 @@ mod tests {
             platform: "linux".into(),
             locale: "en-GB".into(),
         };
-        Session::new(who, params, Theme { dark: true, tokens: tokens(), heading_end: 0.0, control_radius: None })
+        Session::new(who, params, Theme { dark: true, tokens: tokens(), heading_end: 0.0, control_radius: None, heading_font: None })
             .unwrap()
     }
 
@@ -533,7 +538,7 @@ mod tests {
         big.insert("k".into(), "x".repeat(wire::MAX_OPEN_PARAMS).into());
         let who = s.identity().clone();
         assert!(
-            Session::new(who, big, Theme { dark: false, tokens: tokens(), heading_end: 0.0, control_radius: None })
+            Session::new(who, big, Theme { dark: false, tokens: tokens(), heading_end: 0.0, control_radius: None, heading_font: None })
                 .is_err()
         );
     }
@@ -704,15 +709,15 @@ mod tests {
     #[test]
     fn the_look_changing_is_told_once() {
         let mut s = session(Params::new());
-        assert!(s.restyle(Theme { dark: true, tokens: tokens(), heading_end: 0.0, control_radius: None }).is_empty());
+        assert!(s.restyle(Theme { dark: true, tokens: tokens(), heading_end: 0.0, control_radius: None, heading_font: None }).is_empty());
         let mut light = tokens();
         light.surface = "#ffffff".into();
-        let out = s.restyle(Theme { dark: false, tokens: light, heading_end: 0.0, control_radius: None });
+        let out = s.restyle(Theme { dark: false, tokens: light, heading_end: 0.0, control_radius: None, heading_font: None });
         let told = sent(&out[0]);
         assert_eq!((told["method"].as_str(), told["params"]["mode"].as_str()), (Some("theme.changed"), Some("light")));
         assert!(told["params"].get("headingEnd").is_none(), "no room is asked for when the app has no buttons there");
-        let out = s.restyle(Theme { dark: false, tokens: tokens(), heading_end: 96.0, control_radius: Some(22.0) });
-        assert!(["headingEnd", "controlRadius"].iter().all(|k| format!("{out:?}").contains(k)), "{out:?}");
+        let out = s.restyle(Theme { dark: false, tokens: tokens(), heading_end: 96.0, control_radius: Some(22.0), heading_font: Some("Serif".into()) });
+        assert!(["headingEnd", "controlRadius", "headingFont"].iter().all(|k| format!("{out:?}").contains(k)), "{out:?}");
         assert!(told.get("id").is_none());
         assert_eq!(sent(&s.visibility(false)[0])["params"], json!({"visible": false}));
     }

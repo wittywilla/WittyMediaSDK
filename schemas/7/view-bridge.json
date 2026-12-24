@@ -2480,6 +2480,12 @@
           "minimum": 0,
           "description": "The corner radius of the look's buttons and chips, in pixels, where it isn't the radius of the tokens: half a button's height or more makes them round."
         },
+        "headingFont": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "The font-family value of the look's headings, where it isn't the font of the tokens."
+        },
         "headingEnd": {
           "type": "number",
           "minimum": 0,

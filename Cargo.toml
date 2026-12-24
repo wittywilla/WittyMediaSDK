@@ -86,6 +86,8 @@ tempfile = "3"
 base64 = { version = "0.23", default-features = false, features = ["std"] }
 subtle = "2"
 tower-http = { version = "0.7", features = ["catch-panic"] }
+tracing = "0.1.45"
+tracing-core = "0.1.37"
 hmac = "0.13"
 getrandom = "0.4"
 sysinfo = { version = "0.40", default-features = false, features = ["system"] }

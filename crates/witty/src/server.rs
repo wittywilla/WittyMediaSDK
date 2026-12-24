@@ -298,6 +298,7 @@ impl Module {
     pub async fn serve(self, host: &str, at: &str, input: (oneshot::Receiver<Boot>, oneshot::Receiver<()>)) -> Result<(), Problem> {
         let boot = input.0.await.map_err(|_| Problem::unreachable("the host didn't say how to start"))?;
         crate::set_topics(boot.log_topics.clone());
+        crate::trace::to_log();
         let http = Http::new(host);
         let cx =
             Cx { module: HostToken::new(http.clone(), boot.token, boot.expires).client(), http, request: Arc::default(), delegated: None };
