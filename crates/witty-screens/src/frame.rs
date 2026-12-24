@@ -2070,6 +2070,7 @@ impl<'d> Frame<'d> {
             }
         }
         b.lit = false;
+        b.ring.2 = self.ink.focus;
         b.scroller = None;
         b.inside = None;
         if let (Some(r), Some(i)) = (g.float, self.search.1) {
@@ -2139,6 +2140,9 @@ impl<'d> Frame<'d> {
         named: bool,
         more: &[usize],
     ) {
+        // On a brushed bar the ring has the colour of its words: the bar is light in a dark theme too, and the
+        // theme's ring is not seen on it.
+        b.ring.2 = if bevel { self.bevel_words() } else { self.ink.focus };
         match s.what {
             What::Brand => self.brand(b, r, bevel, named, at),
             What::Name => self.name_in(b, "frame.brand", r, self.ty.name),
@@ -2229,7 +2233,7 @@ impl<'d> Frame<'d> {
                 } else if self.kind == Kind::Tabs {
                     self.stacked(b, &e.id, &e.icon, label, r, current);
                 } else {
-                    self.tab(b, &e.id, &e.icon, label, r, current, s.k, named, bevel);
+                    self.tab(b, &e.id, "", &e.icon, label, r, current, s.k, named, bevel);
                 }
                 b.stop(&e.id, "", r, self.tab_corner(r), focus, Some(Cow::Borrowed(&self.actions[i])));
                 if named && self.kind == Kind::Column && !self.counts[i].is_empty() && self.drawer_w > 0.0 {
@@ -2243,10 +2247,11 @@ impl<'d> Frame<'d> {
                 let open = more.iter().map(|i| &self.menu.items[*i]).find(|e| e.id == state.current);
                 let label = open.map_or_else(|| self.word("more").to_owned(), |e| format!("{}: {}", self.word("more"), e.label));
                 b.say("frame.more", "more", "button", &label, r, here, Some(state.more));
+                // The ground is the open page's alone: what is under More says itself that it is open.
                 if self.kind == Kind::Tabs {
-                    self.stacked(b, "frame.more", "more", self.word("more"), r, here || state.more);
+                    self.stacked(b, "frame.more", "more", self.word("more"), r, here);
                 } else {
-                    self.tab(b, "frame.more", "more", &self.more, r, here || state.more, s.k, named, bevel);
+                    self.tab(b, "frame.more", "more", "more", &self.more, r, here, s.k, named, bevel);
                 }
                 let focus = self.group_focus(NAV, at[NAV]);
                 at[NAV] += 1;
@@ -2257,7 +2262,7 @@ impl<'d> Frame<'d> {
                 let here = self.menu.items.iter().any(|e| e.group == *name && e.id == state.current);
                 let open = state.group == *name;
                 b.say(name, "group", "button", name, r, here, Some(open));
-                self.tab(b, name, "", name, r, here || open, s.k, named, bevel);
+                self.tab(b, name, "group", "", name, r, here, s.k, named, bevel);
                 let focus = self.group_focus(NAV, at[NAV]);
                 at[NAV] += 1;
                 b.stop(name, "group", r, self.tab_corner(r), focus, None);
@@ -2274,12 +2279,14 @@ impl<'d> Frame<'d> {
         }
     }
 
-    /// A tab: an icon and a label, the current one marked in the look's way.
+    /// A tab: an icon and a label, the current one marked in the look's way. The one with focus is written as
+    /// strongly as the current one, and has the ring but no ground.
     #[allow(clippy::too_many_arguments)]
     fn tab<'s>(
         &'s self,
         b: &mut Brush<'_, 's>,
         node: &'s str,
+        part: &'s str,
         icon: &'s str,
         label: &'s str,
         r: Rect,
@@ -2357,12 +2364,22 @@ impl<'d> Frame<'d> {
             // An icon alone says everything a closed rail says, so it is two thirds of its row.
             let d = (r.h * 0.66).round().max(line);
             let ir = Rect::new(r.x + (r.w - d) / 2.0, r.y + (r.h - d) / 2.0, d, d);
-            b.icon(node, if icon.is_empty() { "list" } else { icon }, ir, if current { mark } else { p.icon });
+            let (icon, quiet) = (if icon.is_empty() { "list" } else { icon }, if current { mark } else { p.icon });
+            b.icon(node, icon, ir, quiet);
+            if !current && quiet != p.strong {
+                b.put(node, part, ir, When::Focused, Paint::Icon { name: icon, colour: p.strong });
+            }
             return;
         }
+        // Written in the quieter colour, which is not enough for the one with focus.
+        let quiet = !current && ink == p.text && ink != p.strong;
         let mut x = r.x + side;
         if shown_icon && !icon.is_empty() {
-            b.icon(node, icon, Rect::new(x, r.y + (r.h - line) / 2.0, line, line), if current { mark } else { ink });
+            let ir = Rect::new(x, r.y + (r.h - line) / 2.0, line, line);
+            b.icon(node, icon, ir, if current { mark } else { ink });
+            if quiet {
+                b.put(node, part, ir, When::Focused, Paint::Icon { name: icon, colour: p.strong });
+            }
             x += line + r.h * 0.2;
         }
         let style = if self.finish == Finish::Cross { self.ty.title } else { self.ty.label };
@@ -2370,6 +2387,10 @@ impl<'d> Frame<'d> {
         let tr = Rect::new(x, r.y, (r.x + r.w - side - x).max(0.0), r.h - if self.finish == Finish::Tele { 4.0 } else { 0.0 });
         let align = if shown_icon || self.kind == Kind::Column { Align::Start } else { Align::Centre };
         b.text(node, Cow::Borrowed(label), style, ink, tr, align);
+        if quiet && !label.is_empty() {
+            let at = Rect { y: tr.y + (tr.h - style.line) / 2.0, h: style.line, ..tr };
+            b.put(node, part, at, When::Focused, Paint::Text { text: Cow::Borrowed(label), style, colour: p.strong, lines: 1, align });
+        }
     }
 
     /// A phone's tab: its icon over its name.

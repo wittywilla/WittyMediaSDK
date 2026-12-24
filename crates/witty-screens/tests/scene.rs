@@ -230,7 +230,9 @@ fn the_page_scrolls_to_show_what_has_focus() {
         assert_eq!(s.first_line, first, "{id}");
         for (i, stop) in s.stops.iter().enumerate() {
             let page = s.reveal(i, &View::default(), &window);
-            if stop.rect.y <= first + 1.0 {
+            let said = s.access.iter().find(|a| (a.node, a.part) == (stop.node, stop.part)).map_or(stop.rect, |a| a.rect);
+            let low = window.height - s.foot;
+            if stop.rect.y <= first + 1.0 && stop.rect.bottom().max(said.bottom()) + 12.0 <= low {
                 assert_eq!(page, 0.0, "{id}: {}", stop.node);
             } else if stop.rect.h < window.height * 0.7 && page < s.height - window.height {
                 assert!(stop.rect.y >= page && stop.rect.y + stop.rect.h <= page + window.height, "{id}: {} at {page}", stop.node);

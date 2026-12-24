@@ -59,6 +59,8 @@ pub struct Stage<'d> {
     pub height: f32,
     /// Where the page's first line of stops is, whatever part of the page a scene covers.
     first_line: f32,
+    /// How much of the window's foot the insets and the page's dock cover.
+    foot: f32,
 }
 
 /// The bar at the foot of the screen, the column at its end edge when the look puts the dock at
@@ -90,6 +92,7 @@ impl<'d> Stage<'d> {
             blocks: Vec::new(),
             height: 0.0,
             first_line: 0.0,
+            foot: 0.0,
         };
         let view = View::default();
         let mut pen = s.pen(&view, measure, None);
@@ -108,7 +111,9 @@ impl<'d> Stage<'d> {
         };
         pen.node = &doc.root;
         let foot = pen.insets()[2] + bar;
-        (s.blocks, s.height) = (blocks, y + foot);
+        // A dock at the side covers nothing at the foot.
+        let covered = if pen.dock_side() && doc.dock_has_buttons() { foot - bar } else { foot };
+        (s.blocks, s.height, s.foot) = (blocks, y + foot, covered);
         s.first_line = s.first_line(measure);
         s
     }
@@ -153,8 +158,14 @@ impl<'d> Stage<'d> {
     pub fn scene(&self, view: &View, measure: &mut dyn TextMeasure) -> Scene<'d> {
         let spare = self.window.height / 2.0;
         let covers = [(view.page - spare).max(0.0), view.page + spare];
-        let mut out =
-            Scene { height: self.height, covers, first_line: self.first_line, still: self.window.reduce_motion, ..Scene::default() };
+        let mut out = Scene {
+            height: self.height,
+            covers,
+            first_line: self.first_line,
+            foot: self.foot,
+            still: self.window.reduce_motion,
+            ..Scene::default()
+        };
         let mut pen = self.pen(view, measure, Some(&mut out));
         let (x, w) = pen.content();
         pen.page(Rect::new(0.0, 0.0, self.window.width, self.height), x, w);
@@ -342,9 +353,14 @@ impl<'d> Pen<'_, 'd> {
     }
 
     fn style(&self, role: &str) -> TextStyle {
+        let size = self.l.text.get(if role == "button" { "body" } else { role }).copied().unwrap_or(16);
+        self.style_at(role, size as f32 * self.window.text_scale)
+    }
+
+    /// A role's style in another size.
+    fn style_at(&self, role: &str, size: f32) -> TextStyle {
         // A button's words are the text's, a step heavier.
         let (button, role) = if role == "button" { (true, "body") } else { (false, role) };
-        let size = self.l.text.get(role).copied().unwrap_or(16) as f32 * self.window.text_scale;
         let heading = matches!(role, "display" | "heading" | "pageTitle");
         let weight = TYPE_WEIGHTS.get(role).copied().unwrap_or("body");
         TextStyle {
@@ -399,11 +415,51 @@ impl<'d> Pen<'_, 'd> {
 
     /// Writes a text at the top of `r`, at most `lines` lines of it, and answers its height.
     fn text(&mut self, text: impl Into<Cow<'d, str>>, role: &str, colour: &str, r: Rect, lines: u32, align: Align) -> f32 {
-        let text = text.into();
+        let style = self.style(role);
+        self.styled(text.into(), style, colour, r, lines, align)
+    }
+
+    /// Writes a title as [`Pen::text`] writes a text, and never breaks a word of it.
+    fn title(&mut self, text: impl Into<Cow<'d, str>>, role: &str, colour: &str, r: Rect, lines: u32, align: Align) -> f32 {
+        let (text, style) = self.unbroken(text.into(), role, r.w);
+        self.styled(text, style, colour, r, lines, align)
+    }
+
+    /// A title and the style it is set in for its words to be whole on lines this wide: the role's own size, or the
+    /// largest of the device's smaller ones that every word fits in. One too long for the smallest ends the title in
+    /// an ellipsis.
+    fn unbroken(&mut self, text: Cow<'d, str>, role: &str, w: f32) -> (Cow<'d, str>, TextStyle) {
+        let own = self.style(role);
+        if text.is_empty() || self.measure.measure(&text, &own, f32::INFINITY, 1).width <= w {
+            return (text, own);
+        }
+        let mut sizes: Vec<i64> = self.l.text.values().copied().collect();
+        sizes.sort_unstable();
+        let smaller = sizes.into_iter().rev().map(|size| size as f32 * self.window.text_scale).filter(|size| *size < own.size);
+        let mut style = own;
+        for size in std::iter::once(own.size).chain(smaller) {
+            style = self.style_at(role, size);
+            if words(&text).all(|(_, word)| self.measure.measure(word, &style, f32::INFINITY, 1).width <= w) {
+                return (text, style);
+            }
+        }
+        (self.ended(text, &style, w), style)
+    }
+
+    /// A text up to its first word that is wider than `w`, of which as much is left as fits with an ellipsis.
+    fn ended(&mut self, text: Cow<'d, str>, style: &TextStyle, w: f32) -> Cow<'d, str> {
+        let mut wide = |word: &str| self.measure.measure(word, style, f32::INFINITY, 1).width;
+        let Some((from, word)) = words(&text).find(|(_, word)| wide(word) > w) else { return text };
+        let cuts: Vec<usize> = word.char_indices().map(|(at, _)| at).collect();
+        let fits = cuts.partition_point(|cut| wide(&format!("{}…", &word[..*cut])) <= w);
+        Cow::Owned(format!("{}{}…", &text[..from], &word[..cuts[fits.saturating_sub(1)]]))
+    }
+
+    fn styled(&mut self, text: Cow<'d, str>, style: TextStyle, colour: &str, r: Rect, lines: u32, align: Align) -> f32 {
         if text.is_empty() {
             return 0.0;
         }
-        let (style, colour) = (self.style(role), self.role(colour));
+        let colour = self.role(colour);
         let size = if lines == 1 { 1 } else { self.measure.measure(&text, &style, r.w, lines).lines };
         let h = style.line * size as f32;
         self.put(Rect { h, ..r }, When::Always, Paint::Text { text, style, colour, lines, align });
@@ -923,9 +979,9 @@ impl<'d> Pen<'_, 'd> {
         } else if named {
             let pad = self.space("s");
             let inner = Rect::new(pic.x + pad, 0.0, (pic.w - 2.0 * pad).max(1.0), 0.0);
-            let (words, body) = (p.text("title"), self.style("title"));
-            let h = self.measure.measure(words, &body, inner.w, 2).lines.max(1) as f32 * body.line;
-            self.text(text_of(p, "title"), "title", "text", Rect { y: pic.y + (pic.h - h) / 2.0, ..inner }, 2, Align::Centre);
+            let (title, style) = self.unbroken(text_of(p, "title"), "title", inner.w);
+            let h = self.measure.measure(&title, &style, inner.w, 2).lines.max(1) as f32 * style.line;
+            self.styled(title, style, "text", Rect { y: pic.y + (pic.h - h) / 2.0, ..inner }, 2, Align::Centre);
         } else if !pictured {
             let ground = self.role("surface");
             self.fill(pic, ground, corner);
@@ -949,8 +1005,8 @@ impl<'d> Pen<'_, 'd> {
                 self.put(foot, When::Always, Paint::Fade { from: Colour::default(), to: shade, down: true, corner });
             }
             let at = Rect::new(pic.x + pad, foot.y + pad, pic.w - 2.0 * pad, 0.0);
-            let used = self.text(text_of(p, "title"), "title", title, at, 1, Align::Start);
-            self.text(text_of(p, "subtitle"), "caption", small, Rect { y: at.y + used, ..at }, 1, Align::Start);
+            let used = self.title(text_of(p, "title"), "title", title, at, 1, Align::Start);
+            self.title(text_of(p, "subtitle"), "caption", small, Rect { y: at.y + used, ..at }, 1, Align::Start);
         } else if titles {
             let mut at = Rect { y: pic.y + pic.h + pad, h: 0.0, ..r };
             let align = if s.shape == "circle" { Align::Centre } else { Align::Start };
@@ -964,7 +1020,13 @@ impl<'d> Pen<'_, 'd> {
                     "now" | "next" => (p.object(show).map(|m| text_of(m, "title")).unwrap_or_default(), "caption", "secondaryText", 1),
                     _ => continue,
                 };
-                at.y += self.text(text, role, colour, at, lines.max(1) as u32, align);
+                let lines = lines.max(1) as u32;
+                // A synopsis is read, not looked at: it breaks as any text does.
+                at.y += if show == "synopsis" {
+                    self.text(text, role, colour, at, lines, align)
+                } else {
+                    self.title(text, role, colour, at, lines, align)
+                };
             }
         }
         if n.focus.is_some() {
@@ -1017,6 +1079,7 @@ impl<'d> Pen<'_, 'd> {
             }
             large = set(large.size * 0.9, true, large);
         }
+        let title = self.ended(title, &large, words.w);
         let most = ((room / large.line) as u32).max(1);
         let lines = self.measure.measure(&title, &large, words.w, most).lines;
         let high = large.line * lines as f32;
@@ -1705,7 +1768,7 @@ impl<'d> Pen<'_, 'd> {
             self.picture(p, "logo", Rect { y, h, w: r.w * 0.8, ..r }, 0.0, false);
             y += h + gap;
         } else {
-            y += self.text(text_of(p, "title"), "display", "text", Rect { y, ..r }, 2, Align::Start) + gap;
+            y += self.title(text_of(p, "title"), "display", "text", Rect { y, ..r }, 2, Align::Start) + gap;
         }
         y += self.text(joined_facts(p), "caption", "text", Rect { y, ..r }, 1, Align::Start);
         y += self.text(text_of(p, "synopsis"), "body", "text", Rect { y: y + gap, ..r }, 3, Align::Start) + gap;
@@ -1785,7 +1848,7 @@ impl<'d> Pen<'_, 'd> {
             self.picture(i, "logo", Rect::new(words.x, y, (words.w * 0.6).min(480.0), h), 0.0, false);
             y += h + gap;
         } else {
-            let h = self.text(text_of(p, "title"), "pageTitle", "text", Rect { y, ..words }, 2, Align::Start);
+            let h = self.title(text_of(p, "title"), "pageTitle", "text", Rect { y, ..words }, 2, Align::Start);
             self.say("", "heading 1", p.text("title"), Rect { y, h, ..words }, None, None);
             y += h;
         }
@@ -2245,7 +2308,7 @@ impl<'d> Pen<'_, 'd> {
     }
 
     fn notice_words(&mut self, p: &'d Props, r: Rect) -> f32 {
-        let h = self.text(text_of(p, "title"), "title", "text", r, 2, Align::Start);
+        let h = self.title(text_of(p, "title"), "title", "text", r, 2, Align::Start);
         h + self.text(text_of(p, "text"), "body", "secondaryText", Rect { y: r.y + h, ..r }, 12, Align::Start)
     }
 
@@ -2320,7 +2383,7 @@ impl<'d> Pen<'_, 'd> {
         self.fill(box_, Colour(0xffff_ffff), self.theme.corner("badge"));
         self.put(box_.inset(side / 12.0), When::Always, Paint::Code { value: p.text("value"), route: p.flag("isRoute", false) });
         let gap = self.space("s");
-        side + gap + self.text(text_of(p, "label"), "caption", "secondaryText", Rect { y: r.y + side + gap, ..r }, 2, Align::Centre)
+        side + gap + self.title(text_of(p, "label"), "caption", "secondaryText", Rect { y: r.y + side + gap, ..r }, 2, Align::Centre)
     }
 
     fn dock(&mut self, n: &'d Node, sheet: bool, side: bool) -> (f32, f32) {
@@ -2427,6 +2490,39 @@ impl<'d> Pen<'_, 'd> {
         }
         (self.window.width, h)
     }
+}
+
+/// Whether lines break between any two of these: Thai, Lao, Burmese, Khmer, Chinese, Japanese and Korean have no spaces
+/// between words, or need none.
+fn spaceless(c: char) -> bool {
+    matches!(u32::from(c), 0x0E00..=0x0EFF | 0x1000..=0x109F | 0x1780..=0x17FF | 0x2E80..=0x9FFF | 0xAC00..=0xD7AF
+        | 0xF900..=0xFAFF | 0xFE30..=0xFE4F | 0xFF00..=0xFFEF | 0x2_0000..=0x3_FFFF)
+}
+
+/// What a line may not break inside of, each with where it starts in the text: the words, and the parts of one with
+/// hyphens or dashes between letters.
+fn words(text: &str) -> impl Iterator<Item = (usize, &str)> {
+    let mut from = 0;
+    let mut rest = text.char_indices().peekable();
+    let mut before = ' ';
+    std::iter::from_fn(move || {
+        while let Some((at, c)) = rest.next() {
+            let last = std::mem::replace(&mut before, c);
+            let next = rest.peek().map(|(_, c)| *c);
+            let gap = c.is_whitespace() || spaceless(c);
+            let dash = matches!(c, '-' | '\u{2010}' | '–' | '—') && last.is_alphanumeric() && next.is_some_and(char::is_alphabetic);
+            if gap || dash {
+                let word = (from, &text[from..if dash { at + c.len_utf8() } else { at }]);
+                from = at + c.len_utf8();
+                if !word.1.is_empty() {
+                    return Some(word);
+                }
+            }
+        }
+        let word = (from, &text[from..]);
+        from = text.len();
+        (!word.1.is_empty()).then_some(word)
+    })
 }
 
 /// The icon a slot's mark is drawn with.

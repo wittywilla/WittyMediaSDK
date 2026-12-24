@@ -673,6 +673,10 @@ pub struct Scene<'d> {
     /// The top of the first line of stops under the page's title, which may be above what this scene covers. Buttons
     /// beside the title are above it.
     pub first_line: f32,
+    /// How much of the window's foot is covered: what the insets leave out, and the page's dock standing on that.
+    /// Only for [`Scene::reveal`].
+    #[serde(skip)]
+    pub foot: f32,
     /// Scrolling to what [`Scene::reveal`] answers is a jump, not a glide: the person asked for less
     /// motion.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -907,23 +911,32 @@ impl Scene<'_> {
         best.map(|(.., i)| i)
     }
 
-    /// Where to scroll the page to so a stop is seen: to the very top for one on the first line of
-    /// stops, so what is above it (a hero's title, a heading) is seen too; otherwise as little as
-    /// keeps it, and a tenth of the window around it, inside what the window's insets leave.
+    /// All that is drawn of a stop: a card's picture is the stop, and its words and its ring are around that.
+    fn whole(&self, s: &Stop<'_>) -> Rect {
+        let said = self.access.iter().filter(|a| (a.node, a.part, a.scroller) == (s.node, s.part, s.scroller)).map(|a| a.rect);
+        let ring = |p: &&Piece<'_>| p.when == When::Focused && (p.node, p.part, p.scroller) == (s.node, s.part, s.scroller);
+        said.chain(self.pieces.iter().filter(ring).map(|p| p.rect)).fold(s.rect, |all, r| {
+            let (x, y) = (all.x.min(r.x), all.y.min(r.y));
+            Rect::new(x, y, all.right().max(r.right()) - x, all.bottom().max(r.bottom()) - y)
+        })
+    }
+
+    /// Where to scroll the page to so a stop is seen, with its words and its ring: to the very top for
+    /// one on the first line of stops, so what is above it (a hero's title, a heading) is seen too;
+    /// otherwise as little as keeps it, and a tenth of the window around it where there is room for
+    /// that, between what the window's insets and the page's dock cover.
     pub fn reveal(&self, stop: usize, view: &View, window: &Window) -> f32 {
         let Some(s) = self.stops.get(stop) else { return view.page };
-        if s.rect.y <= self.first_line + 1.0 {
+        let (whole, top) = (self.whole(s), window.insets[0]);
+        let bottom = window.height - self.foot.max(window.insets[2]);
+        // The first line is seen with all above it, or, when it ends too far down for that, with as much as there can be.
+        let first = s.rect.y <= self.first_line + 1.0;
+        if first && whole.bottom() <= bottom {
             return 0.0;
         }
-        let room = window.height * 0.1;
-        let (top, bottom) = (view.page + window.insets[0], view.page + window.height - window.insets[2]);
-        let page = if s.rect.y - room < top {
-            s.rect.y - room - window.insets[0]
-        } else if s.rect.bottom() + room > bottom {
-            s.rect.bottom() + room + window.insets[2] - window.height
-        } else {
-            view.page
-        };
+        let room = (window.height * if first { 0.02 } else { 0.1 }).min((bottom - top - whole.h) / 2.0).max(0.0);
+        // Of one higher than the room there is, its top is seen.
+        let page = if first { 0.0 } else { view.page }.max(whole.bottom() + room - bottom).min(whole.y - room - top);
         page.clamp(0.0, (self.height - window.height).max(0.0))
     }
 }
