@@ -4,7 +4,7 @@
 //! Lays out the one wide piece a page opens with to go on where someone stopped: the cover in its
 //! form, leaning a little, the name, two buttons, and a frame with what was on the screen.
 
-use super::{Pen, Press, Style, aspect, card_style, joined_facts, text_of};
+use super::{Pen, Press, Style, aspect, card_style, joined_facts, text_of, under_title};
 use crate::normalise::Normaliser;
 use crate::scene::{Align, Colour, Paint, Rect, When};
 use crate::{Node, Props, PropsExt};
@@ -89,8 +89,12 @@ impl<'d> Pen<'_, 'd> {
         let line = self.style("button");
         let small = self.styled(text_of(&n.props, "title"), line, "link", Rect { y, ..r }, 2, align);
         y += if small > 0.0 { small + gap * 0.5 } else { 0.0 };
-        y += self.resume_name(text_of(p, "title"), Rect { y, ..r }, align) + gap * 0.5;
-        y += self.text(joined_facts(p), "body", "secondaryText", Rect { y, ..r }, 3, align);
+        y += self.resume_name(text_of(p, "title"), Rect { y, ..r }, align);
+        let facts = joined_facts(p);
+        if !facts.is_empty() {
+            y += under_title(&self.style("body"));
+            y += self.text(facts, "body", "secondaryText", Rect { y, ..r }, 3, align);
+        }
         if let Some(f) = p.num("progress") {
             let w = r.w.min(320.0);
             y += gap;

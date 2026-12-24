@@ -121,6 +121,22 @@ impl<'d> Stage<'d> {
         s
     }
 
+    /// Where the page is to be scrolled to when it was at `page` in what it was before, so that what was at the top of the
+    /// window still is: sections above it may have come in and be higher or lower than the room that was kept for them.
+    pub fn held(&self, before: &[(String, f32, f32)], page: f32) -> f32 {
+        if page <= 0.0 {
+            return page;
+        }
+        let mut seen = before.iter().filter(|(_, y, h)| *h > 0.0 && y + h > page);
+        let now = |id: &str| self.sections().find(|(own, _, h)| own == id && *h > 0.0).map(|(_, y, _)| y);
+        seen.find_map(|(id, y, _)| now(id).map(|now| page + now - y)).unwrap_or(page).max(0.0)
+    }
+
+    /// The page's sections: what each is called, how far down it starts and how high it is.
+    pub fn sections(&self) -> impl Iterator<Item = (String, f32, f32)> + '_ {
+        self.doc.root.children.iter().zip(&self.blocks).map(|(n, (y, h))| (n.id.clone(), *y, *h))
+    }
+
     /// The top of the first stops, found by drawing sections from the top until one has some:
     /// usually the first or second.
     fn first_line(&self, measure: &mut dyn TextMeasure) -> f32 {
@@ -209,6 +225,17 @@ pub fn side_dock_width(l: &Layout) -> f32 {
 
 /// The most lines of words that are never cut: what a form says, and its buttons.
 const LINES: u32 = 40;
+
+/// How many lines of each kind of words stand under the cards of a section.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct Room {
+    title: u32,
+    subtitle: u32,
+    synopsis: u32,
+    now: u32,
+    next: u32,
+    remaining: u32,
+}
 
 /// How a button looks.
 #[derive(Clone, Copy, PartialEq)]
@@ -305,7 +332,14 @@ impl<'d> Pen<'_, 'd> {
     }
 
     fn section_gap(&self) -> f32 {
-        self.space("l").max(if self.compact() { 32.0 } else { 40.0 })
+        let least = if self.tv() {
+            return (self.space("l") * 0.8).round();
+        } else if self.compact() {
+            32.0
+        } else {
+            40.0
+        };
+        self.space("l").max(least)
     }
 
     fn gap(&self) -> f32 {
@@ -1033,6 +1067,7 @@ impl<'d> Pen<'_, 'd> {
         h += down + low;
         let (help, small) = (p.text("subtitle"), self.style("caption"));
         let lines = self.lines(help, &small, w).max(1);
+        h += if help.is_empty() || title.is_empty() { 0.0 } else { under_title(&small) };
         h += self.styled(help.into(), small, "secondaryText", Rect { y: r.y + h, w, ..r }, lines, Align::Start);
         if beside {
             h = h.max(least);
@@ -1123,27 +1158,66 @@ impl<'d> Pen<'_, 'd> {
 
     // Cards.
 
+    /// The lines of words under the cards of a section: of what the style shows, as many as its cards have. The first
+    /// page of `most` cards decides, so what comes later moves nothing. With no cards yet it is all the style shows.
+    fn room(&mut self, style: &str, cards: &'d [Node], w: f32, titles: bool, most: usize) -> Room {
+        let Some(s) = card_style(style).filter(|s| titles && s.shape != "chip" && !over_picture(style)) else { return Room::default() };
+        let shows = |f: &str| s.shows.iter().any(|x| x == f);
+        let lines = |f: &str, most: i64| if shows(f) { most.max(1) as u32 } else { 0 };
+        let whole = Room {
+            title: lines("title", s.title_lines),
+            subtitle: lines("subtitle", s.subtitle_lines),
+            synopsis: lines("synopsis", 2),
+            now: lines("now", 1),
+            next: lines("next", 1),
+            remaining: lines("remaining", 1),
+        };
+        let first = &cards[..cards.len().min(most.max(1))];
+        if first.is_empty() {
+            return whole;
+        }
+        Room {
+            title: self.most_lines(first.iter().map(|c| c.props.text("title")), "title", w, whole.title),
+            subtitle: self.most_lines(first.iter().map(|c| c.props.text("subtitle")), "caption", w, whole.subtitle),
+            synopsis: self.most_lines(first.iter().map(|c| c.props.text("synopsis")), "caption", w, whole.synopsis),
+            now: whole.now.min(first.iter().any(|c| c.props.contains_key("now")).into()),
+            next: whole.next.min(first.iter().any(|c| c.props.contains_key("next")).into()),
+            remaining: whole.remaining.min(first.iter().any(|c| !c.props.text("remaining").is_empty()).into()),
+        }
+    }
+
+    /// The most lines, up to `most`, that any of these texts has under a card this wide.
+    fn most_lines(&mut self, texts: impl Iterator<Item = &'d str>, role: &str, w: f32, most: u32) -> u32 {
+        let size = self.style(role).size;
+        let mut lines = 0;
+        for text in texts.filter(|t| !t.is_empty()) {
+            if lines >= most {
+                break;
+            }
+            // No letter is much wider than it is high, so a short text needs no measuring.
+            let one = lines.max(1);
+            lines = if most == 1 || text.chars().count() as f32 * size * 1.1 <= w {
+                one
+            } else {
+                let (text, style) = self.unbroken(text.into(), role, w, most);
+                one.max(self.measure.measure(&text, &style, w, most).lines)
+            };
+        }
+        lines.min(most)
+    }
+
     /// How high a card of a style is at a width, its words included.
-    fn card_height(&self, style: &str, w: f32, titles: bool) -> f32 {
+    fn card_height(&self, style: &str, w: f32, room: Room) -> f32 {
         let Some(s) = card_style(style) else { return 0.0 };
         if s.shape == "chip" {
             return self.button_height();
         }
-        let (title, small) = (self.style("title").line, self.style("caption").line);
-        let mut h = aspect(w, &s.aspect);
-        if titles && !over_picture(style) {
-            let shows = |f: &str| s.shows.iter().any(|x| x == f);
-            h += self.space("s");
-            h += if shows("title") { title * s.title_lines.max(1) as f32 } else { 0.0 };
-            h += if shows("subtitle") { small * s.subtitle_lines.max(1) as f32 } else { 0.0 };
-            h += small
-                * (2.0 * f32::from(u8::from(shows("synopsis"))) + f32::from(u8::from(shows("now"))) + f32::from(u8::from(shows("next"))));
-            h += if shows("remaining") { small } else { 0.0 };
-        }
-        h.ceil()
+        let small = room.subtitle + room.synopsis + room.now + room.next + room.remaining;
+        let words = self.style("title").line * room.title as f32 + self.style("caption").line * small as f32;
+        (aspect(w, &s.aspect) + if words > 0.0 { self.space("s") + words } else { 0.0 }).ceil()
     }
 
-    fn card(&mut self, n: &'d Node, r: Rect, titles: bool) {
+    fn card(&mut self, n: &'d Node, r: Rect, titles: bool, room: Room) {
         let (p, style) = (&n.props, n.props.text("style"));
         let Some(s) = card_style(style) else { return };
         if s.shape == "chip" {
@@ -1211,14 +1285,17 @@ impl<'d> Pen<'_, 'd> {
             for show in &s.shows {
                 let (text, role, colour, lines): (Cow<'d, str>, _, _, _) = match show.as_str() {
                     "title" if named => continue,
-                    "title" => (text_of(p, "title"), "title", "text", s.title_lines),
-                    "subtitle" => (text_of(p, "subtitle"), "caption", "secondaryText", s.subtitle_lines),
-                    "synopsis" => (text_of(p, "synopsis"), "caption", "secondaryText", 2),
-                    "remaining" => (text_of(p, "remaining"), "caption", "hintText", 1),
-                    "now" | "next" => (p.object(show).map(|m| text_of(m, "title")).unwrap_or_default(), "caption", "secondaryText", 1),
+                    "title" => (text_of(p, "title"), "title", "text", room.title),
+                    "subtitle" => (text_of(p, "subtitle"), "caption", "secondaryText", room.subtitle),
+                    "synopsis" => (text_of(p, "synopsis"), "caption", "secondaryText", room.synopsis),
+                    "remaining" => (text_of(p, "remaining"), "caption", "hintText", room.remaining),
+                    "now" => (within(p, "now"), "caption", "secondaryText", room.now),
+                    "next" => (within(p, "next"), "caption", "secondaryText", room.next),
                     _ => continue,
                 };
-                let lines = lines.max(1) as u32;
+                if lines == 0 {
+                    continue;
+                }
                 // A synopsis is read, not looked at: it breaks as any text does.
                 at.y += if show == "synopsis" {
                     self.text(text, role, colour, at, lines, align)
@@ -1355,7 +1432,8 @@ impl<'d> Pen<'_, 'd> {
             "empty" | "error" => self.message(p, at, n.state == "error"),
             "deferred" => {
                 self.want(p);
-                let (h, ground, corner) = (self.card_height(style, width, titles), self.role("surface"), self.theme.corner("card"));
+                let room = self.room(style, &[], width, titles, 1);
+                let (h, ground, corner) = (self.card_height(style, width, room), self.role("surface"), self.theme.corner("card"));
                 let pic = card_style(style).map_or(h, |s| aspect(width, &s.aspect));
                 for i in 0..self.l.placeholders(width as i64) {
                     let x = r.x + i as f32 * (width + self.gap());
@@ -1377,7 +1455,8 @@ impl<'d> Pen<'_, 'd> {
 
     /// Cards beside each other in a row that scrolls. Only those near its window are drawn.
     fn shelf(&mut self, n: &'d Node, cards: &'d [Node], style: &str, w: f32, titles: bool, r: Rect) -> f32 {
-        let (h, step) = (self.card_height(style, w, titles), w + self.gap());
+        let room = self.room(style, cards, w, titles, self.l.budget.shelf_items);
+        let (h, step) = (self.card_height(style, w, room), w + self.gap());
         let offset = self.view.rows.get(&n.id).copied().unwrap_or(0.0);
         let all = n.props.object("seeAll").filter(|_| n.props.flag("seeAllCard", false));
         let count = cards.len() + usize::from(all.is_some());
@@ -1391,7 +1470,7 @@ impl<'d> Pen<'_, 'd> {
             let last = (((offset + seen.w + spare - r.x) / step).ceil().max(0.0) as usize).min(count);
             let total = n.props.int("total", 0).max(cards.len() as i64) as usize;
             for (i, c) in cards.iter().enumerate().take(last).skip(first) {
-                pen.one_card(c, n, Rect::new(r.x + i as f32 * step, r.y, w, h), titles, [i + 1, total]);
+                pen.one_card(c, n, Rect::new(r.x + i as f32 * step, r.y, w, h), titles, room, [i + 1, total]);
             }
             if let Some(all) = all.filter(|_| last == count) {
                 pen.see_all(
@@ -1415,14 +1494,14 @@ impl<'d> Pen<'_, 'd> {
         self.stop("seeAll", r, corner, Some(Cow::Owned(Action::navigate(all.text("route")))));
     }
 
-    fn one_card(&mut self, c: &'d Node, parent: &'d Node, r: Rect, titles: bool, place: [usize; 2]) {
+    fn one_card(&mut self, c: &'d Node, parent: &'d Node, r: Rect, titles: bool, room: Room, place: [usize; 2]) {
         let before = (self.node, self.inside);
         self.node = c;
         let e = Normaliser { l: self.l, page: "", lang: &self.doc.meta.language }.name(c, Some(parent));
         // One of a list, so a reader says which of how many; what it does is its stop's.
         self.say("", "listitem", &e.label, r, Some(place), e.progress);
         if c.component == "Card" {
-            self.card(c, r, titles);
+            self.card(c, r, titles, room);
         } else {
             self.row(c, Some(parent), r, false, true);
         }
@@ -1455,7 +1534,7 @@ impl<'d> Pen<'_, 'd> {
         }
         self.scroll(n, Rect::new(0.0, r.y, self.window.width, h), x - gap + r.x, [0.0, f32::MAX], |pen| {
             for (i, (c, at)) in n.children.iter().zip(places).enumerate() {
-                pen.one_card(c, n, at, true, [i + 1, n.children.len()]);
+                pen.one_card(c, n, at, true, Room::default(), [i + 1, n.children.len()]);
             }
             pen.want(&n.props);
         });
@@ -1468,8 +1547,13 @@ impl<'d> Pen<'_, 'd> {
         let fit = ((r.w + gap) / (w + gap)).floor() as usize;
         let columns = if self.tv() { n.props.int("columns", fit as i64) as usize } else { fit.max(if w < 130.0 { 3 } else { 2 }) }.max(1);
         let w = ((r.w + gap) / columns as f32 - gap).floor().max(1.0);
-        let h = self.card_height(style, w, titles);
-        let step = h + self.gap();
+        let whole = self.room(style, &[], w, titles, 1);
+        let room = self.room(style, cards, w, titles, self.l.budget.grid_items);
+        let h = self.card_height(style, w, room);
+        // The words of one row are nearer to their own pictures than to the next row's.
+        let under = if room == Room::default() { gap } else { gap.max(self.space(if self.tv() { "m" } else { "l" })) };
+        let between = under.min((self.card_height(style, w, whole) + gap - h).max(gap));
+        let step = h + between;
         let rows = cards.len().div_ceil(columns);
         if self.drawing() {
             // In a group, a card's place is its place there.
@@ -1481,14 +1565,14 @@ impl<'d> Pen<'_, 'd> {
                 }
                 for (i, c) in cards.iter().enumerate().skip(row * columns).take(columns) {
                     let x = r.x + (i - row * columns) as f32 * (w + gap);
-                    self.one_card(c, n, Rect::new(x, y, w, h), titles, [i + 1, total]);
+                    self.one_card(c, n, Rect::new(x, y, w, h), titles, room, [i + 1, total]);
                 }
             }
             if last_of(n, cards) && self.near(r.y + rows as f32 * step, 1.0) {
                 self.want(&n.props);
             }
         }
-        (rows as f32 * step - self.gap()).max(0.0)
+        (rows as f32 * step - between).max(0.0)
     }
 
     // Rows.
@@ -1959,6 +2043,7 @@ impl<'d> Pen<'_, 'd> {
         let prose = Rect { w: words.w.min(self.style("body").size * 38.0), ..words };
         let (body, small, facts) = (self.style("body"), self.style("caption"), Cow::from(joined_facts(p)));
         let lines = self.lines(p.text("tagline"), &body, words.w).max(1);
+        y += if p.text("tagline").is_empty() { 0.0 } else { under_title(&body) };
         y += self.styled(text_of(p, "tagline"), body, "secondaryText", Rect { y, ..words }, lines, Align::Start);
         let lines = self.lines(&facts, &small, words.w).max(2);
         y += gap + self.styled(facts, small, "secondaryText", Rect { y: y + gap, ..words }, lines, Align::Start);
@@ -2619,6 +2704,16 @@ fn slot_mark(flag: &str) -> Option<&'static str> {
         "encrypted" => "warning",
         _ => return None,
     })
+}
+
+/// The step from a title to the words under it, which grows with them.
+fn under_title(words: &TextStyle) -> f32 {
+    (words.size * 0.32).round().max(4.0)
+}
+
+/// What is on now or next, by its title.
+fn within<'d>(p: &'d Props, key: &str) -> Cow<'d, str> {
+    p.object(key).map(|m| text_of(m, "title")).unwrap_or_default()
 }
 
 fn over_picture(style: &str) -> bool {

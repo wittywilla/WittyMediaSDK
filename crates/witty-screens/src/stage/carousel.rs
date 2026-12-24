@@ -5,7 +5,7 @@
 //! smaller at its sides, and the front one's words under it. And a cover flow, whose neighbours are
 //! turned aside and lie over each other.
 
-use super::{Pen, aspect, card_style, joined_facts, text_of};
+use super::{Pen, Room, aspect, card_style, joined_facts, text_of};
 use crate::normalise::Normaliser;
 use crate::scene::{Align, Flow, Rect, Snap, Turn};
 use crate::{Node, PropsExt};
@@ -31,7 +31,9 @@ impl<'d> Pen<'_, 'd> {
         let shape = card_style(style).map_or("1/1", |s| s.aspect.as_str());
         let tall = aspect(w, shape).round();
         let (title, small, pad) = (self.style("title").line, self.style("caption").line, self.space("s"));
-        let h = tall + if titles { 2.0 * pad + title + small } else { 0.0 };
+        let first = &n.children[..n.children.len().min(self.l.budget.shelf_items.max(1))];
+        let facts = first.is_empty() || first.iter().any(|c| !c.props.text("subtitle").is_empty());
+        let h = tall + if titles { 2.0 * pad + title + if facts { small } else { 0.0 } } else { 0.0 };
         let count = n.children.len();
         if !self.drawing() || count == 0 {
             return h;
@@ -55,13 +57,14 @@ impl<'d> Pen<'_, 'd> {
                 let wide = if i == front { w } else { (w * side).round() };
                 let high = aspect(wide, shape).round();
                 let at = Rect::new(middle + i as f32 * step - wide / 2.0, r.y + (tall - high) / 2.0, wide, high);
-                pen.one_card(c, n, at, false, [i + 1, total]);
+                pen.one_card(c, n, at, false, Room::default(), [i + 1, total]);
             }
             if titles && let Some(c) = n.children.get(front) {
                 let words = r.w.min(2.0 * step);
                 let at = Rect::new(middle + front as f32 * step - words / 2.0, r.y + tall + 2.0 * pad, words, 0.0);
                 pen.title(text_of(&c.props, "title"), "title", "text", at, 1, Align::Centre);
-                pen.title(text_of(&c.props, "subtitle"), "caption", "secondaryText", Rect { y: at.y + title, ..at }, 1, Align::Centre);
+                let subtitle = if facts { text_of(&c.props, "subtitle") } else { "".into() };
+                pen.title(subtitle, "caption", "secondaryText", Rect { y: at.y + title, ..at }, 1, Align::Centre);
             }
             if front + seen >= count {
                 pen.want(&n.props);
@@ -77,6 +80,11 @@ impl<'d> Pen<'_, 'd> {
         // Larger than in a row, but there is room for its neighbours, and for its words in the same window.
         let (name, small, pad) = (self.style("heading").line, self.style("body").line, self.space("s"));
         let (high, upright) = (self.window.height, aspect(100.0, shape) / 100.0);
+        // The first page of cards decides whether there is a line for facts, so what comes later moves nothing.
+        let first = &n.children[..n.children.len().min(self.l.budget.shelf_items.max(1))];
+        let told = |c: &Node| !c.props.text("subtitle").is_empty() || !joined_facts(&c.props).is_empty();
+        let facts = first.is_empty() || first.iter().any(told);
+        let small = if facts { small } else { 0.0 };
         // On a television the page's name is over it and its keys are under it.
         let room = high * if self.tv() { 0.48 } else { 0.56 };
         let most = (high * 0.46).min(room - 2.0 * pad - name - small).max(high * 0.2);
@@ -133,9 +141,11 @@ impl<'d> Pen<'_, 'd> {
                 let words = Rect::new(r.x + front as f32 * every, r.y + tall + 2.0 * pad, r.w, 0.0);
                 let least = pen.style("body").size;
                 pen.name(text_of(p, "title"), "heading", least, words, Align::Centre);
-                let facts = [p.text("subtitle").to_owned(), joined_facts(p)];
-                let facts = facts.into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" \u{b7} ");
-                pen.text(facts, "body", "secondaryText", Rect { y: words.y + name, ..words }, 1, Align::Centre);
+                if facts {
+                    let told = [p.text("subtitle").to_owned(), joined_facts(p)];
+                    let told = told.into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" \u{b7} ");
+                    pen.text(told, "body", "secondaryText", Rect { y: words.y + name, ..words }, 1, Align::Centre);
+                }
             }
             if front + seen >= count {
                 pen.want(&n.props);

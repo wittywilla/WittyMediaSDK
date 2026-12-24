@@ -329,6 +329,40 @@ fn a_cover_flow_goes_along_with_focus() {
     }
 }
 
+/// A row and a flow keep a line for what stands under a name only when a card of their first page has one.
+#[test]
+fn the_first_games_decide_how_high_a_row_is() {
+    for (_, form, size, _) in SCREENS {
+        for layout in ["row", "flow"] {
+            let high = |told: Option<usize>| {
+                let mut document = document(form, json!([shelf("m", "Your games", json!({"layout": layout}))]));
+                let cards = &mut document.root.children[0].children;
+                let mut one = cards[0].clone();
+                one.props.retain(|key, _| matches!(key.as_str(), "title" | "style" | "form" | "image"));
+                *cards = (0..150)
+                    .map(|at| {
+                        let mut card = one.clone();
+                        card.id = format!("m:{at}");
+                        if told == Some(at) {
+                            card.props.insert("subtitle".into(), "Sixteen".into());
+                        }
+                        card
+                    })
+                    .collect();
+                let (space, mut text) = (Space { size, ..Space::default() }, Text::default());
+                let mut page = Page::new(document, space.clone(), &look("glow"), &mut text);
+                let first = page.scene(&space, None, &mut text);
+                let scene = page.scene(&space, Some(&first), &mut text);
+                scene.scrollers.iter().find(|r| r.id == NodeId::of("m")).unwrap().viewport.h
+            };
+            assert_eq!(high(None), high(Some(149)), "{form} {layout}: a later card moves nothing");
+            // Where a flow is as high as it may be, its covers are larger instead.
+            let (bare, told) = (high(None), high(Some(1)));
+            assert!(bare < told || layout == "flow" && bare == told, "{form} {layout}: no room is kept: {bare} {told}");
+        }
+    }
+}
+
 #[test]
 fn a_form_is_one_of_the_list_and_is_never_mirrored() {
     let mut odd = shelf("odd", "Odd", json!({}));

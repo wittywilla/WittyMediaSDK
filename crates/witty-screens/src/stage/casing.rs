@@ -366,6 +366,9 @@ impl<'d> Pen<'_, 'd> {
     /// A name on one line under a game: set as much smaller as it takes to be whole, down to `least`. Answers how high the
     /// line is, which is the same for every size.
     pub(super) fn name(&mut self, name: Cow<'d, str>, role: &str, least: f32, r: Rect, align: Align) -> f32 {
+        if name.is_empty() {
+            return 0.0;
+        }
         let own = self.style(role);
         let mut style = own;
         while self.measure.measure(&name, &style, f32::INFINITY, 1).width > r.w {
