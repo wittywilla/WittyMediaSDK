@@ -7,7 +7,7 @@
 use super::{Pen, text_of};
 use crate::guide::{
     Badge, Clock, ClockStyle, Edges, FocusStyle, GuideParts, GuideShape, GuideTones, PREVIEW_BAR, ProgressStyle, Side, TvTheme,
-    guide_preview_width, legible, readable_on, tv_theme, tv_thumb,
+    guide_preview_width, legible, mix, readable_on, tv_theme, tv_thumb,
 };
 use crate::live::ARRIVED;
 use crate::normalise::{objects, slot_label};
@@ -53,6 +53,9 @@ struct Drawn {
     now: Option<f32>,
     /// How thick the line of what has gone by is.
     gone: f32,
+    /// Where the ground above the times starts, from the left and the top, and how wide it is, when it goes to
+    /// the page's edges.
+    bleed: Option<Rect>,
 }
 
 /// Where the parts above a guide's times are.
@@ -73,6 +76,11 @@ struct Top {
 }
 
 impl Top {
+    /// The grid stands beside it, not under it.
+    fn beside_grid(&self) -> bool {
+        self.grid.y == self.area.y
+    }
+
     /// All of it this much lower.
     fn down(self, by: f32) -> Self {
         let low = |r: Rect| Rect { y: r.y + by, ..r };
@@ -281,7 +289,12 @@ impl<'d> Pen<'_, 'd> {
             keys: [key(0), key(1), key(2)],
             family: shape.family,
             numbers: shape.numbers,
-            corner: if shape.corner.is_empty() { 0.0 } else { self.theme.corner(shape.corner) },
+            // A slot's corner is smaller than a card's.
+            corner: match shape.corner {
+                "" => 0.0,
+                "slot" => (self.theme.corner("card") * 0.6).round().min(8.0),
+                of => self.theme.corner(of),
+            },
             // On its side a phone shows logos and numbers, as it does upright.
             column: if low {
                 if parts.logos { 84.0 } else { 120.0 }
@@ -296,6 +309,7 @@ impl<'d> Pen<'_, 'd> {
             wide: self.window.height >= 600.0 && self.window.width >= 2.2 * self.window.height,
             low,
             now: None,
+            bleed: None,
             gone: match shape.progress {
                 ProgressStyle::Bar => 3.0,
                 ProgressStyle::Line => 2.0,
@@ -380,6 +394,12 @@ impl<'d> Pen<'_, 'd> {
                 self.fill(ground, t.background, if d.leads { 0.0 } else { self.theme.corner("card") });
             }
             self.guide_head(p, &d, r, day, sets);
+            if let Some(top) = top.as_ref().filter(|t| d.leads && !t.beside_grid()) {
+                let [_, right, _, left] = self.insets();
+                let (left, right) = if self.tv() { (0.0, 0.0) } else { (left, right) };
+                let y = if head > 0.0 { top.area.y } else { top.area.y - self.space("m") };
+                d.bleed = Some(Rect::new(left, y, self.window.width - left - right, top.area.bottom() - y));
+            }
             if let Some(top) = &top {
                 self.guide_top(n, &d, top, time.as_deref(), day);
             } else if let Some(set) = n.props.object("preview")
@@ -505,7 +525,7 @@ impl<'d> Pen<'_, 'd> {
         let (fill, ink) = match tool.key {
             Some(i) => d.keys[i],
             None if tool.chosen => (t.accent, t.accent_text),
-            None if d.shape.edges == Edges::Bevel => (t.second_panel, t.text),
+            None if d.shape.edges != Edges::Outline => (t.second_panel, t.text),
             None => (Colour::default(), t.text),
         };
         if d.shape.edges == Edges::Bevel {
@@ -641,9 +661,11 @@ impl<'d> Pen<'_, 'd> {
             arrow: arrow.is_some(),
         };
         let key = |i: usize| d.shape.key_colours.then_some(i);
+        // Now is filled while it is in view.
+        let here = Tool { chosen: d.now.is_some(), ..one("shift.now", "guideNow", None, "now".into(), key(1)) };
         vec![
             one("shift.earlier", "guideEarlier", Some(arrows[0]), (start - (end - start)).into(), key(0)),
-            one("shift.now", "guideNow", None, "now".into(), key(1)),
+            here,
             one("shift.later", "guideLater", Some(arrows[1]), end.into(), key(2)),
         ]
     }
@@ -928,8 +950,9 @@ impl<'d> Pen<'_, 'd> {
         let (shape, t, area, pic) = (d.shape, d.tones, top.area, top.pic);
         let row = self.guide_row(n).or(n.children.first());
         let shown = row.and_then(|row| Some((row, row.props.object("preview")?)));
+        let ground = d.bleed.unwrap_or(area);
         if shape.plate {
-            self.fill(area, t.panel, 0.0);
+            self.fill(ground, t.panel, 0.0);
         }
         if shape.rule > 0.0 && top.grid.y > area.y {
             let ink = if shape.accent_words { t.accent } else { t.line };
@@ -938,15 +961,15 @@ impl<'d> Pen<'_, 'd> {
                 self.fill(Rect::new(area.x, area.bottom() - shape.rule - 3.0, area.w, 1.0), ink, 0.0);
             }
         }
+        if shape.art && shown.is_some_and(|(_, p)| self.picture(p, "picture", ground, 0.0, true)) {
+            let veil = |alpha: u32| Colour(t.background.0 & !255 | alpha);
+            self.fill(ground, veil(0xd0), 0.0);
+            self.put(ground, When::Always, Paint::Fade { from: veil(0), to: t.background, down: true, corner: 0.0 });
+        }
         if let Some((face, time)) = top.clock.zip(time) {
             self.clock_face(n, d, face, time);
         }
         let Some((row, p)) = shown else { return };
-        if shape.art && self.picture(p, "picture", area, 0.0, true) {
-            let veil = |alpha: u32| Colour(t.background.0 & !255 | alpha);
-            self.fill(area, veil(0xd0), 0.0);
-            self.put(area, When::Always, Paint::Fade { from: veil(0), to: t.background, down: true, corner: 0.0 });
-        }
         self.fill(pic, t.second_panel, d.corner);
         let slate = p.flag("slate", false);
         if slate {
@@ -969,7 +992,7 @@ impl<'d> Pen<'_, 'd> {
         self.guide_live(row, p, set, pic, controls, false);
 
         let mut words = top.words;
-        if shape.plate {
+        if shape.plate && d.bleed.is_none() {
             words = Rect { x: words.x + self.space("s"), w: (words.w - 2.0 * self.space("s")).max(0.0), ..words };
         }
         if top.sets {
@@ -1003,7 +1026,7 @@ impl<'d> Pen<'_, 'd> {
     #[allow(clippy::too_many_arguments)]
     fn guide_words(&mut self, n: &'d Node, d: &Drawn, row: &'d Node, p: &'d Props, words: Rect, top: &Top, day: Day) {
         let (shape, t, body) = (d.shape, d.tones, self.style("body").line);
-        let split = top.grid.y == top.area.y;
+        let split = top.beside_grid();
         let (foot, beside) = (words.bottom(), top.beside || split);
         let title = self.guide_title(d);
         let mut x = words.x;
@@ -1234,7 +1257,11 @@ impl<'d> Pen<'_, 'd> {
         match d.shape.edges {
             Edges::Space => {
                 let r = Rect::new(r.x + 1.0, r.y + 2.0, r.w - 2.0, r.h - 4.0);
-                self.fill(r, from, d.corner);
+                if from == to {
+                    self.fill(r, from, d.corner);
+                } else {
+                    self.put(r, When::Always, Paint::Fade { from, to, down: true, corner: d.corner });
+                }
                 r
             }
             Edges::Outline => {
@@ -1253,7 +1280,11 @@ impl<'d> Pen<'_, 'd> {
             }
             Edges::Rules => {
                 self.fill(r, from, 0.0);
-                self.fill(Rect::new(r.x, r.y + r.h - 1.0, r.w, 1.0), if d.shape.double_rule { t.line } else { t.second_panel }, 0.0);
+                self.fill(
+                    Rect::new(r.x, r.y + r.h - 1.0, r.w, 1.0),
+                    if d.shape.double_rule { mix(t.line, t.background, 0.45) } else { t.second_panel },
+                    0.0,
+                );
                 self.fill(Rect::new(r.x + r.w - 1.0, r.y, 1.0, r.h), t.second_panel, 0.0);
                 r
             }
@@ -1323,14 +1354,16 @@ impl<'d> Pen<'_, 'd> {
         } else {
             Cow::Borrowed("")
         };
-        let two = !second.is_empty() && (d.row > 44.0 && line + small <= r.h - d.gone - 2.0);
+        // A television's letters are large, and its two lines stand closer.
+        let lap = if self.tv() { 6.0 } else { 0.0 };
+        let two = !second.is_empty() && d.row > 44.0 && line + small - lap <= r.h - d.gone - if self.tv() { 0.0 } else { 2.0 };
         let mut texts: Vec<(Cow<'d, str>, Set, Rect)> = Vec::new();
         if room > 12.0 {
-            let y = r.y + ((r.h - line - if two { small } else { 0.0 }) / 2.0).max(0.0);
+            let y = r.y + ((r.h - line - if two { small - lap } else { 0.0 }) / 2.0).max(0.0);
             let title = Set::new(role, d.family, text).weight(if gap { 400 } else { shape.weight });
             texts.push((self.cased(d, text_of(p, "title")), title, Rect::new(r.x + pad, y, room, line)));
             if two {
-                texts.push((self.cased(d, second), Set::new("caption", d.family, soft), Rect::new(r.x + pad, y + line, room, small)));
+                texts.push((self.cased(d, second), Set::new("caption", d.family, soft), Rect::new(r.x + pad, y + line - lap, room, small)));
             }
         }
         for (words, set, at) in texts {

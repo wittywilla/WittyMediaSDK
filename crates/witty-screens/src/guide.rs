@@ -322,6 +322,8 @@ pub const GUIDE_SHAPES: [GuideShape; 10] = [
         number_blocks: true,
         accent_words: true,
         title: "title",
+        // Larger than the lines of the page, as a headline there is.
+        title_scale: 1.5,
         clock: Clock::Big,
         clock_style: ClockStyle::Blocks,
         motion_ms: 0,
@@ -771,7 +773,7 @@ const AA: f64 = 4.5;
 const WHITE: Colour = Colour(0xffff_ffff);
 const BLACK: Colour = Colour(0x0000_00ff);
 
-fn mix(a: Colour, b: Colour, t: f32) -> Colour {
+pub(crate) fn mix(a: Colour, b: Colour, t: f32) -> Colour {
     let (a, b) = (a.parts(), b.parts());
     Colour(u32::from_be_bytes(std::array::from_fn(|i| {
         if i == 3 { 255 } else { (f32::from(a[i]) + (f32::from(b[i]) - f32::from(a[i])) * t).round() as u8 }
