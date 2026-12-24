@@ -329,14 +329,25 @@ mod system {
         let name = env.new_string(name)?;
         let sig = jni_sig!(jni = jni, "(Landroid/content/ContentResolver;Ljava/lang/String;F)F");
         let asked = [resolver.into(), (&name).into(), usual.into()];
-        env.call_static_method(class, jni_str!(jni = jni, "getFloat"), sig, &asked)?.f()
+        let got = env.call_static_method(class, jni_str!(jni = jni, "getFloat"), sig, &asked).and_then(|got| got.f());
+        Ok(said(env, got, usual))
     }
 
     fn int(env: &mut Env, resolver: &JObject, class: &JClass, name: &str) -> Jni<i32> {
         let name = env.new_string(name)?;
         let sig = jni_sig!(jni = jni, "(Landroid/content/ContentResolver;Ljava/lang/String;I)I");
         let asked = [resolver.into(), (&name).into(), 0_i32.into()];
-        env.call_static_method(class, jni_str!(jni = jni, "getInt"), sig, &asked)?.i()
+        let got = env.call_static_method(class, jni_str!(jni = jni, "getInt"), sig, &asked).and_then(|got| got.i());
+        Ok(said(env, got, 0))
+    }
+
+    /// What one setting said, or `usual`: Android refuses some to apps (a `SecurityException`), and one refusal must not
+    /// lose the rest, such as the size of text.
+    fn said<T>(env: &mut Env, got: Jni<T>, usual: T) -> T {
+        got.unwrap_or_else(|_| {
+            env.exception_clear();
+            usual
+        })
     }
 
     pub fn read(event_loop: &dyn ActiveEventLoop) -> Comfort {
