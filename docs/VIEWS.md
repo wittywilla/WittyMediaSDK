@@ -9,7 +9,7 @@ const witty = await connect()
 
 | Method | What it does |
 | --- | --- |
-| `witty.hello` | Who is looking (`person`: `{ id, name, profile?, admin }`), what it runs on (`device`, below), the theme, the language and what opened the view. |
+| `witty.hello` | Who is looking (`person`: `{ id, name, profile?, admin }`), what it runs on (`device`, below), the theme, the language and what opened the view. `app` is the module's id when it runs as an app of its own, without a server; on a server it isn't there. |
 | `witty.params` | What the page that placed the view gave it, from `hello`: an object of at most 16 KB, `{}` when nothing was given. |
 | `witty.call(operation, { path, query, body })` | Calls one of the module's own routes, as the person. Answers JSON, or an `ArrayBuffer` for a route that answers an image, audio, video or `application/octet-stream`; see "Bytes in an answer". |
 | `witty.navigate({ view \| page, params? })` | Opens another view of the module, or a page of the app, below. |
@@ -77,7 +77,7 @@ A module's `settings.json` properties marked `"x-witty-scope": "person"` are set
 
 ## Opening, playing and casting
 
-- `witty.navigate({ view, params? })` opens **another view of the same module**; `witty.navigate({ page, params? })` opens a page of the app, by its SDUI page id. **Exactly one** of `view` and `page` is allowed. `params` is an object of text, numbers and true or false, at most 4 KB written out; the opened view has it as `witty.params`. (An item or library is opened with `page`.)
+- `witty.navigate({ view, params? })` opens **another view of the same module**; `witty.navigate({ page, params? })` opens a page of the app, by its SDUI page id. **Exactly one** of `view` and `page` is allowed. `params` is an object of text, numbers and true or false, at most 4 KB written out; the opened view has it as `witty.params`. (An item or library is opened with `page`.) In an app of the module's own (`witty.hello.app`), `witty.navigate({ page: "folders" })` opens the app's settings of its folders.
 - `witty.play({ item, at?, mini? })` or `witty.play({ stream, at?, mini? })` hands playback to the app's own player: exactly one of `item` (an item id), `key` (the module's own name of what to play: the host asks the module with `playOpen`, see [EXTENSION-POINTS.md](EXTENSION-POINTS.md#playing-without-a-page-open-and-playopen)) and `stream` (an `http://` or `https://` address of a network stream, which may come with `title`, `subtitle` and `live: true`). `at` is the seconds to begin at, and `mini: true` is the player's corner mode.
 - `witty.share({ item })` or `witty.share({ items, title? })` opens the **app's own share dialog** for an item, or for at most 500, such as an album's. It answers `{ result: 'done' }` or `{ result: 'cancelled' }`, and never with whom. An item the person may not see refuses the whole call. `WittyHost::shareable` is that check.
 - `witty.cast({ item?, view?, params? })` opens the host's device picker and answers `{ device: { id, name } }`, or `{ cancelled: true }` when the person picks none or the host has no device to offer. It casts the `item`, a `key` of the module's own, or a `view` of this module (one of them), or what is playing when neither is given. WittyStudio offers two made-up devices, and a setting above the view says which one the picker picks (none, so cancelled, at first).

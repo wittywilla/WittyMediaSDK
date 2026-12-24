@@ -160,6 +160,11 @@ impl Runtime {
         })
     }
 
+    /// Says that the module runs as an app of its own, without a server. Before the page is loaded.
+    pub fn set_alone(&mut self) {
+        self.session.set_alone();
+    }
+
     pub fn open(&self) -> &Open {
         &self.open
     }

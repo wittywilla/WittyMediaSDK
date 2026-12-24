@@ -75,7 +75,8 @@ test('the theme tokens are CSS variables in kebab-case, on hello and on theme.ch
   assert.equal(b.style.get('--heading-end'), '0px')
   assert.equal(b.style.get('--control-radius'), '8px', 'the tokens’ own, as the look says no other')
   assert.equal(b.style.get('--heading-font'), 'system-ui', 'the tokens’ own, as the look says no other')
-  assert.equal(b.style.size, 15)
+  // The 12 tokens, the look's heading-end, control-radius and heading-font, and color-scheme.
+  assert.equal(b.style.size, 16)
   assert.deepEqual([b.page.get('data-mode'), b.style.get('color-scheme')], ['dark', 'dark'])
   b.tell({ method: 'theme.changed', params: { mode: 'light', tokens: { ...TOKENS, surface: '#fff', radius: 12 } } })
   await new Promise((r) => setTimeout(r, 20))

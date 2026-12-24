@@ -8,6 +8,8 @@ What changed in WittyMediaSDK (WittyModule before), newest first. What changed b
 - **A world of its own:** a module's pages can be a full screen with their own menu, looks and background, and one way back to the server: `worlds` and `page.world`. See [WittyScreens](docs/screens/README.md#a-world-of-its-own).
 - **A page's own keys:** `keys` on a page work wherever focus is, also a controller's X, Y, shoulders, Start and Select.
 - **A world's `values`** reach the module's views: `theme.values`, `--v-<name>`.
+- **An app of one module opens on the home of the module's world**, when its first page is in one.
+- **A view knows it is in an app without a server:** `hello.app`; `navigate({ page: "folders" })` opens that app's folders.
 - **The book's own letters:** a book the app draws can be read in the fonts it brings (`Letters::Own`, offered when `Book::own_letters`).
 - **A library of comics** opens on its series, with words of its own: the condition `flag: comicsOnly`.
 - **An app opens a packed module** that bundles parts for several systems: `check_packed` looks for this one's alone.

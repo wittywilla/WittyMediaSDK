@@ -1028,6 +1028,10 @@
         "module": {
           "type": "string"
         },
+        "app": {
+          "type": "string",
+          "description": "The module's id when it runs as an app of its own, without a server. Left out on a server. navigate({page: \"folders\"}) opens such an app's own settings of its folders."
+        },
         "view": {
           "type": "string"
         },

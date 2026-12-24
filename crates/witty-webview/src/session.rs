@@ -221,6 +221,8 @@ pub struct Session {
     asking: Vec<u64>,
     /// The host's own requests to the view, and when they run out.
     waiting: Vec<(u64, Kind, Instant)>,
+    /// The module runs as an app of its own, without a server.
+    alone: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -237,7 +239,12 @@ impl Session {
             return Err("What opens a view is at most 16 KB.".into());
         }
         let book = params.get("item").is_some_and(Value::is_string);
-        Ok(Self { who, params, theme, book, next: 0, asking: Vec::new(), waiting: Vec::new() })
+        Ok(Self { who, params, theme, book, next: 0, asking: Vec::new(), waiting: Vec::new(), alone: false })
+    }
+
+    /// Says that the module runs as an app of its own, without a server: `hello` has its id as `app`.
+    pub fn set_alone(&mut self) {
+        self.alone = true;
     }
 
     pub fn identity(&self) -> &Identity {
@@ -253,7 +260,7 @@ impl Session {
             person.insert("profile".into(), profile.clone().into());
         }
         person.insert("admin".into(), self.who.person.admin.into());
-        json!({
+        let mut hello = json!({
             "api": self.who.api,
             "module": self.who.module,
             "view": self.who.view,
@@ -263,7 +270,11 @@ impl Session {
             "platform": self.who.platform,
             "theme": self.theme.to_json(),
             "locale": self.who.locale,
-        })
+        });
+        if self.alone {
+            hello["app"] = self.who.module.as_str().into();
+        }
+        hello
     }
 
     /// Reads what the view said, and says what is to be done about it.
@@ -541,6 +552,9 @@ mod tests {
         assert_eq!(hello["theme"]["mode"], "dark");
         assert_eq!(hello["theme"]["tokens"]["surfaceRaised"], "#202020");
         assert_eq!(hello["params"], json!({}));
+        assert_eq!(hello.get("app"), None, "it is on a server");
+        s.set_alone();
+        assert_eq!(s.hello()["app"], "madeup", "it is an app of its own");
         // No sign-in anywhere in it (the theme's design tokens are not one).
         let said = hello.to_string().to_lowercase().replace("tokens", "");
         for word in ["token", "bearer", "secret", "password", "authorization"] {

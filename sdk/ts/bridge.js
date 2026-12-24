@@ -256,7 +256,8 @@ export async function connect({ timeout = 10000 } = {}) {
      * targets and move focus with the arrow keys. A view opened by an `extends.actions` entry that runs it is given
      * `params.item` (for `on: "item"`) or `params.library` (`on: "library"`).
      * `can` is what this host can do that not every host can; ask with `witty.can`.
-     * @type {{ api: string, module: string, can?: string[], view: string, person: Person, device: 'tv' | 'phone' | 'tablet' | 'desktop' | 'web', platform?: string, theme: Theme, locale: string, params?: Record<string, unknown> }}
+     * `app` is the module's id when it runs as an app of its own, without a server.
+     * @type {{ api: string, module: string, app?: string, can?: string[], view: string, person: Person, device: 'tv' | 'phone' | 'tablet' | 'desktop' | 'web', platform?: string, theme: Theme, locale: string, params?: Record<string, unknown> }}
      */
     hello,
     /**

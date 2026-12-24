@@ -389,6 +389,11 @@ impl ModuleSet {
         Some((module, self.world(module, &page.world)?))
     }
 
+    /// The first page of the world a page is in. None for a page of no world.
+    pub fn world_home(&self, page: &crate::Page) -> Option<&crate::Page> {
+        self.page_at(&self.world_of(page)?.1.home)
+    }
+
     /// The page of a module's a route opens.
     pub(crate) fn page_at(&self, route: &str) -> Option<&crate::Page> {
         let path = route.split('?').next().unwrap_or_default();
