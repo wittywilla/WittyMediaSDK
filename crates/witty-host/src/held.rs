@@ -77,6 +77,7 @@ fn is_file(path: &str) -> bool {
 /// A file written into a library, as its item has it.
 fn written_file(path: &str, size: u64) -> ItemFile {
     ItemFile {
+        folder: None,
         index: 0,
         name: path.rsplit('/').next().unwrap_or(path).to_owned(),
         path: path.to_owned(),

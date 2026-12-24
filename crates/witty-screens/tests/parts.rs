@@ -458,6 +458,28 @@ fn a_module_route_opens_its_page_with_what_the_path_says() {
     assert!(set.route("/madeup-tv/watch").is_none());
 }
 
+/// What a module's own route gives a page can be asked of its sources; a name no route gives means nothing.
+#[test]
+fn a_page_asks_its_sources_for_what_its_route_gives() {
+    let ui = |params: serde_json::Value| -> ModuleUi {
+        serde_json::from_value(serde_json::json!({
+            "sdui": witty_screens::VERSION, "module": "madeuptv",
+            "sources": [{"type": "madeuptv.now", "label": "On now", "description": "What is on.", "icon": "live", "category": "live",
+                "params": [{"name": "key", "type": "string", "label": "Channel", "maxLength": 120}]}],
+            "pages": [{"id": "madeuptv-watch", "kind": "custom", "title": "Watch", "sections": [
+                {"id": "now", "component": "List", "props": {"title": "Now"}, "source": {"type": "madeuptv.now", "key": "$key"}}]}],
+            "routes": [{"pattern": "/madeup-tv/watch/{key}", "page": "madeuptv-watch", "params": params}]
+        }))
+        .expect("a module file")
+    };
+    let unknown = |ui: &ModuleUi| {
+        let issues = witty_screens::validate_module(ui, "madeuptv", &[], &[]);
+        issues.iter().filter(|i| i.message.starts_with("$key means nothing")).count()
+    };
+    assert_eq!(unknown(&ui(serde_json::json!({"key": "{key}"}))), 0);
+    assert_eq!(unknown(&ui(serde_json::json!({"channel": "{key}"}))), 1);
+}
+
 /// A route that would take a path the app already has, or that opens another's page, or a corner
 /// that isn't the module's view, is refused.
 #[test]

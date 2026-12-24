@@ -174,9 +174,6 @@ pub(crate) fn number(id: &str) -> i64 {
     if let Ok(n) = id.parse::<i64>() {
         return n;
     }
-    if let Some(n) = id.strip_prefix("folder-").and_then(|h| i64::from_str_radix(h, 16).ok()) {
-        return n;
-    }
     // FNV-1a, kept within what a number in JavaScript holds whole.
     let hash = id.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3));
     (hash & ((1 << 53) - 1)) as i64
@@ -845,7 +842,6 @@ mod tests {
     #[test]
     fn a_library_has_the_same_number_every_time_and_one_a_page_can_hold() {
         assert_eq!(number("7"), 7);
-        assert_eq!(number("folder-0000000000ff"), 255);
         assert_eq!(number("held-music"), number("held-music"));
         assert!((0..1 << 53).contains(&number("held-music")) && number("a") != number("b"));
     }

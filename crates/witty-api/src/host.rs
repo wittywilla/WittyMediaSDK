@@ -195,6 +195,9 @@ pub struct ItemFile {
     pub name: String,
     /// The file's path relative to the item's folder, or to its image for a disc image, with / between names, such as BDMV/PLAYLIST/00001.mpls. For a single file it is the name.
     pub path: String,
+    /// The folder the file is in, relative to the library's folder it was found under, with / between names, such as 2019/Summer. Empty at the top. Left out when the server doesn't know it. It never starts with / and never names a folder outside the library's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder: Option<String>,
     /// size
     pub size: i64,
     /// mime
@@ -1496,6 +1499,9 @@ pub struct ItemDetail {
     /// What it is about, in plain text, in the server's metadata language. Left out when there is none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub overview: Option<String>,
+    /// When a photo or video was taken, as the server read it from the file itself. Left out when the file doesn't say: never the day of the scan or of the file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub taken: Option<Timestamp>,
     /// The air date, as YYYY-MM-DD.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub aired: Option<String>,

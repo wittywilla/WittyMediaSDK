@@ -925,7 +925,7 @@ impl<'d> Pen<'_, 'd> {
             self.fill(pic, ground, corner);
             let side = (pic.h * 0.4).min(pic.w * 0.4);
             self.icon(
-                p.text_or("icon", "library"),
+                p.text_or("icon", kind_icon(p.text("kind"))),
                 Rect::new(pic.x + (pic.w - side) / 2.0, pic.y + (pic.h - side) / 2.0, side, side),
                 "hintText",
             );
@@ -2418,4 +2418,27 @@ fn aspect(w: f32, shape: &str) -> f32 {
 
 fn joined_facts(p: &Props) -> String {
     objects(p, "facts").map(|f| f.text("value")).collect::<Vec<_>>().join(" · ")
+}
+
+/// What stands for a title that has neither a picture nor an icon of its own, by its kind.
+fn kind_icon(kind: &str) -> &'static str {
+    match kind {
+        "movie" => "movie",
+        "show" | "season" | "episode" => "show",
+        "video" => "video",
+        "disc" => "disc",
+        "album" => "album",
+        "artist" => "artist",
+        "track" => "music",
+        "book" => "book",
+        "audiobook" => "audiobook",
+        "podcast" => "podcast",
+        "game" => "game",
+        "photo" => "photo",
+        "collection" => "collection",
+        "person" => "user",
+        "recording" => "record",
+        "channel" => "live",
+        _ => "library",
+    }
 }

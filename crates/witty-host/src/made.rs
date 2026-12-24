@@ -39,7 +39,15 @@ pub fn libraries() -> Vec<Library> {
 
 fn file(i: i64, name: &str, path: &str) -> ItemFile {
     let mime = Some("application/octet-stream".into());
-    ItemFile { index: i, name: name.into(), path: path.into(), size: FILE_SIZE, mime, modified: Some(modified()) }
+    ItemFile {
+        index: i,
+        name: name.into(),
+        path: path.into(),
+        size: FILE_SIZE,
+        mime,
+        modified: Some(modified()),
+        folder: Some(String::new()),
+    }
 }
 
 /// When every made-up file was last changed: the same each time, as files that stay as they are.
