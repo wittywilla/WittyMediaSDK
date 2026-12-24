@@ -1,9 +1,9 @@
 {
   "aero-desktop-long-name": {
     "insets": [72, 0, 0, 0],
-    "pieces": 81,
+    "pieces": 89,
     "stops": 10,
-    "digest": "23114dfcd0284553",
+    "digest": "a480c3e946da07cd",
     "layout": {
       "insets": [72, 0, 0, 0],
       "parts": [{"id": "nav", "rect": [16, 8, 1408, 64]}],
@@ -62,9 +62,9 @@
   },
   "classic-desktop": {
     "insets": [0, 0, 0, 240],
-    "pieces": 75,
+    "pieces": 97,
     "stops": 13,
-    "digest": "98082ceb1014926f",
+    "digest": "595917440f912991",
     "layout": {
       "insets": [0, 0, 0, 240],
       "parts": [{"id": "nav", "rect": [0, 0, 240, 900]}],
@@ -87,9 +87,9 @@
   },
   "classic-desktop-end-status": {
     "insets": [52, 240, 106, 0],
-    "pieces": 104,
+    "pieces": 126,
     "stops": 16,
-    "digest": "74cf97290f85a29c",
+    "digest": "a2eb07a74829aebc",
     "layout": {
       "insets": [52, 240, 106, 0],
       "parts": [{"id": "statusBar", "rect": [0, 0, 1440, 52]}, {"id": "nav", "rect": [1200, 52, 240, 848]}, {"id": "systemDock", "rect": [630, 810, 180, 74]}],
@@ -115,9 +115,9 @@
   },
   "classic-desktop-side-dock": {
     "insets": [0, 192, 0, 240],
-    "pieces": 75,
+    "pieces": 97,
     "stops": 13,
-    "digest": "abbdc49c162facfe",
+    "digest": "0c9f2ec7cb3de02b",
     "layout": {
       "insets": [0, 192, 0, 240],
       "parts": [{"id": "nav", "rect": [0, 0, 240, 900]}, {"id": "dock", "rect": [1248, 0, 192, 900]}],
@@ -140,9 +140,9 @@
   },
   "classic-tablet-rtl": {
     "insets": [24, 220, 20, 0],
-    "pieces": 75,
+    "pieces": 97,
     "stops": 13,
-    "digest": "839ce93473d61701",
+    "digest": "2d6ed2eb1789e0a0",
     "layout": {
       "insets": [24, 220, 20, 0],
       "parts": [{"id": "nav", "rect": [600, 0, 220, 1180]}],
@@ -165,9 +165,9 @@
   },
   "compact-desktop-grouped": {
     "insets": [52, 0, 0, 80],
-    "pieces": 67,
+    "pieces": 78,
     "stops": 13,
-    "digest": "fc50860528d95cf5",
+    "digest": "e3e56ac98353bcb5",
     "layout": {
       "insets": [52, 0, 0, 80],
       "parts": [{"id": "nav", "rect": [0, 0, 80, 900]}, {"id": "brand", "rect": [80, 0, 1360, 52]}],
@@ -190,9 +190,9 @@
   },
   "crossbar-desktop": {
     "insets": [124, 0, 0, 0],
-    "pieces": 64,
+    "pieces": 71,
     "stops": 13,
-    "digest": "ab5c6d5a861a38e8",
+    "digest": "5fc0c29fdc3dd785",
     "layout": {
       "insets": [124, 0, 0, 0],
       "parts": [{"id": "brand", "rect": [0, 0, 1440, 52]}, {"id": "nav", "rect": [0, 52, 1440, 72]}],
@@ -215,9 +215,9 @@
   },
   "dashboard-tv-closed": {
     "insets": [166, 90, 60, 250],
-    "pieces": 42,
+    "pieces": 48,
     "stops": 7,
-    "digest": "8bb96ffba0ffbce1",
+    "digest": "775190b1f7b6945b",
     "layout": {
       "insets": [166, 90, 60, 250],
       "parts": [{"id": "nav", "rect": [0, 0, 210, 1080]}, {"id": "brand", "rect": [210, 0, 1710, 166]}, {"id": "legend", "rect": [960, 1031, 870, 39]}],
@@ -234,9 +234,9 @@
   },
   "lumen-desktop-grouped": {
     "insets": [64, 0, 0, 0],
-    "pieces": 83,
+    "pieces": 95,
     "stops": 15,
-    "digest": "e9ff005ceb2cce02",
+    "digest": "9daf0d77e55e3871",
     "layout": {
       "insets": [64, 0, 0, 0],
       "parts": [{"id": "nav", "rect": [0, 0, 1440, 64]}],
@@ -261,9 +261,9 @@
   },
   "lumen-desktop-hebrew-name": {
     "insets": [64, 0, 0, 0],
-    "pieces": 74,
+    "pieces": 88,
     "stops": 13,
-    "digest": "f7e3fe2761280a8f",
+    "digest": "9d7f540fe3303608",
     "layout": {
       "insets": [64, 0, 0, 0],
       "parts": [{"id": "nav", "rect": [0, 0, 1280, 64]}],
@@ -286,9 +286,9 @@
   },
   "lumen-desktop-long-name": {
     "insets": [64, 0, 0, 0],
-    "pieces": 75,
+    "pieces": 81,
     "stops": 9,
-    "digest": "42801dbd6c2beee2",
+    "digest": "5a78df98db0147ef",
     "layout": {
       "insets": [64, 0, 0, 0],
       "parts": [{"id": "nav", "rect": [0, 0, 1280, 64]}],
@@ -314,9 +314,9 @@
   },
   "lumen-desktop-more": {
     "insets": [64, 0, 0, 0],
-    "pieces": 109,
+    "pieces": 125,
     "stops": 20,
-    "digest": "064bfc06337dd462",
+    "digest": "1c0ca8a87b33db82",
     "layout": {
       "insets": [64, 0, 0, 0],
       "parts": [{"id": "nav", "rect": [0, 0, 1440, 64]}],
@@ -355,9 +355,9 @@
   },
   "lumen-headset": {
     "insets": [100, 48, 128, 48],
-    "pieces": 50,
+    "pieces": 62,
     "stops": 8,
-    "digest": "5354954e7a1f01ff",
+    "digest": "6f8ad7f2120fa0b7",
     "layout": {
       "insets": [100, 48, 128, 48],
       "parts": [{"id": "brand", "rect": [0, 0, 1280, 100]}, {"id": "nav", "rect": [121, 604, 1038, 72]}],
@@ -418,9 +418,9 @@
   },
   "lumen-tv": {
     "insets": [148, 90, 60, 90],
-    "pieces": 41,
+    "pieces": 45,
     "stops": 6,
-    "digest": "feb754a6f624e9d0",
+    "digest": "7e988ec55142a69b",
     "layout": {
       "insets": [148, 90, 60, 90],
       "parts": [{"id": "nav", "rect": [0, 0, 1920, 148]}, {"id": "legend", "rect": [960, 1031, 870, 39]}],
@@ -436,9 +436,9 @@
   },
   "lumen-tv-rtl-more": {
     "insets": [148, 90, 60, 90],
-    "pieces": 78,
+    "pieces": 81,
     "stops": 13,
-    "digest": "7a4702ec225eb9b7",
+    "digest": "84ae479bf4d46293",
     "layout": {
       "insets": [148, 90, 60, 90],
       "parts": [{"id": "nav", "rect": [0, 0, 1920, 148]}, {"id": "legend", "rect": [90, 1031, 870, 39]}],
@@ -461,9 +461,9 @@
   },
   "paper-desktop-search-top": {
     "insets": [72, 0, 0, 0],
-    "pieces": 64,
+    "pieces": 74,
     "stops": 11,
-    "digest": "ed9c2ac46e3f2f56",
+    "digest": "77ac905856e25557",
     "layout": {
       "insets": [72, 0, 0, 0],
       "parts": [{"id": "nav", "rect": [0, 0, 1440, 72]}],
@@ -484,9 +484,9 @@
   },
   "paper-phone": {
     "insets": [171, 0, 34, 0],
-    "pieces": 24,
+    "pieces": 26,
     "stops": 3,
-    "digest": "80b386fce8bee364",
+    "digest": "196c2ce4c48b61bd",
     "layout": {
       "insets": [171, 0, 34, 0],
       "parts": [{"id": "brand", "rect": [0, 0, 390, 113]}, {"id": "nav", "rect": [0, 113, 390, 58]}],
@@ -499,9 +499,9 @@
   },
   "rail-desktop-closed": {
     "insets": [52, 0, 0, 76],
-    "pieces": 90,
+    "pieces": 101,
     "stops": 17,
-    "digest": "c16199938e3afcd5",
+    "digest": "70c134dcede62b0b",
     "layout": {
       "insets": [52, 0, 0, 76],
       "parts": [{"id": "nav", "rect": [0, 0, 76, 900]}, {"id": "brand", "rect": [76, 0, 1364, 52]}],
@@ -528,9 +528,9 @@
   },
   "rail-desktop-drawer": {
     "insets": [52, 0, 0, 76],
-    "pieces": 111,
+    "pieces": 133,
     "stops": 17,
-    "digest": "46326b94c52595df",
+    "digest": "be3a3ef1138244cc",
     "layout": {
       "insets": [52, 0, 0, 76],
       "parts": [{"id": "nav", "rect": [0, 0, 76, 900]}, {"id": "brand", "rect": [76, 0, 1364, 52]}],
@@ -557,9 +557,9 @@
   },
   "rail-tv-open": {
     "insets": [166, 90, 60, 250],
-    "pieces": 95,
+    "pieces": 113,
     "stops": 14,
-    "digest": "54cbce1467fe4bb7",
+    "digest": "a2ce51c5ae5f43c2",
     "layout": {
       "insets": [166, 90, 60, 250],
       "parts": [{"id": "nav", "rect": [0, 0, 210, 1080]}, {"id": "brand", "rect": [210, 0, 1710, 166]}, {"id": "legend", "rect": [960, 1031, 870, 39]}],
@@ -610,7 +610,7 @@
     "insets": [64, 0, 0, 0],
     "pieces": 87,
     "stops": 13,
-    "digest": "bc26f4711bdc1c0e",
+    "digest": "852ed40efa40f97b",
     "layout": {
       "insets": [64, 0, 0, 0],
       "parts": [{"id": "nav", "rect": [0, 0, 1440, 64]}],
