@@ -134,9 +134,10 @@ the theme.
 
 `guide::tv_theme(look, theme)` gives everything a look is, with what a person changed in it, as one struct with a JSON
 form: its shape, its colours, and what a player draws over a picture with (`panel`, `shape.banner`, `shape.badge`,
-`shape.motionMs`). `look` is a TimeGrid's own `look`, or the person's choices by the names of a TimeGrid's properties:
-`{"look": "satellite", "clockSide": "end", "colors": {"accent": "#33CCFF"}}`. A name that is no look is modern. All
-text in it reads on what it is on, whatever was chosen. `guideLook` gives the same in the browser.
+`shape.motionMs`; `shape.titleFamily`, `shape.titleWeight` and `shape.titleScale` set a programme's name). `look` is a
+TimeGrid's own `look`, or the person's choices by the names of a TimeGrid's properties: `{"look": "satellite",
+"clockSide": "end", "colors": {"accent": "#33CCFF"}}`. A name that is no look is modern. All text in it reads on what it
+is on, whatever was chosen. `guideLook` gives the same in the browser.
 
 Set `RenderContext::viewport`: a window more than twice as wide as it is high gets more hours. The source is then asked
 again with another `from` and `to` when the person has a `span` of their own.

@@ -968,7 +968,7 @@ pub fn tv_thumb(look: &TvTheme, w: f32, h: f32) -> Vec<ThumbBox> {
     put(pic_x + pic_w * 0.68, edge + pic_h * 0.18, pic_w * 0.16, pic_w * 0.16 * w / h, t.accent, clear, 0.0, h);
     if clock_w > 0.0 {
         let x = if first { left } else { left + pic_w + 0.03 };
-        let ink = if s.double_rule || s.clock_style == ClockStyle::Blocks { t.text } else { t.accent };
+        let ink = if s.edges == Edges::Bevel || s.clock_style == ClockStyle::Digits { t.accent } else { t.text };
         if s.edges == Edges::Bevel {
             put(x, edge, clock_w, pic_h, t.second_panel, t.line, 1.0, 0.0);
         }
@@ -1046,7 +1046,7 @@ pub fn tv_thumb(look: &TvTheme, w: f32, h: f32) -> Vec<ThumbBox> {
     }
     if look.parts.now_line {
         let top = gy + head;
-        put(gx + column + (grid_w - column) * 0.22, top, 0.008, 1.0 - top, t.accent, clear, 0.0, 0.0);
+        put(gx + column + (grid_w - column) * 0.22, top, 0.008, 1.0 - top, Colour(t.accent.0 & !255 | 0x8c), clear, 0.0, 0.0);
     }
     out
 }
