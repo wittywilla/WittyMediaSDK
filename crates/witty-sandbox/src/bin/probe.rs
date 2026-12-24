@@ -288,6 +288,8 @@ mod unix {
             "limits" => limits(),
             "open" => open(),
             "system" => system(arg)?,
+            #[cfg(target_os = "macos")]
+            "draw" => draw(),
             _ => return None,
         })
     }
@@ -339,6 +341,76 @@ mod unix {
         let (mut b, mut n) = (vec![0_u8; 1 << 20], 1_usize << 20);
         // SAFETY: name has the three numbers said, and b the size said.
         done(unsafe { libc::sysctl(name.as_mut_ptr(), 3, b.as_mut_ptr().cast(), &mut n, null_mut(), 0) })
+    }
+
+    /// Draws with the graphics card, by OpenGL: a shader fills a picture, and its middle is read.
+    #[cfg(target_os = "macos")]
+    fn draw() -> io::Result<()> {
+        type Any = *const libc::c_void;
+        // SAFETY: the name ends in NUL, and the framework is the system's own.
+        let gl = unsafe { libc::dlopen(c"/System/Library/Frameworks/OpenGL.framework/OpenGL".as_ptr(), libc::RTLD_NOW) };
+        let f = |name: &std::ffi::CStr| -> io::Result<Any> {
+            // SAFETY: `gl` is what dlopen gave (null looks nowhere it matters), and the name ends in NUL.
+            let p = unsafe { libc::dlsym(gl, name.as_ptr()) };
+            if p.is_null() { Err(io::Error::other(format!("OpenGL has no {name:?}"))) } else { Ok(p.cast_const()) }
+        };
+        macro_rules! gl {
+            ($name:literal ($($t:ty),*) $(-> $r:ty)?) => {
+                std::mem::transmute::<Any, unsafe extern "C" fn($($t),*) $(-> $r)?>(f($name)?)
+            };
+        }
+        let failed = |what: &str| Err(io::Error::other(what.to_owned()));
+        // SAFETY: each function has the type its header gives it, and room for what it writes.
+        unsafe {
+            // A 4.1 profile, with an accelerated card, also one without a screen.
+            let want = [99, 0x4100, 73, 72, 96, 0i32];
+            let (mut format, mut n, mut context): (Any, i32, Any) = (std::ptr::null(), 0, std::ptr::null());
+            let e = gl!(c"CGLChoosePixelFormat" (*const i32, *mut Any, *mut i32) -> i32)(want.as_ptr(), &mut format, &mut n);
+            if e != 0 || format.is_null() {
+                return failed(&format!("no accelerated picture format ({e})"));
+            }
+            if gl!(c"CGLCreateContext" (Any, Any, *mut Any) -> i32)(format, std::ptr::null(), &mut context) != 0
+                || gl!(c"CGLSetCurrentContext" (Any) -> i32)(context) != 0
+            {
+                return failed("no context");
+            }
+            let mut names = [0u32; 3];
+            gl!(c"glGenTextures" (i32, *mut u32))(1, &mut names[0]);
+            gl!(c"glBindTexture"(u32, u32))(0x0DE1, names[0]);
+            gl!(c"glTexImage2D"(u32, i32, i32, i32, i32, i32, u32, u32, Any))(
+                0x0DE1,
+                0,
+                0x8058,
+                64,
+                64,
+                0,
+                0x1908,
+                0x1401,
+                std::ptr::null(),
+            );
+            gl!(c"glGenFramebuffers" (i32, *mut u32))(1, &mut names[1]);
+            gl!(c"glBindFramebuffer"(u32, u32))(0x8D40, names[1]);
+            gl!(c"glFramebufferTexture2D"(u32, u32, u32, u32, i32))(0x8D40, 0x8CE0, 0x0DE1, names[0], 0);
+            gl!(c"glGenVertexArrays" (i32, *mut u32))(1, &mut names[2]);
+            gl!(c"glBindVertexArray"(u32))(names[2]);
+            let program = gl!(c"glCreateProgram" () -> u32)();
+            for (kind, text) in [
+                (0x8B31, c"#version 410\nvoid main(){gl_Position=vec4(vec2(gl_VertexID%2*4-1,gl_VertexID/2*4-1),0,1);}"),
+                (0x8B30, c"#version 410\nout vec4 o;void main(){o=vec4(1,0,gl_FragCoord.x*0+1,1);}"),
+            ] {
+                let shader = gl!(c"glCreateShader" (u32) -> u32)(kind);
+                gl!(c"glShaderSource" (u32, i32, *const *const libc::c_char, Any))(shader, 1, &text.as_ptr(), std::ptr::null());
+                gl!(c"glCompileShader"(u32))(shader);
+                gl!(c"glAttachShader"(u32, u32))(program, shader);
+            }
+            gl!(c"glLinkProgram"(u32))(program);
+            gl!(c"glUseProgram"(u32))(program);
+            gl!(c"glViewport"(i32, i32, i32, i32))(0, 0, 64, 64);
+            gl!(c"glDrawArrays"(u32, i32, i32))(4, 0, 3);
+            let mut dot = [0u8; 4];
+            gl!(c"glReadPixels" (i32, i32, i32, i32, u32, u32, *mut u8))(32, 32, 1, 1, 0x1908, 0x1401, dot.as_mut_ptr());
+            if dot == [255, 0, 255, 255] { Ok(()) } else { failed(&format!("the picture is wrong: {dot:?}")) }
+        }
     }
 
     fn limits() -> io::Result<()> {

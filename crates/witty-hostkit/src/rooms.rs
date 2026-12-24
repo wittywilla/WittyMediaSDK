@@ -460,7 +460,7 @@ impl Plan {
         let mut undo = Undo { name: self.name.clone(), given: Vec::new(), stage: self.stage.clone() };
         // Held open until the room has what it was given.
         let mut held: Vec<Opened> = Vec::new();
-        let mut sandbox = closed(&self.name).memory(self.memory).gpu(self.gpu).makes_code(self.jit);
+        let mut sandbox = closed(&self.name).memory(self.memory).draws(self.gpu).makes_code(self.jit);
 
         let here = platform();
         let program = match &self.program {

@@ -35,7 +35,7 @@ pub(crate) fn layers(s: &Sandbox) -> Layers {
     let on = Path::new(LAUNCHER).exists();
     // The system's coders need the service that checks certificates, and that fetches what a
     // certificate names: a way for a module to reach an address, if a poor one.
-    let network = on && !(s.gpu && s.network == Network::None);
+    let network = on && !(s.coders && s.network == Network::None);
     Layers { files: on, network, sockets: on, programs: on || s.programs, processes: on, memory: on, rights: on }
 }
 
@@ -230,21 +230,29 @@ const OPEN: &str = r#"(allow network-outbound network-inbound network-bind (remo
   (global-name "com.apple.SystemConfiguration.configd"))
 "#;
 
-/// What it takes to encode, decode and scale with the graphics card, and no more: each was found by
-/// leaving it out. The coders run in services of the system's, which check certificates for the one
-/// that asks (see [`layers`]). Of the hardware's properties it reads what the coders can do, never
-/// its serial number.
-const GPU: &str = r#"(allow iokit-get-properties (iokit-property
+/// What it takes to draw with the graphics card, with Metal and OpenGL, and no more: each was found
+/// by leaving it out. OpenGL finds the card by its properties and loads the system's own drivers for
+/// it. It asks for the window server too and does without: that would show it the person's screen.
+const DRAW: &str = r#"(allow iokit-get-properties (iokit-property
+  "IOGLBundleName" "MetalPluginName" "MetalPluginClassName" "vendor-id" "model" "gpu-core-count"))
+(allow iokit-open (iokit-user-client-class "IOSurfaceRootUserClient" "AGXDeviceUserClient"))
+(allow file-read* file-map-executable
+  (subpath "/System/Library/Frameworks/OpenGL.framework")
+  (regex #"^/System/Library/Extensions/(AGX|AppleMetalOpenGLRenderer)[^/]*[.]bundle(/|$)")
+  (subpath "/System/Library/PrivateFrameworks/AGXCompilerCore.framework"))
+(allow mach-lookup (global-name "com.apple.MTLCompilerService"))
+"#;
+
+/// What it takes besides to encode, decode and scale with it. The coders run in services of the
+/// system's, which check certificates for the one that asks (see [`layers`]). Of the hardware's
+/// properties it reads what the coders can do, never its serial number.
+const CODERS: &str = r#"(allow iokit-get-properties (iokit-property
   "AVCEncoderChromaFormat" "AVCEncoderMaxPixelRate" "HEVCEncoderChromaFormat" "HEVCEncoderMaxPixelRate"
   "HEVCCanDecodeTileToCanvas" "H264DecoderCanDo422" "H264DecoderCanDo444" "H264DecoderSupportsTileDecode"
   "IOAVDAV1DecodeCapabilities" "IOAVDH264DecodeCapabilities" "IOAVDHEVCDecodeCapabilities"
   "IOAVEAVCEncoderCapabilities" "IOAVEHEVCEncoderCapabilities" "IOProResHWDecode" "IOProResHWEncode"))
-(allow iokit-open (iokit-user-client-class "IOSurfaceRootUserClient" "AGXDeviceUserClient"))
-(allow file-read* file-map-executable
-  (subpath "/System/Library/Video/Plug-Ins")
-  (subpath "/System/Library/PrivateFrameworks/AGXCompilerCore.framework"))
+(allow file-read* file-map-executable (subpath "/System/Library/Video/Plug-Ins"))
 (allow mach-lookup
-  (global-name "com.apple.MTLCompilerService")
   (global-name "com.apple.coremedia.videodecoder")
   (global-name "com.apple.coremedia.videoencoder")
   (global-name "com.apple.trustd.agent"))
@@ -301,7 +309,10 @@ fn profile(s: &Start<'_>) -> io::Result<String> {
     }
     say(format_args!("({} dynamic-code-generation)\n", if s.sandbox.makes_code { "allow" } else { "deny" }))?;
     if s.sandbox.gpu {
-        say(format_args!("{GPU}"))?;
+        say(format_args!("{DRAW}"))?;
+    }
+    if s.sandbox.coders {
+        say(format_args!("{CODERS}"))?;
     }
     if s.sandbox.network == Network::Open {
         say(format_args!("{OPEN}"))?;

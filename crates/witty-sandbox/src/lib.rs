@@ -187,6 +187,8 @@ pub struct Sandbox {
     port: Option<u16>,
     devices: Vec<PathBuf>,
     gpu: bool,
+    /// It may also have the system encode and decode video with the graphics card.
+    coders: bool,
     without: Vec<Layer>,
     /// The open files behind some of `read` and `write`: only what they are is given.
     exact: Vec<(PathBuf, Arc<File>)>,
@@ -210,6 +212,7 @@ impl Sandbox {
             port: None,
             devices: Vec::new(),
             gpu: false,
+            coders: false,
             without: Vec::new(),
             exact: Vec::new(),
             home: None,
@@ -310,8 +313,22 @@ impl Sandbox {
     /// It may use the graphics card, to encode and decode video. On Linux that takes the card's
     /// drivers, so it may then read and load every library in the system's library folders. An
     /// AppContainer always may.
+    ///
+    /// On macOS the system's coders come with its service for certificates, which fetches what a
+    /// certificate names. So with no [`network`](Self::network) of its own [`Layers::network`] is false
+    /// there. A program that only draws asks for [`draws`](Self::draws) instead.
     pub fn gpu(mut self, may: bool) -> Self {
         self.gpu = may;
+        self.coders = may;
+        self
+    }
+
+    /// It may draw with the graphics card, and no more: everything of [`gpu`](Self::gpu) but the
+    /// system's video coders where those are a service apart, as on macOS. It opens no way to the
+    /// network on any system.
+    pub fn draws(mut self, may: bool) -> Self {
+        self.gpu = may;
+        self.coders = false;
         self
     }
 

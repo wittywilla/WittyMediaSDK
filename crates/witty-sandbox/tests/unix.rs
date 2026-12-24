@@ -228,6 +228,30 @@ fn no_network_not_even_this_computers() {
     assert!(u.recv(&mut [0; 8]).is_ok(), "outside, the probe can");
 }
 
+/// A program that draws with the graphics card is held as one that doesn't, the network included.
+#[test]
+fn drawing_opens_no_way_out() {
+    let c = sandbox("draws").draws(true);
+    assert_eq!(c.layers(), sandbox("draws").layers());
+    let l = TcpListener::bind("127.0.0.1:0").unwrap();
+    let at = l.local_addr().unwrap().to_string();
+    stopped(&c, &["connect", &at]);
+    refused(&c, &["connect", "1.1.1.1:443"]);
+    // The coders do open one on macOS, and that is said.
+    #[cfg(target_os = "macos")]
+    assert_eq!(sandbox("draws").gpu(true).refused(), [witty_sandbox::Layer::Network]);
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn it_draws_with_the_graphics_card() {
+    if bare(&["draw"]) != GOT_OUT {
+        return eprintln!("this Mac has no graphics card for OpenGL, not outside either");
+    }
+    works(&sandbox("draws").draws(true), &["draw"]);
+    assert_eq!(run(&sandbox("draws"), &["draw"]).0, STOPPED, "only one that may");
+}
+
 /// Where the ports aren't its own, it is let through to the one of its way out.
 #[test]
 fn one_port_and_no_other() {
@@ -542,7 +566,8 @@ fn no_service_does_it_for_it() {
         }
     };
     let mut outside = std::process::Command::new(probe()).args(["sleep", "60"]).spawn().unwrap();
-    for c in [sandbox("services"), agreed(sandbox("services").programs(true).network(Network::Open).gpu(true))] {
+    let open = agreed(sandbox("services").programs(true).network(Network::Open).gpu(true));
+    for (c, network) in [(sandbox("services"), false), (sandbox("services").draws(true), false), (open, true)] {
         let room = c.room(1).unwrap();
         let p = start(&room, &["sleep", "60"], Stdio::default());
         for (what, name) in [
@@ -563,6 +588,10 @@ fn no_service_does_it_for_it() {
             assert!(may(outside.id(), what, name), "outside, {what} {name:?} is allowed");
             assert!(!may(p.pid(), what, name), "{what} {name:?} is allowed");
         }
+        // It fetches what a certificate names: only for one that has the network.
+        let fetches = ("mach-lookup", Some("com.apple.trustd.agent"));
+        assert!(may(outside.id(), fetches.0, fetches.1), "outside, it is allowed");
+        assert_eq!(may(p.pid(), fetches.0, fetches.1), network, "certificates");
     }
     outside.kill().unwrap();
     outside.wait().unwrap();
