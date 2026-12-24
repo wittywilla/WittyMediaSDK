@@ -5,7 +5,8 @@
 //! small guide over a picture, a channel's banner). Every app and the server ask here.
 
 /// The looks of live TV, as the catalogue's `tvThemes` names them.
-pub const TV_LOOKS: [&str; 8] = ["modern", "classic", "satellite", "teletext", "newspaper", "bigpicture", "outline", "compact"];
+pub const TV_LOOKS: [&str; 10] =
+    ["modern", "classic", "satellite", "teletext", "newspaper", "bigpicture", "outline", "compact", "daytime", "latenight"];
 /// The look a person or an owner makes of their own colours. Only they choose it: no theme suggests it.
 const CUSTOM: &str = "custom";
 

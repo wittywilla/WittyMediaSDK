@@ -15,7 +15,8 @@ use witty_screens::{
     scene::{Paint, Piece, Rect, Scene, Theme, View, When, Window},
 };
 
-const LOOKS: [&str; 9] = ["modern", "classic", "satellite", "teletext", "newspaper", "bigpicture", "outline", "compact", "custom"];
+const LOOKS: [&str; 11] =
+    ["modern", "classic", "satellite", "teletext", "newspaper", "bigpicture", "outline", "compact", "daytime", "latenight", "custom"];
 /// 19:44 on a Wednesday.
 const NOW: i64 = 1_794_426_240;
 

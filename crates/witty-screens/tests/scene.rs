@@ -516,7 +516,8 @@ fn a_guide_previews_the_highlighted_channel() {
 /// a stop inside the grid, every text inside its box, and the slot with the highlight filled.
 #[test]
 fn a_guide_is_whole_in_every_look() {
-    let looks = ["modern", "classic", "satellite", "teletext", "newspaper", "bigpicture", "outline", "compact", "custom"];
+    let looks =
+        ["modern", "classic", "satellite", "teletext", "newspaper", "bigpicture", "outline", "compact", "daytime", "latenight", "custom"];
     let (_, tv, _) = documents().into_iter().find(|(id, ..)| id == "timegrid-guide-tv").expect("the guide case");
     let (_, phone, _) = documents().into_iter().find(|(id, ..)| id == "timegrid-full-phone").expect("the phone's");
     let (_, desktop, _) = documents().into_iter().find(|(id, ..)| id == "timegrid-look-desktop").expect("the desktop's");

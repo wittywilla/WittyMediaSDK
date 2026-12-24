@@ -33,6 +33,7 @@ What changed in WittyMediaSDK (WittyModule before), newest first. What changed b
 - **Forms say everything whole:** a form's labels, help, choices and buttons wrap, and a field with no room beside its
   label stands under it. The card a field opens wraps too, and keeps the field above an on-screen keyboard.
 - **The looks of live TV are whole:** each guide has its own cells, type, rules, focus, progress and marks. `classic`, `satellite`, `teletext` and `newspaper` have a large clock beside the picture, `bigpicture` has the picture beside the channels. `listings` is now called `newspaper`.
+- **Two more looks of live TV:** `daytime`, a bright morning with orange for what is on, and `latenight`, warm words on plum. The others have finer colours, rows and columns.
 - **More to choose in a guide,** in a look of one's own and over any look: `clock`, `clockSide`, `clockStyle`, `focusStyle`, `focusWidth`, `progressStyle`, `badge`, `pageNumber`, `keyColours`, `banner`, `panelOpacity`, `motionMs` and `colors.panel`.
 - **One function for a look:** `guide::tv_theme` gives everything a look and a person's changes come to, also what a player draws a banner with, as a struct with a JSON form (`guideLook` in the browser).
 - **More channels on the screen:** a guide that leads a page uses its whole width, its buttons, day and times are in one row, and the preview is as low as its words need. `previewBar` is `over` when it isn't set.

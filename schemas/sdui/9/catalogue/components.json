@@ -3621,6 +3621,14 @@
             "label": "Compact"
           },
           {
+            "value": "daytime",
+            "label": "Daytime"
+          },
+          {
+            "value": "latenight",
+            "label": "Late night"
+          },
+          {
             "value": "custom",
             "label": "Custom"
           }
@@ -3668,6 +3676,14 @@
           {
             "value": "compact",
             "label": "Compact"
+          },
+          {
+            "value": "daytime",
+            "label": "Daytime"
+          },
+          {
+            "value": "latenight",
+            "label": "Late night"
           }
         ]
       },

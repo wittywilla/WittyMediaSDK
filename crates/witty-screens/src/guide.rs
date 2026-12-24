@@ -239,12 +239,12 @@ const MODERN: GuideShape = GuideShape {
 };
 
 /// Every shape there is, the first being the usual one.
-pub const GUIDE_SHAPES: [GuideShape; 8] = [
+pub const GUIDE_SHAPES: [GuideShape; 10] = [
     MODERN,
     GuideShape {
         name: "box",
         badges: true,
-        rows: [56.0, 64.0, 72.0],
+        rows: [56.0, 62.0, 72.0],
         preview: 0.34,
         tall: 0.38,
         art: false,
@@ -256,7 +256,7 @@ pub const GUIDE_SHAPES: [GuideShape; 8] = [
         weight: 700,
         corner: "",
         edges: Edges::Bevel,
-        rule: 3.0,
+        rule: 2.0,
         clock: Clock::Big,
         focus_width: 3.0,
         motion_ms: 0,
@@ -264,6 +264,7 @@ pub const GUIDE_SHAPES: [GuideShape; 8] = [
         key_colours: true,
         banner: BannerShape::Box,
         panel_opacity: 0.94,
+        column: [64.0, 224.0, 350.0],
         ..MODERN
     },
     GuideShape {
@@ -288,13 +289,14 @@ pub const GUIDE_SHAPES: [GuideShape; 8] = [
         motion_ms: 120,
         progress: ProgressStyle::Blocks,
         banner: BannerShape::Strip,
-        panel_opacity: 0.9,
+        panel_opacity: 0.92,
+        column: [64.0, 236.0, 340.0],
         ..MODERN
     },
     GuideShape {
         name: "teletext",
         badges: true,
-        rows: [52.0, 50.0, 64.0],
+        rows: [52.0, 52.0, 64.0],
         preview: 0.34,
         art: false,
         details: false,
@@ -302,7 +304,7 @@ pub const GUIDE_SHAPES: [GuideShape; 8] = [
         family: Family::Mono,
         numbers: Family::Mono,
         capitals: true,
-        weight: 400,
+        weight: 500,
         corner: "",
         edges: Edges::None,
         number_blocks: true,
@@ -317,6 +319,7 @@ pub const GUIDE_SHAPES: [GuideShape; 8] = [
         key_colours: true,
         banner: BannerShape::Strip,
         panel_opacity: 1.0,
+        column: [64.0, 216.0, 340.0],
         ..MODERN
     },
     GuideShape {
@@ -329,7 +332,7 @@ pub const GUIDE_SHAPES: [GuideShape; 8] = [
         row_highlight: false,
         family: Family::Serif,
         numbers: Family::Serif,
-        weight: 700,
+        weight: 650,
         corner: "",
         edges: Edges::Rules,
         rule: 3.0,
@@ -340,15 +343,16 @@ pub const GUIDE_SHAPES: [GuideShape; 8] = [
         motion_ms: 160,
         progress: ProgressStyle::Line,
         banner: BannerShape::Box,
-        panel_opacity: 0.96,
+        panel_opacity: 0.97,
+        column: [64.0, 232.0, 340.0],
         ..MODERN
     },
     GuideShape {
         name: "cinema",
         badges: true,
         rows: [56.0, 68.0, 76.0],
-        column: [64.0, 196.0, 300.0],
-        preview: 0.5,
+        column: [64.0, 212.0, 300.0],
+        preview: 0.42,
         high: 0.52,
         tall: 0.5,
         split: true,
@@ -357,6 +361,7 @@ pub const GUIDE_SHAPES: [GuideShape; 8] = [
         details: false,
         motion_ms: 240,
         panel_opacity: 0.8,
+        corner: "card",
         ..MODERN
     },
     GuideShape {
@@ -371,13 +376,17 @@ pub const GUIDE_SHAPES: [GuideShape; 8] = [
         focus_width: 3.0,
         progress: ProgressStyle::Line,
         banner: BannerShape::Box,
+        column: [64.0, 232.0, 330.0],
+        panel_opacity: 0.9,
+        art: false,
+        flat: true,
         ..MODERN
     },
     GuideShape {
         name: "compact",
         badges: true,
         rows: [44.0, 40.0, 56.0],
-        column: [64.0, 164.0, 260.0],
+        column: [64.0, 176.0, 260.0],
         preview: 0.22,
         high: 0.15,
         art: false,
@@ -391,6 +400,35 @@ pub const GUIDE_SHAPES: [GuideShape; 8] = [
         motion_ms: 90,
         progress: ProgressStyle::Line,
         banner: BannerShape::Strip,
+        panel_opacity: 0.88,
+        ..MODERN
+    },
+    GuideShape {
+        name: "daytime",
+        badges: true,
+        rows: [62.0, 68.0, 78.0],
+        column: [64.0, 236.0, 340.0],
+        preview: 0.36,
+        art: false,
+        plate: true,
+        corner: "card",
+        clock: Clock::Big,
+        focus_width: 3.0,
+        badge: Badge::Solid,
+        banner: BannerShape::Box,
+        panel_opacity: 0.95,
+        ..MODERN
+    },
+    GuideShape {
+        name: "latenight",
+        rows: [62.0, 68.0, 78.0],
+        column: [64.0, 236.0, 340.0],
+        row_highlight: false,
+        numbers: Family::Serif,
+        weight: 500,
+        clock: Clock::Big,
+        motion_ms: 240,
+        progress: ProgressStyle::Line,
         ..MODERN
     },
 ];
@@ -408,15 +446,15 @@ struct Named {
 /// and its other end, channel, dimmed, line, text, softer text, highlight, accent.
 type Own = [u32; 15];
 
-const LOOKS: [Named; 9] = [
+const LOOKS: [Named; 11] = [
     Named { name: "modern", shape: "modern", plain: true, own: None },
     Named {
         name: "classic",
         shape: "box",
         plain: false,
         own: Some([
-            0x06164a, 0x0a2270, 0x123391, 0x16389e, 0x1a43b8, 0x143594, 0x0f6a7f, 0x0b5466, 0x0c2a84, 0x0d2a7c, 0x6f94f2, 0xffffff,
-            0xd6e2ff, 0xffd60a, 0xffd60a,
+            0x071a56, 0x0b2472, 0x12318f, 0x0d2a80, 0x1b46b6, 0x163a9c, 0x0c6476, 0x094f5e, 0x0d2b86, 0x0e2a78, 0x6f94f2, 0xffffff,
+            0xcfdcff, 0xffd60a, 0xffd60a,
         ]),
     },
     Named {
@@ -424,8 +462,8 @@ const LOOKS: [Named; 9] = [
         shape: "receiver",
         plain: false,
         own: Some([
-            0x07090d, 0x0d1016, 0x22262f, 0x14171e, 0x14171e, 0x14171e, 0x2e2300, 0x2e2300, 0x10131a, 0x0c0e13, 0x6a7181, 0xffffff,
-            0xc9cdd6, 0xffb300, 0xffb300,
+            0x07080b, 0x0c0e13, 0x1d2028, 0x07080b, 0x12151b, 0x12151b, 0x2b2003, 0x2b2003, 0x0c0e13, 0x0a0b0f, 0x6a6f7c, 0xf4f1ea,
+            0xbdb9ae, 0xffb300, 0xffb300,
         ]),
     },
     Named {
@@ -442,13 +480,31 @@ const LOOKS: [Named; 9] = [
         shape: "newspaper",
         plain: false,
         own: Some([
-            0xf5f0e4, 0xf5f0e4, 0xeae3d2, 0xf5f0e4, 0xf5f0e4, 0xf5f0e4, 0xebdfb8, 0xebdfb8, 0xf5f0e4, 0xefe9db, 0x6b6252, 0x1b1813,
-            0x4d463a, 0x1b1813, 0x9c1c12,
+            0xf6f1e5, 0xf6f1e5, 0xe9e1cf, 0xf6f1e5, 0xf6f1e5, 0xf6f1e5, 0xefe0b0, 0xefe0b0, 0xf6f1e5, 0xf0eadb, 0x7d7362, 0x1a1712,
+            0x51493c, 0x1a1712, 0x9c1c12,
         ]),
     },
     Named { name: "bigpicture", shape: "cinema", plain: true, own: None },
     Named { name: "outline", shape: "outline", plain: false, own: None },
     Named { name: "compact", shape: "compact", plain: false, own: None },
+    Named {
+        name: "daytime",
+        shape: "daytime",
+        plain: false,
+        own: Some([
+            0xeaf5fb, 0xffffff, 0xd6eaf5, 0xeaf5fb, 0xffffff, 0xffffff, 0xfff3d9, 0xffeac0, 0xffffff, 0xe0edf4, 0x6e8fa3, 0x14293a,
+            0x40596b, 0x0b5fa5, 0xa8400a,
+        ]),
+    },
+    Named {
+        name: "latenight",
+        shape: "latenight",
+        plain: false,
+        own: Some([
+            0x0c0912, 0x130e1c, 0x241a33, 0x0c0912, 0x1a1326, 0x1a1326, 0x452340, 0x33203f, 0x130e1c, 0x100c18, 0x7b688f, 0xf0e4d6,
+            0xc3b1b4, 0xf2a27c, 0xf2a27c,
+        ]),
+    },
     Named { name: "custom", shape: "modern", plain: false, own: None },
 ];
 
@@ -1051,7 +1107,7 @@ mod tests {
     fn what_is_chosen_is_drawn_and_the_rest_follows() {
         let theme = Theme::sample();
         let own = guide_tones(&look(json!({"name": "classic"})), &theme);
-        assert_eq!((own.background, own.cell, own.highlight), (Colour(0x0616_4aff), Colour(0x1a43_b8ff), Colour(0xffd6_0aff)));
+        assert_eq!((own.background, own.cell, own.highlight), (Colour(0x071a_56ff), Colour(0x1b46_b6ff), Colour(0xffd6_0aff)));
         let follows = guide_tones(&look(json!({"name": "outline"})), &theme);
         assert_eq!(follows.background, theme.colour("bg"));
         let light = guide_tones(&look(json!({"name": "classic", "colors": {"background": "#FFFFFF"}})), &theme);
