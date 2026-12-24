@@ -27,6 +27,7 @@ What changed in WittyMediaSDK (WittyModule before), newest first. What changed b
 - **An app's folder libraries** and their titles have whole numbers for ids, as a server's have. An app's own data from before starts anew.
 - **`witty check`** accepts `$name` in a source when a route of the module gives its page that name.
 - **A least size for what is pressed:** an app sets `min_target` (`Comfort`, `Space`, `Window`; 44 in a headset), and every button, link, dot, tab, row and menu entry of a page and its frame is at least that high and wide.
+- **A module that was idle goes on:** its token is renewed while it has nothing to ask, and one that ran out while the computer slept still gets a new one (for a week). Before, a module that asked the host nothing for 15 minutes could ask nothing more.
 - **The server's name is always whole** in the frame, never ended by an ellipsis: beside it in a bar, what doesn't fit goes under More, and only then is the name drawn smaller.
 - **The looks of live TV are whole:** each guide has its own cells, type, rules, focus, progress and marks. `classic`, `satellite`, `teletext` and `newspaper` have a large clock beside the picture, `bigpicture` has the picture beside the channels. `listings` is now called `newspaper`.
 - **More to choose in a guide,** in a look of one's own and over any look: `clock`, `clockSide`, `clockStyle`, `focusStyle`, `focusWidth`, `progressStyle`, `badge`, `pageNumber`, `keyColours`, `banner`, `panelOpacity`, `motionMs` and `colors.panel`.

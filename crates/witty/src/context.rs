@@ -187,6 +187,20 @@ impl HostToken {
         HostClient(Caller::new(self.http.clone(), self))
     }
 
+    /// Renews it while the module has nothing to ask the host: a token that ran out can't be used to ask, and one
+    /// that ran out long ago gets no new one. It never ends.
+    pub(crate) async fn keep(self) {
+        loop {
+            let left = self.now.lock().await.1.duration_since(Timestamp::now());
+            let left = Duration::try_from(left).unwrap_or_default().saturating_sub(EARLY).max(Duration::from_secs(1));
+            tokio::time::sleep(left).await;
+            // A host that doesn't answer is asked again in a while.
+            if self.current().await.is_err() {
+                tokio::time::sleep(EARLY).await;
+            }
+        }
+    }
+
     async fn current(&self) -> Result<String, Problem> {
         // Calls that come during a renewal wait for it here, so there is only ever one.
         let mut now = self.now.lock().await;

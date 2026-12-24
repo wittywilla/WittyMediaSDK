@@ -300,8 +300,11 @@ impl Module {
         crate::set_topics(boot.log_topics.clone());
         crate::trace::to_log();
         let http = Http::new(host);
-        let cx =
-            Cx { module: HostToken::new(http.clone(), boot.token, boot.expires).client(), http, request: Arc::default(), delegated: None };
+        let token = HostToken::new(http.clone(), boot.token, boot.expires);
+        let cx = Cx { module: token.clone().client(), http, request: Arc::default(), delegated: None };
+        // Dropped, and so ended, with this process's work.
+        let mut kept = tokio::task::JoinSet::new();
+        kept.spawn(token.keep());
         if let Some(f) = &self.start {
             f(cx.clone(), ()).await?;
         }
