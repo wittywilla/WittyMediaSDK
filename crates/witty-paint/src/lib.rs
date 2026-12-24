@@ -239,6 +239,16 @@ fn rounded(rect: Rect, radius: f32) -> BezPath {
     }
 }
 
+/// What may be drawn on for something that grows by `out` to every side: where it was whole before it grew, it isn't cut
+/// for having grown.
+fn opened(clip: Rect, rect: Rect, out: (f32, f32)) -> Rect {
+    let more = |inside: bool, out: f32| if inside { out } else { 0.0 };
+    let (left, top) = (more(rect.x >= clip.x - 1.0, out.0), more(rect.y >= clip.y - 1.0, out.1));
+    let right = more(rect.right() <= clip.right() + 1.0, out.0);
+    let bottom = more(rect.bottom() <= clip.bottom() + 1.0, out.1);
+    Rect::new(clip.x - left, clip.y - top, clip.w + left + right, clip.h + top + bottom)
+}
+
 #[expect(clippy::too_many_arguments, reason = "each is owned by a different part of the app")]
 fn paint(
     canvas: &mut impl Canvas,
@@ -282,6 +292,16 @@ fn paint(
             * Affine::scale(f64::from(scene.lift))
             * Affine::translate((-middle.0, -middle.1))
     });
+    let (wide, gap) = if scene.far { RING_FAR } else { (RING, RING_GAP) };
+    // How far what has focus, with its ring, reaches out of a node that size.
+    let reach = |rect: &Rect| {
+        let grown = if lifted.is_some() { (scene.lift - 1.0) / 2.0 } else { 0.0 };
+        (rect.w * grown + wide + gap, rect.h * grown + wide + gap)
+    };
+    let around = lifted.map(|node| {
+        let (rect, clip) = scene.on_screen(node);
+        opened(clip, rect, reach(&rect))
+    });
     let mut ring = None;
     // The shadow under what is lifted, laid before the first thing that is on it.
     let mut shadow = lifted.map(|node| scene.on_screen(node));
@@ -303,11 +323,12 @@ fn paint(
             }
             _ => rect,
         };
+        let up = raised.filter(|_| lifts(node));
+        let clip = around.filter(|_| up.is_some()).unwrap_or(clip);
         let clipped = clip != window;
         if clipped {
             canvas.push_clip(&rounded(clip, 0.0));
         }
-        let up = raised.filter(|_| lifts(node));
         if let Some(raised) = up {
             canvas.transform(raised);
             if let Some((under, _)) = shadow.take() {
@@ -504,13 +525,12 @@ fn paint(
             canvas.pop_clip();
         }
         if scene.ring.is_some() && marks.focused == Some(node.id) {
-            ring = Some((rect, clip, radius));
+            ring = Some((rect, opened(scene.on_screen(node).1, rect, reach(&rect)), radius));
         }
     }
 
     // Last, so nothing covers it.
     if let (Some((rect, clip, radius)), Some(line)) = (ring, scene.ring) {
-        let (wide, gap) = if scene.far { RING_FAR } else { (RING, RING_GAP) };
         // Around it as large as it is drawn.
         let grown = if lifted.is_some() { (scene.lift - 1.0) / 2.0 } else { 0.0 };
         let (dx, dy) = (rect.w * grown, rect.h * grown);
@@ -527,6 +547,15 @@ fn paint(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_has_focus_is_cut_only_where_it_was_before() {
+        let clip = Rect::new(100.0, 100.0, 400.0, 200.0);
+        let whole = opened(clip, Rect::new(100.0, 100.0, 80.0, 200.0), (6.0, 9.0));
+        assert_eq!((whole.x, whole.y, whole.right(), whole.bottom()), (94.0, 91.0, 506.0, 309.0));
+        let half = opened(clip, Rect::new(450.0, 60.0, 80.0, 100.0), (6.0, 9.0));
+        assert_eq!((half.x, half.y, half.right(), half.bottom()), (94.0, 100.0, 500.0, 309.0));
+    }
 
     #[test]
     fn every_icon_can_be_drawn() {
