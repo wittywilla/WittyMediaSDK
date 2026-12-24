@@ -606,7 +606,8 @@ impl WittyHost {
                 }
                 i.year = crate::host::year(d.year, i.year);
                 let module = &self.0.o.manifest.id;
-                i.fields = d.fields.into_iter().map(|(k, v)| (format!("{module}.{k}"), v)).collect();
+                let whole = |k: String| if k.contains('.') { k } else { format!("{module}.{k}") };
+                i.fields = d.fields.into_iter().map(|(k, v)| (whole(k), v)).collect();
             }
             Err(p) => {
                 self.0.record.add(Kind::Log, &name, json!({"level": "error", "text": format!("scanDescribe of {} failed: {p}", i.id)}))

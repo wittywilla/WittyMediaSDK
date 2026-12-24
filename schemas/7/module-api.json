@@ -1149,7 +1149,8 @@
             "type": "object",
             "additionalProperties": {
               "description": "Any JSON value."
-            }
+            },
+            "description": "What the module keeps in the item. A name without a dot, such as a facet's id, gets the module's name in front: console is wittyplay.console in Item.fields."
           }
         },
         "additionalProperties": false,

@@ -170,7 +170,7 @@ pub struct Described {
     /// The year it came out. 0 means none: a year the item had is taken away. Left out, it stays as it was.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub year: Option<i64>,
-    /// fields
+    /// What the module keeps in the item. A name without a dot, such as a facet's id, gets the module's name in front: console is wittyplay.console in Item.fields.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub fields: BTreeMap<String, Value>,
 }
