@@ -11,7 +11,7 @@ pub struct Geometry {
     pub fullscreen: bool,
 }
 
-#[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))]
+#[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos", target_os = "visionos")))]
 /// A screen, in logical units, in the same coordinates as a window's position.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Screen {
@@ -21,14 +21,14 @@ pub(crate) struct Screen {
     pub h: f32,
 }
 
-#[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))]
+#[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos", target_os = "visionos")))]
 /// The smallest a window is made, in points.
 const SMALLEST: (f32, f32) = (320.0, 200.0);
-#[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))]
+#[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos", target_os = "visionos")))]
 /// How much of a window must be on a screen for a person to find it and drag it.
 const GRAB: (f32, f32) = (100.0, 50.0);
 
-#[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))]
+#[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos", target_os = "visionos")))]
 impl Screen {
     fn right(&self) -> f32 {
         self.x as f32 + self.w
@@ -39,11 +39,11 @@ impl Screen {
     }
 }
 
-#[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))]
+#[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos", target_os = "visionos")))]
 /// A size and a position, either of which may be left to the system.
 pub(crate) type Placed = (Option<(f32, f32)>, Option<(i32, i32)>);
 
-#[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))]
+#[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos", target_os = "visionos")))]
 /// A remembered size and position, made to fit the screens there are now. The size is kept between the smallest and the
 /// biggest screen; the position is kept when enough of the window is on a screen to be found, and otherwise the window
 /// is moved the shortest way onto the first screen. With no screen known, the position is dropped for the system to
@@ -74,7 +74,7 @@ pub(crate) fn place(size: Option<(f32, f32)>, position: Option<(i32, i32)>, scre
     (size, Some((within(x, first.x, first.w, w), within(y, first.y, first.h, h))))
 }
 
-#[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))]
+#[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos", target_os = "visionos")))]
 #[cfg(test)]
 mod tests {
     use super::*;

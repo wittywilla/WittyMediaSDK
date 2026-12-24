@@ -94,9 +94,7 @@ impl Drawing {
             return Ok(Drawn::OutOfSight);
         };
         match self {
-            Self::Gpu(gpu) => {
-                gpu.draw(window, (width.get(), height.get()), scene, scale, marks, text, pictures, video, views, seen)
-            }
+            Self::Gpu(gpu) => gpu.draw(window, (width.get(), height.get()), scene, scale, marks, text, pictures, video, views, seen),
             Self::Memory(surface) => {
                 surface.resize(width, height).map_err(|error| error.to_string())?;
                 let picture = witty_paint::render_at(scene, scale, marks, text, pictures, video, views, seen);
@@ -156,11 +154,10 @@ impl WithGpu {
             .find(|format| can.formats.contains(format))
             .ok_or("no colour format that works")?;
         // Video goes under the window's drawing, so it has to let what's below show.
-        let alpha_mode =
-            [CompositeAlphaMode::PreMultiplied, CompositeAlphaMode::PostMultiplied, CompositeAlphaMode::Inherit]
-                .into_iter()
-                .find(|mode| can.alpha_modes.contains(mode))
-                .unwrap_or(CompositeAlphaMode::Auto);
+        let alpha_mode = [CompositeAlphaMode::PreMultiplied, CompositeAlphaMode::PostMultiplied, CompositeAlphaMode::Inherit]
+            .into_iter()
+            .find(|mode| can.alpha_modes.contains(mode))
+            .unwrap_or(CompositeAlphaMode::Auto);
         let size = window.surface_size();
         let config = wgpu::SurfaceConfiguration {
             usage: TextureUsages::RENDER_ATTACHMENT,
@@ -216,20 +213,8 @@ impl WithGpu {
         };
         let view = frame.texture.create_view(&wgpu::TextureViewDescriptor::default());
         let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-        let more = self.painter.render(
-            scene,
-            scale,
-            marks,
-            text,
-            pictures,
-            &self.device,
-            &self.queue,
-            &mut encoder,
-            &view,
-            video,
-            views,
-            seen,
-        )?;
+        let more =
+            self.painter.render(scene, scale, marks, text, pictures, &self.device, &self.queue, &mut encoder, &view, video, views, seen)?;
         self.queue.submit([encoder.finish()]);
         window.pre_present_notify();
         self.queue.present(frame);
