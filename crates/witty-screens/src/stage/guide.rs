@@ -1206,7 +1206,8 @@ impl<'d> Pen<'_, 'd> {
         let small = self.style("caption").line;
         let foot = if names == Some(true) { small } else { 0.0 };
         let wide = (d.column - (x - r.x) - pad).max(0.0);
-        let logos = d.parts.logos;
+        // A look with blocks for its numbers has no logos beside them, but where there is no room for a name.
+        let logos = d.parts.logos && !(shape.number_blocks && names.is_none() && !self.compact() && !d.low);
         let tall = r.h - 2.0 * pad.min(6.0) - foot;
         let mut told = false;
         if let Some(under) = names.filter(|_| logos && wide > 8.0 && tall > 8.0) {
@@ -1355,8 +1356,8 @@ impl<'d> Pen<'_, 'd> {
             Cow::Borrowed("")
         };
         // A television's letters are large, and its two lines stand closer.
-        let lap = if self.tv() { 6.0 } else { 0.0 };
-        let two = !second.is_empty() && d.row > 44.0 && line + small - lap <= r.h - d.gone - if self.tv() { 0.0 } else { 2.0 };
+        let (lap, clear) = if self.tv() { (6.0, 8.0) } else { (0.0, d.gone + 2.0) };
+        let two = !second.is_empty() && d.row > 44.0 && line + small - lap + clear <= r.h;
         let mut texts: Vec<(Cow<'d, str>, Set, Rect)> = Vec::new();
         if room > 12.0 {
             let y = r.y + ((r.h - line - if two { small - lap } else { 0.0 }) / 2.0).max(0.0);

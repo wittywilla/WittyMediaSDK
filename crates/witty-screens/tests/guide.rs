@@ -268,7 +268,7 @@ fn the_line_at_now_is_behind_the_words_and_what_has_gone_by_ends_at_it() {
                             && p.rect.y >= cell.bottom() - 5.5
                             && p.rect.h <= 5.0
                             && p.rect.x < x
-                            && matches!(p.paint, Paint::Box { fill, .. } if fill.0 & 255 == 255 && fill != tones.second_panel && fill != tones.line)
+                            && matches!(p.paint, Paint::Box { fill, .. } if fill == tones.progress || fill == tones.accent)
                     };
                     let gone = scene.pieces.iter().filter(foot).map(|p| p.rect.right()).fold(0.0, f32::max);
                     let gap = if matches!(look, "satellite" | "teletext") { 3.5 } else { 0.5 };
