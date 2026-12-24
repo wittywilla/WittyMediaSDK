@@ -602,7 +602,7 @@ impl<'d> Frame<'d> {
         let role = |r: &str| theme.role("Frame", r);
         let ink = Ink {
             background: role("background"),
-            dock: theme.role("Dock", "background"),
+            dock: if tv { theme.colour("bg") } else { theme.role("Dock", "background") },
             surface: role("surface"),
             text: role("text"),
             hint: role("hintText"),

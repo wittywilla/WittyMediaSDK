@@ -341,25 +341,28 @@ fn nothing_of_the_page_shows_between_its_own_bar_and_the_menu() {
     let mut v = example();
     let source = json!({"type": "browse", "library": "7", "filterable": true});
     v["pages"][0]["sections"] = json!([
+        {"id": "sorts", "component": "FilterBar", "props": {"target": "all", "sorts": ["title", "added"]}},
         {"id": "all", "component": "Grid", "source": source},
         {"id": "bar", "component": "Dock", "props": {"target": "all", "controls": ["sort", "jump"]}}
     ]);
     let doc = open(&module(v), "wittyplay", "tv", "adult", &person(Value::Null));
     assert!(doc.dock_has_buttons());
     let window = Window::new(1920.0, 1080.0);
-    frame(&doc, &window, |frame, theme| {
+    frame(&doc, &window, |frame, _| {
         let stage_window = frame.page(Some(&doc));
         let stage = Stage::new(&doc, &stage_window, &Theme::sample(), &mut RoughMeasure);
         let dock = stage.dock(&View::default(), &mut RoughMeasure).expect("it has a bar");
         let place = frame.dock_at(Some(&doc), dock.width, dock.scene.height).unwrap();
         let state = FrameState::default();
         let scene = frame.scene(&state, Some(&doc), &mut RoughMeasure);
+        let of_bar = dock.scene.pieces.iter().find_map(|p| match &p.paint {
+            Paint::Box { fill, .. } if p.rect.h >= dock.scene.height => Some(*fill),
+            _ => None,
+        });
+        let ground = of_bar.expect("the bar has a ground");
         let covers = |p: &&witty_screens::scene::Piece<'_>| {
             let Paint::Box { fill, .. } = &p.paint else { return false };
-            *fill == theme.role("Dock", "background")
-                && p.rect.w >= 1920.0
-                && p.rect.y <= place.y + place.h
-                && p.rect.y + p.rect.h >= 1080.0
+            *fill == ground && p.rect.w >= 1920.0 && p.rect.y <= place.y + place.h && p.rect.y + p.rect.h >= 1080.0
         };
         assert!(scene.pieces.iter().any(|p| covers(&p)));
     });
