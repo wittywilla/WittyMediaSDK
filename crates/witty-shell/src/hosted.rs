@@ -617,6 +617,11 @@ impl<A: App> Hosted<A> {
         match named {
             NamedKey::ArrowUp => self.go(Direction::Up, Some(Event::Up)),
             NamedKey::ArrowDown => self.go(Direction::Down, Some(Event::Down)),
+            NamedKey::ArrowLeft if crate::keys::left_goes_back(alt, self.field().is_some()) => {
+                if !again {
+                    self.tell(Event::Back);
+                }
+            }
             NamedKey::ArrowLeft => {
                 if again
                     && let Some(from) = self.focused.filter(|id| self.next(Direction::Left).is_none_or(|to| to == *id))

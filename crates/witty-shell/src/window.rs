@@ -25,7 +25,7 @@ use crate::draw::{Drawing, Drawn};
 use crate::drops::Drag;
 #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos", target_os = "visionos")))]
 use crate::geometry::{Screen, place};
-use crate::keys::{Modifiers, key_of};
+use crate::keys::{Modifiers, key_of, left_goes_back};
 use crate::{App, Ask, Event, Geometry, Hand, Input, MOUSE, Phase, Pointer, Viewport};
 
 /// How far a finger moves before it's a scroll and not a tap, in points.
@@ -1531,6 +1531,12 @@ impl Shell {
         match named {
             NamedKey::ArrowUp => self.go(Direction::Up, Some(Event::Up), event_loop),
             NamedKey::ArrowDown => self.go(Direction::Down, Some(Event::Down), event_loop),
+            // Once a press, however long it is held.
+            NamedKey::ArrowLeft if !own && left_goes_back(modifiers.alt, self.field().is_some()) => {
+                if !held {
+                    self.tell(Event::Back, event_loop);
+                }
+            }
             NamedKey::ArrowLeft => {
                 let before = self.focused;
                 if held && let Some(from) = before.filter(|id| self.next(Direction::Left).is_none_or(|to| to == *id)) {

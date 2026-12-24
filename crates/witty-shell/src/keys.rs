@@ -101,6 +101,12 @@ impl Modifiers {
     }
 }
 
+/// Whether the left arrow goes back, as in a browser: with Alt held. While something is written on a Mac it goes
+/// a word to the left instead, as everywhere there.
+pub(crate) fn left_goes_back(alt: bool, writes: bool) -> bool {
+    alt && !(writes && cfg!(target_os = "macos"))
+}
+
 /// What a key is, to an app. `None` for what has no name here.
 pub(crate) fn key_of(key: &Pressed) -> Option<Key> {
     Some(match key {
@@ -264,5 +270,11 @@ mod tests {
         assert_eq!(Modifiers::of(ModifiersState::META).ctrl, cfg!(target_os = "macos"));
         let both = Modifiers::of(ModifiersState::SHIFT | ModifiersState::ALT);
         assert_eq!(both, Modifiers { ctrl: false, shift: true, alt: true });
+    }
+
+    #[test]
+    fn alt_and_the_left_arrow_go_back() {
+        assert!(left_goes_back(true, false) && !left_goes_back(false, false) && !left_goes_back(false, true));
+        assert_eq!(left_goes_back(true, true), !cfg!(target_os = "macos"), "a word to the left, in a field on a Mac");
     }
 }
