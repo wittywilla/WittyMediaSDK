@@ -1150,7 +1150,7 @@
             "additionalProperties": {
               "description": "Any JSON value."
             },
-            "description": "What the module keeps in the item. A name without a dot, such as a facet's id, gets the module's name in front: console is wittyplay.console in Item.fields."
+            "description": "What the module keeps in the item. Every name gets the module's in front, so console is wittyplay.console in Item.fields, unless it starts with the module's own id already. No module writes another one's fields: other.x becomes wittyplay.other.x."
           }
         },
         "additionalProperties": false,
@@ -1325,6 +1325,18 @@
           "reached": {
             "$ref": "#/components/schemas/Reached",
             "description": "The host and port the device used to reach the server, on requests and on the opening of sockets: for an address the module gives the same device, such as one for a second screen. Absent when it isn't known. The server says only an address it accepts itself, by its own checks of the Host header and of the proxies it trusts, and never what a header said unchecked. It comes from the device all the same: never decide with it what somebody may do."
+          },
+          "timeZone": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "The time zone the person goes by, as an IANA name such as Europe/London: their device's, or the one they chose. A time the module writes itself is in it. Left out when it isn't known: the server's own."
+          },
+          "clock": {
+            "enum": [
+              "12",
+              "24"
+            ],
+            "description": "Whether the person reads times on a 12-hour or a 24-hour clock. Left out when it isn't known: as is usual for the locale."
           }
         },
         "additionalProperties": false,
@@ -1355,8 +1367,12 @@
               "androidtv",
               "windows",
               "linux",
-              "web"
-            ]
+              "web",
+              "visionos",
+              "firetv",
+              "headset"
+            ],
+            "description": "The system the app runs on. firetv is Fire TV's own system, an older Fire TV is androidtv. headset is a headset that isn't Apple's, on its own or on a computer. A value a module doesn't know is a device with a screen like any other."
           }
         },
         "additionalProperties": false,

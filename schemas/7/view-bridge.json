@@ -74,6 +74,7 @@
             "reader.file",
             "reader.chapter",
             "reader.search",
+            "reader.words",
             "reader.progress",
             "reader.report"
           ]
@@ -561,6 +562,28 @@
             "properties": {
               "params": {
                 "$ref": "#/$defs/readerSearchParams"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "reader.words"
+              }
+            },
+            "required": [
+              "method"
+            ]
+          },
+          "then": {
+            "required": [
+              "params"
+            ],
+            "properties": {
+              "params": {
+                "$ref": "#/$defs/readerWordsParams"
               }
             }
           }
@@ -1058,8 +1081,12 @@
             "android",
             "androidtv",
             "windows",
-            "linux"
-          ]
+            "linux",
+            "visionos",
+            "firetv",
+            "headset"
+          ],
+          "description": "The system the app runs on. firetv is Fire TV's own system, an older Fire TV is androidtv. headset is a headset that isn't Apple's, on its own or on a computer. A value a module doesn't know is a device with a screen like any other."
         },
         "theme": {
           "$ref": "#/$defs/theme"
@@ -1908,11 +1935,8 @@
       "additionalProperties": false
     },
     "mediaParams": {
-      "description": "Asks for an address to play audio or video from, a GET route of the module's own that streams it and answers a Range as a file does. The host answers with mediaResult, for the person looking.",
+      "description": "Asks for an address to play audio or video from: a GET route of the module's own that streams it and answers a Range as a file does (operationId), or a stream the module started with startTranscode for this person (stream). One of the two. The host answers with mediaResult, for the person looking.",
       "type": "object",
-      "required": [
-        "operationId"
-      ],
       "properties": {
         "operationId": {
           "type": "string",
@@ -1936,9 +1960,32 @@
               "boolean"
             ]
           }
+        },
+        "stream": {
+          "description": "The url startTranscode answered the module with, whole or relative to the server. The address that comes back lasts a day, or until the stream ends. A stream the module didn't start for this person's sign-in is refused.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "pattern": "^(https?://[^/?#\\s]+)?/api/v2/(module-transcodes|playbacks)/[A-Za-z0-9_-]+/index\\.m3u8$"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "required": [
+            "operationId"
+          ]
+        },
+        {
+          "required": [
+            "stream"
+          ],
+          "properties": {
+            "path": false,
+            "query": false
+          }
+        }
+      ]
     },
     "mediaResult": {
       "description": "A signed address, good for up to an hour, for this person, view and route: the host passes the request, with its Range, to the module's route and the answer back as it comes. It is a source for <audio> and <video>, and the view's media-src (and img-src) allow exactly this address's prefix. Ask again when it has run out.",
@@ -2068,6 +2115,21 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 200
+        }
+      },
+      "additionalProperties": false
+    },
+    "readerWordsParams": {
+      "description": "The words of a page. n counts from 0 and is below the pages that reader.info says.",
+      "type": "object",
+      "required": [
+        "n"
+      ],
+      "properties": {
+        "n": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000
         }
       },
       "additionalProperties": false
@@ -2254,6 +2316,52 @@
           "maxItems": 200,
           "items": {
             "$ref": "#/$defs/searchHit"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "readerWordsResult": {
+      "description": "What reader.words answers: the words of a page in the order they are read, for selecting, highlighting and reading aloud. None for a page that is only a picture.",
+      "type": "object",
+      "required": [
+        "words"
+      ],
+      "properties": {
+        "words": {
+          "type": "array",
+          "maxItems": 20000,
+          "items": {
+            "type": "object",
+            "required": [
+              "text",
+              "box"
+            ],
+            "properties": {
+              "text": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1000
+              },
+              "box": {
+                "description": "Where it is on the page as it is shown: left, top, width and height from the top left corner, in the units of reader.info's sizes.",
+                "type": "array",
+                "minItems": 4,
+                "maxItems": 4,
+                "items": {
+                  "type": "number"
+                }
+              },
+              "after": {
+                "description": "What comes after it. Left out: a space.",
+                "enum": [
+                  "nothing",
+                  "line",
+                  "paragraph"
+                ]
+              }
+            },
+            "additionalProperties": false
           }
         }
       },

@@ -973,7 +973,7 @@ impl<'a> Renderer<'a> {
             "server" => self.ctx.server_name.clone(),
             "greeting" => greeting(&self.ctx.locale, &self.ctx.now).into(),
             "library" => self.ctx.var("libraryName").into(),
-            "title" | "query" => self.ctx.var(name).into(),
+            "title" | "query" | "name" => self.ctx.var(name).into(),
             "each" => each.map(|e| e.label.clone()).unwrap_or_default(),
             "genre" | "studio" | "tag" | "network" => source.map(|s| self.resolve(&s.id(name), each)).unwrap_or_default(),
             _ => return None,
@@ -1225,7 +1225,7 @@ impl<'a> Renderer<'a> {
             "Form" => {
                 fill!("title");
                 n.props.insert("submitLabel".into(), p.text_or("submitLabel", self.word("save")).into());
-                copy(&mut n.props, p, &["cancelLabel"]);
+                copy(&mut n.props, p, &["cancelLabel", "sendAsIs"]);
                 n.action = Some(Box::new(self.command_of(p, self.resolve(&p.id("item"), each))));
                 self.children(n, at, depth)? && !p.text("op").is_empty()
             }
@@ -2987,6 +2987,7 @@ fn read_only(n: &mut Node) {
             n.action = None;
             n.props.remove("submitLabel");
             n.props.remove("cancelLabel");
+            n.props.remove("sendAsIs");
         }
         // A remote still walks the rows, to read them and to move down the page.
         "ListItem" if n.action.is_none() => _ = n.props.insert("focusable".into(), true.into()),

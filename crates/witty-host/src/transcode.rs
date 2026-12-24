@@ -397,9 +397,16 @@ fn seconds(s: &State, b: &TranscodeRequest) -> Result<(), Problem> {
         if let Some(v) = &b.second_video {
             let within = |n: f64| (0.0..=1.0).contains(&n);
             // Three thirds may come to a hair more than 1.
-            let fits = within(v.x) && within(v.y) && within(v.width) && v.width > 0.0 && v.x + v.width <= 1.0 + 1e-9;
-            if v.video < 1 || late(v.at) || !fits {
+            let fits = |x: f64, y: f64, w: f64| within(x) && within(y) && within(w) && w > 0.0 && x + w <= 1.0 + 1e-9;
+            if v.video < 1 || late(v.at) || !fits(v.x, v.y, v.width) {
                 return Err(mismatch("secondVideo.video is 1 or more, at 0 or more, and x, y and width lie within the first picture"));
+            }
+            let moves = &v.moves;
+            if moves.len() > 500 || moves.iter().any(|m| late(Some(m.at)) || !fits(m.x, m.y, m.width)) || !moves.is_sorted_by(|a, b| a.at < b.at) {
+                return Err(mismatch("secondVideo.moves are at most 500, each at a later time and within the first picture"));
+            }
+            if v.see_through.is_some_and(|s| !(0..=255).contains(&s)) {
+                return Err(mismatch("secondVideo.seeThrough is 0 to 255"));
             }
             if matches!(b.profile, Profile::AudioHls | Profile::AudioFile) {
                 return Err(mismatch("secondVideo needs a profile with a picture"));

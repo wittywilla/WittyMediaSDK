@@ -27,6 +27,7 @@ const witty = await connect()
 | `witty.settings.get/save`, `witty.on('settings', fn)` | The person's own settings of the module, below. |
 | `witty.socket(operation, { path, query })` | Opens a WebSocket to one of the module's routes, below. |
 | `witty.media(operation, { path, query })` | The address of audio or video one of the module's routes streams, below. |
+| `witty.media({ stream })` | The address of a stream the module started with `startTranscode` for this person, from the `url` it was answered: a view has no sign-in, so it can't play that `url` itself. It lasts a day, or until the stream ends. |
 | `witty.on(name, fn)` | Hears `theme.changed`, `visibility`, `settings`, `params` and `message`; answers `back` and `control`, below. |
 | `witty.reader.*` | The calls of a reader view: the book's pages, file and chapters, search, progress and a log line. Annotations, settings and definitions are the reader module's own routes, called with `witty.call`. See "Readers", below. |
 
@@ -288,13 +289,13 @@ For an item whose format the entry lists, the module answers the book half of th
 
 | Call | Answered by | How |
 | --- | --- | --- |
-| `reader.info`, `reader.search` | the module | The host asks `readerInfo` and `readerSearch` and gives the view the JSON as it is. |
+| `reader.info`, `reader.search`, `reader.words` | the module | The host asks `readerInfo`, `readerSearch` and `readerWords` and gives the view the JSON as it is. |
 | `reader.page`, `reader.chapter` | the module | The view is given a signed address as ever; when it opens it, the host asks `readerPage` or `readerChapter` and passes the body on with its `Content-Type`. |
 | `reader.file`, `reader.progress`, `reader.report` | the host | A module has no part in them. |
 
 With no `book: true` entry for the item's format, the host answers all of them itself.
 
-The module has four routes, all `x-witty-auth: "host"` (only the host asks them; a person or a ticket gets 404), all `GET`, with the item the view was opened for in the path. `witty check` says WM1033 when one is missing or its operationId, method, path, query parameter or `x-witty-auth` is not as below.
+The module has four routes, and a fifth if it knows the words of a page, all `x-witty-auth: "host"` (only the host asks them; a person or a ticket gets 404), all `GET`, with the item the view was opened for in the path. `witty check` says WM1033 when one is missing or its operationId, method, path, query parameter or `x-witty-auth` is not as below.
 
 | operationId | Route | Query | Answers |
 | --- | --- | --- | --- |
@@ -302,6 +303,7 @@ The module has four routes, all `x-witty-auth: "host"` (only the host asks them;
 | `readerPage` | `/reader/{item}/pages/{n}` | | The bytes of page `n` (from 0) as an image, with its `Content-Type`. At most 16 MiB. |
 | `readerChapter` | `/reader/{item}/chapter` | `path`: a path from `spine` | The chapter as sanitised HTML, with its pictures inline as `data:` addresses so the view needs no more calls, `Content-Type: text/html`. No script, frame, event handler or address that runs code. At most 8 MiB. |
 | `readerSearch` | `/reader/{item}/search` | `q` | JSON as `reader.search` (schema `readerSearchResult`): `{ hits }`, at most 200 of `{ chapter, snippet, quote, prefix }`; the host cuts a longer list. At most 8 MiB. |
+| `readerWords` (may be left out) | `/reader/{item}/pages/{n}/words` | | JSON as `reader.words` (schema `readerWordsResult`): `{ words }`, each `{ text, box, after? }` in the order they are read, at most 20,000. A page that is only a picture has none. At most 8 MiB. Without the route the call is answered with 501. |
 
 An answer over its limit, one that isn't what it should be, or a status that isn't 2xx is an error for the view (502 with WM3004; a 404 stays 404). The module reads the book's bytes with the Host API's `readItemFile`, which takes `Range` (at most 4 MiB a call), so it never has to hold a whole file.
 
