@@ -19,6 +19,7 @@ const SOURCES: &[&str] = &[
     include_str!("../../witty-screens/src/render.rs"),
     include_str!("../../witty-screens/src/render/parts.rs"),
     include_str!("../../witty-screens/src/stage/parts.rs"),
+    include_str!("../../witty-screens/src/stage/form.rs"),
     include_str!("../../witty-screens/src/stage/guide.rs"),
     include_str!("../../witty-screens/src/stage.rs"),
 ];

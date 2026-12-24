@@ -77,6 +77,7 @@ mod tests {
         ("nav.rs", include_str!("nav.rs")),
         ("render/parts.rs", include_str!("render/parts.rs")),
         ("stage/parts.rs", include_str!("stage/parts.rs")),
+        ("stage/form.rs", include_str!("stage/form.rs")),
         ("stage/guide.rs", include_str!("stage/guide.rs")),
     ];
 
