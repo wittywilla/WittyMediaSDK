@@ -58,7 +58,8 @@ const PAGES: [(&str, &str); 11] = [
 ];
 
 /// How a run differs from the plain one: its name, right to left, and how large the text is.
-const RUNS: [(&str, bool, f32); 3] = [("plain", false, 1.0), ("rtl", true, 1.0), ("large", false, 2.0)];
+const RUNS: [(&str, bool, f32); 4] =
+    [("plain", false, 1.0), ("rtl", true, 1.0), ("large", false, 2.0), ("large-rtl", true, 2.0)];
 
 fn listed(variable: &str) -> Option<Vec<String>> {
     let said = std::env::var(variable).ok().filter(|said| !said.is_empty())?;
@@ -108,6 +109,18 @@ fn document(case: &str, look: &str, form: &str, size: (f32, f32)) -> Option<witt
     request.form_factor = form.to_owned();
     request.viewport = format!("{}x{}", size.0 as u32, size.1 as u32);
     request.device_class = if form == "tv" { "hd".into() } else { String::new() };
+    // A server greets on Home, and puts the way to something to watch together there.
+    if id.starts_with("exp-") {
+        let hello = serde_json::json!({"id": "greeting", "component": "Text",
+            "props": {"text": "{greeting}, {user}", "role": "pageTitle"}});
+        let button = serde_json::json!({"id": "what-to-watch", "component": "Button",
+            "props": {"label": "What shall we watch?", "icon": "users", "to": "/page/pick"}});
+        let sections = &mut case.input.page.sections;
+        for (after, own) in [("libraries", button), ("hero", hello)] {
+            let at = sections.iter().position(|section| section.id == after).map_or(sections.len(), |at| at + 1);
+            sections.insert(at, serde_json::from_value(own).ok()?);
+        }
+    }
     let document = serde_json::to_vec(&case.input.run().ok()?.document?).ok()?;
     // The page as the server sent it, for whoever wonders why it is drawn as it is.
     if let Some(folder) = std::env::var_os("WITTY_PAGES_JSON") {
@@ -186,7 +199,9 @@ fn draw(
     let theme = Theme::named(theme)?;
     let document = document(case, look, form, size)?;
     let menu = parse_menu(&witty_mock_server::menu(form, look)?).ok()?;
-    let space = Space { size, right_to_left: rtl, text_scale: large, ..Space::default() };
+    // What is pressed on a phone is at least as large as a finger needs.
+    let min_target = if form == "phone" { 48.0 } else { 0.0 };
+    let space = Space { size, right_to_left: rtl, text_scale: large, min_target, ..Space::default() };
     let mut chrome = Chrome::new(menu, name, &space, &theme, text);
     let around = chrome.as_ref().map_or_else(|| space.clone(), |chrome| chrome.page_space(&document));
     let mut sheet = Page::new(document, around.clone(), &theme, text);

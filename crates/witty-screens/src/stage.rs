@@ -107,10 +107,24 @@ impl<'d> Stage<'d> {
         let (x, w) = pen.content();
         let mut y = pen.page_top() + pen.page_title(x, w);
         let mut blocks = Vec::with_capacity(doc.root.children.len());
+        // How far the section before may be stood over: a hero's foot is the page's own ground.
+        let (mut above, mut foot) = (None, 0.0);
         for n in &doc.root.children {
             let h = if n.component == "Dock" { 0.0 } else { pen.node(n, None, Rect::new(x, y, w, 0.0)) };
+            if pen.greets(n) && h > 0.0 {
+                // It stands in the space over the first row, and takes more only when it is higher than that.
+                let step = pen.space(if pen.tv() { "xs" } else { "s" });
+                let at = above.map_or(y, |over: f32| (y - step - h).max(foot - over));
+                blocks.push((at, h));
+                y = y.max(at + h + step);
+                continue;
+            }
             blocks.push((y, h));
-            y += if h > 0.0 { h + pen.section_gap() } else { 0.0 };
+            if h > 0.0 {
+                foot = y + h;
+                above = Some(if n.component == "Hero" && pen.bleeds(n) { pen.space("s") } else { 0.0 });
+                y = foot + pen.section_gap();
+            }
         }
         let bar = match doc.dock() {
             // The frame of a world has counted a page's keys already.
@@ -410,6 +424,14 @@ impl<'d> Pen<'_, 'd> {
     /// The look puts the dock at the side.
     fn dock_side(&self) -> bool {
         self.l.shell.as_ref().and_then(|s| s.placements.get("dock")).is_some_and(|p| p.position == "side")
+    }
+
+    /// Whether this is Home's greeting: one soft line over the first row, not a title that takes room of its own.
+    fn greets(&self, n: &Node) -> bool {
+        self.doc.page.kind == "home"
+            && n.component == "Text"
+            && n.props.text("role") == "pageTitle"
+            && self.doc.root.children.iter().any(|c| std::ptr::eq(c, n))
     }
 
     /// Whether something this far down the page is near enough to the window to draw.
@@ -991,6 +1013,7 @@ impl<'d> Pen<'_, 'd> {
             "SeasonList" => self.seasons(n, r),
             "Credits" => self.credits(n, r),
             "Banner" => self.banner(n, r),
+            "Text" if self.greets(n) => self.text(text_of(p, "text"), "heading", "secondaryText", r, 1, Align::Start),
             "Text" => self.prose(p, r),
             "Notice" => self.notice(n, r),
             "Form" => self.form(n, r),
@@ -1034,6 +1057,8 @@ impl<'d> Pen<'_, 'd> {
         let style = match n.props.text("variant") {
             "secondary" => Style::Secondary,
             "ghost" => Style::Ghost,
+            // What most people come to Home for is on its hero and its cards: a button that names no look is quiet there.
+            "" if self.doc.page.kind == "home" => Style::Secondary,
             _ => Style::Primary,
         };
         Press {
@@ -1291,10 +1316,12 @@ impl<'d> Pen<'_, 'd> {
         } else if !pictured {
             let ground = self.role("surface");
             self.fill(pic, ground, corner);
-            let side = (pic.h * 0.4).min(pic.w * 0.4);
+            // Over the words of a tile, when it has them.
+            let free = if over_picture(style) && titles { pic.h - self.tile_foot(p).min(pic.h * 0.6) } else { pic.h };
+            let side = (pic.h * 0.4).min(pic.w * 0.4).min(free * 0.7);
             self.icon(
                 p.text_or("icon", kind_icon(p.text("kind"))),
-                Rect::new(pic.x + (pic.w - side) / 2.0, pic.y + (pic.h - side) / 2.0, side, side),
+                Rect::new(pic.x + (pic.w - side) / 2.0, pic.y + (free - side) / 2.0 + (pic.h - free) * 0.1, side, side),
                 "hintText",
             );
         }
@@ -1302,7 +1329,7 @@ impl<'d> Pen<'_, 'd> {
         let over = over_picture(style);
         let pad = self.space("s");
         if over && titles {
-            let h = self.style("title").line + self.style("caption").line + 2.0 * pad;
+            let h = self.tile_foot(p).min(pic.h);
             let foot = Rect { y: pic.y + pic.h - h, h, ..pic };
             // A tile with no picture is the theme's own surface: its words need no shade, and are in its colours.
             let (title, small) = if pictured { ("onImage", "onImage") } else { ("text", "secondaryText") };
@@ -1348,6 +1375,12 @@ impl<'d> Pen<'_, 'd> {
                 None => self.stop("", pic, corner, action),
             }
         }
+    }
+
+    /// How high the words at the foot of a tile are, with the room around them.
+    fn tile_foot(&self, p: &Props) -> f32 {
+        let small = if p.text("subtitle").is_empty() { 0.0 } else { self.style("caption").line };
+        self.style("title").line + small + 2.0 * self.space("s")
     }
 
     /// The cover of a book that has none: its title and author in the look's own letters and colours. Which of
@@ -1897,18 +1930,15 @@ impl<'d> Pen<'_, 'd> {
         let under = if r.y <= 0.0 { (self.window.insets[0] - self.l.safe_area.top as f32).max(0.0) } else { 0.0 };
         let count = n.children.len();
         let w = if self.compact() { r.w } else { (r.w * 0.5).max(420.0).min(r.w) };
-        let mut below = self.space("l") + if count > 1 { 16.0 } else { 0.0 };
-        // The app's buttons for the slides stand at the head of a narrow one, and at the foot of a wide one, beside
-        // what the slide says or, with no room there, under it.
-        let (target, mut head) = (if count > 1 { self.window.min_target } else { 0.0 }, 0.0);
-        if target > 0.0 && self.window.width <= 700.0 {
-            head = target + 16.0;
-        } else if target > 0.0 && r.w - w < (count + 1) as f32 * (target + 4.0) + 16.0 {
-            below = below.max(target + 56.0);
-        }
+        // The dots of its slides, and what the app has to turn them and hold them still, are a row under the buttons.
+        let (some, step) = (count > 1, self.space("s"));
+        let control = if some { self.window.min_target.max(if self.tv() { 48.0 } else { 24.0 }) } else { 0.0 };
+        let below = if some { control + 2.0 * step } else { self.space("l") };
+        // A narrow one shows some of its picture over the words.
+        let clear = if some && self.window.width <= 700.0 { self.window.min_target } else { 0.0 };
         // With large letters it grows, so what a slide says and its buttons never run out of it.
         let words = n.children.iter().map(|c| self.hero_words(&c.props, Rect::new(r.x, 0.0, w, 0.0), false)).fold(0.0, f32::max);
-        let h = (full.w * size.1 as f32 / size.0 as f32).min(most).max(words + below + head + self.space("m")).round() + under;
+        let h = (full.w * size.1 as f32 / size.0 as f32).min(most).max(words + below + clear + self.space("m")).round() + under;
         if !self.drawing() || count == 0 {
             return h;
         }
@@ -1969,7 +1999,7 @@ impl<'d> Pen<'_, 'd> {
                 let side = if i == now { 8.0 } else { 6.0 };
                 let x = r.x + r.w - (count - i) as f32 * 14.0;
                 self.fill(
-                    Rect::new(x, r.y + h - 20.0 - side / 2.0, side, side),
+                    Rect::new(x, r.y + h - step - (control + side) / 2.0, side, side),
                     if i == now { ink } else { Colour(dim.0 & !255 | 128) },
                     side / 2.0,
                 );

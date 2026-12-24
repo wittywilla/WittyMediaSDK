@@ -953,6 +953,7 @@ impl Page {
             return;
         }
         scene.nodes.retain(|node| !(matches!(node.paint, Paint::Box { .. }) && dots.contains(&node.rect)));
+        let dots_y = dots[0].y + dots[0].h / 2.0;
         let end = dots.iter().map(|dot| mirrored(dot.x, dot.w)).fold(f32::MIN, f32::max) + 14.0;
         let by_itself = hero.props.num("autoAdvanceSec").is_some_and(|sec| sec > 0.0) && !self.space.reduce_motion;
         let held = self.hand.held.iter().any(|id| *id == hero.id);
@@ -967,12 +968,8 @@ impl Page {
         let dots = count.min(((room / (side + gap)) as usize).max(1));
         let first = now.saturating_sub(dots / 2).min(count - dots);
         let mut x = end - pause - dots as f32 * (side + gap) + gap;
-        // A narrow hero has its words at the foot, so these stand at its head.
-        let y = if !tv && self.space.size.0 <= 700.0 {
-            whole.y.max(self.space.insets.top) + 8.0
-        } else {
-            whole.bottom() - if tv { 56.0 } else { 40.0 } - side
-        };
+        // They stand in the row under the hero's buttons that its dots are in.
+        let y = dots_y - side / 2.0;
         let order = hero.focus.as_ref().map_or(u32::MAX, |focus| focus.order);
         let add = |scene: &mut Scene, part: String, label: String, at: Rect, focusable: bool| {
             let id = format!("{}#{part}", hero.id);
