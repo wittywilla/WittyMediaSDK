@@ -2475,6 +2475,11 @@
         "tokens": {
           "$ref": "#/$defs/themeTokens"
         },
+        "controlRadius": {
+          "type": "number",
+          "minimum": 0,
+          "description": "The corner radius of the look's buttons and chips, in pixels, where it isn't the radius of the tokens: half a button's height or more makes them round."
+        },
         "headingEnd": {
           "type": "number",
           "minimum": 0,

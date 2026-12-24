@@ -137,6 +137,8 @@ A view may start a worker (`new Worker(...)`, as pdf.js does) from its own files
 
 `hello.theme` is `{ mode: "light" | "dark", tokens }`, and `theme.changed` tells the same when the person changes it. `tokens` has **exactly** these, all always there: `surface`, `surfaceRaised`, `text`, `textMuted`, `accent`, `onAccent`, `border`, `field`, `danger`, `focus` (CSS colour strings), `radius` (a number, pixels) and `font` (a `font-family` value). `connect()` sets each as a CSS variable on `:root` in kebab-case, on hello and on every `theme.changed`: `--surface`, `--surface-raised`, `--text`, `--text-muted`, `--accent`, `--on-accent`, `--border`, `--field`, `--danger`, `--focus`, `--radius` (as `8px`) and `--font`. A view styles itself with `var(--surface)` and follows the app's look with no more code.
 
+**Buttons.** A look can give its buttons another corner than its cards, such as round ones: `theme.controlRadius`, in pixels. `connect()` sets it as `--control-radius`, and as the same as `--radius` when the look has no other, so buttons and chips take `border-radius: var(--control-radius)`.
+
 **One heading.** A page whose view has `ownHeading` gets no title from the app, and the app puts its own buttons for the page (Customize, Manage) at the end of the view's first row, over the view. `theme.headingEnd` says how many pixels they take, and `connect()` sets it as `--heading-end`: give the first row `padding-inline-end: var(--heading-end, 0px)`.
 
 ## WebSockets to the module

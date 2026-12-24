@@ -70,13 +70,16 @@ export function applyTokens(tokens, style = globalThis.document?.documentElement
 }
 
 /**
- * Sets a look: its tokens, and `--heading-end`, the room the app's own buttons take at the end of the first row of a
- * view that draws the page's heading itself (`0px` when they take none).
+ * Sets a look: its tokens, `--control-radius`, the corner of its buttons (`--radius` when the look says no other), and
+ * `--heading-end`, the room the app's own buttons take at the end of the first row of a view that draws the page's
+ * heading itself (`0px` when they take none).
  * @param {Partial<Theme> | undefined} theme
  */
 function applyLook(theme) {
   applyTokens(theme?.tokens)
-  globalThis.document?.documentElement?.style?.setProperty('--heading-end', `${theme?.headingEnd ?? 0}px`)
+  const style = globalThis.document?.documentElement?.style
+  style?.setProperty('--heading-end', `${theme?.headingEnd ?? 0}px`)
+  style?.setProperty('--control-radius', `${theme?.controlRadius ?? theme?.tokens?.radius ?? 8}px`)
 }
 
 /**
