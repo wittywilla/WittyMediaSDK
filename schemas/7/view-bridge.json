@@ -1040,6 +1040,41 @@
           "description": "What opened the view: an item, a library, a run's arguments. At most 16 KB of JSON. A view opened by an extends.actions entry with run: {view} is given {item} (the entry is on: item) or {library} (on: library): the id of what the person acted on.",
           "x-witty-max-bytes": 16384
         },
+        "server": {
+          "type": "object",
+          "description": "The server the view was opened from: its whole name, and the parts its owner coloured, in order. A part is in the theme's brand colour when accent is true, in color when it has one, and in the text colour otherwise. Left out by an app without a server, and by a host that doesn't know it.",
+          "required": [
+            "name"
+          ],
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "parts": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "text"
+                ],
+                "properties": {
+                  "text": {
+                    "type": "string"
+                  },
+                  "accent": {
+                    "type": "boolean"
+                  },
+                  "color": {
+                    "type": "string",
+                    "description": "The part's own colour, as #rrggbb."
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          },
+          "additionalProperties": false
+        },
         "person": {
           "type": "object",
           "description": "Who is looking: the person's id (a string, as the server's ids are), name and profile (the profile's name, when it has one), and whether they administer the server.",

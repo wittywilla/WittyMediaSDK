@@ -38,7 +38,9 @@ use std::time::Instant;
 
 pub use raw_window_handle::RawWindowHandle;
 pub use runtime::{Backend, Display, Event, Open, Waker};
-pub use session::{Control, Device, Effect, Params, Person, Reply, Theme, Tokens, Wants, is_binary_type};
+pub use session::{
+    Control, Device, Effect, Params, Person, Reply, ServerName, ServerPart, Theme, Tokens, Wants, is_binary_type,
+};
 pub use wire::Problem;
 
 /// What the app asks of whatever shows views. The one of the system does; a test stands in for it, so that

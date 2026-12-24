@@ -126,6 +126,45 @@ pub struct Identity {
     pub locale: String,
 }
 
+/// The name of the server the view was opened from, as `hello` gives it: the whole name, and the parts
+/// its owner coloured.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ServerName {
+    pub name: String,
+    /// In order. None: the whole name in the text colour.
+    pub parts: Vec<ServerPart>,
+}
+
+/// One part of a server's name.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ServerPart {
+    pub text: String,
+    /// It is in the theme's brand colour.
+    pub accent: bool,
+    /// Its own colour, as `#rrggbb`.
+    pub color: Option<String>,
+}
+
+impl ServerName {
+    fn to_json(&self) -> Value {
+        let parts: Vec<Value> = self
+            .parts
+            .iter()
+            .map(|p| {
+                let mut part = json!({"text": p.text});
+                if p.accent {
+                    part["accent"] = true.into();
+                }
+                if let Some(color) = &p.color {
+                    part["color"] = color.as_str().into();
+                }
+                part
+            })
+            .collect();
+        json!({"name": self.name, "parts": parts})
+    }
+}
+
 /// What opened the view, as `hello` gives it: `params`, at most 16 KB.
 pub type Params = Map<String, Value>;
 
@@ -223,6 +262,8 @@ pub struct Session {
     waiting: Vec<(u64, Kind, Instant)>,
     /// The module runs as an app of its own, without a server.
     alone: bool,
+    /// The server's name.
+    server: Option<ServerName>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -239,12 +280,27 @@ impl Session {
             return Err("What opens a view is at most 16 KB.".into());
         }
         let book = params.get("item").is_some_and(Value::is_string);
-        Ok(Self { who, params, theme, book, next: 0, asking: Vec::new(), waiting: Vec::new(), alone: false })
+        Ok(Self {
+            who,
+            params,
+            theme,
+            book,
+            next: 0,
+            asking: Vec::new(),
+            waiting: Vec::new(),
+            alone: false,
+            server: None,
+        })
     }
 
     /// Says that the module runs as an app of its own, without a server: `hello` has its id as `app`.
     pub fn set_alone(&mut self) {
         self.alone = true;
+    }
+
+    /// The name of the server the view was opened from. Said before the view's first `hello`, or it isn't in it.
+    pub fn set_server(&mut self, server: ServerName) {
+        self.server = Some(server);
     }
 
     pub fn identity(&self) -> &Identity {
@@ -273,6 +329,9 @@ impl Session {
         });
         if self.alone {
             hello["app"] = self.who.module.as_str().into();
+        }
+        if let Some(server) = &self.server {
+            hello["server"] = server.to_json();
         }
         hello
     }
@@ -553,6 +612,22 @@ mod tests {
         assert_eq!(hello["theme"]["tokens"]["surfaceRaised"], "#202020");
         assert_eq!(hello["params"], json!({}));
         assert_eq!(hello.get("app"), None, "it is on a server");
+        assert_eq!(hello.get("server"), None, "nobody said its name");
+        let part = |text: &str, accent, color: Option<&str>| ServerPart {
+            text: text.into(),
+            accent,
+            color: color.map(Into::into),
+        };
+        s.set_server(ServerName {
+            name: "River side".into(),
+            parts: vec![part("River ", false, None), part("si", true, None), part("de", false, Some("#ff8800"))],
+        });
+        assert_eq!(
+            s.hello()["server"],
+            json!({"name": "River side", "parts": [
+                {"text": "River "}, {"text": "si", "accent": true}, {"text": "de", "color": "#ff8800"}
+            ]})
+        );
         s.set_alone();
         assert_eq!(s.hello()["app"], "madeup", "it is an app of its own");
         // No sign-in anywhere in it (the theme's design tokens are not one).

@@ -16,7 +16,9 @@ use serde_json::{Map, Value};
 
 use crate::page;
 use crate::serve::{self, Origins, Policy};
-use crate::session::{Control, Device, Effect, Identity, Out, Params, Person, Reply, Session, Theme, Wants};
+use crate::session::{
+    Control, Device, Effect, Identity, Out, Params, Person, Reply, ServerName, Session, Theme, Wants,
+};
 use crate::wire::Problem;
 
 /// How many calls a view may have out at once. More are refused at once, so a page that asks in a loop can't fill the
@@ -163,6 +165,11 @@ impl Runtime {
     /// Says that the module runs as an app of its own, without a server. Before the page is loaded.
     pub fn set_alone(&mut self) {
         self.session.set_alone();
+    }
+
+    /// Gives the view the server's name, coloured as its owner did. Before the page is loaded.
+    pub fn set_server(&mut self, server: ServerName) {
+        self.session.set_server(server);
     }
 
     pub fn open(&self) -> &Open {
