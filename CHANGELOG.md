@@ -35,6 +35,9 @@ What changed in WittyMediaSDK (WittyModule before), newest first. What changed b
 - **A least size for what is pressed:** an app sets `min_target` (`Comfort`, `Space`, `Window`; 44 in a headset), and every button, link, dot, tab, row and menu entry of a page and its frame is at least that high and wide.
 - **A module that was idle goes on:** its token is renewed while it has nothing to ask, and one that ran out while the computer slept still gets a new one (for a week). Before, a module that asked the host nothing for 15 minutes could ask nothing more.
 - **The server's name is always whole** in the frame, never ended by an ellipsis: beside it in a bar, what doesn't fit goes under More, and only then is the name drawn smaller.
+- **Calmer rows:** a row or grid keeps only the room the words of its cards need, all its cards as high as each other,
+  and there is one space between sections (32 on phones, 40 on tablets and desktops, 48 on television). A section that
+  comes in above what is on the screen doesn't move it. A small step parts a title from the words under it.
 - **Titles are whole:** a page's title has up to 3 lines on phones and tablets and 2 elsewhere, a section's up to 2, a
   size smaller where that saves a line, and more only with large letters on a small screen. Buttons and "See all" go
   under a title that leaves them no room.
