@@ -13,6 +13,9 @@ use witty_api::{Operation, Problem, module::Person};
 
 /// How long a process's token lasts. It renews it.
 pub const PROCESS: Duration = Duration::from_secs(15 * 60);
+/// How long after its end a process's token still gets a new one, and nothing else. A computer that slept wakes with
+/// tokens that have run out, and its modules go on.
+pub const RENEWABLE: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 /// How long a token to act for a person lasts. It can't be renewed.
 pub const DELEGATED: Duration = Duration::from_secs(5 * 60);
 
@@ -67,6 +70,11 @@ impl Signer {
 
     /// Reads a token.
     pub fn verify(&self, token: &str) -> Result<Claims, Problem> {
+        self.read(token, Duration::ZERO)
+    }
+
+    /// Reads a token that may have run out this long ago.
+    fn read(&self, token: &str, late: Duration) -> Result<Claims, Problem> {
         let refuse = |why: &str| Problem::new(401, "WM2001", "The token isn't valid", why);
         let (payload, sum) =
             token.strip_prefix("wtk_").and_then(|t| t.split_once('.')).ok_or_else(|| refuse("it isn't one of a host's"))?;
@@ -74,7 +82,9 @@ impl Signer {
         self.key.clone().chain_update(payload).verify_slice(&sum).map_err(|_| refuse("this host didn't make it"))?;
         let read = B64.decode(payload).ok().and_then(|b| serde_json::from_slice::<Sealed>(&b).ok());
         let s = read.ok_or_else(|| refuse("it can't be read"))?;
-        if s.expires <= Timestamp::now() {
+        // Late is only for a process's own: a person's rights end when their token does.
+        let late = if s.claims.person.is_none() { late } else { Duration::ZERO };
+        if s.expires <= Timestamp::now() - late {
             return Err(refuse("it has run out"));
         }
         if s.generation != self.generation(&s.claims.module) {
@@ -92,7 +102,8 @@ impl Signer {
     /// host's router takes as its guard.
     pub fn guard(&self, op: &'static Operation, p: &Parts) -> Result<Claims, Problem> {
         let token = p.headers.get(AUTHORIZATION).and_then(|v| v.to_str().ok()).and_then(|v| v.strip_prefix("Bearer "));
-        let c = self.verify(token.ok_or_else(|| Problem::new(401, "WM2001", "A host call needs a token", "there is none"))?)?;
+        let token = token.ok_or_else(|| Problem::new(401, "WM2001", "A host call needs a token", "there is none"))?;
+        let c = self.read(token, if op.id == "renewToken" { RENEWABLE } else { Duration::ZERO })?;
         // A call that several capabilities allow names them with | between.
         if !op.capability.is_empty() && !op.capability.split('|').any(|w| c.capabilities.iter().any(|x| x == w)) {
             return Err(Problem::new(
@@ -142,6 +153,26 @@ mod tests {
         s.revoke("a");
         assert!(s.verify(&t).unwrap_err().detail.contains("taken back"));
         s.verify(&s.mint(claims(false), PROCESS).0).unwrap();
+    }
+
+    /// Only a process's own token, only for a new one, and not once it was taken back.
+    #[test]
+    fn one_that_ran_out_still_gets_a_new_one() {
+        let s = Signer::default();
+        let ago = |person, d: Duration| {
+            let sealed = Sealed { claims: claims(person), expires: Timestamp::now() - d, generation: s.generation("a") };
+            let payload = B64.encode(serde_json::to_vec(&sealed).unwrap());
+            let sum = s.key.clone().chain_update(&payload).finalize().into_bytes();
+            format!("wtk_{payload}.{}", B64.encode(sum))
+        };
+        let hour = Duration::from_secs(3600);
+        call(&s, &host::RENEW_TOKEN, &ago(false, hour)).unwrap();
+        assert_eq!(call(&s, &host::GET_ITEM, &ago(false, hour)).unwrap_err().status, 401);
+        assert_eq!(call(&s, &host::RENEW_TOKEN, &ago(false, RENEWABLE + hour)).unwrap_err().status, 401);
+        assert_eq!(call(&s, &host::RENEW_TOKEN, &ago(true, Duration::from_secs(1))).unwrap_err().status, 401);
+        let old = ago(false, hour);
+        s.revoke("a");
+        assert_eq!(call(&s, &host::RENEW_TOKEN, &old).unwrap_err().status, 401);
     }
 
     #[test]

@@ -1628,7 +1628,7 @@
         "title": {"type": "string", "description": "Heading"},
         "span": {
           "type": "integer",
-          "description": "How much of the timeline is in view at once. Else 120 (90 on a phone).",
+          "description": "How much of the timeline is in view at once. Else 120 (90 on a phone). A screen more than twice as wide as it is high shows more, with now near the middle.",
           "minimum": 30,
           "maximum": 360
         },
@@ -1657,20 +1657,77 @@
         },
         "look": {
           "type": "string",
-          "enum": ["modern", "classic", "satellite", "teletext", "listings", "bigpicture", "outline", "compact", "custom"],
-          "description": "How the guide looks. Modern, Big picture, Outline, Compact and Custom take their colours from the app's theme; the others have their own. Left out, it is the one the chosen theme goes with, else the app's look."
+          "enum": ["modern", "classic", "satellite", "teletext", "newspaper", "bigpicture", "outline", "compact", "custom"],
+          "description": "How the guide looks, and with it whatever else shows channels. Modern, Big picture, Outline, Compact and Custom take their colours from the app's theme; the others have their own. The person's own choice comes first, then the look the chosen theme goes with, then this one or the source's ownerLook, then the app look's, then Modern."
         },
         "shape": {
           "type": "string",
-          "enum": ["auto", "box", "modern", "receiver", "teletext", "listings", "cinema", "outline", "compact"],
-          "description": "Proportions, corners and rules, when they aren't the look's own.",
+          "enum": ["auto", "box", "modern", "receiver", "teletext", "newspaper", "cinema", "outline", "compact"],
+          "description": "Proportions, corners, rules, clock and focus, when they aren't the look's own.",
           "default": "auto"
         },
         "typeface": {"type": "string", "enum": ["auto", "plain", "narrow", "mono", "serif"], "description": "Type", "default": "auto"},
         "density": {"type": "string", "enum": ["compact", "normal", "large"], "description": "Row size", "default": "normal"},
         "colors": {
           "$ref": "#/$defs/GuideColors",
-          "description": "Any of background, programmes, onNow, highlight, accent and text, each as #rrggbb, over the look's own. Everything else is worked out from them, and words are moved until they can be read."
+          "description": "Any of background, programmes, onNow, highlight, accent, text and panel (behind what lies over a picture), each as #rrggbb, over the look's own. Everything else is worked out from them, and words are moved until they can be read."
+        },
+        "clock": {
+          "type": "string",
+          "enum": ["auto", "none", "big"],
+          "description": "A big clock with the day under it, between the words and the preview. Left out on a phone and where there is no room.",
+          "default": "auto"
+        },
+        "clockSide": {
+          "type": "string",
+          "enum": ["auto", "start", "end"],
+          "description": "Which side of the preview it stands on, as the language is read.",
+          "default": "auto"
+        },
+        "clockStyle": {"type": "string", "enum": ["auto", "type", "digits", "blocks"], "description": "Clock figures", "default": "auto"},
+        "focusStyle": {
+          "type": "string",
+          "enum": ["auto", "ring", "fill", "invert"],
+          "description": "How the highlighted programme is marked.",
+          "default": "auto"
+        },
+        "focusWidth": {
+          "type": "integer",
+          "description": "In points, at a desk; a television's is half as thick again.",
+          "minimum": 1,
+          "maximum": 8
+        },
+        "progressStyle": {
+          "type": "string",
+          "enum": ["auto", "bar", "blocks", "line"],
+          "description": "How much of what is on has gone by, where showProgress is on.",
+          "default": "auto"
+        },
+        "badge": {
+          "type": "string",
+          "enum": ["auto", "outline", "solid"],
+          "description": "How marks such as New and the certificate are drawn.",
+          "default": "auto"
+        },
+        "pageNumber": {"type": "boolean", "description": "Said before the channel, as on a teletext screen. Else as the look has it."},
+        "keyColours": {"type": "boolean", "description": "The guide's buttons have the colours of a remote's keys. Else as the look has it."},
+        "banner": {
+          "type": "string",
+          "enum": ["auto", "bar", "box", "strip"],
+          "description": "The shape of a channel's banner over a picture.",
+          "default": "auto"
+        },
+        "panelOpacity": {
+          "type": "integer",
+          "description": "How much of the picture they hide, in percent; never so little that their words can't be read. Else as the look has it.",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "motionMs": {
+          "type": "integer",
+          "description": "How long a movement takes, in milliseconds; 0 is none. Else as the look has it. A person who asked for less movement gets none.",
+          "minimum": 0,
+          "maximum": 600
         },
         "nowLine": {"type": "boolean", "description": "Line at now", "default": true},
         "showProgress": {"type": "boolean", "description": "Progress on what is on", "default": true},
@@ -1706,7 +1763,7 @@
           "maximum": 1600
         },
         "previewSide": {"type": "string", "enum": ["auto", "right", "left"], "description": "Preview side", "default": "auto"},
-        "previewBar": {"type": "string", "enum": ["under", "over"], "description": "Preview's buttons", "default": "under"},
+        "previewBar": {"type": "string", "enum": ["under", "over"], "description": "Preview's buttons", "default": "over"},
         "previewSound": {"type": "boolean", "description": "Preview with sound", "default": false},
         "settleMs": {
           "type": "integer",
@@ -2439,7 +2496,19 @@
           "description": "A question the app asks before the command runs, such as Delete this memory?",
           "maxLength": 120
         },
-        "back": {"type": "boolean", "description": "Closes the page: Back.", "default": false}
+        "back": {"type": "boolean", "description": "Closes the page: Back.", "default": false},
+        "onHighlight": {
+          "$ref": "#/$defs/Action",
+          "description": "What runs once the highlight rests on the row, before it is chosen: showing what it would do."
+        },
+        "onLeave": {
+          "$ref": "#/$defs/Action",
+          "description": "What runs when the highlight goes elsewhere, or the page is closed, without the row having been chosen: taking back what onHighlight did."
+        },
+        "guideLook": {
+          "$ref": "#/$defs/GuideLook",
+          "description": "A small drawn picture of a guide's look in place of an icon: its name in name, and what is changed in it by a TimeGrid's own names."
+        }
       },
       "additionalProperties": false
     },
@@ -5516,9 +5585,43 @@
         "onNow": {"type": "string", "description": "Cells of what is on now"},
         "highlight": {"type": "string", "description": "What is highlighted"},
         "accent": {"type": "string", "description": "Numbers, the line at now, progress"},
-        "text": {"type": "string", "description": "Words on the background"}
+        "text": {"type": "string", "description": "Words on the background"},
+        "panel": {"type": "string", "description": "Behind what lies over a picture"}
       },
       "additionalProperties": false
+    },
+    "GuideLook": {
+      "description": "The look a guide is drawn in: what was chosen, for the renderer to work the rest out from.",
+      "type": "object",
+      "properties": {
+        "name": {"type": "string", "description": "The look"},
+        "shape": {"type": "string", "description": "Its layout, when it isn't the look's own"},
+        "typeface": {"type": "string", "description": "Its type, when it isn't the layout's own"},
+        "density": {"type": "string", "description": "compact, normal or large"},
+        "colors": {"type": "object", "description": "The colours chosen"},
+        "nowLine": {"type": "boolean", "description": "The line at now"},
+        "progress": {"type": "boolean", "description": "Progress on what is on"},
+        "episodes": {"type": "boolean", "description": "Episode names"},
+        "logos": {"type": "boolean", "description": "Channel logos"},
+        "logoLook": {"type": "string", "description": "How logos are drawn, when it isn't the look's own: colour, mono or plate"},
+        "names": {"type": "boolean", "description": "Names under the logos (true) or none (false); left out, beside them"},
+        "art": {"type": "boolean", "description": "The picture behind the top"},
+        "side": {"type": "string", "description": "The preview's side, when it isn't the look's own"},
+        "clock": {"type": "string", "description": "none or big, when it isn't the look's own"},
+        "clockSide": {"type": "string", "description": "start or end: the clock's side of the preview"},
+        "clockStyle": {"type": "string", "description": "type, digits or blocks"},
+        "focus": {"type": "string", "description": "ring, fill or invert"},
+        "focusWidth": {"type": "integer", "description": "A ring's width, in points"},
+        "motionMs": {"type": "integer", "description": "How long a movement takes, in milliseconds"},
+        "progressStyle": {"type": "string", "description": "bar, blocks or line"},
+        "badge": {"type": "string", "description": "outline or solid"},
+        "pageNumber": {"type": "boolean", "description": "The page number"},
+        "keyColours": {"type": "boolean", "description": "Buttons in the colours of a remote's keys"},
+        "banner": {"type": "string", "description": "bar, box or strip: a channel's banner"},
+        "panelOpacity": {"type": "integer", "description": "How much of a picture a panel over it hides, in percent"}
+      },
+      "additionalProperties": false,
+      "required": ["name"]
     },
     "TableColumn": {
       "description": "One column of a Table.",

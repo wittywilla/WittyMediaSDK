@@ -240,7 +240,8 @@ const dock = JSON.parse(frame.dockAt(doc, width, height)); // {x, y, w, h} or nu
 
 A guide's looks have typefaces of their own: `measure` gets the family last (`body`, `display`, `narrow`,
 `mono` or `serif`), and `Witty Narrow`, `Witty Mono` and `Witty Serif` are the fonts for the last three,
-in the same folder. `guideLook(look, theme)` gives a TimeGrid's layout and colours, all worked out.
+in the same folder. `guideLook(look, theme)` gives a look of live TV whole, all worked out, and
+`guideThumb(look, theme, width, height)` the boxes of a small picture of it.
 
 Load `crates/witty-screens-assets/fonts/Inter.woff2` as the web font before the first frame, with
 `font-weight: 100 900` in its `@font-face`: the same Inter the apps embed, one file for every weight, its

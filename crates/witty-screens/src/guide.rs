@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! How a guide (a `TimeGrid`) looks: its shapes, as a table of proportions, corners, rules and
-//! type, and its colours, all worked out from the six a person may choose. Every pairing of words
-//! and what they are on keeps the contrast people need, whatever was chosen.
+//! How live TV looks: the guide (a `TimeGrid`), and every other part of it that an app draws itself,
+//! such as a channel's banner. [`tv_theme`] turns a look and what a person changed in it into one whole
+//! set of values: shapes, as a table of proportions, corners, rules and type; colours, all worked out from
+//! those a person may choose; and what lies over a picture. Every pairing of words and what they are on
+//! keeps the contrast people need, whatever was chosen.
 
-use crate::scene::{Colour, Family, Theme};
+use crate::scene::{Colour, Family, Rect, Theme};
 use crate::{Props, PropsExt};
 use serde::Serialize;
 
@@ -25,7 +27,95 @@ pub enum Edges {
     None,
 }
 
-/// How a guide is built.
+/// A choice with a name in a page: each of them, and the name it goes by.
+macro_rules! choice {
+    ($(#[$doc:meta])* $name:ident { $($(#[$each:meta])* $one:ident = $says:literal),+ $(,)? }) => {
+        $(#[$doc])*
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+        #[serde(rename_all = "camelCase")]
+        pub enum $name { $($(#[$each])* $one),+ }
+
+        impl $name {
+            fn read(says: &str) -> Option<Self> {
+                match says { $($says => Some(Self::$one),)+ _ => None }
+            }
+        }
+    };
+}
+
+choice! {
+    /// The clock beside the preview.
+    Clock {
+        /// None: the time stands on the ruler alone.
+        None = "none",
+        /// One as tall as the preview has room for.
+        Big = "big",
+    }
+}
+choice! {
+    /// A side, as the language is read.
+    Side {
+        /// Where a line starts.
+        Start = "start",
+        /// Where it ends.
+        End = "end",
+    }
+}
+choice! {
+    /// What the clock's figures are made of.
+    ClockStyle {
+        /// The look's type.
+        Type = "type",
+        /// Seven bars each, lit or dark, as a receiver's.
+        Digits = "digits",
+        /// Small blocks.
+        Blocks = "blocks",
+    }
+}
+choice! {
+    /// How what has focus is marked.
+    FocusStyle {
+        /// A ring in the highlight's colour.
+        Ring = "ring",
+        /// Filled with it.
+        Fill = "fill",
+        /// Words and ground change places.
+        Invert = "invert",
+    }
+}
+choice! {
+    /// How much of what is on has gone by.
+    ProgressStyle {
+        /// A bar on a paler track.
+        Bar = "bar",
+        /// Ten blocks.
+        Blocks = "blocks",
+        /// A line along the foot.
+        Line = "line",
+    }
+}
+choice! {
+    /// How a mark such as New or a certificate is drawn.
+    Badge {
+        /// A line around it.
+        Outline = "outline",
+        /// Filled.
+        Solid = "solid",
+    }
+}
+choice! {
+    /// The shape of a channel's banner over a picture.
+    BannerShape {
+        /// As wide as the picture.
+        Bar = "bar",
+        /// A box of its own.
+        Box = "box",
+        /// A low strip at the edge.
+        Strip = "strip",
+    }
+}
+
+/// How a guide is built, and the parts of live TV that go with it.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GuideShape {
@@ -37,12 +127,18 @@ pub struct GuideShape {
     pub column: [f32; 3],
     /// How much of the page's width the preview starts at.
     pub preview: f32,
+    /// How much of the window's height the preview starts at.
+    pub high: f32,
     /// How much of the window's height the preview may take.
     pub tall: f32,
+    /// The preview stands beside the grid, with its words under it, where there is room for both.
+    pub split: bool,
     /// The preview starts on the left.
     pub left: bool,
     /// The programme's picture is behind the top.
     pub art: bool,
+    /// The top has a ground of its own.
+    pub plate: bool,
     /// Cells say when and what kind, not the episode.
     pub details: bool,
     /// The highlighted row's channel takes the highlight's colour.
@@ -61,20 +157,57 @@ pub struct GuideShape {
     pub edges: Edges,
     /// How thick the rule under the times is.
     pub rule: f32,
+    /// A second, thin rule goes with it, as over a newspaper's columns.
+    pub double_rule: bool,
     /// Every other row is a shade apart.
     pub stripes: bool,
+    /// Cells of what is to come have no fill of their own.
+    pub flat: bool,
+    /// The channels' numbers stand in blocks of colour.
+    pub number_blocks: bool,
+    /// The times and the preview's title are in the accent's colour.
+    pub accent_words: bool,
+    /// The certificate and the marks of what is highlighted stand in badges, not among its words.
+    pub badges: bool,
     /// The type role of the preview's title.
     pub title: &'static str,
+    /// The clock beside the preview.
+    pub clock: Clock,
+    /// Its side of the preview.
+    pub clock_side: Side,
+    /// What its figures are made of.
+    pub clock_style: ClockStyle,
+    /// How what has focus is marked.
+    pub focus: FocusStyle,
+    /// How thick that mark's ring is, in points at a desk.
+    pub focus_width: f32,
+    /// How long a movement takes, in milliseconds. 0: none.
+    pub motion_ms: u32,
+    /// How much of what is on has gone by.
+    pub progress: ProgressStyle,
+    /// How a mark such as New is drawn.
+    pub badge: Badge,
+    /// The top says a page number.
+    pub page_number: bool,
+    /// The guide's buttons are in the colours of a remote's four keys.
+    pub key_colours: bool,
+    /// The shape of a channel's banner.
+    pub banner: BannerShape,
+    /// How much of a picture the ground of what lies over it hides, 0 to 1, where words still read.
+    pub panel_opacity: f32,
 }
 
 const MODERN: GuideShape = GuideShape {
     name: "modern",
-    rows: [64.0, 76.0, 80.0],
-    column: [64.0, 200.0, 280.0],
+    rows: [64.0, 72.0, 80.0],
+    column: [64.0, 200.0, 340.0],
     preview: 0.38,
+    high: 0.186,
     tall: 0.46,
+    split: false,
     left: false,
     art: true,
+    plate: false,
     details: true,
     row_highlight: true,
     family: Family::Body,
@@ -84,8 +217,25 @@ const MODERN: GuideShape = GuideShape {
     corner: "slot",
     edges: Edges::Space,
     rule: 0.0,
+    double_rule: false,
     stripes: false,
+    flat: false,
+    number_blocks: false,
+    accent_words: false,
+    badges: false,
     title: "pageTitle",
+    clock: Clock::None,
+    clock_side: Side::Start,
+    clock_style: ClockStyle::Type,
+    focus: FocusStyle::Fill,
+    focus_width: 2.0,
+    motion_ms: 180,
+    progress: ProgressStyle::Bar,
+    badge: Badge::Outline,
+    page_number: false,
+    key_colours: false,
+    banner: BannerShape::Bar,
+    panel_opacity: 0.86,
 };
 
 /// Every shape there is, the first being the usual one.
@@ -93,10 +243,12 @@ pub const GUIDE_SHAPES: [GuideShape; 8] = [
     MODERN,
     GuideShape {
         name: "box",
+        badges: true,
         rows: [56.0, 64.0, 72.0],
         preview: 0.34,
         tall: 0.38,
         art: false,
+        plate: true,
         details: false,
         row_highlight: false,
         family: Family::Narrow,
@@ -105,13 +257,22 @@ pub const GUIDE_SHAPES: [GuideShape; 8] = [
         corner: "",
         edges: Edges::Bevel,
         rule: 3.0,
+        clock: Clock::Big,
+        focus_width: 3.0,
+        motion_ms: 0,
+        badge: Badge::Solid,
+        key_colours: true,
+        banner: BannerShape::Box,
+        panel_opacity: 0.94,
         ..MODERN
     },
     GuideShape {
         name: "receiver",
+        badges: true,
         rows: [56.0, 58.0, 70.0],
         preview: 0.34,
         art: false,
+        plate: true,
         details: false,
         row_highlight: false,
         numbers: Family::Mono,
@@ -119,10 +280,20 @@ pub const GUIDE_SHAPES: [GuideShape; 8] = [
         corner: "",
         edges: Edges::Rules,
         rule: 1.0,
+        accent_words: true,
+        clock: Clock::Big,
+        clock_style: ClockStyle::Digits,
+        focus: FocusStyle::Ring,
+        focus_width: 3.0,
+        motion_ms: 120,
+        progress: ProgressStyle::Blocks,
+        banner: BannerShape::Strip,
+        panel_opacity: 0.9,
         ..MODERN
     },
     GuideShape {
         name: "teletext",
+        badges: true,
         rows: [52.0, 50.0, 64.0],
         preview: 0.34,
         art: false,
@@ -134,11 +305,23 @@ pub const GUIDE_SHAPES: [GuideShape; 8] = [
         weight: 400,
         corner: "",
         edges: Edges::None,
+        number_blocks: true,
+        accent_words: true,
         title: "title",
+        clock: Clock::Big,
+        clock_style: ClockStyle::Blocks,
+        motion_ms: 0,
+        progress: ProgressStyle::Blocks,
+        badge: Badge::Solid,
+        page_number: true,
+        key_colours: true,
+        banner: BannerShape::Strip,
+        panel_opacity: 1.0,
         ..MODERN
     },
     GuideShape {
-        name: "listings",
+        name: "newspaper",
+        badges: true,
         rows: [60.0, 62.0, 72.0],
         preview: 0.34,
         art: false,
@@ -149,17 +332,31 @@ pub const GUIDE_SHAPES: [GuideShape; 8] = [
         weight: 700,
         corner: "",
         edges: Edges::Rules,
-        rule: 1.0,
+        rule: 3.0,
+        double_rule: true,
+        flat: true,
+        clock: Clock::Big,
+        focus: FocusStyle::Invert,
+        motion_ms: 160,
+        progress: ProgressStyle::Line,
+        banner: BannerShape::Box,
+        panel_opacity: 0.96,
         ..MODERN
     },
     GuideShape {
         name: "cinema",
-        rows: [56.0, 54.0, 64.0],
-        column: [64.0, 160.0, 240.0],
-        preview: 0.48,
+        badges: true,
+        rows: [56.0, 68.0, 76.0],
+        column: [64.0, 196.0, 300.0],
+        preview: 0.5,
+        high: 0.52,
+        tall: 0.5,
+        split: true,
         left: true,
         art: false,
-        rule: 1.0,
+        details: false,
+        motion_ms: 240,
+        panel_opacity: 0.8,
         ..MODERN
     },
     GuideShape {
@@ -170,19 +367,30 @@ pub const GUIDE_SHAPES: [GuideShape; 8] = [
         weight: 500,
         corner: "card",
         edges: Edges::Outline,
+        focus: FocusStyle::Ring,
+        focus_width: 3.0,
+        progress: ProgressStyle::Line,
+        banner: BannerShape::Box,
         ..MODERN
     },
     GuideShape {
         name: "compact",
+        badges: true,
         rows: [44.0, 40.0, 56.0],
-        column: [64.0, 150.0, 220.0],
+        column: [64.0, 164.0, 260.0],
         preview: 0.22,
+        high: 0.15,
         art: false,
         row_highlight: false,
         edges: Edges::Rules,
         rule: 1.0,
         stripes: true,
+        flat: true,
+        corner: "",
         title: "title",
+        motion_ms: 90,
+        progress: ProgressStyle::Line,
+        banner: BannerShape::Strip,
         ..MODERN
     },
 ];
@@ -216,8 +424,8 @@ const LOOKS: [Named; 9] = [
         shape: "receiver",
         plain: false,
         own: Some([
-            0x07090d, 0x10131a, 0x22262f, 0x14171e, 0x14171e, 0x14171e, 0x2e2300, 0x2e2300, 0x10131a, 0x0c0e13, 0x6a7181, 0xffffff,
-            0xdcdfe6, 0xffb300, 0xffb300,
+            0x07090d, 0x0d1016, 0x22262f, 0x14171e, 0x14171e, 0x14171e, 0x2e2300, 0x2e2300, 0x10131a, 0x0c0e13, 0x6a7181, 0xffffff,
+            0xc9cdd6, 0xffb300, 0xffb300,
         ]),
     },
     Named {
@@ -225,13 +433,13 @@ const LOOKS: [Named; 9] = [
         shape: "teletext",
         plain: false,
         own: Some([
-            0x000000, 0x000000, 0x0000d0, 0x0000d0, 0x000000, 0x000000, 0x003c00, 0x003c00, 0x000000, 0x000000, 0x00d8d8, 0xffffff,
-            0x00ffff, 0x00ffff, 0xffff00,
+            0x000000, 0x000000, 0x0000ff, 0x0000ff, 0x000000, 0x000000, 0x0000ff, 0x0000ff, 0x000000, 0x000000, 0x00ffff, 0xffffff,
+            0x00ffff, 0xffff00, 0xffff00,
         ]),
     },
     Named {
-        name: "listings",
-        shape: "listings",
+        name: "newspaper",
+        shape: "newspaper",
         plain: false,
         own: Some([
             0xf5f0e4, 0xf5f0e4, 0xeae3d2, 0xf5f0e4, 0xf5f0e4, 0xf5f0e4, 0xebdfb8, 0xebdfb8, 0xf5f0e4, 0xefe9db, 0x6b6252, 0x1b1813,
@@ -252,6 +460,195 @@ fn named(look: &str) -> &'static Named {
 pub fn guide_shape(look: &Props) -> &'static GuideShape {
     let by = |name: &str| GUIDE_SHAPES.iter().find(|s| s.name == name);
     by(look.text("shape")).or_else(|| by(named(look.text("name")).shape)).unwrap_or(&GUIDE_SHAPES[0])
+}
+
+/// What a page and a person call a look's settings, and what the rendered look calls them.
+pub(crate) const LOOK_PROPS: [(&str, &str); 23] = [
+    ("shape", "shape"),
+    ("typeface", "typeface"),
+    ("density", "density"),
+    ("clock", "clock"),
+    ("clockSide", "clockSide"),
+    ("clockStyle", "clockStyle"),
+    ("panelOpacity", "panelOpacity"),
+    ("focusStyle", "focus"),
+    ("focusWidth", "focusWidth"),
+    ("motionMs", "motionMs"),
+    ("progressStyle", "progressStyle"),
+    ("badge", "badge"),
+    ("pageNumber", "pageNumber"),
+    ("keyColours", "keyColours"),
+    ("banner", "banner"),
+    ("nowLine", "nowLine"),
+    ("showProgress", "progress"),
+    ("episodeNames", "episodes"),
+    ("logos", "logos"),
+    ("art", "art"),
+    ("previewSide", "side"),
+    ("logoLook", "logoLook"),
+    ("showNames", "names"),
+];
+
+/// What a guide shows and leaves out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GuideParts {
+    /// The line at now.
+    pub now_line: bool,
+    /// How much of what is on has gone by.
+    pub progress: bool,
+    /// Episode names.
+    pub episodes: bool,
+    /// Channel logos.
+    pub logos: bool,
+    /// How they are drawn: auto, colour, mono or plate.
+    pub logo_look: &'static str,
+    /// Names under the logos (true) or none (false); null: beside them.
+    pub names: Option<bool>,
+}
+
+/// What lies over a picture: a channel's banner, the small guide, a programme's details. Its words read on
+/// it whatever the picture is.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TvPanel {
+    /// Its ground.
+    pub fill: Colour,
+    /// How much of the picture it hides, 0 to 1: what was asked for, or as much more as its words need.
+    pub opacity: f32,
+    /// Its edge.
+    pub line: Colour,
+    /// Its words.
+    pub text: Colour,
+    /// Its quieter words.
+    pub soft: Colour,
+    /// Numbers and times.
+    pub accent: Colour,
+    /// A remote's red, green, yellow and blue keys.
+    pub keys: [Colour; 4],
+    /// The words on each of them.
+    pub key_text: [Colour; 4],
+}
+
+/// One look of live TV, whole, with what a person changed in it: what the guide, the banner, the small guide
+/// and a programme's details are all drawn from.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TvTheme {
+    /// The look.
+    pub name: &'static str,
+    /// compact, normal or large rows.
+    pub density: &'static str,
+    /// Its proportions, type, clock, focus, motion and rules.
+    pub shape: GuideShape,
+    /// Its colours.
+    pub tones: GuideTones,
+    /// What lies over a picture.
+    pub panel: TvPanel,
+    /// What it shows.
+    pub parts: GuideParts,
+}
+
+/// The whole set of values of a look in an app's theme. `look` is a rendered guide's, or `{"name": …}` with what
+/// a person changed by a `TimeGrid`'s own names (`previewSide`, `clockSide`, `colors`, …). A look that isn't one is
+/// modern, and a choice there isn't is left out.
+pub fn tv_theme(look: &Props, theme: &Theme) -> TvTheme {
+    let mut look = look.clone();
+    for (says, is) in LOOK_PROPS.iter().filter(|(says, is)| says != is) {
+        if let Some(v) = look.get(*says).cloned() {
+            look.entry(*is).or_insert(v);
+        }
+    }
+    if let Some(v) = look.get("look").cloned() {
+        look.entry("name").or_insert(v);
+    }
+    let look = &look;
+    let of = named(look.text("name"));
+    let mut shape = *guide_shape(look);
+    let whole = |key: &str, least: i64, most: i64| look.get(key).and_then(serde_json::Value::as_i64).map(|v| v.clamp(least, most));
+    let yes = |key: &str| look.get(key).and_then(serde_json::Value::as_bool);
+    macro_rules! chosen {
+        ($($field:ident: $kind:ident = $key:literal),+ $(,)?) => {
+            $(if let Some(v) = $kind::read(look.text($key)) { shape.$field = v; })+
+        };
+    }
+    chosen! {
+        clock: Clock = "clock", clock_side: Side = "clockSide", clock_style: ClockStyle = "clockStyle", focus: FocusStyle = "focus",
+        progress: ProgressStyle = "progressStyle", badge: Badge = "badge", banner: BannerShape = "banner",
+    }
+    shape.badges |= look.contains_key("badge");
+    shape.focus_width = whole("focusWidth", 1, 8).map_or(shape.focus_width, |v| v as f32);
+    shape.motion_ms = whole("motionMs", 0, 600).map_or(shape.motion_ms, |v| v as u32);
+    shape.panel_opacity = whole("panelOpacity", 0, 100).map_or(shape.panel_opacity, |v| v as f32 / 100.0);
+    shape.page_number = yes("pageNumber").unwrap_or(shape.page_number);
+    shape.key_colours = yes("keyColours").unwrap_or(shape.key_colours);
+    // A layout with no place for the picture behind the top has none, whatever was chosen.
+    shape.art = shape.art && yes("art").unwrap_or(true);
+    shape.left = match look.text("side") {
+        "left" => true,
+        "right" => false,
+        _ => shape.left,
+    };
+    let family = match look.text("typeface") {
+        "plain" => Some(Family::Body),
+        "narrow" => Some(Family::Narrow),
+        "mono" => Some(Family::Mono),
+        "serif" => Some(Family::Serif),
+        _ => None,
+    };
+    (shape.family, shape.numbers) = (family.unwrap_or(shape.family), family.unwrap_or(shape.numbers));
+    let (density, by) = match look.text("density") {
+        "compact" => ("compact", 0.72),
+        "large" => ("large", 1.25),
+        _ => ("normal", 1.0),
+    };
+    shape.rows = shape.rows.map(|h| (h * by).round());
+    let tones = tones_of(look, of, shape.focus, theme);
+    TvTheme {
+        name: of.name,
+        density,
+        shape,
+        tones,
+        panel: panel_of(look, &tones, &shape),
+        parts: GuideParts {
+            now_line: yes("nowLine").unwrap_or(true),
+            progress: yes("progress").unwrap_or(true),
+            episodes: yes("episodes").unwrap_or(true),
+            logos: yes("logos").unwrap_or(true),
+            logo_look: ["colour", "mono", "plate"].into_iter().find(|l| *l == look.text("logoLook")).unwrap_or("auto"),
+            names: yes("names"),
+        },
+    }
+}
+
+/// A remote's red, green, yellow and blue.
+const KEYS: [Colour; 4] = [Colour(0xc81e_2eff), Colour(0x0b7a_3bff), Colour(0xffd6_0aff), Colour(0x1d4e_d8ff)];
+/// The same as a teletext screen has them.
+const PURE: [Colour; 4] = [Colour(0xff00_00ff), Colour(0x00ff_00ff), Colour(0xffff_00ff), Colour(0x0000_ffff)];
+
+fn panel_of(look: &Props, t: &GuideTones, shape: &GuideShape) -> TvPanel {
+    let asked = shape.panel_opacity;
+    let keys = if shape.number_blocks { PURE } else { KEYS };
+    let fill = look.object("colors").and_then(|c| Colour::parse(c.text("panel"))).map_or(t.panel, |c| Colour(c.0 | 255));
+    // The words, moved until they read on the ground alone; then the ground hides as much as they need over
+    // the darkest and the lightest picture.
+    let words = |on: &[Colour]| (legible(t.text, on, AA), legible(t.accent, on, AA));
+    let (text, _) = words(&[fill]);
+    let over = |o: f32| [mix(WHITE, fill, o), mix(BLACK, fill, o)];
+    let opacity = (0..=50).map(|i| (asked + i as f32 / 50.0).clamp(0.0, 1.0)).find(|o| over(*o).iter().all(|s| text.contrast(*s) >= AA));
+    let opacity = opacity.unwrap_or(1.0);
+    let on = [fill, over(opacity)[0], over(opacity)[1]];
+    let reads = |c: Colour| on.iter().all(|s| c.contrast(*s) >= AA);
+    TvPanel {
+        fill,
+        opacity,
+        line: legible(t.line, &[fill], 3.0),
+        text,
+        soft: if reads(t.soft) { t.soft } else { soft_on(text, &on) },
+        accent: Some(legible(t.accent, &on, AA)).filter(|c| reads(*c)).unwrap_or(text),
+        keys,
+        key_text: keys.map(readable_on),
+    }
 }
 
 /// Every colour a guide is drawn with.
@@ -353,7 +750,10 @@ fn on_cells(text: Colour, cell: Colour, end: Colour) -> (Colour, Colour, Colour)
 /// chose (`colors`: background, programmes, onNow, highlight, accent, text), and all the rest worked
 /// out from them.
 pub fn guide_tones(look: &Props, theme: &Theme) -> GuideTones {
-    let of = named(look.text("name"));
+    tv_theme(look, theme).tones
+}
+
+fn tones_of(look: &Props, of: &Named, focus: FocusStyle, theme: &Theme) -> GuideTones {
     let ground = theme.colour("bg").over(BLACK);
     let app = |token: &str| theme.colour(token).over(ground);
     let base = match of.own {
@@ -365,7 +765,7 @@ pub fn guide_tones(look: &Props, theme: &Theme) -> GuideTones {
             [ground, b2, b3, b2, b3, b3, b4, b4, b2, b2, line, text, soft, highlight, accent]
         }
     };
-    let [bg0, panel0, panel20, head0, cell0, cell_end0, live0, live_end0, ch0, dim0, line0, text0, _, hi0, accent0] = base;
+    let [bg0, panel0, panel20, head0, cell0, cell_end0, live0, live_end0, ch0, dim0, line0, text0, soft0, hi0, accent0] = base;
     let colours = look.object("colors");
     let chosen = |key: &str| colours.and_then(|c| Colour::parse(c.text(key))).map(|c| Colour(c.0 | 255));
     let (bg_, cell_, live_, accent_) = (chosen("background"), chosen("programmes"), chosen("onNow"), chosen("accent"));
@@ -384,10 +784,18 @@ pub fn guide_tones(look: &Props, theme: &Theme) -> GuideTones {
         [(panel0, 0.06), (panel20, 0.12), (head0, 0.14), (ch0, 0.06), (dim0, 0.06)].map(|(c, t)| kept(c, t));
     let page = [bg, panel, second_panel, header, channel, dimmed];
     let accent = legible(accent, &page, AA);
-    let highlight = legible(chosen("highlight").unwrap_or(hi0), &[bg], 3.0);
+    let highlight = match focus {
+        FocusStyle::Invert if !colours.is_some_and(|c| c.contains_key("highlight")) => text,
+        _ => legible(chosen("highlight").unwrap_or(hi0), &[bg], 3.0),
+    };
     let end = |c: Colour, was: Colour, tuned: Colour| if c == was { tuned } else { mix(c, bg, 0.18) };
     let (cell_end, cell_text, cell_soft) = on_cells(text, cell, end(cell, cell0, cell_end0));
     let (live_end, live_text, live_soft) = on_cells(text, live, end(live, live0, live_end0));
+    // Softer words tuned by hand stay where they read.
+    let quiet = |worked: Colour, on: &[Colour]| {
+        let stays = of.own.is_some() && bg == bg0 && text == text0 && on.iter().all(|s| soft0.contrast(*s) >= AA);
+        if stays { soft0 } else { worked }
+    };
     GuideTones {
         background: bg,
         panel,
@@ -397,15 +805,15 @@ pub fn guide_tones(look: &Props, theme: &Theme) -> GuideTones {
         dimmed,
         line: legible(if bg == bg0 { line0 } else { mix(bg, text, 0.34) }, &[bg], 3.0),
         text,
-        soft: soft_on(text, &page),
+        soft: quiet(soft_on(text, &page), &page),
         cell,
         cell_end,
         cell_text,
-        cell_soft,
+        cell_soft: quiet(cell_soft, &[cell, cell_end]),
         live,
         live_end,
         live_text,
-        live_soft,
+        live_soft: quiet(live_soft, &[live, live_end]),
         highlight,
         highlight_text: readable_on(highlight),
         accent,
@@ -414,19 +822,149 @@ pub fn guide_tones(look: &Props, theme: &Theme) -> GuideTones {
     }
 }
 
-/// How wide a guide's preview is: what was asked for, else its shape's share of the page and no
-/// taller than a quarter of it, since the rows are what a guide is for; never so much that the words
-/// beside it or the grid under it have no room. On a phone the words stand beside it too.
+/// How wide a guide's preview is: what was asked for, else its shape's share of the page and of the window's
+/// height, since the rows are what a guide is for; never so much that the words beside it or the grid under it
+/// have no room. On a phone the words stand beside it too. `page`: the guide's width and the window's height.
 pub fn guide_preview_width(shape: &GuideShape, asked: Option<f32>, page: [f32; 2], narrow: bool) -> f32 {
     let [w, h] = page;
+    // A low window, a phone on its side, has room for little of it.
+    let least = if narrow || h < 500.0 { 120.0 } else { 180.0 };
     let by_width = if narrow { w } else { (w * 0.6).min(w - 440.0) };
     let by_height = (h * if narrow { 0.34 } else { shape.tall } - PREVIEW_BAR) * 16.0 / 9.0;
-    let most = by_width.min(by_height).max(180.0).min(w);
+    let most = by_width.min(by_height).max(least).min(w);
     let usual = match narrow {
         true => w * 0.4,
-        false => (w * shape.preview).min(h * 0.24 * 16.0 / 9.0),
+        false => (w * shape.preview).min(h * shape.high.min(if shape.split { 1.0 } else { 0.19 }) * 16.0 / 9.0),
     };
-    asked.unwrap_or(usual).max(if narrow { 120.0 } else { 180.0 }).min(most).round()
+    asked.unwrap_or(usual).max(least).min(most).round()
+}
+
+/// One box of a look's small picture.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct ThumbBox {
+    /// Where it is, from the picture's top at the side reading starts.
+    pub rect: Rect,
+    /// Its fill.
+    pub fill: Colour,
+    /// Its line, where `thick` is above 0.
+    pub line: Colour,
+    /// How thick the line is.
+    pub thick: f32,
+    /// Its corners.
+    pub corner: f32,
+}
+
+/// A small picture of a guide in a look, drawn from its values: where the preview and the clock are, how high the
+/// rows are, their edges, colours and highlight. Mirror it for a language read from the right.
+pub fn tv_thumb(look: &TvTheme, w: f32, h: f32) -> Vec<ThumbBox> {
+    let (s, t) = (&look.shape, &look.tones);
+    let mut out: Vec<ThumbBox> = Vec::new();
+    let clear = Colour::default();
+    let round = if s.corner.is_empty() { 0.0 } else { (h * 0.03).max(1.0) };
+    let mut put = |x: f32, y: f32, bw: f32, bh: f32, fill: Colour, line: Colour, thick: f32, corner: f32| {
+        out.push(ThumbBox { rect: Rect::new(x * w, y * h, bw * w, bh * h), fill, line, thick, corner });
+    };
+    put(0.0, 0.0, 1.0, 1.0, t.background, clear, 0.0, 0.0);
+    // The top: words, clock and preview, or the preview beside the grid.
+    let (pic_w, pic_h) = if s.split { (0.44, 0.44) } else { (s.high.clamp(0.14, 0.2) * 1.5, s.high.clamp(0.14, 0.2) * 1.5) };
+    let edge = 0.04;
+    let grid = if s.split { [if s.left { pic_w + 2.0 * edge } else { edge }, edge] } else { [edge, pic_h + 2.0 * edge + 0.02] };
+    let grid_w = if s.split { 1.0 - pic_w - 3.0 * edge } else { 1.0 - 2.0 * edge };
+    if s.plate {
+        put(0.0, 0.0, 1.0, grid[1] - 0.02, t.panel, clear, 0.0, 0.0);
+    }
+    let clock_w = if s.clock == Clock::Big { 0.17 } else { 0.0 };
+    let block = pic_w + if clock_w > 0.0 { clock_w + 0.03 } else { 0.0 };
+    let left = if s.left { edge } else { 1.0 - edge - block };
+    let first = s.clock_side == Side::Start && clock_w > 0.0;
+    let pic_x = if first { left + clock_w + 0.03 } else { left };
+    put(pic_x, edge, pic_w, pic_h, t.second_panel, t.line, if s.edges == Edges::Space { 0.0 } else { 1.0 }, round);
+    // A hill and a sun, so that it reads as a picture.
+    put(pic_x + pic_w * 0.12, edge + pic_h * 0.6, pic_w * 0.5, pic_h * 0.28, t.live, clear, 0.0, round);
+    put(pic_x + pic_w * 0.68, edge + pic_h * 0.18, pic_w * 0.16, pic_w * 0.16 * w / h, t.accent, clear, 0.0, h);
+    if clock_w > 0.0 {
+        let x = if first { left } else { left + pic_w + 0.03 };
+        let ink = if s.double_rule || s.clock_style == ClockStyle::Blocks { t.text } else { t.accent };
+        if s.edges == Edges::Bevel {
+            put(x, edge, clock_w, pic_h, t.second_panel, t.line, 1.0, 0.0);
+        }
+        // Two figures, a colon and two more.
+        for (at, wide) in [(0.1, 0.16), (0.31, 0.16), (0.53, 0.16), (0.74, 0.16)] {
+            put(x + clock_w * at, edge + pic_h * 0.24, clock_w * wide, pic_h * 0.5, ink, clear, 0.0, 0.0);
+        }
+    }
+    let words_x = if s.split {
+        left
+    } else if s.left {
+        left + block + 0.04
+    } else {
+        edge
+    };
+    let words_y = if s.split { edge + pic_h + 0.06 } else { edge };
+    let words_w = if s.split { pic_w } else { (1.0 - 2.0 * edge - block - 0.05).max(0.1) };
+    let title = if s.accent_words { t.accent } else { t.text };
+    put(words_x, words_y + 0.01, words_w * 0.75, 0.075, title, clear, 0.0, 0.0);
+    put(words_x, words_y + 0.12, words_w * 0.95, 0.035, t.soft, clear, 0.0, 0.0);
+    put(words_x, words_y + 0.18, words_w * 0.6, 0.035, t.soft, clear, 0.0, 0.0);
+    // The times, then the rows.
+    let [gx, gy] = grid;
+    let head = 0.07;
+    let bar = if s.edges == Edges::Bevel || s.number_blocks { t.header } else { t.background };
+    put(gx, gy, grid_w, head, bar, clear, 0.0, 0.0);
+    if s.rule > 0.0 {
+        put(gx, gy + head - 0.012, grid_w, 0.012, if s.accent_words { t.accent } else { t.line }, clear, 0.0, 0.0);
+    }
+    let column = grid_w * if s.split { 0.26 } else { 0.17 };
+    let row = (s.rows[1] / 72.0 * 0.145).clamp(0.08, 0.18);
+    let gap = if s.edges == Edges::Space || s.edges == Edges::Outline { 0.012 } else { 0.004 };
+    let cells = [[0.0, 0.42, 0.72, 1.0], [0.0, 0.26, 0.8, 1.0], [0.0, 0.55, 0.78, 1.0], [0.0, 0.34, 0.6, 1.0]];
+    let numbers = [Colour(0x00ff_ffff), Colour(0xffff_00ff), Colour(0x00ff_00ff), Colour(0xff00_ffff)];
+    let mut y = gy + head + 0.01;
+    let mut i = 0;
+    while y + row <= 1.0 + 0.001 {
+        let chosen = i == 1;
+        let name = if s.number_blocks {
+            numbers[i % 4]
+        } else if chosen && s.row_highlight {
+            t.highlight
+        } else {
+            t.channel
+        };
+        put(gx, y + gap, if s.number_blocks { column * 0.5 } else { column - gap }, row - 2.0 * gap, name, clear, 0.0, round);
+        for (j, pair) in cells[i % 4].windows(2).enumerate() {
+            let x = gx + column + pair[0] * (grid_w - column);
+            let cw = (pair[1] - pair[0]) * (grid_w - column) - gap;
+            let on = j == 0;
+            let marked = chosen && j == 1;
+            let (fill, line, thick) = match (marked, s.edges) {
+                (true, _) if s.focus == FocusStyle::Ring => (t.second_panel, t.highlight, 2.0),
+                (true, _) => (t.highlight, clear, 0.0),
+                (_, Edges::Outline) => (clear, if on { t.accent } else { t.line }, 1.0),
+                (_, Edges::Rules | Edges::Bevel) => (
+                    if on {
+                        t.live
+                    } else if s.flat {
+                        t.background
+                    } else {
+                        t.cell
+                    },
+                    t.second_panel,
+                    1.0,
+                ),
+                _ => (if on { t.live } else { t.cell }, clear, 0.0),
+            };
+            put(x, y + gap, cw, row - 2.0 * gap, fill, line, thick, round);
+            let ink = if marked && s.focus != FocusStyle::Ring { t.highlight_text } else { t.cell_text };
+            put(x + 0.012, y + row * 0.4, (cw * 0.6).max(0.02), row * 0.2, ink, clear, 0.0, 0.0);
+        }
+        y += row;
+        i += 1;
+    }
+    if look.parts.now_line {
+        let top = gy + head;
+        put(gx + column + (grid_w - column) * 0.22, top, 0.008, 1.0 - top, t.accent, clear, 0.0, 0.0);
+    }
+    out
 }
 
 /// The height kept for the preview's controls under its picture.
@@ -485,6 +1023,31 @@ mod tests {
     }
 
     #[test]
+    fn what_lies_over_a_picture_reads_whatever_the_picture_is() {
+        for theme in crate::themes::built_in_ids() {
+            let theme = Theme::named(theme).expect("built in");
+            for l in &LOOKS {
+                for opacity in [0, 40, 100] {
+                    let t = tv_theme(&look(json!({"name": l.name, "panelOpacity": opacity})), &theme);
+                    let p = &t.panel;
+                    for (text, key) in p.key_text.iter().zip(&p.keys) {
+                        assert!(text.contrast(*key) >= 4.5, "{}: {text:?} on {key:?}", l.name);
+                    }
+                    let [r, g, b, _] = p.fill.parts();
+                    let over = |under: f32| {
+                        let mix = |c: u8| (f32::from(c) * p.opacity + under * (1.0 - p.opacity)).round() as u32;
+                        Colour(mix(r) << 24 | mix(g) << 16 | mix(b) << 8 | 0xff)
+                    };
+                    for ground in [over(0.0), over(255.0)] {
+                        let (text, soft) = (p.text.contrast(ground), p.soft.contrast(ground));
+                        assert!(text >= 4.4 && soft >= 4.4, "{} {opacity}: {text} {soft} at {}", l.name, p.opacity);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn what_is_chosen_is_drawn_and_the_rest_follows() {
         let theme = Theme::sample();
         let own = guide_tones(&look(json!({"name": "classic"})), &theme);
@@ -495,7 +1058,7 @@ mod tests {
         assert_eq!((light.background, light.text), (WHITE, BLACK));
         assert_ne!(light.cell, own.cell, "cells made for the old background go with it");
         assert_eq!(guide_shape(&look(json!({"name": "satellite"}))).name, "receiver");
-        assert_eq!(guide_shape(&look(json!({"name": "custom", "shape": "listings"}))).name, "listings");
+        assert_eq!(guide_shape(&look(json!({"name": "custom", "shape": "newspaper"}))).name, "newspaper");
         assert_eq!(guide_shape(&look(json!({"name": "made-up"}))).name, "modern");
     }
 

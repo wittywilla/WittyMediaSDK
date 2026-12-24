@@ -62,8 +62,19 @@ pub(crate) fn stamp(root: &mut Node) {
     s.walk(root, &Place::default());
     let start = [s.search, s.header, s.content, s.first].into_iter().find(|n| *n > 0);
     if let Some(start) = start {
-        mark(root, start);
+        mark(root, on_now(root, start).unwrap_or(start));
     }
+}
+
+/// Of a guide, the slot focus starts on: what is on now in the row, not what is over.
+fn on_now(n: &Node, start: u32) -> Option<u32> {
+    if n.component != "TimeGrid" {
+        return n.children.iter().find_map(|c| on_now(c, start));
+    }
+    let now = n.props.int("now", 0);
+    let order = |slot: &Node| slot.focus.as_ref().map(|f| f.order);
+    let row = n.children.iter().find(|row| row.children.iter().any(|slot| order(slot) == Some(start)))?;
+    row.children.iter().filter(|slot| slot.props.int("end", 0) > now).find_map(order)
 }
 
 fn mark(n: &mut Node, order: u32) -> bool {

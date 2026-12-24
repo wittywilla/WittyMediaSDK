@@ -972,7 +972,7 @@ export interface TrackProps {
 export interface TimeGridProps {
   /** Heading */
   title?: string;
-  /** How much of the timeline is in view at once. Else 120 (90 on a phone). */
+  /** How much of the timeline is in view at once. Else 120 (90 on a phone). A screen more than twice as wide as it is high shows more, with now near the middle. */
   span?: number;
   /** In seconds since 1970. */
   start?: number;
@@ -986,14 +986,38 @@ export interface TimeGridProps {
   rowsPerPage?: number;
   /** The look it is drawn in */
   look?: GuideLook;
-  /** Proportions, corners and rules, when they aren't the look's own. */
-  shape?: 'auto' | 'box' | 'modern' | 'receiver' | 'teletext' | 'listings' | 'cinema' | 'outline' | 'compact';
+  /** Proportions, corners, rules, clock and focus, when they aren't the look's own. */
+  shape?: 'auto' | 'box' | 'modern' | 'receiver' | 'teletext' | 'newspaper' | 'cinema' | 'outline' | 'compact';
   /** Type */
   typeface?: 'auto' | 'plain' | 'narrow' | 'mono' | 'serif';
   /** Row size */
   density?: 'compact' | 'normal' | 'large';
-  /** Any of background, programmes, onNow, highlight, accent and text, each as #rrggbb, over the look's own. Everything else is worked out from them, and words are moved until they can be read. */
+  /** Any of background, programmes, onNow, highlight, accent, text and panel (behind what lies over a picture), each as #rrggbb, over the look's own. Everything else is worked out from them, and words are moved until they can be read. */
   colors?: GuideColors;
+  /** A big clock with the day under it, between the words and the preview. Left out on a phone and where there is no room. */
+  clock?: 'auto' | 'none' | 'big';
+  /** Which side of the preview it stands on, as the language is read. */
+  clockSide?: 'auto' | 'start' | 'end';
+  /** Clock figures */
+  clockStyle?: 'auto' | 'type' | 'digits' | 'blocks';
+  /** How the highlighted programme is marked. */
+  focusStyle?: 'auto' | 'ring' | 'fill' | 'invert';
+  /** In points, at a desk; a television's is half as thick again. */
+  focusWidth?: number;
+  /** How much of what is on has gone by, where showProgress is on. */
+  progressStyle?: 'auto' | 'bar' | 'blocks' | 'line';
+  /** How marks such as New and the certificate are drawn. */
+  badge?: 'auto' | 'outline' | 'solid';
+  /** Said before the channel, as on a teletext screen. Else as the look has it. */
+  pageNumber?: boolean;
+  /** The guide's buttons have the colours of a remote's keys. Else as the look has it. */
+  keyColours?: boolean;
+  /** The shape of a channel's banner over a picture. */
+  banner?: 'auto' | 'bar' | 'box' | 'strip';
+  /** How much of the picture they hide, in percent; never so little that their words can't be read. Else as the look has it. */
+  panelOpacity?: number;
+  /** How long a movement takes, in milliseconds; 0 is none. Else as the look has it. A person who asked for less movement gets none. */
+  motionMs?: number;
   /** Line at now */
   nowLine?: boolean;
   /** Progress on what is on */
@@ -1326,6 +1350,12 @@ export interface ListItemProps {
   confirm?: string;
   /** Closes the page: Back. */
   back?: boolean;
+  /** What runs once the highlight rests on the row, before it is chosen: showing what it would do. */
+  onHighlight?: Action;
+  /** What runs when the highlight goes elsewhere, or the page is closed, without the row having been chosen: taking back what onHighlight did. */
+  onLeave?: Action;
+  /** A small drawn picture of a guide's look in place of an icon: its name in name, and what is changed in it by a TimeGrid's own names. */
+  guideLook?: GuideLook;
   /** Buttons */
   actions?: ActionButton[];
   /** Badges */
@@ -1820,6 +1850,8 @@ export interface GuideColors {
   accent?: string;
   /** Words on the background */
   text?: string;
+  /** Behind what lies over a picture */
+  panel?: string;
 }
 
 /** The look a guide is drawn in: what was chosen, for the renderer to work the rest out from. */
@@ -1850,6 +1882,30 @@ export interface GuideLook {
   art?: boolean;
   /** The preview's side, when it isn't the look's own */
   side?: string;
+  /** none or big, when it isn't the look's own */
+  clock?: string;
+  /** start or end: the clock's side of the preview */
+  clockSide?: string;
+  /** type, digits or blocks */
+  clockStyle?: string;
+  /** ring, fill or invert */
+  focus?: string;
+  /** A ring's width, in points */
+  focusWidth?: number;
+  /** How long a movement takes, in milliseconds */
+  motionMs?: number;
+  /** bar, blocks or line */
+  progressStyle?: string;
+  /** outline or solid */
+  badge?: string;
+  /** The page number */
+  pageNumber?: boolean;
+  /** Buttons in the colours of a remote's keys */
+  keyColours?: boolean;
+  /** bar, box or strip: a channel's banner */
+  banner?: string;
+  /** How much of a picture a panel over it hides, in percent */
+  panelOpacity?: number;
 }
 
 /** How a time grid's preview behaves. */

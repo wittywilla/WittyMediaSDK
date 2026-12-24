@@ -510,12 +510,8 @@ pub struct Frame<'d> {
     clock_w: f32,
     name: Vec<Run<'d>>,
     name_w: f32,
-    /// How wide the "…" that ends a name that can't fit is.
-    dots_w: f32,
     /// The theme's ground, which the keys at a television's foot stand on.
     ground: Colour,
-    /// Which way the name itself is read, whatever the app's language is: as its first letter is.
-    name_level: Level,
     mark: String,
     focus: Vec<Vec<Focus>>,
     geoms: [Geom; 2],
@@ -773,7 +769,6 @@ impl<'d> Frame<'d> {
             }
             from += r.text.len();
         }
-        let dots_w = wide(measure, "…", &ty.name);
         let mark = if server.mark.is_empty() {
             server.name.chars().next().map(|c| c.to_uppercase().collect()).unwrap_or_default()
         } else {
@@ -846,9 +841,7 @@ impl<'d> Frame<'d> {
             clock_w: if clock_at.is_empty() { 0.0 } else { clock_w },
             name,
             name_w: at,
-            dots_w,
             ground: theme.colour("bg"),
-            name_level,
             mark,
             focus,
             geoms: [Geom::default(), Geom::default()],
@@ -1141,6 +1134,21 @@ impl<'d> Frame<'d> {
                 let has_brand = !strip && !brand.is_empty();
                 let brand_least = if has_brand { self.brand_w() + self.gap } else { 0.0 };
                 let clock_w = if p.clock_at == "top" { self.clock_w + self.gap } else { 0.0 };
+                // The server's name is whole before anything else is beside it but More: what stands at the end goes
+                // under More too, You and search last. A menu that scrolls takes them in.
+                self.bare_cluster = self.tv;
+                let first = if has_brand { self.brand_w() + self.gap } else { 0.0 };
+                while !cluster.is_empty() {
+                    let ends: f32 = cluster.iter().map(|i| self.cluster_w(*i) + self.pad).sum();
+                    if first + more_tab + self.gap <= ex - x - clock_w - ends {
+                        break;
+                    }
+                    let least = |i: &usize| (self.is_search(*i), self.is_profile(*i));
+                    let k = (0..cluster.len()).rev().min_by_key(|k| least(&cluster[*k])).unwrap_or(0);
+                    let i = cluster.remove(k);
+                    if p.overflow_scroll { main.push(i) } else { more.push(i) }
+                }
+                more.sort_unstable();
                 // Judged with their names, whatever the layout before this one found.
                 self.bare_cluster = false;
                 let named_end: f32 = cluster.iter().map(|i| self.cluster_w(*i) + self.pad).sum();
@@ -1491,13 +1499,8 @@ impl<'d> Frame<'d> {
     fn name_size(&self, room: f32, high: f32) -> (f32, f32) {
         let two = 2.0 * (self.ty.name.size * 0.9 * 1.2).round();
         let high = if self.fit_name(room, 0.0).2 || self.name_w * 0.9 > room { high.max(two) } else { high };
-        let (scale, lines, cut) = self.fit_name(room, high);
-        let last = lines.len() - 1;
-        let wide = lines
-            .iter()
-            .enumerate()
-            .map(|(row, &(from, to))| self.line_w(from, to) * scale + if cut && row == last { self.dots_w * scale } else { 0.0 })
-            .fold(0.0, f32::max);
+        let (scale, lines, _) = self.fit_name(room, high);
+        let wide = lines.iter().map(|&(from, to)| self.line_w(from, to) * scale).fold(0.0, f32::max);
         (wide.ceil().min(room.max(0.0)), high)
     }
 
@@ -2538,9 +2541,10 @@ impl<'d> Frame<'d> {
     }
 
     /// How the server's name fits in a width and a height: the scale its type is drawn at, the runs
-    /// of each line, and whether it ends early, with an ellipsis. A name that fits is never changed.
+    /// of each line, and whether its room is too small for it. A name that fits is never changed.
     /// One that doesn't goes on two lines where the height holds two, broken between words, or is
-    /// drawn smaller, down to three quarters; and only then does it end early, after a whole word.
+    /// drawn smaller, down to three quarters. Only in a room too small for that is it smaller still:
+    /// it is always whole.
     fn fit_name(&self, room: f32, high: f32) -> (f32, Vec<(usize, usize)>, bool) {
         let n = self.name.len();
         // Half a pixel either way is rounding, not a name too long.
@@ -2559,53 +2563,32 @@ impl<'d> Frame<'d> {
         if fits(0, n, scale) {
             return (scale, vec![(0, n)], false);
         }
-        // It can't be whole. The most words that leave room for the ellipsis after them.
-        let ended = |from: usize, scale: f32, words: bool| {
-            let dots = self.dots_w * scale;
-            (from + 1..n).rev().find(|k| (!words || self.between_words(*k)) && self.line_w(from, *k) * scale + dots <= room + 0.5)
-        };
-        if let Some(scale) = two.clone().next()
-            && let Some(&k) = breaks.iter().rev().find(|k| fits(0, **k, scale))
-            && let Some(end) = ended(k, scale, true)
-        {
-            return (scale, vec![(0, k), (k, end)], true);
-        }
-        match ended(0, scale, true).or_else(|| ended(0, scale, false)) {
-            Some(end) => (scale, vec![(0, end)], true),
-            // Not even the first word: see [`Frame::name_in`].
-            None => (scale, vec![(0, 0)], true),
+        // On the one line, or on the two that let it be largest.
+        let of = |wide: f32| (room / wide.max(1.0)).clamp(0.05, 0.75);
+        let lines = (high / 2.0).floor() / (self.ty.name.size * 1.2);
+        let two = |k: usize| of(self.line_w(0, k).max(self.line_w(k, n))).min(lines);
+        match breaks.into_iter().max_by(|a, b| two(*a).total_cmp(&two(*b))) {
+            Some(k) if two(k) > of(self.line_w(0, n)) => (two(k), vec![(0, k), (k, n)], true),
+            _ => (of(self.line_w(0, n)), vec![(0, n)], true),
         }
     }
 
     /// Draws the server's name, run by run, in a rect, as [`Frame::fit_name`] fits it.
     fn name_in<'s>(&'s self, b: &mut Brush<'_, 's>, node: &'s str, r: Rect, style: TextStyle) {
-        let (scale, lines, cut) = self.fit_name(r.w, r.h);
+        let (scale, lines, _) = self.fit_name(r.w, r.h);
         let size = style.size * scale;
-        let dots = (self.dots_w * scale).ceil();
         let line = if lines.len() > 1 { (size * 1.2).round() } else { r.h };
         let top = r.y + (r.h - line * lines.len() as f32) / 2.0;
         let lit = b.lit;
         let set = |weight: u16| TextStyle { size, weight, line: if lines.len() > 1 { line } else { style.line }, ..style };
-        if let ([(0, 0)], Some(first)) = (&lines[..], self.name.first()) {
-            // Not one word fits: whoever draws it ends it inside the word, with the one ellipsis.
-            let text = format!("{}…", first.text.trim_end());
-            let s = set(if first.bold { style.weight.max(700) } else { style.weight });
-            b.text(node, Cow::Owned(text), s, self.hue(first.colour, lit), Rect::new(r.x, top, r.w, line), Align::Start);
-            return;
-        }
         for (row, &(from, to)) in lines.iter().enumerate() {
             let runs = &self.name[from..to];
-            let ends = cut && row + 1 == lines.len();
             // A line's last run is drawn without the spaces after it.
             let last = runs.len().saturating_sub(1);
             // The runs stand in the name's own order, not the app's: a Latin name is read from the left in an Arabic app
-            // too. The ellipsis ends the name, so it is ordered with it.
-            let mut widths: Vec<f32> = runs.iter().enumerate().map(|(k, run)| if k == last { run.ink } else { run.w } * scale).collect();
-            let mut levels: Vec<Level> = runs.iter().map(|run| run.level).collect();
-            if ends {
-                widths.push(dots);
-                levels.push(self.name_level);
-            }
+            // too.
+            let widths: Vec<f32> = runs.iter().enumerate().map(|(k, run)| if k == last { run.ink } else { run.w } * scale).collect();
+            let levels: Vec<Level> = runs.iter().map(|run| run.level).collect();
             let whole: f32 = widths.iter().sum();
             let mut places = vec![0.0; widths.len()];
             let mut left = 0.0;
@@ -2620,11 +2603,6 @@ impl<'d> Frame<'d> {
                 let align = if run.level.is_rtl() == self.window.right_to_left { Align::Start } else { Align::End };
                 let text = if k == last { run.text.trim_end_matches(' ') } else { run.text };
                 b.text(node, Cow::Borrowed(text), s, self.hue(run.colour, lit), Rect::new(places[k], y, widths[k], line), align);
-            }
-            if ends {
-                let colour = runs.last().map_or(NameHue::Text, |run| run.colour);
-                let at = Rect::new(places[runs.len()], y, dots, line);
-                b.text(node, Cow::Borrowed("…"), set(style.weight), self.hue(colour, lit), at, Align::Start);
             }
         }
     }

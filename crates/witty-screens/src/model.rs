@@ -917,6 +917,12 @@ wire! {
         /// How it stands: info, success, warning or danger. A Table's row, a log's line or a
         /// Progress is marked in that colour.
         tone: String,
+        /// The look of a guide its row shows as a small drawn picture: `name`, and what is changed in it.
+        guide_look: Option<Props>,
+        /// What runs once the highlight rests on its row, before it is chosen: showing what it would do.
+        on_highlight: Option<Action>,
+        /// What runs when the highlight leaves its row without it having been chosen: taking that back.
+        on_leave: Option<Action>,
     }
 }
 

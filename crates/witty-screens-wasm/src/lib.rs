@@ -75,12 +75,13 @@ fn json<T: serde::Serialize>(v: &T) -> String {
     serde_json::to_string(v).unwrap_or_default()
 }
 
-/// How a guide's rendered `look` is drawn in a theme: `{shape, tones}`, the proportions and rules of its
-/// layout and every colour, so a page that draws its own guide draws what every other app does. A look with
-/// no name of its own takes the theme's `tvTheme`, then `experience`, the `tvTheme` of the app's look.
+/// A look of live TV as one whole set of values in a theme: `{name, density, shape, tones, panel, parts}`, the
+/// proportions, type, clock, focus, motion and rules, every colour, what lies over a picture and what is shown, so a
+/// page that draws its own guide or banner draws what every other app does. `look` is a guide's rendered look, or a
+/// name with what a person changed by a `TimeGrid`'s own names. A look with no name of its own takes the theme's
+/// `tvTheme`, then `experience`, the `tvTheme` of the app's look.
 #[wasm_bindgen(js_name = guideLook)]
 pub fn guide_look(look: &str, theme: &str, experience: Option<String>) -> Result<String, JsError> {
-    use witty_screens::guide::{guide_shape, guide_tones};
     #[derive(Deserialize)]
     struct Suggests {
         #[serde(rename = "tvTheme", default)]
@@ -88,18 +89,29 @@ pub fn guide_look(look: &str, theme: &str, experience: Option<String>) -> Result
     }
     let mut look: Props = read("the look", look)?;
     let suggests: Suggests = read("the theme", theme)?;
-    let name = witty_screens::tv_look(&[look.text("name")], &suggests.tv_theme, experience.as_deref().unwrap_or_default());
+    let mine = look.text_or("name", look.text("look")).to_owned();
+    let name = witty_screens::tv_look(&mine, &suggests.tv_theme, "", experience.as_deref().unwrap_or_default());
     look.insert("name".into(), name.into());
     let theme = Theme::from_json(theme).map_err(|e| JsError::new(&format!("the theme: {e}")))?;
-    Ok(json(&serde_json::json!({"shape": guide_shape(&look), "tones": guide_tones(&look, &theme)})))
+    Ok(json(&witty_screens::guide::tv_theme(&look, &theme)))
+}
+
+/// A small picture of a look of live TV, `width` by `height` points, for a list to choose from: the pieces to draw,
+/// each a box with its place, its fill and its corner. `look` and `theme` as for `guideLook`.
+#[wasm_bindgen(js_name = guideThumb)]
+pub fn guide_thumb(look: &str, theme: &str, width: f32, height: f32) -> Result<String, JsError> {
+    let look: Props = read("the look", look)?;
+    let theme = Theme::from_json(theme).map_err(|e| JsError::new(&format!("the theme: {e}")))?;
+    let values = witty_screens::guide::tv_theme(&look, &theme);
+    Ok(json(&witty_screens::guide::tv_thumb(&values, width, height)))
 }
 
 /// Which look live TV has, for what isn't a guide: what is on now and next, the small guide over a picture,
-/// a channel's banner. `chosen` is the person's or the page's own; `theme` and `experience` are the `tvTheme` of
-/// the chosen theme and of the app's look. Each may be empty.
+/// a channel's banner. `mine` is the person's own; `theme` the chosen theme's `tvTheme`; `owner` what the owner chose
+/// for everyone; `experience` the `tvTheme` of the app's look. The first that is a look wins. Each may be empty.
 #[wasm_bindgen(js_name = tvLook)]
-pub fn tv_look(chosen: &str, theme: &str, experience: &str) -> String {
-    witty_screens::tv_look(&[chosen], theme, experience).into()
+pub fn tv_look(mine: &str, theme: &str, owner: &str, experience: &str) -> String {
+    witty_screens::tv_look(mine, theme, owner, experience).into()
 }
 
 fn way(towards: &str) -> Option<Towards> {

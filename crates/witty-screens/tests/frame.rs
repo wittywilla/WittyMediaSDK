@@ -408,27 +408,22 @@ fn a_short_name_is_never_cut_short() {
     }
 }
 
-/// A long name that can't fit is cut with an ellipsis, never past its room.
+/// A long name is whole in the narrowest window too: drawn smaller, never cut and never past its room.
 #[test]
-fn a_long_name_is_cut_within_its_room() {
+fn a_long_name_is_whole_in_the_narrowest_window() {
     use witty_screens::scene::Paint;
     let (mut case, _) = cases().into_iter().find(|(c, _)| c.id == "aero-desktop-long-name").unwrap();
-    // It has a row of its own where a bar can't hold it, so a window has to be this narrow before it can't be whole.
     case.width = 240.0;
     let (menu, shell, window, theme) = (case.menu(), case.shell(), case.window(), Theme::sample());
     let frame = Frame::new(&menu, &shell, &window, &theme, &case.server, &mut RoughMeasure);
     let scene = frame.scene(&case.state, None, &mut RoughMeasure);
-    let texts: Vec<_> = scene
-        .pieces
-        .iter()
-        .filter(|p| p.node == "frame.brand")
-        .filter_map(|p| if let Paint::Text { text, style, .. } = &p.paint { Some((text.to_string(), style.size, p.rect)) } else { None })
-        .collect();
-    assert_eq!(texts.last().map(|t| t.0.as_str()), Some("…"), "a name too long ends in an ellipsis");
+    let texts = scene.pieces.iter().filter(|p| p.node == "frame.brand");
+    let texts: Vec<_> = texts.filter_map(|p| if let Paint::Text { text, .. } = &p.paint { Some((text, p.rect)) } else { None }).collect();
+    let letters = |text: &str| text.chars().filter(|c| *c != ' ').collect::<String>();
+    // The first is the badge's.
+    assert_eq!(texts[1..].iter().map(|t| letters(t.0)).collect::<String>(), letters(&case.server.name));
     let brand = scene.stops.iter().find(|s| s.node == "frame.brand").map(|s| s.rect).expect("the name is a stop");
-    assert!(texts.iter().all(|t| t.2.x + t.2.w <= brand.x + brand.w + 0.5), "nothing runs past the name's room");
-    let runs = &texts[1..texts.len() - 1];
-    assert!(!runs.is_empty(), "some of the name shows before the ellipsis");
+    assert!(texts.iter().all(|t| t.1.x + t.1.w <= brand.x + brand.w + 0.5), "nothing runs past the name's room");
 }
 
 /// An editor's preview colours the name as the frame does: a gradient letter by letter, from its

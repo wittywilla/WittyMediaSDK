@@ -978,6 +978,11 @@
         "name": "text",
         "type": "string",
         "label": "Words on the background"
+      },
+      {
+        "name": "panel",
+        "type": "string",
+        "label": "Behind what lies over a picture"
       }
     ]
   },
@@ -1050,6 +1055,66 @@
         "name": "side",
         "type": "string",
         "label": "The preview's side, when it isn't the look's own"
+      },
+      {
+        "name": "clock",
+        "type": "string",
+        "label": "none or big, when it isn't the look's own"
+      },
+      {
+        "name": "clockSide",
+        "type": "string",
+        "label": "start or end: the clock's side of the preview"
+      },
+      {
+        "name": "clockStyle",
+        "type": "string",
+        "label": "type, digits or blocks"
+      },
+      {
+        "name": "focus",
+        "type": "string",
+        "label": "ring, fill or invert"
+      },
+      {
+        "name": "focusWidth",
+        "type": "int",
+        "label": "A ring's width, in points"
+      },
+      {
+        "name": "motionMs",
+        "type": "int",
+        "label": "How long a movement takes, in milliseconds"
+      },
+      {
+        "name": "progressStyle",
+        "type": "string",
+        "label": "bar, blocks or line"
+      },
+      {
+        "name": "badge",
+        "type": "string",
+        "label": "outline or solid"
+      },
+      {
+        "name": "pageNumber",
+        "type": "bool",
+        "label": "The page number"
+      },
+      {
+        "name": "keyColours",
+        "type": "bool",
+        "label": "Buttons in the colours of a remote's keys"
+      },
+      {
+        "name": "banner",
+        "type": "string",
+        "label": "bar, box or strip: a channel's banner"
+      },
+      {
+        "name": "panelOpacity",
+        "type": "int",
+        "label": "How much of a picture a panel over it hides, in percent"
       }
     ]
   },

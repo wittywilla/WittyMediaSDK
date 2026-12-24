@@ -64,6 +64,10 @@ name = "frame_budget"
 required-features = ["scene", "tools"]
 
 [[test]]
+name = "guide"
+required-features = ["scene", "tools"]
+
+[[test]]
 name = "scene"
 required-features = ["scene", "tools"]
 
