@@ -221,3 +221,57 @@ fn a_look_and_what_someone_changed_make_one_set_of_values() {
     assert_eq!((&own["shape"]["banner"], &own["shape"]["motionMs"]), (&json!("strip"), &json!(0)));
     assert_eq!(own["panel"]["opacity"], 1.0);
 }
+
+/// The boxes of a guide's cells, with the node each is of.
+fn cells<'s>(scene: &'s Scene<'_>) -> Vec<(&'s str, Rect)> {
+    scene.access.iter().filter(|a| a.role == "gridcell").map(|a| (a.node, a.rect)).collect()
+}
+
+#[test]
+fn a_cell_too_narrow_for_words_has_none_and_is_still_there() {
+    for look in LOOKS {
+        drawn(named(look), &DESK, |scene, _, _| {
+            let mut narrow = 0;
+            for (node, at) in cells(scene).into_iter().filter(|(_, at)| at.w < 42.0) {
+                narrow += 1;
+                assert!(scene.stops.iter().any(|s| s.node == node), "{look}: {node} can be reached");
+                assert!(scene.access.iter().any(|a| a.node == node && !a.label.is_empty()), "{look}: {node} is read out");
+                let words = scene.pieces.iter().filter(|p| p.node == node && matches!(p.paint, Paint::Text { .. })).count();
+                assert_eq!(words, 0, "{look}: {node} at {at:?}");
+            }
+            assert!(narrow > 0, "{look}: there are such cells");
+        });
+    }
+}
+
+#[test]
+fn the_line_at_now_is_behind_the_words_and_what_has_gone_by_ends_at_it() {
+    for look in LOOKS {
+        for screen in [DESK, TV, PHONE] {
+            drawn(named(look), &screen, |scene, _, _| {
+                let tones = tv_theme(named(look).as_object().unwrap(), &Theme::sample()).tones;
+                let line = |p: &Piece<'_>| matches!(p.paint, Paint::Box { fill, .. } if fill.0 == tones.accent.0 & !255 | 0x61);
+                let lines: Vec<usize> = (0..scene.pieces.len()).filter(|i| line(&scene.pieces[*i])).collect();
+                assert_eq!(lines.len(), rows(scene).len(), "{look} {}: one through each row", screen.form);
+                let x = scene.pieces[lines[0]].rect.x + 1.0;
+                for at in lines {
+                    let node = scene.pieces[at].node;
+                    let words = |p: &Piece<'_>| p.node == node && matches!(p.paint, Paint::Text { .. });
+                    assert!(!scene.pieces[..at].iter().any(words), "{look} {}: over the words of {node}", screen.form);
+                    let cell = cells(scene).into_iter().find(|c| c.0 == node).unwrap().1;
+                    let foot = |p: &&Piece<'_>| {
+                        p.node == node
+                            && p.when == When::Always
+                            && p.rect.y >= cell.bottom() - 5.5
+                            && p.rect.h <= 5.0
+                            && p.rect.x < x
+                            && matches!(p.paint, Paint::Box { fill, .. } if fill.0 & 255 == 255 && fill != tones.second_panel && fill != tones.line)
+                    };
+                    let gone = scene.pieces.iter().filter(foot).map(|p| p.rect.right()).fold(0.0, f32::max);
+                    let gap = if matches!(look, "satellite" | "teletext") { 3.5 } else { 0.5 };
+                    assert!(gone <= x + 0.5 && gone >= x - gap, "{look} {}: {node} to {gone}, now at {x}", screen.form);
+                }
+            });
+        }
+    }
+}

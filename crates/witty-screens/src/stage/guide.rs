@@ -1294,9 +1294,11 @@ impl<'d> Pen<'_, 'd> {
         let marks: Vec<&str> =
             p.get("flags").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).filter_map(super::slot_mark).collect();
         let small = self.style("caption").line;
-        // A narrow cell has room for its title alone; its marks are said over the guide and to a screen reader.
+        // Too narrow for a word it is a colour alone, still there to select and to be read out. A little wider it has
+        // room for its title; its marks are said over the guide and to a screen reader.
+        let wordless = whole.w < 3.3 * self.style("body").size;
         let marks = if r.w < small * (6.0 + marks.len() as f32) { Vec::new() } else { marks };
-        let room = r.w - 2.0 * pad - marks.len() as f32 * (small + 2.0);
+        let room = if wordless { 0.0 } else { r.w - 2.0 * pad } - marks.len() as f32 * (small + 2.0);
         let role = if self.compact() || (d.row < 48.0 && !self.tv()) { "caption" } else { "body" };
         let line = self.style(role).line;
         let second = if d.shape.details {
@@ -1311,7 +1313,7 @@ impl<'d> Pen<'_, 'd> {
         } else {
             Cow::Borrowed("")
         };
-        let two = !second.is_empty() && line + small <= r.h - 4.0;
+        let two = !second.is_empty() && (d.row > 44.0 && line + small <= r.h - d.gone - 2.0);
         let mut texts: Vec<(Cow<'d, str>, Set, Rect)> = Vec::new();
         if room > 12.0 {
             let y = r.y + ((r.h - line - if two { small } else { 0.0 }) / 2.0).max(0.0);
