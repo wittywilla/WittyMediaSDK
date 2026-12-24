@@ -160,7 +160,7 @@ impl<'d> Pen<'_, 'd> {
         self.node = c;
         let from = self.out.as_ref().map_or(0, |o| o.pieces.len());
         let (p, corner) = (&c.props, self.theme.corner("card"));
-        let formed = if style == "case" { self.in_form(p, r) } else { None };
+        let formed = if matches!(style, "case" | "game") { self.in_form(p, r) } else { None };
         if formed.is_none() && !self.picture(p, "image", r, corner, true) {
             let ground = self.role("surface");
             self.label(text_of(p, "title"), ground, r, corner);

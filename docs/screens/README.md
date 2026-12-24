@@ -133,7 +133,7 @@ A game's cover is drawn in the form the game came on when its item says which. T
 - `formColour`: `#rrggbb`. Without one, the theme's own surface.
 - `images.poster`: the cover. It fills the label of the form, cut at its edges. Without it the label has a drawing and the game's name.
 
-Cards of the style `case` have the form, in a row and in a grid. `"cardStyle": "poster"` shows plain pictures instead.
+Cards of the styles `case` and `game` have the form, in a row and in a grid; a person can still choose spines or cartridges for a grid of `game`. `"cardStyle": "poster"` shows plain pictures instead.
 
 A page can open with the game to go on with: a Hero with `"style": "continue"`. Its `title` is the small line over the name. It takes the first item of its source: `subtitle` is the line under the name, `actions` its buttons (up to three, the first the main one), and `images.screen` what was on the screen when it was left. Without that picture the frame has a drawing of its own.
 

@@ -1245,8 +1245,9 @@ impl<'d> Pen<'_, 'd> {
         }
         let pic = Rect { h: aspect(r.w, &s.aspect).round(), ..r };
         let corner = if s.shape == "circle" { pic.w / 2.0 } else { self.theme.corner("card") };
-        // A game's case is the form the game came on, when the module says which.
-        let formed = if style == "case" { self.in_form(p, pic) } else { None };
+        // A game has the form it came on, when the module says which: as high as the card's picture.
+        let cased = if style == "game" { Rect { w: (pic.h * 0.7).round(), ..pic } } else { pic };
+        let formed = if matches!(style, "case" | "game") { self.in_form(p, cased) } else { None };
         // A book without a cover of its own gets one drawn, with its title.
         let bare = style == "book" && p.object("image").is_none_or(|m| m.text("url").is_empty()) && !p.text("title").is_empty();
         let logo = style == "logo";
@@ -1323,7 +1324,7 @@ impl<'d> Pen<'_, 'd> {
         if n.focus.is_some() {
             let action = n.action.as_deref().map(Cow::Borrowed);
             match formed {
-                Some(_) => self.formed_stop(p, pic, pic, corner, action),
+                Some(_) => self.formed_stop(p, cased, cased, corner, action),
                 None => self.stop("", pic, corner, action),
             }
         }

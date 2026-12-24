@@ -356,7 +356,7 @@ impl Renderer<'_> {
         if !it.console.is_empty() {
             set("console", it.console.clone().into());
         }
-        if spec.style == "case" {
+        if matches!(spec.style.as_str(), "case" | "game") {
             form(it, &mut set);
             // On the label of a form there is a place for how far it has got.
             if FORMS.contains(&it.form.as_str()) && in_progress(it.progress) {

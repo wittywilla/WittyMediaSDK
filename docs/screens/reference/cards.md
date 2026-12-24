@@ -13,7 +13,7 @@
 | `circle` | circle | 1/1 | title | A round picture with a centred name. |
 | `person` | circle | 1/1 | title, subtitle, badges | A round portrait with a name and a line under it: an artist, an author, someone in a title's cast or crew (the line is the part they played or their job), a friend (the line is where they are and the badge their presence). A person's initials stand in for a missing photo. The card opens something only when the item has a route; without one it is not a button and takes no focus. |
 | `book` | poster | 2/3 | title, subtitle, progress | A book or comic cover with the title and author, and how far it has been read. |
-| `game` | poster | 3/4 | title, subtitle, badges | Box art with the game's name and console. |
+| `game` | poster | 3/4 | title, subtitle, badges | A game in the form it came on, when the module says which, else its box art; the name and console under it. |
 | `case` | poster | 7/10 | title, subtitle, badges | A game in the form it came on (a cartridge, a disc case, a tape), when the module says which, else as a boxed case; the name and console under it. |
 | `cart` | landscape | 11/10 | title, subtitle, badges | A game as a cartridge, a little wider than tall; the name and console under it. |
 | `spine` | poster | 9/50 |  | A game as the spine of its case on a shelf: tall and thin; its name is only read out. |

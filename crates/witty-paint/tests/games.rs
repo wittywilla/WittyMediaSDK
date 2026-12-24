@@ -264,11 +264,14 @@ fn covers_are_drawn_in_their_forms_and_a_plain_picture_can_be_chosen() {
                 shown.draw();
                 shown.save(&format!("cards-{name}-{screen}-{theme}"), scale, None);
             }
-            let props = json!({"title": "All games", "cardStyle": "case"});
-            let all = json!([{"id": "all", "component": "Grid", "props": props, "source": {"type": "recommended"}}]);
-            let mut grid = Shown::new(form, size, theme, all, |_| ());
-            let last = grid.card("Paper Boats");
-            grid.save(&format!("grid-{screen}-{theme}"), scale, Some(last));
+            for style in ["case", "game"] {
+                let props = json!({"title": "All games", "cardStyle": style});
+                let all =
+                    json!([{"id": "all", "component": "Grid", "props": props, "source": {"type": "recommended"}}]);
+                let mut grid = Shown::new(form, size, theme, all, |_| ());
+                let last = grid.card("Paper Boats");
+                grid.save(&format!("grid-{style}-{screen}-{theme}"), scale, Some(last));
+            }
         }
     }
 }

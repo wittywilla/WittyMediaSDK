@@ -468,7 +468,7 @@
   {
     "style": "game",
     "label": "Game box",
-    "description": "Box art with the game's name and console.",
+    "description": "A game in the form it came on, when the module says which, else its box art; the name and console under it.",
     "shape": "poster",
     "aspect": "3/4",
     "image": [
