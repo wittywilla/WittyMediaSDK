@@ -409,11 +409,10 @@ fn glyph(action: &str, remote: bool) -> &'static str {
         "right" => ("→", "→"),
         "up" => ("↑", "↑"),
         "down" => ("↓", "↓"),
-        // A remote's colour keys, which a keyboard has as letters.
-        "red" => ("Red", "A"),
-        "green" => ("Green", "B"),
-        "yellow" => ("Yellow", "C"),
-        "blue" => ("Blue", "D"),
+        "red" => ("Red", ""),
+        "green" => ("Green", ""),
+        "yellow" => ("Yellow", ""),
+        "blue" => ("Blue", ""),
         "info" => ("Info", "I"),
         _ => ("", ""),
     };
@@ -473,13 +472,17 @@ pub(crate) fn legend<'d>(
     for entry in entries.into_iter().flatten().rev() {
         let field = |name: &'static str| entry.get(name).and_then(serde_json::Value::as_str).unwrap_or_default();
         let (label, key) = (field("label"), glyph(field("action"), remote));
+        // A hint is of use only with the key to press: the colour keys are a remote's.
+        if key.is_empty() {
+            continue;
+        }
         // A key that says what it does ("Back") isn't said twice.
         let label = if key.eq_ignore_ascii_case(label) { "" } else { label };
         let wide = if label.is_empty() { 0.0 } else { measure.measure(label, &style, 10_000.0, 1).width.ceil() + 2.0 };
         let letters = measure.measure(key, &key_style, 10_000.0, 1).width.ceil() + 2.0;
         // `kbd`: a cap around the key, at least a letter and a half wide, round for a remote.
-        let cap = if key.is_empty() { 0.0 } else { (letters + pad * 2.0).max(style.size * 1.5) };
-        let gap = if key.is_empty() || label.is_empty() { 0.0 } else { inner };
+        let cap = (letters + pad * 2.0).max(style.size * 1.5);
+        let gap = if label.is_empty() { 0.0 } else { inner };
         let start = end - wide - gap - cap;
         if start < buttons + between {
             break;
