@@ -211,7 +211,8 @@ fn what_a_person_chose_is_never_trusted() {
     let world = |t: &witty_screens::ThemeScope| t.world.clone().unwrap();
     assert_eq!(world(&first).id, "glow");
     assert_eq!(world(&look(json!({"worldTheme": "paper"}))).id, "paper");
-    for wrong in [json!("gone"), json!(7), json!("</style>")] {
+    // A value only the module itself knows, such as a background its own view draws, is no fault either.
+    for wrong in [json!("game"), json!("gone"), json!(7), json!("</style>")] {
         assert_eq!(look(json!({"worldTheme": wrong, "worldAccent": wrong, "worldBackground": wrong})), first, "{wrong}");
     }
     assert!(world(&look(json!({"worldBackground": "plain"}))).background.is_none());
