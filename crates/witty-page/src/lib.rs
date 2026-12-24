@@ -7,8 +7,8 @@ use std::time::{Duration, Instant};
 
 use self_cell::self_cell;
 use witty_scene::{
-    Access, Action, Align, Axis, Checked, Direction, Family, Fill, Focus, Insets, Look, NodeId, Paint, Pulse, Range,
-    Rect, Rgba, Role, Scene, Scroller, Shadow, TextStyle, Theme, When, spatial,
+    Access, Action, Align, Axis, Checked, Direction, Enter, Family, Fill, Focus, Insets, Keyboard, Look, NodeId, Paint,
+    Pulse, Range, Rect, Rgba, Role, Scene, Scroller, Shadow, TextStyle, Theme, When, spatial,
 };
 use witty_screens::{Answer, Document, Node, Props, PropsExt, Rereads, SectionItems, Stage, scene as screens};
 
@@ -1183,6 +1183,16 @@ fn as_control(access: &mut Access, control: &screens::Access, node: Option<&Node
     let Some(role) = role_of(&control.role) else { return };
     (access.role, access.label, access.disabled) = (role, control.label.clone(), control.disabled);
     access.checked = control.checked.map(Checked::from);
+    (access.keyboard, access.enter) = match (control.input, role) {
+        (_, Role::SearchField) => (Keyboard::Words, Enter::Search),
+        ("pin", _) => (Keyboard::Pin, Enter::Done),
+        _ if control.secret => (Keyboard::Password, Enter::Done),
+        ("password", _) => (Keyboard::Password, Enter::Done),
+        ("number", _) => (Keyboard::Number, Enter::Done),
+        ("url", _) => (Keyboard::Url, Enter::Done),
+        ("email", _) => (Keyboard::Email, Enter::Done),
+        _ => Default::default(),
+    };
     let props = node.and_then(controls::control);
     if let Some(range) = &control.range {
         let step = props.and_then(|props| props.num("step")).filter(|step| *step > 0.0).unwrap_or(1.0);
