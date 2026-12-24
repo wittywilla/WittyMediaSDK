@@ -1307,7 +1307,8 @@
               "reading",
               "format",
               "platform",
-              "minRating"
+              "minRating",
+              "within"
             ]
           },
           "description": "Which filters are offered, in order. One with no choices in this library is left out.",

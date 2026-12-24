@@ -248,7 +248,7 @@ const MAX_REFRESH_SEC: i64 = 300;
 const WHOLE_OVERVIEW: usize = 4000;
 
 /// The page parameters a source that follows filters takes.
-const FILTERS: [&str; 25] = [
+const FILTERS: [&str; 26] = [
     "sort",
     "desc",
     "genre",
@@ -265,6 +265,7 @@ const FILTERS: [&str; 25] = [
     "kind",
     "disc",
     "minRating",
+    "within",
     "audio",
     "subtitle",
     "audioFormat",
