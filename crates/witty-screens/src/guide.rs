@@ -171,6 +171,12 @@ pub struct GuideShape {
     pub badges: bool,
     /// The type role of the preview's title.
     pub title: &'static str,
+    /// Its weight.
+    pub title_weight: u16,
+    /// How much larger than its role it is, away from a phone.
+    pub title_scale: f32,
+    /// Its type.
+    pub title_family: Family,
     /// The clock beside the preview.
     pub clock: Clock,
     /// Its side of the preview.
@@ -224,6 +230,9 @@ const MODERN: GuideShape = GuideShape {
     accent_words: false,
     badges: false,
     title: "pageTitle",
+    title_weight: 700,
+    title_scale: 1.0,
+    title_family: Family::Body,
     clock: Clock::None,
     clock_side: Side::Start,
     clock_style: ClockStyle::Type,
@@ -265,6 +274,8 @@ pub const GUIDE_SHAPES: [GuideShape; 10] = [
         banner: BannerShape::Box,
         panel_opacity: 0.94,
         column: [64.0, 224.0, 350.0],
+        title_scale: 1.12,
+        title_family: Family::Narrow,
         ..MODERN
     },
     GuideShape {
@@ -291,6 +302,7 @@ pub const GUIDE_SHAPES: [GuideShape; 10] = [
         banner: BannerShape::Strip,
         panel_opacity: 0.92,
         column: [64.0, 236.0, 340.0],
+        title_weight: 600,
         ..MODERN
     },
     GuideShape {
@@ -320,6 +332,8 @@ pub const GUIDE_SHAPES: [GuideShape; 10] = [
         banner: BannerShape::Strip,
         panel_opacity: 1.0,
         column: [64.0, 216.0, 340.0],
+        title_weight: 600,
+        title_family: Family::Mono,
         ..MODERN
     },
     GuideShape {
@@ -345,6 +359,9 @@ pub const GUIDE_SHAPES: [GuideShape; 10] = [
         banner: BannerShape::Box,
         panel_opacity: 0.97,
         column: [64.0, 232.0, 340.0],
+        title_weight: 800,
+        title_scale: 1.15,
+        title_family: Family::Serif,
         ..MODERN
     },
     GuideShape {
@@ -362,6 +379,7 @@ pub const GUIDE_SHAPES: [GuideShape; 10] = [
         motion_ms: 240,
         panel_opacity: 0.8,
         corner: "card",
+        title_scale: 1.2,
         ..MODERN
     },
     GuideShape {
@@ -380,6 +398,7 @@ pub const GUIDE_SHAPES: [GuideShape; 10] = [
         panel_opacity: 0.9,
         art: false,
         flat: true,
+        title_weight: 600,
         ..MODERN
     },
     GuideShape {
@@ -417,6 +436,8 @@ pub const GUIDE_SHAPES: [GuideShape; 10] = [
         badge: Badge::Solid,
         banner: BannerShape::Box,
         panel_opacity: 0.95,
+        title_weight: 750,
+        title_scale: 1.05,
         ..MODERN
     },
     GuideShape {
@@ -429,6 +450,9 @@ pub const GUIDE_SHAPES: [GuideShape; 10] = [
         clock: Clock::Big,
         motion_ms: 240,
         progress: ProgressStyle::Line,
+        title_weight: 600,
+        title_scale: 1.2,
+        title_family: Family::Serif,
         ..MODERN
     },
 ];
@@ -652,7 +676,9 @@ pub fn tv_theme(look: &Props, theme: &Theme) -> TvTheme {
         "serif" => Some(Family::Serif),
         _ => None,
     };
-    (shape.family, shape.numbers) = (family.unwrap_or(shape.family), family.unwrap_or(shape.numbers));
+    if let Some(family) = family {
+        (shape.family, shape.numbers, shape.title_family) = (family, family, family);
+    }
     let (density, by) = match look.text("density") {
         "compact" => ("compact", 0.72),
         "large" => ("large", 1.25),

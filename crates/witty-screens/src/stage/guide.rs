@@ -23,6 +23,8 @@ const NUMBERS: [Colour; 4] = [Colour(0x00ff_ffff), Colour(0xffff_00ff), Colour(0
 const CLOSE: f32 = 8.0;
 /// How wide the words, the clock and the preview are together on a very wide screen.
 const GROUP: f32 = 1720.0;
+/// How wide a guide with its preview beside it is.
+const SPLIT: f32 = 2400.0;
 
 /// The look a guide is drawn in, worked out once for each drawing.
 struct Drawn {
@@ -708,11 +710,13 @@ impl<'d> Pen<'_, 'd> {
         let over = set.text("bar") == "over" || narrow;
         let bar = if over { 0.0 } else { PREVIEW_BAR.max(self.window.min_target) };
         let space = self.space(if narrow { "m" } else { "l" }).min(36.0);
-        let (title, body, caption) = (self.style(self.guide_title(d)).line, self.style("body").line, self.style("caption").line);
+        let (title, body, caption) = (self.set_style(&self.guide_title(d)).line, self.style("body").line, self.style("caption").line);
         let sets = d.leads && !narrow && n.props.contains_key("sets");
         let sets_w = if sets { self.guide_sets(&n.props, d, r, true) } else { 0.0 };
         let foot = d.hand + CLOSE;
         if split {
+            // On a very wide screen it stands in the middle too.
+            let r = if r.w > SPLIT { Rect { x: r.x + (r.w - SPLIT) / 2.0, w: SPLIT, ..r } } else { r };
             wide = match asked {
                 _ if low => (r.w * 0.26).round(),
                 None => wide.min(1200.0),
@@ -765,9 +769,16 @@ impl<'d> Pen<'_, 'd> {
         Some(Top { area, pic, clock: face, words, over, beside, sets, grid: Rect { y: area.bottom(), ..r } })
     }
 
-    /// The type of the highlighted title: smaller where there is little room.
-    fn guide_title(&self, d: &Drawn) -> &'static str {
-        if self.compact() || d.low { "title" } else { d.shape.title }
+    /// How the highlighted title is set: smaller where there is little room, larger on a very wide screen.
+    fn guide_title(&self, d: &Drawn) -> Set {
+        let (shape, t) = (d.shape, d.tones);
+        let small = self.compact() || d.low;
+        let role = if small { "title" } else { shape.title };
+        let set = Set::new(role, shape.title_family, if shape.accent_words { t.accent } else { t.text }).weight(shape.title_weight);
+        let usual = self.style(role).size;
+        let size = if d.wide && !self.tv() { usual.max(44.0 * self.window.text_scale) } else { usual }
+            * if small { 1.0 } else { shape.title_scale };
+        if size == usual { set } else { set.sized(size.round()) }
     }
 
     /// What the page's insets and dock cover at the window's foot.
@@ -946,7 +957,7 @@ impl<'d> Pen<'_, 'd> {
             self.picture(p, "picture", pic, d.corner, true);
         }
         let frame = match shape.edges {
-            Edges::Bevel => 3.0,
+            Edges::Bevel => 2.0,
             Edges::Rules | Edges::Outline => 1.0,
             Edges::Space | Edges::None => 0.0,
         };
@@ -1053,10 +1064,9 @@ impl<'d> Pen<'_, 'd> {
         }
         let when = if shared { Cow::Borrowed("") } else { when };
         let mut y = words.y + body;
-        let ink = if shape.accent_words { t.accent } else { t.text };
-        let roomy = beside && y + 2.0 * self.style(title).line <= foot;
+        let roomy = beside && y + 2.0 * self.set_style(&title).line <= foot;
         let heading = self.cased(d, text_of(about, "title"));
-        y += self.set(heading, Set::new(title, d.family, ink), Rect { y, ..words }, if roomy { 2 } else { 1 });
+        y += self.set(heading, title, Rect { y, ..words }, if roomy { 2 } else { 1 });
         let current = slot.is_none_or(|s| s.contains_key("progress"));
         let next = if current { text_of(p, "next") } else { Cow::Borrowed("") };
         let told = about.contains_key("description");
@@ -1235,11 +1245,11 @@ impl<'d> Pen<'_, 'd> {
             Edges::Bevel => {
                 self.put(r, When::Always, Paint::Fade { from, to, down: true, corner: 0.0 });
                 let (light, dark) = (Colour(0xffff_ff47), Colour(0x0000_0066));
-                self.fill(Rect { h: 2.0, ..r }, light, 0.0);
-                self.fill(Rect { w: 2.0, ..r }, light, 0.0);
-                self.fill(Rect::new(r.x, r.y + r.h - 2.0, r.w, 2.0), dark, 0.0);
-                self.fill(Rect::new(r.x + r.w - 2.0, r.y, 2.0, r.h), dark, 0.0);
-                r.inset(2.0)
+                self.fill(Rect { h: 1.0, ..r }, light, 0.0);
+                self.fill(Rect { w: 1.0, ..r }, light, 0.0);
+                self.fill(Rect::new(r.x, r.y + r.h - 1.0, r.w, 1.0), dark, 0.0);
+                self.fill(Rect::new(r.x + r.w - 1.0, r.y, 1.0, r.h), dark, 0.0);
+                r.inset(1.0)
             }
             Edges::Rules => {
                 self.fill(r, from, 0.0);
