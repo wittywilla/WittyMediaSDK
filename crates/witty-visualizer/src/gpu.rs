@@ -97,19 +97,8 @@ struct Guarding {
     flip: usize,
 }
 
-fn clear(encoder: &mut CommandEncoder, view: &TextureView) {
-    drop(encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-            view,
-            depth_slice: None,
-            resolve_target: None,
-            ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store },
-        })],
-        ..Default::default()
-    }));
-}
-
-/// The guard's memory starts as zeros, all four channels of it.
+/// The guard's memory and an effect's last picture start as zeros, all four channels of them: an effect that keeps
+/// numbers in the alpha tells by it that there is no last picture yet.
 fn zero(encoder: &mut CommandEncoder, view: &TextureView) {
     drop(encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
         color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -155,7 +144,7 @@ impl Targets {
         };
         let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
         for target in targets.layers.iter().flat_map(|layer| &layer.ping) {
-            clear(&mut encoder, &target.view);
+            zero(&mut encoder, &target.view);
         }
         queue.submit([encoder.finish()]);
         targets
@@ -507,7 +496,7 @@ impl Renderer {
             layer.effect = Some(plan.effect);
             layer.flip = 0;
             for target in &layer.ping {
-                clear(&mut encoder, &target.view);
+                zero(&mut encoder, &target.view);
             }
         }
         let other = 1 - targets.current;

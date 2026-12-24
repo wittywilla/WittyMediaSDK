@@ -189,7 +189,8 @@ fn the_flash_guard_holds_back_a_strobe_on_the_gpu() {
 }
 
 /// An effect that draws only once and then lives from its last picture: the right half blue, and in the alpha of a corner
-/// numbers that mean something only pixel for pixel. It is red where they are no longer what they were.
+/// numbers that mean something only pixel for pixel. It is red where they are no longer what they were, and has some green
+/// if its very first last picture was zeros.
 const KEEPER: &str = "
 fn number(at: vec2<f32>) -> f32 {
     return (floor(at.x) * 37.0 + floor(at.y) * 91.0) % 251.0 / 255.0;
@@ -198,16 +199,17 @@ fn effect(uv: vec2<f32>) -> vec4<f32> {
     let size = global.iView.xy;
     let at = uv * size;
     let corner = at.x < 12.0 && at.y < 10.0;
-    if (global.iTimes.x < 0.1) {
-        return vec4<f32>(0.0, 0.0, step(0.5, uv.x) * 0.5, select(1.0, number(at), corner));
-    }
     let last = prev(uv);
+    let first = max(last.g, step(last.a + last.b, 0.0) * 0.2);
+    if (global.iTimes.x < 0.1) {
+        return vec4<f32>(0.0, first, step(0.5, uv.x) * 0.5, select(1.0, number(at), corner));
+    }
     var wrong = 0.0;
     for (var i = 0; i < 120; i++) {
         let place = vec2<f32>(f32(i % 12) + 0.5, f32(i / 12) + 0.5);
         wrong = max(wrong, abs(prev(place / size).a - number(place)));
     }
-    return vec4<f32>(step(0.002, wrong), 0.0, last.b, last.a);
+    return vec4<f32>(step(0.002, wrong), last.g, last.b, last.a);
 }
 ";
 
@@ -248,6 +250,7 @@ fn a_new_size_keeps_what_an_effect_remembers() {
             of.iter().sum::<f64>() / of.len() as f64
         };
         assert!(mean(0, false) < 1.0 && mean(0, true) < 1.0, "{size:?}: the numbers in the alpha changed");
+        assert!(mean(1, false) > 20.0, "{size:?}: the first last picture was not zeros, {}", mean(1, false));
         assert!(mean(2, true) > 20.0, "{size:?}: the picture was lost, {}", mean(2, true));
         assert!(mean(2, false) < 1.0, "{size:?}: the picture is at another place, {}", mean(2, false));
     }
