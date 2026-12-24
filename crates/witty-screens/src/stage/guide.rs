@@ -56,6 +56,8 @@ struct Drawn {
     /// Where the ground above the times starts, from the left and the top, and how wide it is, when it goes to
     /// the page's edges.
     bleed: Option<Rect>,
+    /// How wide the channels' numbers are: as wide as the longest, so that what follows them stands in a line.
+    digits: f32,
 }
 
 /// Where the parts above a guide's times are.
@@ -310,6 +312,7 @@ impl<'d> Pen<'_, 'd> {
             low,
             now: None,
             bleed: None,
+            digits: 0.0,
             gone: match shape.progress {
                 ProgressStyle::Bar => 3.0,
                 ProgressStyle::Line => 2.0,
@@ -408,6 +411,11 @@ impl<'d> Pen<'_, 'd> {
             {
                 self.guide_live(row, shown, set, Rect::default(), Rect::default(), true);
             }
+        }
+        if self.drawing() {
+            let longest = n.children.iter().map(|row| row.props.text("number")).max_by_key(|said| said.len()).unwrap_or("");
+            let s = Set::new("caption", d.numbers, t.text).weight(d.shape.weight);
+            d.digits = self.set_wide(longest, &s).min(d.column / 3.0);
         }
         let second = per_second(grid);
         let (column, seen) = (d.column, (start..end).contains(&now));
@@ -1196,7 +1204,7 @@ impl<'d> Pen<'_, 'd> {
                 self.set(number, s, Rect::new(r.x, r.y + (r.h - line) / 2.0, w, line), 1);
                 x = r.x + w + pad;
             } else {
-                let w = self.set_wide(&number, &s).min(d.column / 3.0);
+                let w = d.digits;
                 self.set(number, s, Rect::new(x, r.y + (r.h - line) / 2.0, w, line), 1);
                 x += w + pad;
             }
@@ -1219,7 +1227,7 @@ impl<'d> Pen<'_, 'd> {
             }
         } else {
             let side = (r.h - 2.0 * pad).min(wide);
-            if side > 8.0 && logos && self.logo(p, d, Rect::new(x, r.y + pad, side, side), fill, false) {
+            if side > 8.0 && logos && self.logo(p, d, Rect::new(x, r.y + (r.h - side) / 2.0, side, side), fill, false) {
                 x += side + pad;
             }
         }
