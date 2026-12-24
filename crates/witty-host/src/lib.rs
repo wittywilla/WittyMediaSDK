@@ -499,6 +499,9 @@ pub struct Options {
     /// A folder of programs an app brings, such as `ffmpeg`: a `tool:` of the module is looked for
     /// there before the computer's own programs. Made by [`tools`](Self::tools).
     pub tools: Option<PathBuf>,
+    /// Variables added to the environment of the module's own processes; its helpers get none. One that
+    /// is the host's to set keeps it from starting ([`may_add`](witty_hostkit::process::may_add)).
+    pub env: BTreeMap<String, String>,
     /// How long a folder library's folder must be quiet after a change before it is scanned again:
     /// [`RESCAN_AFTER`] unless [`rescan_after`](Self::rescan_after) says otherwise.
     pub rescan_after: Duration,
@@ -660,6 +663,7 @@ impl Options {
             plain_pictures: false,
             app: false,
             tools: None,
+            env: BTreeMap::new(),
             rescan_after: RESCAN_AFTER,
         }
     }
@@ -1018,6 +1022,10 @@ impl WittyHost {
     /// Starts the host, and the processes that are always on.
     pub fn start(o: Options) -> Result<Self, Problem> {
         screens_fit(&o)?;
+        for (name, value) in &o.env {
+            witty_hostkit::process::may_add(name, value)
+                .map_err(|why| failed("the module's environment", why).fix("Take the variable out, or give it another name."))?;
+        }
         // Socket addresses must be short, and the system's folder for temporary files may not be.
         let base = if cfg!(unix) { PathBuf::from("/tmp") } else { std::env::temp_dir() };
         let run = tempfile::Builder::new().prefix("witty-").tempdir_in(base).map_err(|e| failed("a folder for its sockets", e))?;
@@ -1081,7 +1089,10 @@ impl WittyHost {
         for (name, p) in &o.manifest.processes {
             let mut policy = Policy::of(&o.manifest, name);
             (o.adjust)(&mut policy);
-            let mut env = vec![];
+            let mut env: Vec<(String, String)> = vec![];
+            if !p.helper {
+                env.extend(o.env.clone());
+            }
             if has_data && o.manifest.capabilities(name).iter().any(|c| c == "data") {
                 env.push((witty_api::wire::env::DATA.to_owned(), data.to_string_lossy().into_owned()));
                 env.push((witty_api::wire::env::CACHE.to_owned(), cache.to_string_lossy().into_owned()));

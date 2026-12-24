@@ -59,6 +59,9 @@ pub struct Setup {
     pub programs: BTreeMap<String, PathBuf>,
     /// The folder of programs the app brings for the module, such as `ffmpeg`.
     pub tools: Option<PathBuf>,
+    /// Variables added to the environment of the module's own processes. [`App::start`] refuses one that
+    /// is the host's to set: `WITTY_*`, `LD_*`, `DYLD_*`, `*_PROXY`, `PATH`, `HOME` and the like.
+    pub env: BTreeMap<String, String>,
     /// What the app is called: the module's name, unless the app has one of its own.
     pub name: String,
     /// Where the app keeps its things.
@@ -103,7 +106,7 @@ impl Setup {
         let data = data
             .or_else(|| paths::data(&manifest.id, &manifest.name))
             .ok_or_else(|| format!("This computer doesn't say where your files are kept. Set {} to a folder.", paths::DATA))?;
-        Ok(Self { dir, name: manifest.name.clone(), manifest, routes, commands, programs, tools: None, data })
+        Ok(Self { dir, name: manifest.name.clone(), manifest, routes, commands, programs, tools: None, env: BTreeMap::new(), data })
     }
 }
 
@@ -219,6 +222,7 @@ impl App {
         let readers = Readers::kept(setup.data.join("places.json"));
         o.readers = readers.clone();
         o.tools.clone_from(&setup.tools);
+        o.env.clone_from(&setup.env);
         for f in &config.folders {
             // A drive that isn't plugged in must not keep the app from starting.
             if f.path.is_dir() {

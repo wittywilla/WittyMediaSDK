@@ -54,7 +54,7 @@ app.stop().await;
 
 | | |
 |---|---|
-| `Setup::open(dir, data)`, `Setup::with(…)` | A module in a folder, or one whose programs are elsewhere. `tools` names the folder of programs the app brings (`tool:ffmpeg`), and `name` is what the app is called |
+| `Setup::open(dir, data)`, `Setup::with(…)` | A module in a folder, or one whose programs are elsewhere. `tools` names the folder of programs the app brings (`tool:ffmpeg`), `name` is what the app is called, and `env` adds variables to the module's own processes. `App::start` refuses the host's own: `WITTY_*`, `LD_*`, `DYLD_*`, `*_PROXY`, `PATH`, `HOME` and the like |
 | `App::start(setup)`, `stop()` | Starts the module, and stops it with everything written |
 | `App::visit(route, look)`, `visit_over(place, …)` | Opens a [place](#places): the next one, or a layer over another |
 | `App::open(file)` | Opens a file from the disk with no library, and gives its route |

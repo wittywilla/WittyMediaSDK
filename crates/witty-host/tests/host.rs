@@ -1253,6 +1253,25 @@ async fn a_socket_of_this_program_carries_text_and_bytes_and_is_held_to_the_same
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn an_app_can_not_set_the_hosts_variables() {
+    let dir = tempfile::tempdir().unwrap();
+    let m: witty_manifest::Manifest =
+        serde_json::from_value(json!({"id": "test", "name": "Test", "version": "1.0.0", "publisher": "someone",
+        "license": "MIT"}))
+        .unwrap();
+    let start = |name: &str| {
+        let mut o = Options::new(dir.path(), m.clone(), None, BTreeMap::new());
+        o.env = [(name.to_owned(), "x".to_owned())].into();
+        WittyHost::start(o)
+    };
+    for name in ["WITTY_DATA", "PATH", "LD_PRELOAD", "DYLD_INSERT_LIBRARIES"] {
+        let p = start(name).unwrap_err();
+        assert!(p.detail.contains(name), "{p}");
+    }
+    start("SAMPLE_COLOUR").unwrap().stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_socket_that_goes_quiet_is_closed() {
     let (_d, h) = start(json!({}), |o| o.sockets = SocketLimits { idle: Duration::from_millis(600), ..SocketLimits::default() });
     let at = web(&h).await;
