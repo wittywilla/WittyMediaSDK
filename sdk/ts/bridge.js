@@ -20,7 +20,7 @@
  * pixels and `font` as a font-family.
  * @typedef {{ surface: string, surfaceRaised: string, text: string, textMuted: string, accent: string, onAccent: string, border: string, field: string, danger: string, focus: string, radius: number, font: string }} ThemeTokens
  */
-/** @typedef {{ mode: 'light' | 'dark', tokens: ThemeTokens }} Theme */
+/** @typedef {{ mode: 'light' | 'dark', tokens: ThemeTokens, headingEnd?: number }} Theme */
 /** @typedef {{ id: string, name: string, profile?: string, admin: boolean }} Person */
 /** What a view or page is opened with: at most 4 KB written out. @typedef {Record<string, string | number | boolean>} ViewParams */
 /** @typedef {'play' | 'pause' | 'seek' | 'skip' | 'stop' | 'next' | 'previous' | 'volume'} ControlAction */
@@ -67,6 +67,16 @@ const KEBAB = (k) => k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)
 export function applyTokens(tokens, style = globalThis.document?.documentElement?.style) {
   if (!style || !tokens) return
   for (const [k, v] of Object.entries(tokens)) style.setProperty(`--${KEBAB(k)}`, k === 'radius' ? `${v}px` : String(v))
+}
+
+/**
+ * Sets a look: its tokens, and `--heading-end`, the room the app's own buttons take at the end of the first row of a
+ * view that draws the page's heading itself (`0px` when they take none).
+ * @param {Partial<Theme> | undefined} theme
+ */
+function applyLook(theme) {
+  applyTokens(theme?.tokens)
+  globalThis.document?.documentElement?.style?.setProperty('--heading-end', `${theme?.headingEnd ?? 0}px`)
 }
 
 /**
@@ -138,7 +148,7 @@ export async function connect({ timeout = 10000 } = {}) {
     if (m.method) {
       if (Number.isInteger(m.id)) handled(m.method, m.params).then((result) => port.postMessage({ jsonrpc: '2.0', id: m.id, result }))
       else {
-        if (m.method === 'theme.changed') applyTokens(m.params?.tokens)
+        if (m.method === 'theme.changed') applyLook(m.params)
         // A listener hears the params themselves, as witty.params has them.
         if (m.method === 'params') params = m.params?.params ?? {}
         for (const f of listeners.get(m.method) ?? []) f(m.method === 'params' ? params : m.params)
@@ -175,7 +185,7 @@ export async function connect({ timeout = 10000 } = {}) {
     })
 
   const hello = await ask('hello')
-  applyTokens(hello.theme?.tokens)
+  applyLook(hello.theme)
   params = hello.params ?? {}
   // A key the view didn't use goes back to the app: Escape and Back are the app's Back, and the
   // media keys its player's. The view keeps a key by calling preventDefault on its keydown; this

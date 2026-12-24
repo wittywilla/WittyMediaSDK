@@ -380,6 +380,7 @@
     "scanning",
     "librariesEmpty",
     "comicsOnly",
+    "documentsOnly",
     "hasQuery",
     "screenTimeUp",
     "hasRecentSearches",

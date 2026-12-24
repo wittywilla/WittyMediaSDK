@@ -71,19 +71,25 @@ pub struct Tokens {
 pub struct Theme {
     pub dark: bool,
     pub tokens: Tokens,
+    /// The room the app's own buttons take at the end of the first row of a view with `ownHeading`, in pixels.
+    pub heading_end: f32,
 }
 
 impl Theme {
     pub fn to_json(&self) -> Value {
         let t = &self.tokens;
-        json!({
+        let mut look = json!({
             "mode": if self.dark { "dark" } else { "light" },
             "tokens": {
                 "surface": t.surface, "surfaceRaised": t.surface_raised, "text": t.text, "textMuted": t.text_muted,
                 "accent": t.accent, "onAccent": t.on_accent, "border": t.border, "field": t.field, "danger": t.danger,
                 "focus": t.focus, "radius": t.radius, "font": t.font,
             },
-        })
+        });
+        if self.heading_end > 0.0 {
+            look["headingEnd"] = f64::from(self.heading_end).into();
+        }
+        look
     }
 }
 
@@ -479,7 +485,7 @@ mod tests {
             platform: "linux".into(),
             locale: "en-GB".into(),
         };
-        Session::new(who, params, Theme { dark: true, tokens: tokens() }).unwrap()
+        Session::new(who, params, Theme { dark: true, tokens: tokens(), heading_end: 0.0 }).unwrap()
     }
 
     fn ask(session: &mut Session, id: u64, method: &str, params: Value) -> Vec<Out> {
@@ -520,7 +526,7 @@ mod tests {
         let mut big = Params::new();
         big.insert("k".into(), "x".repeat(wire::MAX_OPEN_PARAMS).into());
         let who = s.identity().clone();
-        assert!(Session::new(who, big, Theme { dark: false, tokens: tokens() }).is_err());
+        assert!(Session::new(who, big, Theme { dark: false, tokens: tokens(), heading_end: 0.0 }).is_err());
     }
 
     #[test]
@@ -689,12 +695,15 @@ mod tests {
     #[test]
     fn the_look_changing_is_told_once() {
         let mut s = session(Params::new());
-        assert!(s.restyle(Theme { dark: true, tokens: tokens() }).is_empty());
+        assert!(s.restyle(Theme { dark: true, tokens: tokens(), heading_end: 0.0 }).is_empty());
         let mut light = tokens();
         light.surface = "#ffffff".into();
-        let out = s.restyle(Theme { dark: false, tokens: light });
+        let out = s.restyle(Theme { dark: false, tokens: light, heading_end: 0.0 });
         let told = sent(&out[0]);
         assert_eq!((told["method"].as_str(), told["params"]["mode"].as_str()), (Some("theme.changed"), Some("light")));
+        assert!(told["params"].get("headingEnd").is_none(), "no room is asked for when the app has no buttons there");
+        let out = s.restyle(Theme { dark: false, tokens: tokens(), heading_end: 96.0 });
+        assert!(format!("{out:?}").contains("headingEnd"), "{out:?}");
         assert!(told.get("id").is_none());
         assert_eq!(sent(&s.visibility(false)[0])["params"], json!({"visible": false}));
     }

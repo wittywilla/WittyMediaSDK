@@ -513,7 +513,7 @@ pub(crate) mod fake {
             platform: "linux".into(),
             locale: "en-GB".into(),
             params,
-            theme: Theme { dark: true, tokens: tokens() },
+            theme: Theme { dark: true, tokens: tokens(), heading_end: 0.0 },
             server: "https://server.example".into(),
             reader,
             gamepad: false,
