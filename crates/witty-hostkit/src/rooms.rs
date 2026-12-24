@@ -14,7 +14,7 @@
 //! A room has no exceptions: where the system lacks a part of the sandbox, nothing starts.
 
 use crate::{
-    contained::{begin, listen},
+    contained::{begin, listen, listen_own},
     process::{bundled_dir, platform},
 };
 use sha2::{Digest, Sha256};
@@ -91,9 +91,29 @@ struct All {
 
 /// A room that runs or is being made.
 struct Live {
-    module: String,
-    name: String,
+    is: Running,
     asked: Arc<Asked>,
+}
+
+/// A room, as an administrator may see it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Running {
+    /// The id of the module it is of.
+    pub module: String,
+    /// Its name in witty.json.
+    pub room: String,
+    /// Its own id.
+    pub id: String,
+    /// When it was asked for.
+    pub since: std::time::SystemTime,
+    /// The most memory it may use, in bytes.
+    pub memory: u64,
+    /// How long it may run, in seconds.
+    pub seconds: u64,
+    /// Whether it has the graphics card.
+    pub gpu: bool,
+    /// Whether it may make code as it runs.
+    pub jit: bool,
 }
 
 /// What was asked of a room from outside it.
@@ -211,12 +231,22 @@ impl Rooms {
         let asked = Arc::new(Asked::default());
         {
             let mut live = lock(&self.0.live);
-            let run = live.values().filter(|l| l.module == owner.module && l.name == start.room).count();
+            let run = live.values().filter(|l| l.is.module == owner.module && l.is.room == start.room).count();
             let most = allowed.at_once.unwrap_or(1) as usize;
             if run >= most {
                 return Err(beyond(429, format!("{run} of the room {:?} run already, and at most {most} may", start.room)));
             }
-            live.insert(id.clone(), Live { module: owner.module.clone(), name: start.room.clone(), asked: asked.clone() });
+            let is = Running {
+                module: owner.module.clone(),
+                room: start.room.clone(),
+                id: id.clone(),
+                since: std::time::SystemTime::now(),
+                memory,
+                seconds,
+                gpu: start.gpu == Some(true),
+                jit: start.jit == Some(true),
+            };
+            live.insert(id.clone(), Live { is, asked: asked.clone() });
         }
         let place = Place { rooms: self.clone(), id };
 
@@ -250,7 +280,7 @@ impl Rooms {
         let address = if cfg!(windows) { format!(r"\\.\pipe\witty-room-{}", place.id) } else { address };
         let listener = match &owner.sandbox {
             Some(s) => listen(s, &address),
-            None => witty_api::socket::Listener::bind(&address),
+            None => listen_own(&address),
         }
         .map_err(broke)?;
 
@@ -273,7 +303,7 @@ impl Rooms {
     /// # Errors
     /// The module has no such room.
     pub fn stop(&self, module: &str, id: &str) -> Result<(), Problem> {
-        match lock(&self.0.live).get(id).filter(|l| l.module == module) {
+        match lock(&self.0.live).get(id).filter(|l| l.is.module == module) {
             Some(l) => {
                 l.asked.end(RoomEndedWhy::Stopped);
                 Ok(())
@@ -284,7 +314,7 @@ impl Rooms {
 
     /// Ends every room of a module's, at once.
     pub fn end(&self, module: &str) {
-        for l in lock(&self.0.live).values().filter(|l| l.module == module) {
+        for l in lock(&self.0.live).values().filter(|l| l.is.module == module) {
             l.asked.end(RoomEndedWhy::Module);
         }
     }
@@ -296,9 +326,9 @@ impl Rooms {
         }
     }
 
-    /// The rooms there are now: whose each is, its name in witty.json, and its id.
-    pub fn list(&self) -> Vec<(String, String, String)> {
-        lock(&self.0.live).iter().map(|(id, l)| (l.module.clone(), l.name.clone(), id.clone())).collect()
+    /// The rooms there are now, for an administrator's view.
+    pub fn list(&self) -> Vec<Running> {
+        lock(&self.0.live).values().map(|l| l.is.clone()).collect()
     }
 }
 
@@ -799,7 +829,7 @@ async fn run(
     let ended = RoomEnded { id: place.id.clone(), why: how(why, code, made.room.over_memory()), code: None, log };
     let ended = RoomEnded { code: (ended.why == RoomEndedWhy::Ended).then_some(code).flatten().map(i64::from), ..ended };
     let (module, tell) =
-        (lock(&place.rooms.0.live).get(&place.id).map(|l| l.module.clone()).unwrap_or_default(), place.rooms.0.ended.clone());
+        (lock(&place.rooms.0.live).get(&place.id).map(|l| l.is.module.clone()).unwrap_or_default(), place.rooms.0.ended.clone());
     drop(process);
     let _ = tokio::task::spawn_blocking(move || drop(made)).await; // it waits for the system
     drop(place);

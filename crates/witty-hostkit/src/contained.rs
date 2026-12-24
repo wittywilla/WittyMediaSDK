@@ -83,6 +83,19 @@ pub fn listen(sandbox: &Sandbox, address: &str) -> io::Result<witty_api::socket:
     witty_api::socket::Listener::bind_with(address, move |o, a| security.create(o, a))
 }
 
+/// Listens at a local socket for a process of this account that is in no sandbox. Its folder keeps the others out.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub(crate) fn listen_own(address: &str) -> io::Result<witty_api::socket::Listener> {
+    witty_api::socket::Listener::bind(address)
+}
+
+/// Listens at a local socket that only this account may open: a pipe that says nothing can be read by all of them.
+#[cfg(windows)]
+pub(crate) fn listen_own(address: &str) -> io::Result<witty_api::socket::Listener> {
+    let security = witty_sandbox::PipeSecurity::own_account()?;
+    witty_api::socket::Listener::bind_with(address, move |o, a| security.create(o, a))
+}
+
 /// What a sandboxed process's own socket is called, in its room's folder.
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 pub(crate) const SOCKET: &str = "m.sock";

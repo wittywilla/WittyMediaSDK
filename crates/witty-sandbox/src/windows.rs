@@ -172,16 +172,7 @@ impl Sandbox {
         // Protected (no inherited entries). The system and the pipe's owner have all of it; the
         // AppContainer may read and write. An AppContainer runs at low integrity, and a pipe is
         // labelled medium unless it says otherwise, which would stop it writing; so it says low.
-        let sddl = format!("D:P(A;;GA;;;SY)(A;;GA;;;OW)(A;;GRGW;;;{sid})S:(ML;;NW;;;LW)");
-        let w = wide(OsStr::new(&sddl));
-        let mut sd: PSECURITY_DESCRIPTOR = null_mut();
-        // SAFETY: w is a NUL-terminated wide string; sd receives a LocalAlloc'd descriptor.
-        if unsafe { ConvertStringSecurityDescriptorToSecurityDescriptorW(w.as_ptr(), SDDL_REVISION_1, &mut sd, null_mut()) } == 0 {
-            return Err(last("making the pipe's security"));
-        }
-        let attrs =
-            Box::new(SECURITY_ATTRIBUTES { nLength: size_of::<SECURITY_ATTRIBUTES>() as u32, lpSecurityDescriptor: sd, bInheritHandle: 0 });
-        Ok(PipeSecurity { attrs })
+        PipeSecurity::of(&format!("D:P(A;;GA;;;SY)(A;;GA;;;OW)(A;;GRGW;;;{sid})S:(ML;;NW;;;LW)"))
     }
 
     fn job(&self, most: u32) -> io::Result<OwnedHandle> {
@@ -620,6 +611,24 @@ unsafe impl Send for PipeSecurity {}
 unsafe impl Sync for PipeSecurity {}
 
 impl PipeSecurity {
+    /// Only this account and the system may open the pipe. A pipe that says nothing can be read by every account of
+    /// the computer.
+    pub fn own_account() -> io::Result<Self> {
+        Self::of("D:P(A;;GA;;;SY)(A;;GA;;;OW)")
+    }
+
+    fn of(sddl: &str) -> io::Result<Self> {
+        let w = wide(OsStr::new(sddl));
+        let mut sd: PSECURITY_DESCRIPTOR = null_mut();
+        // SAFETY: w is a NUL-terminated wide string; sd receives a LocalAlloc'd descriptor.
+        if unsafe { ConvertStringSecurityDescriptorToSecurityDescriptorW(w.as_ptr(), SDDL_REVISION_1, &mut sd, null_mut()) } == 0 {
+            return Err(last("making the pipe's security"));
+        }
+        let attrs =
+            Box::new(SECURITY_ATTRIBUTES { nLength: size_of::<SECURITY_ATTRIBUTES>() as u32, lpSecurityDescriptor: sd, bInheritHandle: 0 });
+        Ok(Self { attrs })
+    }
+
     /// A pointer to the `SECURITY_ATTRIBUTES`, valid as long as this lives.
     pub fn as_ptr(&self) -> *mut c_void {
         (&raw const *self.attrs).cast_mut().cast()
