@@ -13,6 +13,8 @@ pub mod guess;
 pub mod outbox;
 pub mod package;
 pub mod process;
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+pub mod rooms;
 pub mod routes;
 pub mod socket;
 pub mod token;

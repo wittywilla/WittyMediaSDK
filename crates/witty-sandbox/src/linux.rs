@@ -38,7 +38,7 @@ use std::{
     ffi::{CStr, CString, OsStr},
     io::{self, Read},
     os::{
-        fd::{AsRawFd, OwnedFd},
+        fd::{AsRawFd, FromRawFd, OwnedFd},
         unix::{ffi::OsStrExt, process::CommandExt},
     },
     path::{Component, Path, PathBuf},
@@ -86,6 +86,11 @@ fn named() -> bool {
     able().names.is_ok()
 }
 
+/// Shared memory with a name is in a file system of its own only where it has one.
+pub(crate) fn own_shared_memory() -> bool {
+    named()
+}
+
 pub(crate) fn own_ports(s: &Sandbox) -> bool {
     s.network == Network::None && named()
 }
@@ -112,6 +117,11 @@ fn layers_on(a: &Able, s: &Sandbox) -> Layers {
         memory: true, // by a cgroup, or measured
         rights: a.seccomp,
     }
+}
+
+/// Whether only the host holds a sandbox to its memory here.
+pub(crate) fn measured() -> bool {
+    able().cgroup.is_none()
 }
 
 /// The memory a process holds, and the most it held.
@@ -199,6 +209,11 @@ impl Place {
 
     pub(crate) fn peak(&self) -> Option<u64> {
         self.cgroup.as_ref()?.peak()
+    }
+
+    /// Whether the system ended something in it for its memory.
+    pub(crate) fn over(&self) -> bool {
+        self.cgroup.as_ref().is_some_and(cgroup::Group::over)
     }
 }
 
@@ -368,6 +383,8 @@ enum Step {
     Link(CString, CString),
     /// What the old root has at the first path, at the second, with these restrictions.
     Bind(CString, CString, u64),
+    /// The same, only while the first path is that very file and no link leads there.
+    BindExactly(CString, CString, u64, (u64, u64)),
 }
 
 impl Step {
@@ -389,8 +406,42 @@ impl Step {
                     mount(Some(from), at, None, libc::MS_BIND | libc::MS_REC, None)?;
                     set_mount(at, *set, libc::AT_RECURSIVE)
                 }
+                Self::BindExactly(from, at, set, is) => {
+                    const EMPTY_PATH: libc::c_uint = 4; // MOVE_MOUNT_F_EMPTY_PATH
+                    const CLONE: libc::c_uint = 1; // OPEN_TREE_CLONE
+                    let f = open_exactly(from, *is)?;
+                    let how = CLONE | (libc::O_CLOEXEC | libc::AT_EMPTY_PATH | libc::AT_RECURSIVE) as libc::c_uint;
+                    let tree = libc::syscall(libc::SYS_open_tree, f, c"".as_ptr(), how);
+                    done(tree)?;
+                    done(libc::syscall(libc::SYS_move_mount, tree, c"".as_ptr(), libc::AT_FDCWD, at.as_ptr(), EMPTY_PATH))?;
+                    // Both close when the program starts, too.
+                    libc::close(tree as libc::c_int);
+                    libc::close(f);
+                    set_mount(at, *set, libc::AT_RECURSIVE)
+                }
             }
         }
+    }
+}
+
+/// Opens a path no part of which is a link, and only the very file it is said to be. System calls only.
+fn open_exactly(path: &CStr, is: (u64, u64)) -> io::Result<libc::c_int> {
+    // SAFETY: an all-zero open_how and stat are valid; path ends in NUL, and both live past the calls.
+    unsafe {
+        let mut how: libc::open_how = std::mem::zeroed();
+        how.flags = (libc::O_PATH | libc::O_CLOEXEC) as u64;
+        how.resolve = libc::RESOLVE_NO_SYMLINKS;
+        let f = libc::syscall(libc::SYS_openat2, libc::AT_FDCWD, path.as_ptr(), &raw const how, size_of::<libc::open_how>());
+        done(f)?;
+        let f = f as libc::c_int;
+        let mut found: libc::stat64 = std::mem::zeroed();
+        let r = done(libc::fstat64(f, &mut found));
+        if r.is_ok() && (found.st_dev, found.st_ino) == is {
+            return Ok(f);
+        }
+        libc::close(f);
+        r?;
+        Err(io::Error::from_raw_os_error(libc::ESTALE))
     }
 }
 
@@ -554,7 +605,7 @@ fn c(p: impl AsRef<OsStr>) -> io::Result<CString> {
 
 /// The steps that put these in the new root. Each is at the path it really has, and `also` says
 /// under which other names it was asked for.
-fn steps(all: &BTreeMap<PathBuf, May>, also: &[(PathBuf, PathBuf)]) -> io::Result<Vec<Step>> {
+fn steps(all: &BTreeMap<PathBuf, May>, also: &[(PathBuf, PathBuf)], exact: &[(PathBuf, (u64, u64))]) -> io::Result<Vec<Step>> {
     let mut steps = Vec::new();
     let new = |p: &Path| c(Path::new("/new").join(p.strip_prefix("/").unwrap_or(p)));
     let mut made = std::collections::BTreeSet::new();
@@ -589,7 +640,10 @@ fn steps(all: &BTreeMap<PathBuf, May>, also: &[(PathBuf, PathBuf)]) -> io::Resul
                 steps.push(Step::File(new(p)?));
             }
         }
-        steps.push(Step::Bind(c(old)?, new(p)?, may.mount()));
+        steps.push(match exact.iter().find(|(e, _)| e == p) {
+            Some((_, is)) => Step::BindExactly(c(old)?, new(p)?, may.mount(), *is),
+            None => Step::Bind(c(old)?, new(p)?, may.mount()),
+        });
         in_old.push(p);
     }
     for (name, is) in also {
@@ -678,6 +732,9 @@ impl Plan {
             // SAFETY: two bytes, of a constant. "0" is whoever writes it.
             done(unsafe { libc::write(g.as_raw_fd(), c"0".as_ptr().cast(), 1) } as i64)?;
         }
+        // When the computer is out of memory, the system ends this before anything else, and it can't take
+        // that back. A system that hides the file ends what it likes.
+        let _ = write_to(c"/proc/self/oom_score_adj", b"1000");
         if let Some(n) = &self.names {
             *at = 2;
             // SAFETY: the files are namespaces that we hold open.
@@ -805,7 +862,12 @@ fn drop_rights() -> io::Result<()> {
 }
 
 /// The Landlock rules for all it is given, or `None` on a system without Landlock.
-fn ruleset(s: &Sandbox, all: &BTreeMap<PathBuf, May>, abi: ABI) -> Result<Option<OwnedFd>, Box<dyn std::error::Error>> {
+fn ruleset(
+    s: &Sandbox,
+    all: &BTreeMap<PathBuf, May>,
+    exact: &[(PathBuf, (u64, u64))],
+    abi: ABI,
+) -> Result<Option<OwnedFd>, Box<dyn std::error::Error>> {
     if abi == ABI::Unsupported {
         return Ok(None);
     }
@@ -826,7 +888,11 @@ fn ruleset(s: &Sandbox, all: &BTreeMap<PathBuf, May>, abi: ABI) -> Result<Option
             may &= AccessFs::from_file(abi) | (AccessFs::from_all(abi) & AccessFs::ResolveUnix);
         }
         if !may.is_empty() {
-            r = r.add_rule(PathBeneath::new(PathFd::new(p)?, may))?;
+            r = match exact.iter().find(|(e, _)| e == p) {
+                // SAFETY: open_exactly gives a new file, ours.
+                Some((_, is)) => r.add_rule(PathBeneath::new(unsafe { OwnedFd::from_raw_fd(open_exactly(&c(p)?, *is)?) }, may))?,
+                None => r.add_rule(PathBeneath::new(PathFd::new(p)?, may))?,
+            };
         }
     }
     if let Some(port) = s.port.filter(|_| ports) {
@@ -846,7 +912,7 @@ pub(crate) fn start(mut s: Start<'_>) -> io::Result<i32> {
         all.insert(is, may);
     }
     // What the host gives counts for more.
-    let Granted { read, write, sockets, devices } = &s.granted;
+    let Granted { read, write, sockets, devices, exact: _ } = &s.granted;
     let own = [s.own.to_owned()];
     for (list, may) in [
         (&read[..], May::Read),
@@ -872,13 +938,14 @@ pub(crate) fn start(mut s: Start<'_>) -> io::Result<i32> {
     let names = match &s.place.names {
         None => None,
         Some(n) => {
-            let mut steps = steps(&all, &also)?;
+            let mut steps = steps(&all, &also, &s.granted.exact)?;
             steps.push(Step::Link(c(s.own.join("shm"))?, c("/new/dev/shm")?));
             let net = n.net.as_ref().map(OwnedFd::try_clone).transpose()?;
             Some(Fresh { user: n.user.try_clone()?, net, steps })
         }
     };
-    let landlock = ruleset(s.sandbox, &all, a.landlock).map_err(|e| io::Error::other(format!("its Landlock rules: {e}")))?;
+    let landlock =
+        ruleset(s.sandbox, &all, &s.granted.exact, a.landlock).map_err(|e| io::Error::other(format!("its Landlock rules: {e}")))?;
     let (mut told, tell) = io::pipe()?;
     let plan = Plan {
         cgroup: s.place.cgroup.as_ref().map(cgroup::Group::door).transpose()?,
@@ -1030,6 +1097,11 @@ mod cgroup {
 
         pub(super) fn peak(&self) -> Option<u64> {
             fs::read_to_string(self.0.join("memory.peak")).ok()?.trim().parse().ok()
+        }
+
+        pub(super) fn over(&self) -> bool {
+            let events = fs::read_to_string(self.0.join("memory.events")).unwrap_or_default();
+            events.lines().filter_map(|l| l.strip_prefix("oom_kill ")).any(|n| n.trim() != "0")
         }
     }
 

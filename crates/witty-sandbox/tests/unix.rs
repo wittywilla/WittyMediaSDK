@@ -383,6 +383,16 @@ fn memory_is_held_to_its_limit() {
     }
 }
 
+/// Several programs that take memory at once, each within what one may have, are ended together.
+#[test]
+fn memory_is_held_for_all_its_programs_together() {
+    let c = agreed(sandbox("greedy").memory(256 << 20).programs(true));
+    let p = start(&c.room(1).unwrap(), &["greedy", "200"], Stdio::default());
+    let end = p.wait(Some(Duration::from_secs(20))).unwrap();
+    assert!(end.is_some_and(|c| c != GOT_OUT), "four programs held 800 MB of a 256 MB limit");
+    println!("{:?}: it held {} MB of 256 at most", witty_sandbox::memory_held(), p.peak_memory().unwrap() >> 20);
+}
+
 #[test]
 fn its_temporary_folder_and_home_are_its_own_and_go() {
     let c = sandbox("own");

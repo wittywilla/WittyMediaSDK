@@ -79,6 +79,10 @@ A host that starts other programs itself holds `contained::starting()` while it 
 
 `Network::Open` gives the AppContainer the internet and the home network without the proxy, which holds no names. It is for a module with `network` for any host, or `network.listen.lan`. It never opens this computer's own ports.
 
+**Where nobody is signed in**, as for a service, the host has no desktop that shows, and the system's window library, which many programs load without making a window, doesn't start without one. So the host makes a desktop for each room, which only that room's AppContainer may open. Where somebody is signed in nothing changes.
+
+**A module with `programs`** has a console without a window, which the programs it starts share.
+
 Windows can't give a sandbox one device (`Sandbox::device`), so `prepare()` refuses that. An AppContainer may use the graphics card as it is.
 
 ## On Linux
@@ -92,7 +96,7 @@ No launcher, no root and no setuid helper: the host makes everything ready, fork
 - **Its way out is a bridge**, as on Windows: the supervisor starts it beside the process, in the same network namespace, and it leads a loopback port to the proxy's Unix socket. Unlike on Windows, the module can't see or change its bridge.
 - **System calls.** Those that aren't on the list don't exist for it (`ENOSYS`), which is how `clone3` and `io_uring` fall back to what a filter can check. Sockets are local, internet or route netlink. Without `programs` no call starts a process. Namespaces of its own it can't make, also not for its children. Of `prctl` it has only what is listed, so it can't undo that it ends with the host.
 - **The graphics card needs the system's drivers.** With `gpu(true)` it gets the render nodes (never a screen), and may read and load every library in `/lib` and `/usr/lib`, as a driver may be any of them.
-- **cgroups** are used only when the system hands one over: systemd's `Delegate=yes`, or a container with a writable one. The host then moves itself to a part of it called `witty-host`. It does so only when no other process is in its cgroup.
+- **cgroups** are used only when the system hands one over: systemd's `Delegate=yes`, or a container with a writable one. The host then moves itself to a part of it called `witty-host`. It does so only when no other process is in its cgroup. Without one the host measures the room ten times a second and ends it when it is over; `memory_held()` says which it is. A room is always the first the system ends when the computer runs out of memory.
 - **It ends with the host**, also when the host is killed.
 
 **Without namespaces**, as with Docker's own rules or a system that keeps them from ordinary accounts (Ubuntu's AppArmor rule since 23.10), everything else still applies. The table says what is missing. Landlock adds up what each folder gives, so a folder it may only read, inside one it may write, can be written, and what it can write can be loaded as a library, though not run. Its temporary folder is a real one in the host's.
@@ -116,6 +120,24 @@ The host writes a Seatbelt profile for each program and starts it through `/usr/
 - **A room has a folder of its own**, in the host's temporary folder: `TMPDIR`, `HOME` and the module's socket are in it. It is gone when the room is, unlike the AppContainer's folder on Windows, so what should last belongs in the data folder. The supervisor sets `WITTY_MODULE_SOCKET` to `m.sock` in it, and `Config::socket` isn't used.
 - **The host's API socket** (`Config::host`) is given by the supervisor. No other sandbox reaches it, or any module's own socket, unless it is given it.
 - **`prepare()` changes nothing.** It checks that the folders are there. `withdraw()` and `remove()` have nothing to undo: the next start has only what its `Sandbox` says.
+
+## Rooms for a module's programs
+
+`rooms` in `witty.json` lists programs the module has the host start in a sandbox of their own, narrower than the module's: see `startRoom` in the [Host API](reference/host-api.md). `witty_hostkit::rooms` is the host's side, used by the server and by `witty-host`:
+
+- **What it has:** its own program, the package's `bundled/<platform>/`, what `read` names and the one folder of `write`. No network, no programs of its own, no host token, no bridge, and no variables but its folders. Without `jit` it can't make code: macOS and Windows hold that whole, and Linux refuses memory that is written and run at once.
+- **What it is given is the very file that was checked.** The host opens each path one step at a time and follows no link, and gives the room that open file (`Sandbox::read_exactly`), so that nothing put in its place since then is given. A file of the data folder with a second name is refused. A native file's SHA-256 is checked again at each start, on a copy when the module could write it.
+- **An item on Windows** is copied for the room, as Windows would have to write on the file who may read it. One over 1 GiB is given itself, and that is taken back when the room ends.
+- **The channel** is a socket or pipe the host makes. The host carries what goes through it to the program's input and output. Nobody opening it within 10 seconds ends the room.
+- **There is no exception.** Where a layer is missing, `getRoomSupport` says which and `startRoom` answers 501 (WM4066): an administrator's `Sandbox::without` is for modules only.
+
+## A layer somebody agreed to do without
+
+`Sandbox::without` names a layer an administrator agreed to do without. `waived()` lists those that are really missing, and the supervisor logs each at every start.
+
+## The crate's own tests
+
+`cargo test -p witty-sandbox` fails where a layer is missing. `WITTY_TEST_WITHOUT=1` runs the rest there.
 
 ## Not in the design
 

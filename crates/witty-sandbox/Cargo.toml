@@ -44,6 +44,11 @@ workspace = true
 features = ["io-util", "macros", "net", "rt", "sync", "time"]
 
 [dev-dependencies]
+sha2.workspace = true
+witty-api.workspace = true
+# The host's side of rooms, which its own tests can't start the probe for.
+witty-hostkit = { path = "../witty-hostkit" }
+witty-manifest.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread", "time"] }
 

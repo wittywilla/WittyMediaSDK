@@ -963,6 +963,9 @@ struct Inner {
     state: Mutex<host::State>,
     sockets: Sockets,
     native: Option<native::Native>,
+    /// The programs it runs in rooms.
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+    rooms: witty_hostkit::rooms::Rooms,
     data: PathBuf,
     /// What waits for each process that subscribes to an event.
     events: BTreeMap<String, Outbox>,
@@ -1135,6 +1138,16 @@ impl WittyHost {
             };
             processes.insert(name.clone(), Process::new(c));
         }
+        #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+        let rooms = {
+            let this = this.clone();
+            let ended = move |_: &str, e: witty_api::host::RoomEnded| {
+                if let Some(h) = this.get().and_then(Weak::get) {
+                    h.send(witty_api::host::events::ROOM_ENDED, json!(e));
+                }
+            };
+            witty_hostkit::rooms::Rooms::new(run.path().join("r"), Arc::new(ended)).map_err(|e| failed("the folder of its rooms", e))?
+        };
         let screens = witty_manifest::parental::screens(&o.dir, &o.manifest);
         let guards = witty_manifest::parental::Guards::new(&o.manifest, o.routes.as_ref(), &screens);
         let routes = o.routes.clone().map(Routes::new);
@@ -1151,6 +1164,8 @@ impl WittyHost {
             state: Mutex::new(state),
             sockets: Sockets::new(sockets_limits),
             native,
+            #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+            rooms,
             data,
             events,
             at: at.clone(),
@@ -1210,6 +1225,8 @@ impl WittyHost {
     /// Stops the module and the host.
     pub async fn stop(&self) {
         self.0.folders.lock().expect("never held over a panic").clear();
+        #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+        self.0.rooms.end_all();
         for p in self.0.processes.values() {
             p.stop().await;
         }

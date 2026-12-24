@@ -28,7 +28,11 @@
 //! A program is never started with less than its policy asks: [`Room::spawn`] refuses when the
 //! system lacks a layer, unless the host has said [`Sandbox::without`] that layer.
 
-use std::path::{Path, PathBuf};
+use std::{
+    fs::File,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod bridge;
@@ -45,9 +49,9 @@ mod windows;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 pub use bridge::{bridge, bridge_port};
 #[cfg(any(target_os = "linux", target_os = "macos"))]
-pub use unix::{Room, Sandboxed, Stdio, remove, starting, withdraw};
+pub use unix::{Room, Sandboxed, Stdio, remove, starting, withdraw, withdraw_exactly};
 #[cfg(windows)]
-pub use windows::{Pipe, PipeSecurity, Room, Sandboxed, Stdio, remove, starting, withdraw};
+pub use windows::{Pipe, PipeSecurity, Room, Sandboxed, Stdio, remove, starting, withdraw, withdraw_exactly};
 
 /// One part of the policy.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -138,6 +142,25 @@ pub fn layers() -> Layers {
     Sandbox::new("any").layers()
 }
 
+/// How a sandbox is held to its memory.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MemoryHeld {
+    /// The system refuses what goes over, or ends the sandbox that asks for it.
+    Enforced,
+    /// The host looks ten times a second and ends a sandbox that is over, so it can be over for a
+    /// moment. On Linux each of its programs also has the whole as a hard limit of its own.
+    Measured,
+}
+
+/// How this system holds a sandbox to its memory, for an administrator to see.
+pub fn memory_held() -> MemoryHeld {
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    if system::measured() {
+        return MemoryHeld::Measured;
+    }
+    MemoryHeld::Enforced
+}
+
 /// The network a sandboxed program has of its own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Network {
@@ -165,6 +188,10 @@ pub struct Sandbox {
     devices: Vec<PathBuf>,
     gpu: bool,
     without: Vec<Layer>,
+    /// The open files behind some of `read` and `write`: only what they are is given.
+    exact: Vec<(PathBuf, Arc<File>)>,
+    home: Option<PathBuf>,
+    makes_code: bool,
 }
 
 impl Sandbox {
@@ -184,6 +211,9 @@ impl Sandbox {
             devices: Vec::new(),
             gpu: false,
             without: Vec::new(),
+            exact: Vec::new(),
+            home: None,
+            makes_code: true,
         }
     }
 
@@ -198,6 +228,43 @@ impl Sandbox {
     pub fn write(mut self, path: impl AsRef<Path>) -> Self {
         self.write.push(path.as_ref().to_owned());
         self
+    }
+
+    /// As [`read`](Self::read), for a path somebody else could change in the meantime: it is given
+    /// only while it is the very file or folder `open` is, and no part of it a link. `path` must be
+    /// the one it really has ([`Path::canonicalize`]). On Windows open it so that nobody can move it
+    /// (shared to read and write, and not to delete), until [`prepare`](Self::prepare) is done.
+    pub fn read_exactly(mut self, path: impl AsRef<Path>, open: Arc<File>) -> Self {
+        self.exact.push((path.as_ref().to_owned(), open));
+        self.read(path)
+    }
+
+    /// As [`write`](Self::write), and as exactly as [`read_exactly`](Self::read_exactly).
+    pub fn write_exactly(mut self, path: impl AsRef<Path>, open: Arc<File>) -> Self {
+        self.exact.push((path.as_ref().to_owned(), open));
+        self.write(path)
+    }
+
+    /// Its home folder, one it may [write](Self::write), in place of one that goes with the room.
+    /// Windows has no home of a room's own: there the launch's variables say it.
+    pub fn home(mut self, path: impl AsRef<Path>) -> Self {
+        self.home = Some(path.as_ref().to_owned());
+        self
+    }
+
+    /// Whether it may make code and run it, as a program that translates another's does. It may,
+    /// unless this says no.
+    pub fn makes_code(mut self, may: bool) -> Self {
+        self.makes_code = may;
+        self
+    }
+
+    /// Whether named shared memory of its own can be given here, which no other program can open.
+    pub fn own_shared_memory(&self) -> bool {
+        #[cfg(target_os = "linux")]
+        return system::own_shared_memory();
+        #[cfg(not(target_os = "linux"))]
+        return cfg!(windows);
     }
 
     /// The most memory it may commit, in bytes. Without a cgroup, Linux holds each of its programs

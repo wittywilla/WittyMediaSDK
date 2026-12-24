@@ -15,10 +15,17 @@ use std::{
     ffi::{OsStr, OsString},
     hash::{BuildHasher, Hasher, RandomState},
     io,
-    os::{fd::OwnedFd, unix::fs::DirBuilderExt},
+    os::{
+        fd::OwnedFd,
+        unix::fs::{DirBuilderExt, MetadataExt},
+    },
     path::{Path, PathBuf},
     process::Command,
-    sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, Weak, mpsc},
+    sync::{
+        Arc, Condvar, Mutex, MutexGuard, PoisonError, Weak,
+        atomic::{AtomicU64, Ordering},
+        mpsc,
+    },
     time::{Duration, Instant},
 };
 
@@ -57,6 +64,11 @@ pub fn withdraw(_name: &str, _path: &Path) -> io::Result<()> {
     Ok(())
 }
 
+/// The same, of what was given [exactly](Sandbox::read_exactly).
+pub fn withdraw_exactly(_name: &str, _path: &Path) -> io::Result<()> {
+    Ok(())
+}
+
 impl Sandbox {
     /// Checks that what it is given is there and can be given. Nothing is kept: each start puts the
     /// policy on anew, from this [`Sandbox`] alone.
@@ -83,7 +95,7 @@ impl Sandbox {
         }
         let own = Own::new()?;
         let place = system::Place::new(self)?;
-        let held = Held { sandbox: self.clone(), most, programs: Mutex::default(), place, own };
+        let held = Held { sandbox: self.clone(), most, programs: Mutex::default(), seen: AtomicU64::new(0), place, own };
         Ok(Room(Arc::new(held)))
     }
 }
@@ -95,12 +107,24 @@ pub(crate) struct Granted {
     pub(crate) write: Vec<PathBuf>,
     pub(crate) sockets: Vec<PathBuf>,
     pub(crate) devices: Vec<PathBuf>,
+    /// Which file system and which file some of them must be.
+    #[cfg_attr(target_os = "macos", expect(dead_code, reason = "its profile goes by the real path, which has no link in it"))]
+    pub(crate) exact: Vec<(PathBuf, (u64, u64))>,
 }
 
 impl Granted {
     pub(crate) fn of(s: &Sandbox) -> io::Result<Self> {
-        let real = |all: &[PathBuf]| all.iter().map(|p| real(p)).collect::<io::Result<Vec<_>>>();
-        let g = Self { read: real(&s.read)?, write: real(&s.write)?, sockets: real(&s.sockets)?, devices: real(&s.devices)? };
+        let real = |all: &[PathBuf]| all.iter().map(|p| real_one(p)).collect::<io::Result<Vec<_>>>();
+        let mut exact = Vec::new();
+        for (p, open) in &s.exact {
+            let is = |m: &std::fs::Metadata| (m.dev(), m.ino());
+            let want = is(&open.metadata()?);
+            if real_one(p)? != *p || is(&std::fs::symlink_metadata(p)?) != want {
+                return Err(changed(p));
+            }
+            exact.push((p.clone(), want));
+        }
+        let g = Self { read: real(&s.read)?, write: real(&s.write)?, sockets: real(&s.sockets)?, devices: real(&s.devices)?, exact };
         for d in &g.devices {
             use std::os::unix::fs::FileTypeExt;
             let kind = std::fs::metadata(d)?.file_type();
@@ -112,7 +136,7 @@ impl Granted {
     }
 
     /// Whether it may run a program there.
-    fn runs(&self, program: &Path) -> bool {
+    pub(crate) fn runs(&self, program: &Path) -> bool {
         self.read.iter().any(|r| program.starts_with(r))
     }
 }
@@ -126,7 +150,11 @@ pub(crate) fn saying(doing: &str, e: &io::Error) -> io::Error {
     io::Error::new(e.kind(), format!("{doing}: {e}"))
 }
 
-fn real(p: &Path) -> io::Result<PathBuf> {
+pub(crate) fn changed(p: &Path) -> io::Error {
+    io::Error::new(io::ErrorKind::PermissionDenied, format!("{} isn't the file it was", p.display()))
+}
+
+fn real_one(p: &Path) -> io::Result<PathBuf> {
     if !p.is_absolute() {
         return Err(invalid(format!("{} isn't a full path", p.display())));
     }
@@ -186,6 +214,8 @@ struct Held {
     sandbox: Sandbox,
     most: u32,
     programs: Mutex<Vec<Arc<Program>>>,
+    /// The most its programs were seen to hold together.
+    seen: AtomicU64,
     place: system::Place,
     own: Own,
 }
@@ -221,7 +251,7 @@ impl Room {
     pub fn spawn(&self, launch: &Launch, stdio: Stdio) -> io::Result<Sandboxed> {
         let held = &self.0;
         let granted = Granted::of(&held.sandbox)?;
-        let program = real(&launch.program)?;
+        let program = real_one(&launch.program)?;
         if !granted.runs(&program) {
             let e = format!("{} isn't in a folder its sandbox may run programs from", launch.program.display());
             return Err(io::Error::new(io::ErrorKind::PermissionDenied, e));
@@ -230,6 +260,9 @@ impl Room {
         let ours = [("TMPDIR", "tmp"), ("TMP", "tmp"), ("TEMP", "tmp"), ("HOME", "home")];
         let mut env: Vec<_> = launch.env.iter().filter(|(k, _)| !ours.iter().any(|(o, _)| k == OsStr::new(o))).cloned().collect();
         env.extend(ours.map(|(k, d)| (k.into(), own(d))));
+        if let (Some(h), Some(at)) = (&held.sandbox.home, env.iter_mut().find(|(k, _)| k == "HOME")) {
+            at.1 = h.clone().into_os_string();
+        }
         let (launch, dir) = (launch.clone(), launch.dir.clone().or_else(|| program.parent().map(Into::into)).unwrap_or_default());
 
         let _alone = starting();
@@ -272,6 +305,12 @@ impl Room {
     /// opens. It is the same for both, and no other sandbox can reach it.
     pub fn socket(&self, name: &str) -> PathBuf {
         self.0.own.path().join("run").join(name)
+    }
+
+    /// Whether it was ended for the memory it held, as far as that can be seen.
+    pub fn over_memory(&self) -> bool {
+        let Some(most) = self.0.sandbox.memory else { return false };
+        self.0.place.over() || self.0.seen.load(Ordering::Relaxed) > most
     }
 
     /// Ends everything in it now.
@@ -366,9 +405,12 @@ impl Program {
             }
             if let Some(h) = room.upgrade()
                 && let (Some(most), Ok(all)) = (h.sandbox.memory, h.members())
-                && all.iter().map(|p| system::memory(*p).0).sum::<u64>() > most
             {
-                h.kill();
+                let now = all.iter().map(|p| system::memory(*p).0).sum::<u64>();
+                h.seen.fetch_max(now, Ordering::Relaxed);
+                if now > most {
+                    h.kill();
+                }
             }
             std::thread::sleep(MEASURE);
         }
@@ -473,7 +515,8 @@ impl Sandboxed {
             return Ok(most);
         }
         let ended: u64 = lock(&self.held.programs).iter().map(|p| lock(&p.end).peak).sum();
-        Ok(ended + self.held.members()?.iter().map(|p| system::memory(*p).1).sum::<u64>())
+        let each = ended + self.held.members()?.iter().map(|p| system::memory(*p).1).sum::<u64>();
+        Ok(each.max(self.held.seen.load(Ordering::Relaxed)))
     }
 }
 

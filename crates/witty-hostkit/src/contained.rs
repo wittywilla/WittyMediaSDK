@@ -104,7 +104,7 @@ fn lead(env: &mut [(String, OsString)], from: u16, to: u16) {
 }
 
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
-pub(crate) use system::start;
+pub(crate) use system::{In, Out, begin, start};
 
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod system {
@@ -147,6 +147,8 @@ mod system {
             In::from_owned_fd(end.into())
         }
     }
+
+    pub(crate) use end::{In, Out};
 
     /// A process that was started.
     pub(crate) struct Begun {
@@ -219,12 +221,23 @@ mod system {
             bridge = Some(p);
             says.push(ours(errors)?);
         }
+        let (process, stdin, out, errors) = begin(&room, command, Some(dir), env).await?;
+        says.extend([out, errors]);
+        Ok(Begun { process, room, bridge, stdin, says })
+    }
+
+    /// Starts a program in a room, with the host at the other end of its standard input, output and error.
+    pub(crate) async fn begin(
+        room: &Room,
+        command: &[String],
+        dir: Option<&Path>,
+        env: Vars,
+    ) -> Result<(Sandboxed, end::In, end::Out, end::Out), String> {
         let ((from, stdin), (out, stdout), (errors, stderr)) = (pipe()?, pipe()?, pipe()?);
         let io = Stdio { stdin: Some(from.into()), stdout: Some(stdout.into()), stderr: Some(stderr.into()) };
-        let process = spawn(&room, command, Some(dir), env, io).await?;
-        says.extend([ours(out)?, ours(errors)?]);
+        let process = spawn(room, command, dir, env, io).await?;
         let stdin = end::writes(stdin).map_err(|e| format!("a pipe to it: {e}"))?;
-        Ok(Begun { process, room, bridge, stdin, says })
+        Ok((process, stdin, ours(out)?, ours(errors)?))
     }
 
     /// Starting a program can take a while on a busy computer, so it doesn't hold up the runtime.

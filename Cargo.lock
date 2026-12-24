@@ -8008,9 +8008,13 @@ dependencies = [
  "landlock",
  "libc",
  "seccompiler",
+ "sha2",
  "tempfile",
  "tokio",
  "windows-sys 0.101.0",
+ "witty-api",
+ "witty-hostkit",
+ "witty-manifest",
 ]
 
 [[package]]

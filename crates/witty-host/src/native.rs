@@ -143,6 +143,16 @@ impl Native {
         Ok(to.to_string_lossy().into_owned())
     }
 
+    /// Where a file that was verified is, and the SHA-256 it has to have.
+    pub fn verified(&self, name: &str) -> Option<(PathBuf, [u8; 32])> {
+        let e = self.list.iter().find(|e| e.name == name && e.os == self.os && e.arch == self.arch)?;
+        let mut sha = [0; 32];
+        for (i, b) in sha.iter_mut().enumerate() {
+            *b = u8::from_str_radix(e.sha256.get(2 * i..2 * i + 2)?, 16).ok()?;
+        }
+        Some((self.dir.join(name), sha)).filter(|(p, _)| p.is_file())
+    }
+
     /// Removes a file from the native folder. One that isn't there is already removed.
     pub fn remove(&self, name: &str) -> Result<(), Problem> {
         let ok = !name.is_empty()

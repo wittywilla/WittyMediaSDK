@@ -109,6 +109,15 @@ fn refusals(s: &Sandbox, named: bool) -> Result<Refusals, seccompiler::Error> {
         refuse(libc::SYS_sendmmsg, &[(3, MaskedEq(fast), fast)])?;
     }
 
+    // Memory it may write and run at once, which is how most programs make code. One that writes it first
+    // and has it run later is held by what it may do elsewhere.
+    if !s.makes_code {
+        let both = n(libc::PROT_WRITE | libc::PROT_EXEC);
+        for call in [libc::SYS_mmap, libc::SYS_mprotect, libc::SYS_pkey_mprotect] {
+            refuse(call, &[(2, MaskedEq(both), both)])?;
+        }
+    }
+
     // Typing for another program on its terminal.
     for what in [libc::TIOCSTI, libc::TIOCLINUX] {
         refuse(libc::SYS_ioctl, &[(1, Eq, what as u64 & 0xffff_ffff)])?;

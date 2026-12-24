@@ -1640,6 +1640,26 @@ fn page<T: Clone>(all: &[T], cursor: Option<&str>, limit: i64) -> Result<(Vec<T>
     Ok((all.iter().skip(from).take(to - from).cloned().collect(), (to < all.len()).then(|| to.to_string())))
 }
 
+/// The files a room may be started with.
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+struct Found<'a>(&'a crate::WittyHost, &'a Api, Claims);
+
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+impl witty_hostkit::rooms::Find for Found<'_> {
+    async fn item(&self, id: &str, file: i64) -> Result<PathBuf, Problem> {
+        if !self.2.capabilities.iter().any(|c| c == "media.read") {
+            return Err(Problem::new(403, "WM4002", "Not granted", "a room reads an item only when the module has media.read"));
+        }
+        let item = self.1.get_item(self.2.clone(), id.to_owned(), GetItemParams::default()).await?;
+        let path = item.files.iter().find(|f| f.index == file).ok_or_else(|| missing("file", &file.to_string()))?.path.clone();
+        self.0.state().disk_file(&item, &path).ok_or_else(|| missing("file on the disk", &path))
+    }
+
+    async fn native(&self, name: &str) -> Result<(PathBuf, [u8; 32]), Problem> {
+        self.0.0.native.as_ref().and_then(|n| n.verified(name)).ok_or_else(|| missing("verified native file", name))
+    }
+}
+
 impl HostApi for Api {
     type Ctx = Claims;
 
@@ -1693,6 +1713,34 @@ impl HostApi for Api {
         let b = tokio::task::block_in_place(|| n.verify(&b.file))?;
         h.record().add(Kind::HostCall, "", json!({"operation": "verifyNative", "native": b}));
         Ok(NativePath { path: b })
+    }
+
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+    async fn get_room_support(&self, _: Claims) -> Result<RoomSupport, Problem> {
+        Ok(self.0.get().ok_or_else(gone)?.0.rooms.support())
+    }
+
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+    async fn start_room(&self, c: Claims, b: RoomStart) -> Result<RoomStarted, Problem> {
+        let h = self.0.get().ok_or_else(gone)?;
+        let o = &h.0.o;
+        let owner = witty_hostkit::rooms::Owner {
+            module: o.manifest.id.clone(),
+            rooms: o.manifest.rooms.clone(),
+            package: o.dir.clone(),
+            data: h.0.data.clone(),
+            sandbox: None,
+        };
+        let room = b.room.clone();
+        let started = h.0.rooms.start(&owner, &Found(&h, self, c), b).await?;
+        h.record().add(Kind::HostCall, "", json!({"operation": "startRoom", "room": room, "id": started.id}));
+        Ok(started)
+    }
+
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+    async fn stop_room(&self, _: Claims, id: String) -> Result<(), Problem> {
+        let h = self.0.get().ok_or_else(gone)?;
+        h.0.rooms.stop(&h.manifest().id, &id)
     }
 
     async fn remove_native(&self, _: Claims, name: String) -> Result<(), Problem> {

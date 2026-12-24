@@ -44,6 +44,11 @@ unsafe extern "C" {
     fn sandbox_check(pid: libc::pid_t, operation: *const c_char, kind: c_int, ...) -> c_int;
 }
 
+/// The system has no limit for a program's memory, so the host looks.
+pub(crate) fn measured() -> bool {
+    true
+}
+
 /// The memory a process holds, and the most it held.
 pub(crate) fn memory(pid: u32) -> (u64, u64) {
     // SAFETY: an all-zero rusage_info_v4 is valid, for the call to fill in.
@@ -137,6 +142,11 @@ impl Place {
 
     pub(crate) fn peak(&self) -> Option<u64> {
         None
+    }
+
+    /// Whether the system ended something in it for its memory: here only the host does.
+    pub(crate) fn over(&self) -> bool {
+        false
     }
 }
 
@@ -289,6 +299,7 @@ fn profile(s: &Start<'_>) -> io::Result<String> {
     if let Some(m) = &s.place.mark {
         say(format_args!("(allow mach-lookup (global-name \"{m}\"))\n"))?;
     }
+    say(format_args!("({} dynamic-code-generation)\n", if s.sandbox.makes_code { "allow" } else { "deny" }))?;
     if s.sandbox.gpu {
         say(format_args!("{GPU}"))?;
     }

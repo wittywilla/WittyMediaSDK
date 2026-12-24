@@ -90,6 +90,41 @@ fn main() -> ExitCode {
             let at = l.local_addr().map_err(|e| e.to_string())?;
             TcpStream::connect_timeout(&at, Duration::from_secs(3)).map(drop).map_err(|e| e.to_string())
         }),
+        Some("code") => code().map_err(|e| e.to_string()),
+        // Reads what to try from its input, a line each, and answers each with a line.
+        Some("talk") => {
+            for line in std::io::stdin().lines().map_while(Result::ok) {
+                let (what, arg) = line.split_once(' ').unwrap_or((&line, ""));
+                let said = match what {
+                    "say" => arg.to_owned(),
+                    "env" => std::env::var(arg).unwrap_or_default(),
+                    "crash" => std::process::abort(),
+                    "exit" => return ExitCode::from(arg.parse::<u8>().unwrap_or(1)),
+                    "text" => std::fs::read_to_string(arg).unwrap_or_else(|e| format!("no: {e}")),
+                    _ => {
+                        let tried = std::env::current_exe().and_then(|_| match what {
+                            "read" => std::fs::read(arg).map(drop),
+                            "list" => std::fs::read_dir(arg).map(drop),
+                            "write" => std::fs::write(arg, b"out"),
+                            "connect" => arg
+                                .parse()
+                                .map_err(std::io::Error::other)
+                                .and_then(|a| TcpStream::connect_timeout(&a, Duration::from_secs(3)))
+                                .map(drop),
+                            "alloc" => alloc(arg.parse::<usize>().unwrap_or(1) << 20).map_err(std::io::Error::other),
+                            "code" => code(),
+                            _ => Err(std::io::ErrorKind::Unsupported.into()),
+                        });
+                        tried.map_or_else(|e| format!("no: {e}"), |()| "out".into())
+                    }
+                };
+                if writeln!(std::io::stdout(), "{said}").is_err() {
+                    break;
+                }
+            }
+            let _ = writeln!(std::io::stderr(), "its input ended");
+            Ok(())
+        }
         Some("ask") => ask(&arg).map_err(|e| e.to_string()),
         Some("again") => {
             let mut c = std::process::Command::new(std::env::current_exe().unwrap_or_default());
@@ -154,6 +189,28 @@ fn ask(port: &str) -> std::io::Result<()> {
     writeln!(std::io::stderr(), "{said}")
 }
 
+/// Memory to write code into and run.
+#[cfg(windows)]
+#[allow(unsafe_code)]
+fn code() -> std::io::Result<()> {
+    use windows_sys::Win32::System::Memory::{MEM_COMMIT, MEM_RESERVE, PAGE_EXECUTE_READWRITE, VirtualAlloc};
+    // SAFETY: new memory, at a place the system picks, that nothing uses.
+    let p = unsafe { VirtualAlloc(std::ptr::null(), 4096, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE) };
+    if p.is_null() { Err(std::io::Error::last_os_error()) } else { Ok(()) }
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[allow(unsafe_code)]
+fn code() -> std::io::Result<()> {
+    #[cfg(target_os = "macos")]
+    let how = libc::MAP_PRIVATE | libc::MAP_ANON | libc::MAP_JIT;
+    #[cfg(target_os = "linux")]
+    let how = libc::MAP_PRIVATE | libc::MAP_ANON;
+    // SAFETY: a new mapping, at a place the system picks, that nothing uses.
+    let p = unsafe { libc::mmap(std::ptr::null_mut(), 4096, libc::PROT_READ | libc::PROT_WRITE | libc::PROT_EXEC, how, -1, 0) };
+    if p == libc::MAP_FAILED { Err(std::io::Error::last_os_error()) } else { Ok(()) }
+}
+
 /// Opens a process with all it takes to run code in it.
 #[cfg(windows)]
 #[allow(unsafe_code)]
@@ -214,6 +271,11 @@ mod unix {
             "signal" => done(unsafe { libc::kill(arg.parse().ok()?, 0) }),
             "look" => look(arg),
             "hold" => hold(arg.parse::<usize>().ok()? << 20, libc::MAP_PRIVATE),
+            // Four programs that take as much as they can at once, this one among them.
+            "greedy" => {
+                let more = (0..3).map(|_| std::process::Command::new(std::env::current_exe()?).args(["hold", arg]).spawn());
+                more.collect::<std::io::Result<Vec<_>>>().and_then(|_| hold(arg.parse().unwrap_or(0) << 20, libc::MAP_PRIVATE))
+            }
             "share" => hold(arg.parse::<usize>().ok()? << 20, libc::MAP_SHARED),
             // SAFETY: it takes no pointers.
             "segment" => done(unsafe { libc::shmget(arg.parse().ok()?, 0, 0) }),

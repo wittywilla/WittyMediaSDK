@@ -22,6 +22,7 @@ use std::{
     io,
     os::windows::{
         ffi::OsStrExt,
+        fs::OpenOptionsExt,
         io::{AsRawHandle, FromRawHandle, OwnedHandle},
     },
     path::Path,
@@ -38,16 +39,20 @@ use windows_sys::Win32::{
         ACL,
         Authorization::{
             ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW, EXPLICIT_ACCESS_W, GetNamedSecurityInfoW,
-            NO_MULTIPLE_TRUSTEE, REVOKE_ACCESS, SDDL_REVISION_1, SE_FILE_OBJECT, SET_ACCESS, SetEntriesInAclW, SetNamedSecurityInfoW,
-            TRUSTEE_IS_SID, TRUSTEE_IS_WELL_KNOWN_GROUP, TRUSTEE_W,
+            GetSecurityInfo, NO_MULTIPLE_TRUSTEE, REVOKE_ACCESS, SDDL_REVISION_1, SE_FILE_OBJECT, SET_ACCESS, SetEntriesInAclW,
+            SetNamedSecurityInfoW, TRUSTEE_IS_SID, TRUSTEE_IS_WELL_KNOWN_GROUP, TRUSTEE_W,
         },
-        CONTAINER_INHERIT_ACE, CreateWellKnownSid, DACL_SECURITY_INFORMATION, FreeSid,
+        CONTAINER_INHERIT_ACE, CreateWellKnownSid, DACL_SECURITY_INFORMATION, FreeSid, InitializeSecurityDescriptor,
         Isolation::{CreateAppContainerProfile, DeleteAppContainerProfile, DeriveAppContainerSidFromAppContainerName},
-        OBJECT_INHERIT_ACE, PSECURITY_DESCRIPTOR, PSID, SECURITY_ATTRIBUTES, SECURITY_CAPABILITIES, SECURITY_MAX_SID_SIZE,
-        SID_AND_ATTRIBUTES, WinCapabilityInternetClientServerSid, WinCapabilityInternetClientSid,
-        WinCapabilityPrivateNetworkClientServerSid,
+        OBJECT_INHERIT_ACE, PSECURITY_DESCRIPTOR, PSID, SECURITY_ATTRIBUTES, SECURITY_CAPABILITIES, SECURITY_DESCRIPTOR,
+        SECURITY_MAX_SID_SIZE, SID_AND_ATTRIBUTES, SetKernelObjectSecurity, SetSecurityDescriptorDacl,
+        WinCapabilityInternetClientServerSid, WinCapabilityInternetClientSid, WinCapabilityPrivateNetworkClientServerSid,
     },
-    Storage::FileSystem::{DELETE, FILE_GENERIC_EXECUTE, FILE_GENERIC_READ, FILE_GENERIC_WRITE},
+    Storage::FileSystem::{
+        BY_HANDLE_FILE_INFORMATION, DELETE, FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_REPARSE_POINT, FILE_FLAG_BACKUP_SEMANTICS,
+        FILE_FLAG_OPEN_REPARSE_POINT, FILE_GENERIC_EXECUTE, FILE_GENERIC_READ, FILE_GENERIC_WRITE, FILE_SHARE_READ, FILE_SHARE_WRITE,
+        GetFileInformationByHandle, READ_CONTROL, WRITE_DAC,
+    },
     System::{
         JobObjects::{
             CreateJobObjectW, JOB_OBJECT_LIMIT_ACTIVE_PROCESS, JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION, JOB_OBJECT_LIMIT_JOB_MEMORY,
@@ -63,8 +68,9 @@ use windows_sys::Win32::{
             CREATE_NO_WINDOW, CREATE_UNICODE_ENVIRONMENT, CreateProcessW, DETACHED_PROCESS, DeleteProcThreadAttributeList,
             EXTENDED_STARTUPINFO_PRESENT, GetExitCodeProcess, INFINITE, InitializeProcThreadAttributeList, LPPROC_THREAD_ATTRIBUTE_LIST,
             PROC_THREAD_ATTRIBUTE_CHILD_PROCESS_POLICY, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, PROC_THREAD_ATTRIBUTE_JOB_LIST,
-            PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES, PROCESS_INFORMATION, RegisterWaitForSingleObject, STARTF_USESTDHANDLES,
-            STARTUPINFOEXW, UnregisterWaitEx, UpdateProcThreadAttribute, WT_EXECUTEONLYONCE, WaitForSingleObject,
+            PROC_THREAD_ATTRIBUTE_MITIGATION_POLICY, PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES, PROCESS_INFORMATION,
+            RegisterWaitForSingleObject, STARTF_USESTDHANDLES, STARTUPINFOEXW, UnregisterWaitEx, UpdateProcThreadAttribute,
+            WT_EXECUTEONLYONCE, WaitForSingleObject,
         },
     },
 };
@@ -76,6 +82,9 @@ use windows_sys::Win32::{
 /// window (`CREATE_NO_WINDOW`), which those share: each would otherwise ask for one with a window,
 /// and where nobody is signed in, as for a service, none can be made and the program never starts.
 const CHILD_PROCESS_RESTRICTED: u32 = 0x1;
+
+/// `PROCESS_CREATION_MITIGATION_POLICY_PROHIBIT_DYNAMIC_CODE_ALWAYS_ON`: it runs only code that comes from a file.
+const NO_MADE_CODE: u64 = 1 << 36;
 
 /// What it may do with a folder it may read: read and run.
 const READ: u32 = FILE_GENERIC_READ | FILE_GENERIC_EXECUTE;
@@ -104,12 +113,23 @@ impl Sandbox {
         if let Some(d) = self.devices.first() {
             return Err(io::Error::new(io::ErrorKind::Unsupported, format!("{}: Windows can't give a sandbox one device", d.display())));
         }
-        let sid = Sid::profile(&self.name)?;
-        for p in &self.read {
-            grant(p, &sid, READ, SET_ACCESS)?;
+        // Whoever opened them keeps them from being moved, so each stays what it is from here on.
+        for (p, open) in &self.exact {
+            let there = std::fs::OpenOptions::new()
+                .access_mode(0)
+                .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS)
+                .open(p)
+                .map_err(|e| saying(&p.display().to_string(), &e))?;
+            if which(&there)? != which(open)? {
+                return Err(io::Error::new(io::ErrorKind::PermissionDenied, format!("{} isn't the file it was", p.display())));
+            }
         }
-        for p in &self.write {
-            grant(p, &sid, WRITE, SET_ACCESS)?;
+        let sid = Sid::profile(&self.name)?;
+        let exact = |p: &Path| self.exact.iter().any(|(e, _)| e == p);
+        for (all, mask) in [(&self.read, READ), (&self.write, WRITE)] {
+            for p in all {
+                if exact(p) { grant_tree(p, &sid, mask, SET_ACCESS)? } else { grant(p, &sid, mask, SET_ACCESS)? }
+            }
         }
         Ok(())
     }
@@ -275,11 +295,15 @@ impl Room {
         };
         let jobs = [self.job.as_raw_handle()];
         let policy = CHILD_PROCESS_RESTRICTED;
-        let mut attrs = Attributes::new(4)?;
+        let mitigation = NO_MADE_CODE;
+        let mut attrs = Attributes::new(5)?;
         attrs.set(PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES, &caps)?;
         attrs.set(PROC_THREAD_ATTRIBUTE_JOB_LIST, &jobs)?;
         if !self.sandbox.programs {
             attrs.set(PROC_THREAD_ATTRIBUTE_CHILD_PROCESS_POLICY, &policy)?;
+        }
+        if !self.sandbox.makes_code {
+            attrs.set(PROC_THREAD_ATTRIBUTE_MITIGATION_POLICY, &mitigation)?;
         }
         if !inherit.is_empty() {
             attrs.set_slice(PROC_THREAD_ATTRIBUTE_HANDLE_LIST, &inherit)?;
@@ -324,6 +348,13 @@ impl Room {
         let (process, _thread) = unsafe { (OwnedHandle::from_raw_handle(pi.hProcess), OwnedHandle::from_raw_handle(pi.hThread)) };
         drop(stdio); // the program has its own copies
         Ok(Sandboxed { told: None, process, job: self.job.clone(), _desk: self.desk.clone(), pid: pi.dwProcessId })
+    }
+
+    /// Whether it ran out of the memory it may have, as far as that can be seen: the system refuses what goes
+    /// over and ends nothing, so this says that it came close.
+    pub fn over_memory(&self) -> bool {
+        let Some(most) = self.sandbox.memory else { return false };
+        peak(&self.job).is_ok_and(|p| p >= most - most / 16)
     }
 
     /// Ends everything in it now.
@@ -413,6 +444,14 @@ pub fn remove(name: &str, paths: &[&Path]) -> io::Result<()> {
 /// this one gives it stays.
 pub fn withdraw(name: &str, path: &Path) -> io::Result<()> {
     match grant(path, &Sid::derive(name)?, 0, REVOKE_ACCESS) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+        r => r,
+    }
+}
+
+/// The same, of what was given [exactly](Sandbox::read_exactly).
+pub fn withdraw_exactly(name: &str, path: &Path) -> io::Result<()> {
+    match grant_tree(path, &Sid::derive(name)?, 0, REVOKE_ACCESS) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
         r => r,
     }
@@ -532,23 +571,42 @@ impl Sandboxed {
 
     /// The most memory its room has committed at once, in bytes.
     pub fn peak_memory(&self) -> io::Result<u64> {
-        // SAFETY: all-zero is valid for the query to fill in.
-        let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = unsafe { std::mem::zeroed() };
-        // SAFETY: the job handle is ours; info is the size given.
-        let ok = unsafe {
-            QueryInformationJobObject(
-                self.job.as_raw_handle(),
-                JobObjectExtendedLimitInformation,
-                (&raw mut info).cast(),
-                size_of_val(&info) as u32,
-                null_mut(),
-            )
-        };
-        if ok == 0 {
-            return Err(last("reading its job's memory"));
-        }
-        Ok(info.PeakJobMemoryUsed as u64)
+        peak(&self.job)
     }
+}
+
+/// The most memory a job has held, in bytes.
+fn peak(job: &OwnedHandle) -> io::Result<u64> {
+    // SAFETY: all-zero is valid for the query to fill in.
+    let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = unsafe { std::mem::zeroed() };
+    // SAFETY: the job handle is ours; info is the size given.
+    let ok = unsafe {
+        QueryInformationJobObject(
+            job.as_raw_handle(),
+            JobObjectExtendedLimitInformation,
+            (&raw mut info).cast(),
+            size_of_val(&info) as u32,
+            null_mut(),
+        )
+    };
+    if ok == 0 {
+        return Err(last("reading its job's memory"));
+    }
+    Ok(info.PeakJobMemoryUsed as u64)
+}
+
+/// Which file system and which file an open one is. A link is none.
+fn which(f: &std::fs::File) -> io::Result<(u32, u32, u32)> {
+    // SAFETY: all-zero is valid for the call to fill in, and the handle is open.
+    let mut i: BY_HANDLE_FILE_INFORMATION = unsafe { std::mem::zeroed() };
+    // SAFETY: as above.
+    if unsafe { GetFileInformationByHandle(f.as_raw_handle(), &mut i) } == 0 {
+        return Err(last("looking at a file"));
+    }
+    if i.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+        return Err(io::Error::new(io::ErrorKind::PermissionDenied, "a link can't be given"));
+    }
+    Ok((i.dwVolumeSerialNumber, i.nFileIndexHigh, i.nFileIndexLow))
 }
 
 /// Security attributes for a pipe only one sandbox may open. See [`Sandbox::pipe_security`].
@@ -654,11 +712,88 @@ fn container_name(name: &str) -> String {
     out
 }
 
+/// The entry of an AppContainer in a list of who may do what.
+fn entry(sid: &Sid, mask: u32, mode: i32, folder: bool) -> EXPLICIT_ACCESS_W {
+    EXPLICIT_ACCESS_W {
+        grfAccessPermissions: mask,
+        grfAccessMode: mode,
+        grfInheritance: if folder { CONTAINER_INHERIT_ACE | OBJECT_INHERIT_ACE } else { 0 },
+        Trustee: TRUSTEE_W {
+            pMultipleTrustee: null_mut(),
+            MultipleTrusteeOperation: NO_MULTIPLE_TRUSTEE,
+            TrusteeForm: TRUSTEE_IS_SID,
+            TrusteeType: TRUSTEE_IS_WELL_KNOWN_GROUP,
+            ptstrName: sid.0.cast(),
+        },
+    }
+}
+
+/// As [`grant`], for a file or a folder with all in it that somebody else may write: each is opened
+/// first, can't be moved while its permissions change, and is passed over when it is a link or has
+/// another name elsewhere. What is made in it later has the folder's entry by itself.
+fn grant_tree(path: &Path, sid: &Sid, mask: u32, mode: i32) -> io::Result<()> {
+    let f = std::fs::OpenOptions::new()
+        .access_mode(READ_CONTROL | WRITE_DAC)
+        .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
+        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS)
+        .open(path)
+        .map_err(|e| saying(&format!("the permissions of {}", path.display()), &e))?;
+    // SAFETY: all-zero is valid for the call to fill in, and the handle is open.
+    let mut i: BY_HANDLE_FILE_INFORMATION = unsafe { std::mem::zeroed() };
+    // SAFETY: as above.
+    if unsafe { GetFileInformationByHandle(f.as_raw_handle(), &mut i) } == 0 {
+        return Err(last("looking at a file"));
+    }
+    let folder = i.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY != 0;
+    if i.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT != 0 || !folder && i.nNumberOfLinks > 1 {
+        return Ok(());
+    }
+    let mut old: *mut ACL = null_mut();
+    let mut sd: PSECURITY_DESCRIPTOR = null_mut();
+    // SAFETY: the handle is open for this; old points into sd, which is LocalAlloc'd and freed below.
+    let e = unsafe {
+        GetSecurityInfo(f.as_raw_handle(), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, null_mut(), null_mut(), &mut old, null_mut(), &mut sd)
+    };
+    if e != 0 {
+        return Err(code(&format!("reading the permissions of {}", path.display()), e as i32));
+    }
+    let entry = entry(sid, mask, mode, folder);
+    let mut new: *mut ACL = null_mut();
+    // SAFETY: one entry; old is the file's list (or null); new receives a LocalAlloc'd list.
+    let e = unsafe { SetEntriesInAclW(1, &entry, old, &mut new) };
+    let result = if e != 0 {
+        Err(code(&format!("changing the permissions of {}", path.display()), e as i32))
+    } else {
+        // SAFETY: all-zero is valid for the call that makes it a descriptor; new lives until it is freed below,
+        // after the last use of the descriptor that points to it.
+        let ok = unsafe {
+            let mut d: SECURITY_DESCRIPTOR = std::mem::zeroed();
+            let d: PSECURITY_DESCRIPTOR = (&raw mut d).cast();
+            InitializeSecurityDescriptor(d, 1) != 0
+                && SetSecurityDescriptorDacl(d, 1, new, 0) != 0
+                && SetKernelObjectSecurity(f.as_raw_handle(), DACL_SECURITY_INFORMATION, d) != 0
+        };
+        let r = if ok { Ok(()) } else { Err(last(&format!("setting the permissions of {}", path.display()))) };
+        // SAFETY: new was LocalAlloc'd by SetEntriesInAclW, and is freed once.
+        unsafe { LocalFree(new.cast()) };
+        r
+    };
+    // SAFETY: sd was LocalAlloc'd by GetSecurityInfo, and is freed once, after old's last use.
+    unsafe { LocalFree(sd) };
+    result?;
+    if folder {
+        // It stays open meanwhile, so it is still the same folder.
+        for e in std::fs::read_dir(path)? {
+            grant_tree(&e?.path(), sid, mask, mode)?;
+        }
+    }
+    Ok(())
+}
+
 /// Adds (or, with REVOKE_ACCESS, removes) the AppContainer's entry on a folder, which everything in
 /// it inherits, or on a file.
 fn grant(path: &Path, sid: &Sid, mask: u32, mode: i32) -> io::Result<()> {
     let p = wide(path.as_os_str());
-    let inherit = if path.is_dir() { CONTAINER_INHERIT_ACE | OBJECT_INHERIT_ACE } else { 0 };
     let mut old: *mut ACL = null_mut();
     let mut sd: PSECURITY_DESCRIPTOR = null_mut();
     // SAFETY: p is NUL-terminated; old points into sd, which is LocalAlloc'd and freed below.
@@ -668,18 +803,7 @@ fn grant(path: &Path, sid: &Sid, mask: u32, mode: i32) -> io::Result<()> {
     if e != 0 {
         return Err(code(&format!("reading the permissions of {}", path.display()), e as i32));
     }
-    let entry = EXPLICIT_ACCESS_W {
-        grfAccessPermissions: mask,
-        grfAccessMode: mode,
-        grfInheritance: inherit,
-        Trustee: TRUSTEE_W {
-            pMultipleTrustee: null_mut(),
-            MultipleTrusteeOperation: NO_MULTIPLE_TRUSTEE,
-            TrusteeForm: TRUSTEE_IS_SID,
-            TrusteeType: TRUSTEE_IS_WELL_KNOWN_GROUP,
-            ptstrName: sid.0.cast(),
-        },
-    };
+    let entry = entry(sid, mask, mode, path.is_dir());
     let mut new: *mut ACL = null_mut();
     // SAFETY: one entry; old is the folder's list (or null); new receives a LocalAlloc'd list.
     let e = unsafe { SetEntriesInAclW(1, &entry, old, &mut new) };
