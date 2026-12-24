@@ -188,6 +188,71 @@ fn the_flash_guard_holds_back_a_strobe_on_the_gpu() {
     assert!(worst < 0.1, "swung {worst}");
 }
 
+/// An effect that draws only once and then lives from its last picture: the right half blue, and in the alpha of a corner
+/// numbers that mean something only pixel for pixel. It is red where they are no longer what they were.
+const KEEPER: &str = "
+fn number(at: vec2<f32>) -> f32 {
+    return (floor(at.x) * 37.0 + floor(at.y) * 91.0) % 251.0 / 255.0;
+}
+fn effect(uv: vec2<f32>) -> vec4<f32> {
+    let size = global.iView.xy;
+    let at = uv * size;
+    let corner = at.x < 12.0 && at.y < 10.0;
+    if (global.iTimes.x < 0.1) {
+        return vec4<f32>(0.0, 0.0, step(0.5, uv.x) * 0.5, select(1.0, number(at), corner));
+    }
+    let last = prev(uv);
+    var wrong = 0.0;
+    for (var i = 0; i < 120; i++) {
+        let place = vec2<f32>(f32(i % 12) + 0.5, f32(i / 12) + 0.5);
+        wrong = max(wrong, abs(prev(place / size).a - number(place)));
+    }
+    return vec4<f32>(step(0.002, wrong), 0.0, last.b, last.a);
+}
+";
+
+#[test]
+fn a_new_size_keeps_what_an_effect_remembers() {
+    let Some((device, queue, _)) = gpu() else { return };
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/pack");
+    let pack = Pack::load(|name| {
+        if name == "effects/trail.wgsl" {
+            return Ok(KEEPER.to_owned());
+        }
+        std::fs::read_to_string(dir.join(name)).map_err(|error| error.to_string())
+    })
+    .unwrap();
+    assert_eq!(pack.shaders().len(), 2, "the test's effect compiles");
+    let pack = Arc::new(pack);
+    let settings = Settings { effect: Some("trail".into()), random: false, ..Settings::default() };
+    let (mut renderer, mut session) = proven(&device, &queue, &pack, settings);
+    let mut t = 0.0;
+    for size in [(160, 90), (112, 63), (57, 33), (64, 37), (160, 90), (201, 120)] {
+        for _ in 0..20 {
+            t += 1.0 / 60.0;
+            let Some(plan) = session.tick(t) else { continue };
+            renderer.draw(&plan, size).unwrap();
+        }
+        assert_eq!(renderer.size(), Some(size));
+        let px = read(&device, &queue, renderer.picture().unwrap(), size.0, size.1);
+        let mean = |channel: usize, right: bool| {
+            let of: Vec<f64> = px
+                .chunks(4)
+                .enumerate()
+                .filter(|(i, _)| {
+                    let x = (*i as u32 % size.0) as f32 / size.0 as f32;
+                    if right { x > 0.6 } else { x < 0.4 }
+                })
+                .map(|(_, p)| f64::from(p[channel]))
+                .collect();
+            of.iter().sum::<f64>() / of.len() as f64
+        };
+        assert!(mean(0, false) < 1.0 && mean(0, true) < 1.0, "{size:?}: the numbers in the alpha changed");
+        assert!(mean(2, true) > 20.0, "{size:?}: the picture was lost, {}", mean(2, true));
+        assert!(mean(2, false) < 1.0, "{size:?}: the picture is at another place, {}", mean(2, false));
+    }
+}
+
 /// With `WITTY_VISUALIZER_DIST` set to the module's `dist/` folder, the module's own effects load, compile and draw.
 #[test]
 fn the_modules_own_files_draw_when_they_are_there() {

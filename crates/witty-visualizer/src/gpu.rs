@@ -25,6 +25,29 @@ use crate::data::Pack;
 /// The pictures are 8 bits a colour, as the module's guard and transitions are made for.
 const FORMAT: TextureFormat = TextureFormat::Rgba8Unorm;
 
+/// Brings an effect's last picture to another size, as the web's player does: the colours scaled, and the alpha, where an
+/// effect may keep numbers (Horizon Run's ground), pixel for pixel. Those are counted from the bottom left, where the
+/// effects' own coordinates start; `size` is the new size.
+const CARRY: &str = "
+@group(0) @binding(0) var<uniform> size: vec4<f32>;
+@group(0) @binding(1) var last: texture_2d<f32>;
+@group(0) @binding(3) var smooth_: sampler;
+
+@vertex
+fn vs_main(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
+    return vec4<f32>(select(-1.0, 3.0, i == 1u), select(-1.0, 3.0, i == 2u), 0.0, 1.0);
+}
+
+@fragment
+fn fs_main(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> {
+    let most = vec2<i32>(textureDimensions(last)) - 1;
+    let from_left = min(i32(at.x), most.x);
+    let from_bottom = min(i32(size.y - at.y), most.y);
+    let kept = textureLoad(last, vec2<i32>(from_left, most.y - from_bottom), 0).a;
+    return vec4<f32>(textureSampleLevel(last, smooth_, at.xy / size.xy, 0.0).rgb, kept);
+}
+";
+
 struct Target {
     texture: Texture,
     view: TextureView,
@@ -199,6 +222,8 @@ pub struct Renderer {
     /// In the order of the session's effects, as a plan names them by their place.
     effects: Vec<Slot>,
     transitions: HashMap<usize, RenderPipeline>,
+    /// [`CARRY`], made the first time the size changes.
+    carry: Option<RenderPipeline>,
     reduce_pass: RenderPipeline,
     guard_pass: RenderPipeline,
     present_pass: RenderPipeline,
@@ -258,6 +283,7 @@ impl Renderer {
             guard_buffer: buffer(32),
             effects,
             transitions: HashMap::new(),
+            carry: None,
             reduce_pass,
             guard_pass,
             present_pass,
@@ -403,9 +429,45 @@ impl Renderer {
         self.targets.as_ref().map(|targets| &targets.out.view).ok_or_else(|| "nothing was drawn".to_owned())
     }
 
+    /// What the effects remember of their last pictures goes on at the new size. The flash guard's own memory is not here:
+    /// see [`Guarding`].
+    fn carry_over(&mut self, last: &Targets, fresh: &mut Targets) {
+        let program = self.carry.get_or_insert_with(|| pipeline(&self.device, CARRY, &self.mix_layout));
+        let mut block = [0u8; 32];
+        for (at, value) in [fresh.size.0 as f32, fresh.size.1 as f32].iter().enumerate() {
+            block[at * 4..at * 4 + 4].copy_from_slice(&value.to_le_bytes());
+        }
+        self.queue.write_buffer(&self.mix_buffer, 0, &block);
+        let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        for (from, to) in last.layers.iter().zip(&mut fresh.layers) {
+            to.effect = from.effect;
+            if from.effect.is_none() {
+                continue;
+            }
+            let picture = BindingResource::TextureView(&from.ping[from.flip].view);
+            let bind = self.device.create_bind_group(&BindGroupDescriptor {
+                label: None,
+                layout: &self.mix_layout,
+                entries: &[
+                    BindGroupEntry { binding: 0, resource: self.mix_buffer.as_entire_binding() },
+                    BindGroupEntry { binding: 1, resource: picture.clone() },
+                    BindGroupEntry { binding: 2, resource: picture },
+                    BindGroupEntry { binding: 3, resource: BindingResource::Sampler(&self.linear) },
+                ],
+            });
+            run(&mut encoder, program, &bind, &to.ping[to.flip].view);
+        }
+        fresh.current = last.current;
+        self.queue.submit([encoder.finish()]);
+    }
+
     fn frame(&mut self, plan: &Plan<'_>, size: (u32, u32)) -> Result<(), String> {
         if self.targets.as_ref().is_none_or(|targets| targets.size != size) {
-            self.targets = Some(Targets::new(&self.device, &self.queue, size));
+            let mut fresh = Targets::new(&self.device, &self.queue, size);
+            if let Some(last) = self.targets.take() {
+                self.carry_over(&last, &mut fresh);
+            }
+            self.targets = Some(fresh);
         }
         // Programs are made the first time an effect is shown.
         let mut wanted = vec![plan.effect];
