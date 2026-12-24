@@ -220,7 +220,7 @@ mod platform {
 #[cfg(target_os = "android")]
 pub(crate) use platform::{started, with_activity};
 
-#[cfg(target_os = "ios")]
+#[cfg(any(target_os = "ios", target_os = "visionos"))]
 mod platform {
     use std::path::Path;
 
@@ -369,7 +369,7 @@ pub fn show_folder(folder: &Path) -> Result<(), String> {
 }
 
 /// Hands a file of the app's to the system's share sheet.
-#[cfg(target_os = "ios")]
+#[cfg(any(target_os = "ios", target_os = "visionos"))]
 pub fn share_file(file: &Path) -> Result<(), String> {
     platform::share_file(file)
 }
