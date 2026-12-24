@@ -27,7 +27,10 @@ struct Person {
 
 impl Resolver for Person {
     fn items(&self, _: &SourceRequest) -> Result<SourceResult, SourceError> {
-        let item = |i: usize| Item { id: i.to_string(), kind: "game".into(), title: format!("Game {i}"), ..Item::default() };
+        let item = |i: usize| {
+            let badges = if i == 1 { vec!["This one".to_owned()] } else { Vec::new() };
+            Item { id: i.to_string(), kind: "game".into(), title: format!("Game {i}"), badges, ..Item::default() }
+        };
         Ok(SourceResult { items: (1..9).map(item).collect(), total: 8, ..SourceResult::default() })
     }
     fn each(&self, _: &str, _: &[String], _: usize) -> Result<Vec<Each>, SourceError> {
@@ -303,6 +306,18 @@ fn a_mistake_is_named_at_its_place() {
 }
 
 /// Across a room the menu and the keys of the page share one band at the foot, and nothing in focus is ever under it.
+#[test]
+fn a_row_shows_its_short_labels() {
+    let mut v = example();
+    v["pages"][0]["sections"] = json!([{"id": "rows", "component": "List", "props": {"title": ""}, "source": {"type": "recommended"}}]);
+    let doc = open(&module(v), "wittyplay", "tv", "adult", &person(Value::Null));
+    let window = Window::new(1920.0, 1080.0);
+    let stage = Stage::new(&doc, &window, &Theme::sample(), &mut RoughMeasure);
+    let scene = stage.scene(&View::default(), &mut RoughMeasure);
+    let says = |p: &&witty_screens::scene::Piece<'_>| matches!(&p.paint, Paint::Text { text, .. } if text == "This one");
+    assert_eq!(scene.pieces.iter().filter(says).count(), 1);
+}
+
 #[test]
 fn a_name_under_a_tab_is_whole_or_left_out() {
     let mut v = example();

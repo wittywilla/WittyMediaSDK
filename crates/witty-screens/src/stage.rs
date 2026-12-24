@@ -1697,7 +1697,9 @@ impl<'d> Pen<'_, 'd> {
         let length = p.num("durationSec").filter(|_| !track || list.flag("showDuration", true)).map(|d| clock(d as i64));
         let trailing = length.map_or_else(|| text_of(p, "trailing"), Cow::Owned);
         // A track's note, a short result such as "Done", stands before its length.
-        for words in [trailing, if track { text_of(p, "note") } else { Cow::Borrowed("") }] {
+        // A row's short labels, such as "This one", stand there too.
+        let labels: Vec<&str> = p.array("badges").iter().filter_map(Value::as_str).collect();
+        for words in [trailing, if track { text_of(p, "note") } else { Cow::Owned(labels.join(" · ")) }] {
             if !words.is_empty() {
                 let w = self.wide(&words, "caption").min(r.w / 3.0);
                 self.text(words, "caption", "secondaryText", Rect::new(end - w, middle(small), w, 0.0), 1, Align::End);
@@ -2011,6 +2013,11 @@ impl<'d> Pen<'_, 'd> {
             self.picture(i, "backdrop", box_, 0.0, true);
             let ground = self.role("background");
             self.put(box_, When::Always, Paint::Fade { from: Colour(ground.0 & !255 | 64), to: ground, down: true, corner: 0.0 });
+            if self.in_world() {
+                // What is behind a world's pages comes back little by little under the picture, not at an edge.
+                let under = Rect { y: box_.y + h, h: (h * 0.5).round(), ..box_ };
+                self.put(under, When::Always, Paint::Fade { from: ground, to: Colour(ground.0 & !255), down: true, corner: 0.0 });
+            }
             y += if self.compact() { h - gap } else { h * 0.45 };
         } else {
             y += self.insets()[0] + self.space("m");
