@@ -14,7 +14,8 @@
 //!
 //! The graphics card runs the same rule per tile (the module's `guard.json`); this is the same
 //! sums, for checking the card's ([`crate::guard::Proof`]) and for tests. A change to the rule
-//! goes to both.
+//! goes to both. What this gives is the most a tile may show: the card shows less where tiles that
+//! are held back differently meet, so that no edge can be seen between them.
 
 /// How far a picture may jump, and how fast its memory rises.
 #[derive(Debug, Clone, Copy, PartialEq)]

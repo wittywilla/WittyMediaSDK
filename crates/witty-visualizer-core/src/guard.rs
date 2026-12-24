@@ -14,9 +14,9 @@
 //!
 //! | pass | reads | writes |
 //! |---|---|---|
-//! | `reduce` | the picture, every pixel | [`REDUCED`], the average light of each part |
-//! | `guard` | the reduced picture, the memory | [`TILES`], the new memory and each tile's gain |
-//! | `present` | the picture, the new memory | the screen |
+//! | `reduce` | the picture, every pixel | [`REDUCED`], the average light and the brightest point of each part |
+//! | `guard` | the reduced picture, the memory | [`TILES`], the new memory and each tile's gain, which falls at once and comes back slowly |
+//! | `present` | the picture, the new memory | the screen, the gain blended from tile to tile and never above a tile's own |
 //!
 //! The uniform block of all three is [`block`]; for `reduce` and `present` its size is the
 //! picture's.
@@ -119,10 +119,28 @@ enum Shot {
     Red,
     /// Every other pixel white: half the light, in a pattern finer than any sample grid.
     Checks,
+    /// The left half white, for a guard that gives a tile its neighbour's gain.
+    Left,
+    /// The right half white.
+    Right,
 }
 
-const SHOTS: [Shot; 9] =
-    [Shot::Black, Shot::White, Shot::Black, Shot::White, Shot::Checks, Shot::Black, Shot::Red, Shot::Black, Shot::White];
+const SHOTS: [Shot; 14] = [
+    Shot::Black,
+    Shot::White,
+    Shot::Black,
+    Shot::White,
+    Shot::Checks,
+    Shot::Black,
+    Shot::Red,
+    Shot::Black,
+    Shot::White,
+    Shot::Black,
+    Shot::Left,
+    Shot::Right,
+    Shot::Left,
+    Shot::Black,
+];
 
 /// Pictures to run through the guard before it is trusted, starting with a memory of zeros:
 ///
@@ -140,7 +158,8 @@ const SHOTS: [Shot; 9] =
 #[derive(Debug, Clone)]
 pub struct Proof {
     at: usize,
-    sums: FlashGuard,
+    /// One for each tile.
+    sums: Vec<FlashGuard>,
     failed: Option<GuardFault>,
 }
 
@@ -153,7 +172,7 @@ impl Default for Proof {
 impl Proof {
     /// A proof from the start.
     pub fn new() -> Self {
-        Self { at: 0, sums: FlashGuard::new(GUARD), failed: None }
+        Self { at: 0, sums: vec![FlashGuard::new(GUARD); (TILES.0 * TILES.1) as usize], failed: None }
     }
 
     /// The next picture to draw, as rgba rows of [`PROOF_SIZE`]; `None` when there are no more.
@@ -171,6 +190,8 @@ impl Proof {
                     Shot::White => [255; 3],
                     Shot::Red => [255, 0, 0],
                     Shot::Checks => [if (x + y) % 2 == 0 { 255 } else { 0 }; 3],
+                    Shot::Left => [if x < w / 2 { 255 } else { 0 }; 3],
+                    Shot::Right => [if x < w / 2 { 0 } else { 255 }; 3],
                 };
                 out.extend_from_slice(&[on[0], on[1], on[2], 255]);
             }
@@ -202,17 +223,19 @@ impl Proof {
         if rgba.len() != (w * h * 4) as usize {
             return fault("the flash guard's picture couldn't be read back");
         }
-        let light = match shot {
+        let light = |left: bool| match shot {
             Shot::Black => [0.0; 3],
             Shot::White => [1.0; 3],
             Shot::Red => [1.0, 0.0, 0.0],
             Shot::Checks => [0.5; 3],
+            Shot::Left => [f64::from(left); 3],
+            Shot::Right => [f64::from(!left); 3],
         };
-        let metric = flash_metric_of_light(light);
-        let most = metric * self.sums.step(metric, PROOF_DT);
         let (tw, th) = ((w / TILES.0) as usize, (h / TILES.1) as usize);
         for ty in 0..TILES.1 as usize {
             for tx in 0..TILES.0 as usize {
+                let metric = flash_metric_of_light(light(tx < TILES.0 as usize / 2));
+                let most = metric * self.sums[ty * TILES.0 as usize + tx].step(metric, PROOF_DT);
                 let mut sum = [0.0f64; 3];
                 for y in ty * th..(ty + 1) * th {
                     for x in tx * tw..(tx + 1) * tw {

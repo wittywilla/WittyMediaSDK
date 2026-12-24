@@ -25,20 +25,27 @@ fn light(rgba: &[u8]) -> [f64; 3] {
     sum.map(|v| v / (rgba.len() / 4) as f64)
 }
 
-// Every picture of the proof is the same in every tile, so one gain does for all of it.
-fn run(mut show: impl FnMut(&[u8], f64) -> Vec<u8>) -> Result<Proved, GuardFault> {
-    let mut sums = FlashGuard::new(GUARD);
+// Left and right half of the picture are each the same in every tile, so a gain for each does for all of it.
+fn run(mut show: impl FnMut(&[u8], [f64; 2]) -> Vec<u8>) -> Result<Proved, GuardFault> {
+    let mut sums = [FlashGuard::new(GUARD), FlashGuard::new(GUARD)];
     let mut proof = Proof::new();
     while let Some(picture) = proof.picture() {
-        let gain = sums.step(flash_metric_of_light(light(&picture)), 1.0 / 30.0);
-        proof.shown(&show(&picture, gain))?;
+        let gains = [0, 1].map(|half| {
+            let of: Vec<u8> = picture.chunks_exact(PROOF_SIZE.0 as usize * 2).skip(half).step_by(2).flatten().copied().collect();
+            sums[half].step(flash_metric_of_light(light(&of)), 1.0 / 30.0)
+        });
+        proof.shown(&show(&picture, gains))?;
     }
     proof.finish()
 }
 
-fn held(picture: &[u8], gain: f64) -> Vec<u8> {
-    let by = gain.powf(1.0 / 2.2);
-    picture.chunks_exact(4).flat_map(|p| [p[0], p[1], p[2]].map(|v| (f64::from(v) * by).round() as u8).into_iter().chain([255])).collect()
+fn held(picture: &[u8], gains: [f64; 2]) -> Vec<u8> {
+    let by = gains.map(|gain| gain.powf(1.0 / 2.2));
+    let w = PROOF_SIZE.0 as usize;
+    let pixels = picture.chunks_exact(4).enumerate();
+    pixels
+        .flat_map(|(i, p)| [p[0], p[1], p[2]].map(|v| (f64::from(v) * by[i % w / (w / 2)]).round() as u8).into_iter().chain([255]))
+        .collect()
 }
 
 #[test]
@@ -50,9 +57,11 @@ fn a_guard_that_holds_back_is_proved() {
 fn a_guard_that_lets_flashes_through_is_not() {
     assert!(run(|picture, _| picture.to_vec()).is_err());
     // One that is only a little too kind.
-    assert!(run(|picture, gain| held(picture, (gain * 1.5).min(1.0))).is_err());
+    assert!(run(|picture, gain| held(picture, gain.map(|g| (g * 1.5).min(1.0)))).is_err());
+    // One that gives a tile what its neighbour is allowed.
+    assert!(run(|picture, gain| held(picture, [gain[0].max(gain[1]); 2])).is_err());
     // One that only watches some of the picture: a corner gets through.
-    let corner = |picture: &[u8], gain: f64| {
+    let corner = |picture: &[u8], gain: [f64; 2]| {
         let mut out = held(picture, gain);
         for y in 0..12 {
             let at = y * PROOF_SIZE.0 as usize * 4;
