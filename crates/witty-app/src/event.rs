@@ -116,13 +116,11 @@ impl Events {
         if let Some(e) = self.waited.pop_front() {
             return Some(e);
         }
-        loop {
-            match self.now.recv().await {
-                Ok(e) => return Some(e),
-                // It fell behind, so what it knows may be old.
-                Err(RecvError::Lagged(_)) => return Some(Event::Changed),
-                Err(RecvError::Closed) => return None,
-            }
+        match self.now.recv().await {
+            Ok(e) => Some(e),
+            // It fell behind, so what it knows may be old.
+            Err(RecvError::Lagged(_)) => Some(Event::Changed),
+            Err(RecvError::Closed) => None,
         }
     }
 }
