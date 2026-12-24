@@ -3,6 +3,7 @@ package com.wittywilla.shell;
 import android.app.Activity;
 import android.app.UiModeManager;
 import android.content.Context;
+import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.graphics.Rect;
 import android.icu.text.BreakIterator;
@@ -110,7 +111,7 @@ public final class Typing extends View {
         activity.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         View all = activity.getWindow().getDecorView();
         all.setOnApplyWindowInsetsListener((view, insets) -> {
-            heard(COVERED, 0, 0, keyboardIn(insets), "");
+            heard(COVERED, 0, 0, keyboardIn(view, insets), "");
             return view.onApplyWindowInsets(insets);
         });
         all.requestApplyInsets();
@@ -119,10 +120,21 @@ public final class Typing extends View {
 
     /** How many pixels of the window's foot the keyboard covers. */
     @SuppressWarnings("deprecation")
-    private static int keyboardIn(WindowInsets insets) {
-        if (Build.VERSION.SDK_INT >= 30) return insets.getInsets(WindowInsets.Type.ime()).bottom;
+    private static int keyboardIn(View window, WindowInsets insets) {
+        if (Build.VERSION.SDK_INT >= 30) {
+            int covered = insets.getInsets(WindowInsets.Type.ime()).bottom;
+            // A television's keyboard floats over the picture and says it takes no room: it has about the lower half.
+            if (covered == 0 && insets.isVisible(WindowInsets.Type.ime()) && television(window.getContext())) {
+                return window.getHeight() / 2;
+            }
+            return covered;
+        }
         int bottom = insets.getSystemWindowInsetBottom();
         return bottom > insets.getStableInsetBottom() ? bottom : 0;
+    }
+
+    private static boolean television(Context context) {
+        return context.getPackageManager().hasSystemFeature(PackageManager.FEATURE_LEANBACK);
     }
 
     private InputMethodManager system() {
