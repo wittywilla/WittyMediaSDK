@@ -7,21 +7,8 @@ use std::hash::Hash;
 use crate::Held;
 
 /// Android's numbers for a controller's buttons, and where each is in the web's order.
-const BUTTONS: [(u32, usize); 13] = [
-    (96, 0),
-    (97, 1),
-    (99, 2),
-    (100, 3),
-    (102, 4),
-    (103, 5),
-    (104, 6),
-    (105, 7),
-    (109, 8),
-    (108, 9),
-    (106, 10),
-    (107, 11),
-    (110, 16),
-];
+const BUTTONS: [(u32, usize); 13] =
+    [(96, 0), (97, 1), (99, 2), (100, 3), (102, 4), (103, 5), (104, 6), (105, 7), (109, 8), (108, 9), (106, 10), (107, 11), (110, 16)];
 
 /// The controllers whose buttons have been seen.
 pub(crate) struct KeyPads<D>(HashMap<D, Held>);

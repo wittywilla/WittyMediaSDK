@@ -9,18 +9,16 @@ mod activity;
 // On a Mac only a controller's light and movement are the framework's: the rest is read as on other computers.
 #[cfg(target_os = "android")]
 mod android_pads;
-#[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
+#[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos", target_os = "visionos"))]
 #[cfg_attr(target_os = "macos", allow(dead_code))]
 mod apple_pads;
-#[cfg(any(target_os = "ios", target_os = "tvos"))]
-mod capitals;
 mod clock;
 mod comfort;
 mod draw;
 #[cfg(vega)]
 mod draw_host;
 mod drops;
-#[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))]
+#[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos", target_os = "visionos")))]
 mod frame;
 mod geometry;
 mod hands;
@@ -34,23 +32,18 @@ mod links;
 mod opening;
 #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
 mod pads;
-#[cfg(any(
-    windows,
-    target_os = "macos",
-    target_os = "linux",
-    target_os = "ios",
-    target_os = "tvos",
-    target_os = "android"
-))]
+#[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "ios", target_os = "tvos", target_os = "android"))]
 mod power;
-#[cfg(any(target_os = "ios", target_os = "tvos"))]
+#[cfg(any(target_os = "ios", target_os = "tvos", target_os = "visionos"))]
 mod presses;
-#[cfg(any(target_os = "ios", target_os = "tvos"))]
+#[cfg(any(target_os = "ios", target_os = "tvos", target_os = "visionos"))]
 mod scenes;
 #[cfg(any(windows, target_os = "macos", all(target_os = "linux", not(vega)), target_os = "freebsd"))]
 mod single;
 pub mod speech;
 pub mod system;
+#[cfg(any(target_os = "ios", target_os = "tvos", target_os = "visionos"))]
+mod uikit_input;
 #[cfg(any(target_os = "android", test))]
 mod typing;
 mod window;
@@ -231,6 +224,73 @@ pub enum Pad {
     Shapes,
 }
 
+/// What a field takes, for the system's keyboard: what it offers to fill in, and whether it hides what is typed.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum FieldHint {
+    #[default]
+    Text,
+    Search,
+    Username,
+    Password,
+    NewPassword,
+    /// Digits that are hidden.
+    Pin,
+    /// Something hidden that is none of these.
+    Secret,
+    /// A code that works once, such as two-step sign-in's.
+    OneTimeCode,
+    Email,
+    Url,
+}
+
+impl FieldHint {
+    pub fn secret(self) -> bool {
+        matches!(self, Self::Password | Self::NewPassword | Self::Pin | Self::Secret)
+    }
+
+    /// What a field is by its role, its label and how it says what it holds, in English. An app that knows better
+    /// says so with [`App::field_hint`].
+    pub fn of(scene: &Scene, field: NodeId) -> Self {
+        let Some(access) = scene.node(field).and_then(|node| node.access.as_ref()) else { return Self::Text };
+        if access.role == witty_scene::Role::SearchField {
+            return Self::Search;
+        }
+        let label = access.label.to_lowercase();
+        let word = |one: &str| label.split(|c: char| !c.is_alphanumeric()).any(|word| word == one);
+        let password = |label: &str| label.to_lowercase().contains("password");
+        if password(&label) {
+            let new = word("new") || word("repeat");
+            return if new { Self::NewPassword } else { Self::Password };
+        }
+        if word("pin") {
+            return Self::Pin;
+        }
+        if word("code") {
+            return Self::OneTimeCode;
+        }
+        if access.value.as_deref().and_then(hidden_count).is_some() {
+            return Self::Secret;
+        }
+        if word("email") {
+            return Self::Email;
+        }
+        if word("url") || (word("address") && !word("ip")) {
+            return Self::Url;
+        }
+        // A name beside a password is who signs in.
+        let signs_in = || scene.nodes.iter().any(|node| node.access.as_ref().is_some_and(|other| password(&other.label)));
+        if (word("name") || word("username")) && signs_in() {
+            return Self::Username;
+        }
+        Self::Text
+    }
+}
+
+/// How many characters a hidden field says it holds ("6 characters").
+pub(crate) fn hidden_count(value: &str) -> Option<usize> {
+    value.strip_suffix(" characters").or_else(|| value.strip_suffix(" character"))?.parse().ok()
+}
+
 /// What an app may ask of the shell.
 #[derive(Debug, Default)]
 pub struct Ask {
@@ -253,6 +313,7 @@ pub struct Ask {
     pub(crate) small: Option<bool>,
     pub(crate) frame: Option<FrameDo>,
     pub(crate) paste: bool,
+    pub(crate) haptic: bool,
 }
 
 /// What a title bar the app draws itself asks of its window.
@@ -330,6 +391,11 @@ impl Ask {
     /// Shakes a controller, where the system can.
     pub fn rumble(&mut self, rumble: Rumble) {
         self.rumble.push(rumble);
+    }
+
+    /// A short tap felt under the finger, for a button drawn on the screen. Only an iPhone can.
+    pub fn haptic(&mut self) {
+        self.haptic = true;
     }
 
     /// Brings up the system's own keyboard, which may listen too, for the field [`App::types_into`] names. Does nothing
@@ -576,6 +642,11 @@ pub trait App {
     /// Whether a field is typed in just as it is: no capitals put in by a phone's keyboard, as for a search.
     fn plain_typing(&self, _field: NodeId) -> bool {
         false
+    }
+
+    /// What a field takes, for the system's keyboard on a phone, a tablet or an Apple TV.
+    fn field_hint(&self, scene: &Scene, field: NodeId) -> FieldHint {
+        FieldHint::of(scene, field)
     }
 
     fn goes_back(&self) -> bool;
