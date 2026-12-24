@@ -26,6 +26,8 @@ struct Row {
     /// The label's letters, and how high the label is with what stands under it.
     label: TextStyle,
     block: f32,
+    /// How high the label is with what stands before it.
+    head: f32,
     /// The control and what else the row ends with stand under the words.
     under: bool,
 }
@@ -125,6 +127,11 @@ impl<'d> Pen<'_, 'd> {
         objects(p, "actions").map(press).collect()
     }
 
+    /// How wide the small picture of a guide is at the start of a row.
+    fn look_wide(&self) -> f32 {
+        ((self.row_height(false).max(self.look_high()) - 8.0) * 16.0 / 9.0).round()
+    }
+
     /// The room over and under the words of a row, together: the ring of the row beside it is not over them.
     fn around(&self) -> f32 {
         let (thick, off) = self.theme.focus_ring(self.tv(), self.window);
@@ -148,7 +155,9 @@ impl<'d> Pen<'_, 'd> {
         if marks(kind) {
             lead += self.tick_at(r.x + lead, r) - r.x - lead + (body * 1.1).round() + pad;
         }
-        if let Some(m) = p.object("image").filter(|_| pictured) {
+        if p.contains_key("guideLook") {
+            lead += self.look_wide() + pad;
+        } else if let Some(m) = p.object("image").filter(|_| pictured) {
             lead += ((r.h.min(self.row_height(false)) - 8.0) * m.int("width", 1) as f32 / m.int("height", 1).max(1) as f32).round() + pad;
         } else if !p.text("icon").is_empty() {
             lead += body + pad;
@@ -175,7 +184,9 @@ impl<'d> Pen<'_, 'd> {
         let label = self.label_style(title, wide);
         let block = self.lines(title, &label, wide) as f32 * label.line + self.lines(help, &small, wide) as f32 * small.line;
         let foot = if under { self.space("xs") + self.foot_of(n, true, Rect::new(r.x + lead, 0.0, whole, 0.0)) } else { 0.0 };
-        Row { high: (block + foot + self.around()).ceil().max(r.h), lead, wide, label, block, under }
+        let look = if p.contains_key("guideLook") { self.look_wide() * 9.0 / 16.0 } else { 0.0 };
+        let head = block.max(look);
+        Row { high: (head + foot + self.around()).ceil().max(r.h), lead, wide, label, block, head, under }
     }
 
     /// A form's row: what marks its start, its label with what helps under it, and its control, beside them or under.
@@ -192,13 +203,17 @@ impl<'d> Pen<'_, 'd> {
         let (pad, corner, body) = (self.space("s"), self.theme.corner("row"), self.style("body").line);
         self.tints(r, corner);
         // The words, and what is before them, are in the middle of the row or over what stands under them.
-        let head = if place.under { Rect { y: r.y + self.around() / 2.0, h: place.block, ..r } } else { r };
+        let head = if place.under { Rect { y: r.y + self.around() / 2.0, h: place.head, ..r } } else { r };
         let mut x = r.x + pad;
         if let Some(c) = control.filter(|c| marks(c.text("type"))) {
             x = self.tick_at(x, r);
             x += self.mark(c.text("type") == "radio", c.flag("value", false), on, x, head) + pad;
         }
-        if let Some(m) = p.object("image").filter(|_| pictured) {
+        if let Some(look) = p.object("guideLook") {
+            let w = self.look_wide();
+            let h = w * 9.0 / 16.0;
+            self.guide_thumb(look, Rect::new(x, head.y + (head.h - h) / 2.0, w, h));
+        } else if let Some(m) = p.object("image").filter(|_| pictured) {
             let h = r.h.min(self.row_height(false)) - 8.0;
             let w = (h * m.int("width", 1) as f32 / m.int("height", 1).max(1) as f32).round();
             self.picture(p, "image", Rect::new(x, head.y + (head.h - h) / 2.0, w, h), self.theme.corner("thumb"), true);

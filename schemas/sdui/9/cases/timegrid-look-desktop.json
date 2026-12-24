@@ -170,7 +170,7 @@
             }
           ],
           "options": {
-            "look": "listings",
+            "look": "newspaper",
             "density": "large",
             "span": 150,
             "colors": {"accent": "#205080", "text": "blue"},
@@ -216,7 +216,7 @@
             "id": "guide",
             "props": {
               "shift": {"type": "navigate", "to": "/page/madeuptv"},
-              "look": {"name": "listings", "density": "large", "nowLine": false, "episodes": false, "side": "left", "colors": {"accent": "#205080"}},
+              "look": {"name": "newspaper", "density": "large", "nowLine": false, "episodes": false, "side": "left", "colors": {"accent": "#205080"}},
               "preview": {"mode": "highlight", "settleMs": 600, "sound": false, "bar": "over", "width": 460},
               "start": 1794425400,
               "end": 1794434400,
@@ -511,7 +511,7 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-1d3c5b02d60ef74cc525fa55fd6c2add\"",
+        "etag": "W/\"sha256-a6a1dc54c259690490d546dbc8ab7066\"",
         "source": "builtin",
         "ttlSeconds": 300
       }

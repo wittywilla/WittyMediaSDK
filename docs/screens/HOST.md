@@ -126,10 +126,20 @@ from the server:
 
 ## The look of live TV
 
-`tv_look` says which look the guide has, and whatever else shows channels: what the person chose, what the page
-says, the chosen theme's `tvTheme`, that of the app's look (the experience), then modern. Set `RenderContext::tv_theme` to
-the theme's, and `experience`. A source sends `look` in its `options` only when the person chose one: sending
-"modern" for nobody's choice takes the guide away from the theme.
+`tv_look` says which look the guide has, and whatever else shows channels: what the person chose, the chosen theme's
+`tvTheme`, what the owner of the server chose (or the page says), that of the app's look (the experience), then modern.
+Set `RenderContext::tv_theme` to the theme's, and `experience`. A source sends `look` in its `options` only when the
+person chose one, and the owner's choice as `ownerLook`: sending "modern" for nobody's choice takes the guide away from
+the theme.
+
+`guide::tv_theme(look, theme)` gives everything a look is, with what a person changed in it, as one struct with a JSON
+form: its shape, its colours, and what a player draws over a picture with (`panel`, `shape.banner`, `shape.badge`,
+`shape.motionMs`). `look` is a TimeGrid's own `look`, or the person's choices by the names of a TimeGrid's properties:
+`{"look": "satellite", "clockSide": "end", "colors": {"accent": "#33CCFF"}}`. A name that is no look is modern. All
+text in it reads on what it is on, whatever was chosen. `guideLook` gives the same in the browser.
+
+Set `RenderContext::viewport`: a window more than twice as wide as it is high gets more hours. The source is then asked
+again with another `from` and `to` when the person has a `span` of their own.
 
 ## Versions
 

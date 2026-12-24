@@ -736,7 +736,7 @@ impl<'d> Pen<'_, 'd> {
         self.node = root;
         let (title, line, gap) = (text_of(&root.props, "title"), self.style("pageTitle").line, self.space("m"));
         let buttons = self.actions(&root.props, false);
-        if buttons.is_empty() && self.doc.page.kind == "home" {
+        if buttons.is_empty() && (self.doc.page.kind == "home" || self.guide_leads()) {
             // The menu says where one is. A screen reader still hears it.
             self.say("", "heading 1", &self.doc.page.title, Rect::new(x, y, w, 1.0), None, None);
             return 0.0;
@@ -906,6 +906,11 @@ impl<'d> Pen<'_, 'd> {
     /// A section's heading, with "See all" at its end.
     fn heading(&mut self, p: &'d Props, r: Rect) -> f32 {
         self.heading_of(p, r, 1)
+    }
+
+    /// How high a row with a small picture of a guide is at least.
+    fn look_high(&self) -> f32 {
+        if self.tv() { 120.0 } else { 80.0 }
     }
 
     /// A section's title over its content, on as many as these lines.
@@ -1368,7 +1373,9 @@ impl<'d> Pen<'_, 'd> {
         if matches!(n.state.as_str(), "empty" | "error") {
             return top + self.message(&n.props, at, n.state == "error");
         }
-        top + self.rows(n, &n.children, at, self.row_height(n.props.flag("dense", false)))
+        // A small picture of a guide has to be large enough to know it by.
+        let least = if !n.children.iter().any(|c| c.props.contains_key("guideLook")) { 0.0 } else { self.look_high() };
+        top + self.rows(n, &n.children, at, self.row_height(n.props.flag("dense", false)).max(least))
     }
 
     /// Rows of one height, under each other: those whose conditions hold.
@@ -1439,7 +1446,12 @@ impl<'d> Pen<'_, 'd> {
             }
             x += w + pad;
         }
-        if let Some(m) = p.object("image").filter(|_| pictured) {
+        if let Some(look) = p.object("guideLook") {
+            let h = r.h - 8.0;
+            let w = (h * 16.0 / 9.0).round();
+            self.guide_thumb(look, Rect::new(x, r.y + 4.0, w, h));
+            x += w + pad;
+        } else if let Some(m) = p.object("image").filter(|_| pictured) {
             let h = r.h - 8.0;
             let w = (h * m.int("width", 1) as f32 / m.int("height", 1).max(1) as f32).round();
             self.picture(p, "image", Rect::new(x, r.y + 4.0, w, h), self.theme.corner("thumb"), true);

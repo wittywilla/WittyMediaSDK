@@ -164,6 +164,14 @@ async fn the_token_is_renewed_once_for_everyone() {
     assert_eq!(r.renewals.load(Ordering::SeqCst), 1);
 }
 
+/// Nobody calls the module and it asks the host nothing: its token is renewed all the same, and only once.
+#[tokio::test]
+async fn an_idle_module_keeps_its_token() {
+    let r = start(Module::new(), Duration::from_secs(3)).await;
+    tokio::time::sleep(Duration::from_secs(4)).await;
+    assert_eq!(r.renewals.load(Ordering::SeqCst), 1);
+}
+
 #[tokio::test]
 async fn events_are_handled_once_unless_they_fail() {
     let n = Arc::new(AtomicUsize::new(0));

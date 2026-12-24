@@ -611,6 +611,14 @@ impl Page {
         }
     }
 
+    /// What a row of a list does as the highlight comes to it, and as it leaves without the row being chosen: a list of
+    /// looks shows each on the page it is for, and takes it back.
+    pub fn on_highlight(&self, id: NodeId, leaving: bool) -> Option<Action> {
+        let node = self.node_at(id)?;
+        let does = node.props.object(if leaving { "onLeave" } else { "onHighlight" })?;
+        action(&serde_json::from_value(does.clone().into()).ok()?, &self.section_of(&node.id))
+    }
+
     /// Where focus goes from a node, by the rules every app and the editor share.
     pub fn next(&self, scene: &Scene, from: NodeId, direction: Direction) -> Option<NodeId> {
         if self.is_asking() {

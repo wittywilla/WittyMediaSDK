@@ -572,25 +572,18 @@ fn guide_choice(p: &Props, own: &Props, key: &str) -> Option<Value> {
 /// chooses another starts from that one's own.
 fn guide_look(p: &Props, own: &Props, ctx: &RenderContext<'_>) -> Props {
     let mut look = Props::new();
-    let given = |chosen: &[&str]| crate::tv_look(chosen, &ctx.tv_theme, ctx.experience.map_or("", |e| e.tv_theme.as_str()));
-    let name = given(&[own.text("look"), p.text("look")]);
+    let experience = ctx.experience.map_or("", |e| e.tv_theme.as_str());
+    // What the owner chose: the source says it, or it is the page's.
+    let page = p.text("look");
+    let owner = [own.text("ownerLook"), page].into_iter().find(|l| crate::tv_look(l, "", "", "") == *l).unwrap_or("");
+    let name = crate::tv_look(own.text("look"), &ctx.tv_theme, owner, experience);
     look.insert("name".into(), name.into());
-    let other = name != given(&[p.text("look")]);
+    let theirs = if crate::tv_look(page, "", "", "") == page { page } else { crate::tv_look("", &ctx.tv_theme, "", experience) };
+    let other = name != theirs;
     let none = Props::new();
-    for (key, name) in [
-        ("shape", "shape"),
-        ("typeface", "typeface"),
-        ("density", "density"),
-        ("nowLine", "nowLine"),
-        ("showProgress", "progress"),
-        ("episodeNames", "episodes"),
-        ("logos", "logos"),
-        ("art", "art"),
-        ("previewSide", "side"),
-        ("logoLook", "logoLook"),
-        ("showNames", "names"),
-    ] {
-        let page = if other && matches!(key, "shape" | "typeface") { &none } else { p };
+    for (key, name) in crate::guide::LOOK_PROPS {
+        // These go with the look they were chosen for.
+        let page = if other && !SHARED_LOOK.contains(&key) { &none } else { p };
         if let Some(v) = guide_choice(page, own, key).filter(|v| v.as_str() != Some("auto")) {
             look.insert(name.into(), v);
         }
@@ -628,7 +621,11 @@ fn guide_sets(p: &Props, own: &Props) -> Vec<Value> {
 }
 
 /// The colours of a guide a person may choose.
-pub(crate) const GUIDE_COLOURS: [&str; 6] = ["background", "programmes", "onNow", "highlight", "accent", "text"];
+pub(crate) const GUIDE_COLOURS: [&str; 7] = ["background", "programmes", "onNow", "highlight", "accent", "text", "panel"];
+
+/// A page's choices for its guide that hold in any look.
+const SHARED_LOOK: [&str; 9] =
+    ["density", "nowLine", "showProgress", "episodeNames", "logos", "art", "previewSide", "logoLook", "showNames"];
 
 /// `#rrggbb`.
 pub(crate) fn is_hex(s: &str) -> bool {
@@ -1174,7 +1171,13 @@ impl<'a> Renderer<'a> {
             }
             "ListItem" => {
                 n.props.insert("title".into(), self.fill(p.text("title"), each, None).into());
-                copy(&mut n.props, p, &["subtitle", "icon", "trailing"]);
+                copy(&mut n.props, p, &["subtitle", "icon", "trailing", "guideLook"]);
+                for key in ["onHighlight", "onLeave"] {
+                    let does = p.get(key).and_then(|a| <Action as serde::Deserialize>::deserialize(a).ok());
+                    if let Some(does) = does.filter(sound) {
+                        n.props.insert(key.into(), json!(does));
+                    }
+                }
                 n.action = self.link(p).map(Box::new);
                 true
             }
@@ -1759,6 +1762,14 @@ impl<'a> Renderer<'a> {
         if let Some(c) = clean_control(it.control.as_ref()) {
             p.insert("control".into(), json!(c));
         }
+        if let Some(look) = &it.guide_look {
+            p.insert("guideLook".into(), look.clone().into());
+        }
+        for (key, does) in [("onHighlight", &it.on_highlight), ("onLeave", &it.on_leave)] {
+            if let Some(does) = does.as_ref().filter(|a| sound(a)) {
+                p.insert(key.into(), json!(does));
+            }
+        }
         let actions = clean_actions(&it.actions);
         if !actions.is_empty() {
             p.insert("actions".into(), json!(actions));
@@ -1934,8 +1945,18 @@ impl<'a> Renderer<'a> {
         let phone = self.ctx.profile.form_factor == "phone";
         let now = self.ctx.now.timestamp().as_second();
         let asked = self.fill(p.text("start"), at.each.as_ref(), Some(&s.source));
-        let start = asked.trim().parse::<i64>().ok().filter(|t| *t > 0).unwrap_or(now - now.rem_euclid(1800));
+        let half = now - now.rem_euclid(1800);
+        let given = asked.trim().parse::<i64>().ok().filter(|t| *t > 0);
         let mut span = p.int("span", if phone { 90 } else { 120 }).clamp(30, 360) * 60;
+        // A window twice as wide as it is high and more shows more hours, and starts early enough for now to be
+        // near its middle.
+        let view = &self.ctx.viewport;
+        let wide = !phone && view.height >= 600 && view.width * 10 >= view.height * 22;
+        if wide {
+            span = (span * view.width / 1440 / 1800 * 1800).clamp(span, 360 * 60);
+        }
+        let from = |span: i64| given.unwrap_or(if wide { half - (span * 2 / 5) / 1800 * 1800 } else { half });
+        let mut start = from(span);
         // The source is told the window, so that it sends only what is in it.
         let mut source = s.source.clone();
         source.insert("from".into(), start.into());
@@ -1944,18 +1965,31 @@ impl<'a> Renderer<'a> {
             r if r > 0 => r.min(500) as usize,
             _ => 500,
         };
-        let Ok((res, _)) = or_missing(self.ask(&source, at.each.as_ref(), 0, rows))? else { return Ok(false) };
+        let Ok((mut res, _)) = or_missing(self.ask(&source, at.each.as_ref(), 0, rows))? else { return Ok(false) };
         if res.items.is_empty() {
             return Ok(false);
         }
         // The person's own hours, which the source sent what is on for.
         if let Some(own) = guide_choice(&Props::new(), &res.options, "span").and_then(|v| v.as_i64()) {
             span = own * 60;
+            if from(span) != start {
+                start = from(span);
+                source.insert("from".into(), start.into());
+                source.insert("to".into(), (start + span).into());
+                let Ok((again, _)) = or_missing(self.ask(&source, at.each.as_ref(), 0, rows))? else { return Ok(false) };
+                res = again;
+            }
+        }
+        let look = guide_look(p, &res.options, self.ctx);
+        // Beside a large picture there is room for fewer hours, unless someone chose how many.
+        let chosen = guide_choice(&Props::new(), &res.options, "span").is_some() || p.contains_key("span");
+        if look.text("name") == "bigpicture" && !(wide || phone || chosen) {
+            span = if self.ctx.profile.form_factor == "tv" { 3600 } else { 5400 };
         }
         let end = start + span;
         self.eager += 1;
         copy(&mut n.props, p, &["shift"]);
-        n.props.insert("look".into(), guide_look(p, &res.options, self.ctx).into());
+        n.props.insert("look".into(), look.into());
         let keys = self.keys(p, at.each.as_ref());
         if !keys.is_empty() {
             n.props.insert("keys".into(), keys.into());
@@ -1983,7 +2017,7 @@ impl<'a> Renderer<'a> {
                 "mode": mode,
                 "settleMs": pick("settleMs").and_then(|v| v.as_i64()).unwrap_or(600),
                 "sound": pick("previewSound").and_then(|v| v.as_bool()).unwrap_or(false),
-                "bar": pick("previewBar").unwrap_or_else(|| "under".into()),
+                "bar": pick("previewBar").unwrap_or_else(|| "over".into()),
             });
             if width > 0 {
                 m["width"] = width.into();

@@ -27,9 +27,18 @@ What changed in WittyMediaSDK (WittyModule before), newest first. What changed b
 - **An app's folder libraries** and their titles have whole numbers for ids, as a server's have. An app's own data from before starts anew.
 - **`witty check`** accepts `$name` in a source when a route of the module gives its page that name.
 - **A least size for what is pressed:** an app sets `min_target` (`Comfort`, `Space`, `Window`; 44 in a headset), and every button, link, dot, tab, row and menu entry of a page and its frame is at least that high and wide.
+- **A module that was idle goes on:** its token is renewed while it has nothing to ask, and one that ran out while the computer slept still gets a new one (for a week). Before, a module that asked the host nothing for 15 minutes could ask nothing more.
 - **The server's name is always whole** in the frame, never ended by an ellipsis: beside it in a bar, what doesn't fit goes under More, and only then is the name drawn smaller.
 - **Forms say everything whole:** a form's labels, help, choices and buttons wrap, and a field with no room beside its
   label stands under it. The card a field opens wraps too, and keeps the field above an on-screen keyboard.
+- **The looks of live TV are whole:** each guide has its own cells, type, rules, focus, progress and marks. `classic`, `satellite`, `teletext` and `newspaper` have a large clock beside the picture, `bigpicture` has the picture beside the channels. `listings` is now called `newspaper`.
+- **More to choose in a guide,** in a look of one's own and over any look: `clock`, `clockSide`, `clockStyle`, `focusStyle`, `focusWidth`, `progressStyle`, `badge`, `pageNumber`, `keyColours`, `banner`, `panelOpacity`, `motionMs` and `colors.panel`.
+- **One function for a look:** `guide::tv_theme` gives everything a look and a person's changes come to, also what a player draws a banner with, as a struct with a JSON form (`guideLook` in the browser).
+- **More channels on the screen:** a guide that leads a page uses its whole width, its buttons, day and times are in one row, and the preview is as low as its words need. `previewBar` is `over` when it isn't set.
+- **Very wide windows:** the top of a guide is in the middle and its channels show more hours, with now near the middle.
+- **Which look a guide has:** the person's, the theme's, the owner's (`ownerLook`), the app look's, then modern. `tv_look` takes the four in that order.
+- **A list can show what it offers:** a ListItem has `onHighlight` and `onLeave`, which run as the highlight comes and goes (`Page::on_highlight`), and `guideLook`, a small picture of a look of live TV.
+- **A guide read from the right** has its live picture where its frame is, and focus starts on what is on now.
 - **`cx.time_zone()` and `cx.clock()`** say how the person reads times, and an item's detail has its `overview`.
 - **A module's socket in an app that draws it itself:** `App::socket` opens a route that says `x-witty-socket` with no view, and gives a `Socket` for text and bytes, held to all a view's is. A host has `WittyHost::socket_for` and `Opened::here`. A socket's route may be answered by another process of the module than the main one, and a socket ends when its switch goes off also while its view is slow to read. See [APP.md](docs/APP.md#sockets).
 - **Variables for the module's own processes:** `Setup::env` and `Options::env`. The host's own are refused.
@@ -81,7 +90,7 @@ What changed in WittyMediaSDK (WittyModule before), newest first. What changed b
 - **What a host can do:** `hello` has `can` (`cast`, `share`, `people`) for modules and views, and `witty.can()` asks it.
 - **The SDKs live in WittyMediaSDK.** The address is said once, in the workspace's Cargo.toml; templates and `witty new` take it from there.
 - **Larger modules:** a module's screens may have 96 pages, 256 commands and 128 data sources, not 32, 64 and 64, and a store lists every page (`limits::MODULE_PAGES`, `MODULE_COMMANDS` and `MODULE_SOURCES` in `witty-screens`). A screens file over 1 MB is refused by `witty check` (SD1020) and by `WittyHost` (WM5015), as a server does.
-- **The guide follows the theme:** without a look of its own it takes the chosen theme's `tvTheme`, then the app look's, and was always modern before. `tv_look` (`tvLook` in the browser) says it for everything that shows channels.
+- **The guide follows the theme:** without a look of the person's own it takes the chosen theme's `tvTheme`, and was always modern before. `tv_look` (`tvLook` in the browser) says it for everything that shows channels.
 - **A smaller frame for the browser:** 326,683 bytes with gzip, not 576,769. It carries only the parts of the catalogue it reads, and no names of functions (`--keep-names` keeps them). `Frame.normalise` is in the `--golden` package only.
 - **Play all says what to play:** `queue.play` is sent a music library's number from the page `library`, `collection-<n>` from a list's page and an album's or an artist's number from theirs. The buttons come once the server serves it.
 - **Packing:** `witty pack` takes the file `extends.diagnose.options` names.

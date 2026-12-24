@@ -54,7 +54,16 @@ fn rows() -> Vec<Value> {
     let short = short.into_iter().map(|(id, title, kind)| {
         json!({"type": "ListItem", "id": id, "props": {"title": title, "control": {"type": kind, "name": id, "value": "Sam"}}})
     });
-    let mut all: Vec<Value> = long.chain(short).collect();
+    // A small picture of a guide before the label, and a control beside it or under.
+    let looks = [
+        ("look", json!({"type": "radio", "value": true, "option": "a"})),
+        ("lookfield", json!({"type": "field", "value": CHOICE})),
+    ];
+    let looks = looks.into_iter().map(|(id, mut control)| {
+        control["name"] = id.into();
+        json!({"type": "ListItem", "id": id, "props": {"title": "Tidegate", "subtitle": "By the outer shelves", "guideLook": {"name": "classic"}, "control": control}})
+    });
+    let mut all: Vec<Value> = long.chain(short).chain(looks).collect();
     for (at, row) in all.iter_mut().enumerate() {
         row["focus"] = json!({"group": "rows", "order": at});
     }
