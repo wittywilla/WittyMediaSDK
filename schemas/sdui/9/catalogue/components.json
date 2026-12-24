@@ -6497,7 +6497,7 @@
         "danger": "danger",
         "focus": "focus",
         "hover": "hover",
-        "info": "accentText",
+        "link": "accentText", "info": "accentText",
         "onAccent": "accentFg",
         "outline": "borderStrong",
         "pressed": "pressed",
