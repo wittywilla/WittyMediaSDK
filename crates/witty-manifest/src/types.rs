@@ -305,7 +305,11 @@ impl Manifest {
     /// that is neither a tool of the host nor one of its processes.
     pub fn own_programs(&self) -> impl Iterator<Item = &str> {
         let all = self.permission("programs").map(|p| p.programs.as_slice()).unwrap_or_default();
-        all.iter().map(String::as_str).filter(|p| !p.starts_with("tool:") && !self.processes.contains_key(*p))
+        let started = all.iter().map(String::as_str).filter(|p| !p.starts_with("tool:"));
+        // One given by its path is a file of the package as it is.
+        let in_rooms = self.rooms.values().map(|r| r.program.package.as_str()).filter(|p| !p.is_empty() && !p.contains('/'));
+        let names: std::collections::BTreeSet<&str> = started.chain(in_rooms).filter(|p| !self.processes.contains_key(*p)).collect();
+        names.into_iter()
     }
 
     /// The process that answers what names none: `main`, or the only one.

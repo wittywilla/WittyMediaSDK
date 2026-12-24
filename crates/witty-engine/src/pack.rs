@@ -423,6 +423,11 @@ mod tests {
         assert_eq!(files[&format!("bundled/{here}/agent")], b"agent");
         assert!(!files.contains_key(&format!("bin/{here}/agent")), "once");
         assert_eq!(code(pack(&project(program(json!(["runner", "nowhere"]))), here, None, &mut |_| {})), "WM6002");
+        // One that only the host starts, in a room, is built and packed as well, without being listed twice.
+        let mut room = program(json!(["agent"]));
+        room["rooms"] = json!({"game": {"program": {"package": "runner"}, "memoryMb": 64, "seconds": 60, "why": "Runs a game."}});
+        let files = read(&pack(&project(room), here, None, &mut |_| {}).unwrap());
+        assert_eq!(files[&format!("bin/{here}/runner")], b"runner");
     }
 
     /// A module with a helper put in by hand and a bundled library for this platform and another.
