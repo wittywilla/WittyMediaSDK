@@ -198,7 +198,7 @@
             "props": {
               "shift": {"type": "navigate", "to": "/page/madeuptv"},
               "look": {"name": "compact"},
-              "preview": {"mode": "last", "settleMs": 600, "sound": true, "bar": "under", "corner": true},
+              "preview": {"mode": "last", "settleMs": 600, "sound": true, "bar": "over", "corner": true},
               "start": 1794425400,
               "end": 1794430800,
               "day": "Wednesday 11 November",
@@ -486,7 +486,7 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-5bf132831cc37dad9d3b6b8a12ee4e3a\"",
+        "etag": "W/\"sha256-e2dff34bf6170006368afb8b513ef2a3\"",
         "source": "builtin",
         "ttlSeconds": 300
       }

@@ -798,17 +798,29 @@ Needs a data source.
 | Name | Type | What it does |
 |---|---|---|
 | `title` | string | Heading |
-| `span` | int | How much of the timeline is in view at once. Else 120 (90 on a phone). |
+| `span` | int | How much of the timeline is in view at once. Else 120 (90 on a phone). A screen more than twice as wide as it is high shows more, with now near the middle. |
 | `start` | string | The time at the grid's left edge, in seconds since 1970, or "now". Usually "{params.at}", so that the page's address says where the person is. Else now, back to the last half hour. |
 | `shift` | action | What runs when the person moves past either edge, or asks for now or another day: the app adds params.at, the new left edge in seconds since 1970, or "now". Usually a navigate to the same page with ?at=. |
 | `keys` | list | What a key does while focus is on this: each has a key (red, green, yellow, blue, play, info or menu), a label for the key legend, and one of to, native, op and copy. {item} in an address is the highlighted slot, {row} its row, and a command without an item is about the slot and has params.row. Without one for play, Play plays the highlighted row. |
 | `chooseSet` | action | What runs when the person chooses another set of channels, with params.set added (in the address of a navigate): the sets are the source's options.sets ({value, label} each) and options.set is the one shown. |
 | `rowsPerPage` | int | How many rows a page asks its source for: 25, 50, 75 or 100. Else all. |
-| `look` | `modern`, `classic`, `satellite`, `teletext`, `listings`, `bigpicture`, `outline`, `compact`, `custom` | How the guide looks. Modern, Big picture, Outline, Compact and Custom take their colours from the app's theme; the others have their own. Left out, it is the one the chosen theme goes with, else the app's look. |
-| `shape` | `auto`, `box`, `modern`, `receiver`, `teletext`, `listings`, `cinema`, `outline`, `compact` | Proportions, corners and rules, when they aren't the look's own. Default: `"auto"`. |
+| `look` | `modern`, `classic`, `satellite`, `teletext`, `newspaper`, `bigpicture`, `outline`, `compact`, `custom` | How the guide looks, and with it whatever else shows channels. Modern, Big picture, Outline, Compact and Custom take their colours from the app's theme; the others have their own. The person's own choice comes first, then the look the chosen theme goes with, then this one or the source's ownerLook, then the app look's, then Modern. |
+| `shape` | `auto`, `box`, `modern`, `receiver`, `teletext`, `newspaper`, `cinema`, `outline`, `compact` | Proportions, corners, rules, clock and focus, when they aren't the look's own. Default: `"auto"`. |
 | `typeface` | `auto`, `plain`, `narrow`, `mono`, `serif` | Type Default: `"auto"`. |
 | `density` | `compact`, `normal`, `large` | Row size Default: `"normal"`. |
-| `colors` | object of GuideColors | Any of background, programmes, onNow, highlight, accent and text, each as #rrggbb, over the look's own. Everything else is worked out from them, and words are moved until they can be read. |
+| `colors` | object of GuideColors | Any of background, programmes, onNow, highlight, accent, text and panel (behind what lies over a picture), each as #rrggbb, over the look's own. Everything else is worked out from them, and words are moved until they can be read. |
+| `clock` | `auto`, `none`, `big` | A big clock with the day under it, between the words and the preview. Left out on a phone and where there is no room. Default: `"auto"`. |
+| `clockSide` | `auto`, `start`, `end` | Which side of the preview it stands on, as the language is read. Default: `"auto"`. |
+| `clockStyle` | `auto`, `type`, `digits`, `blocks` | Clock figures Default: `"auto"`. |
+| `focusStyle` | `auto`, `ring`, `fill`, `invert` | How the highlighted programme is marked. Default: `"auto"`. |
+| `focusWidth` | int | In points, at a desk; a television's is half as thick again. |
+| `progressStyle` | `auto`, `bar`, `blocks`, `line` | How much of what is on has gone by, where showProgress is on. Default: `"auto"`. |
+| `badge` | `auto`, `outline`, `solid` | How marks such as New and the certificate are drawn. Default: `"auto"`. |
+| `pageNumber` | bool | Said before the channel, as on a teletext screen. Else as the look has it. |
+| `keyColours` | bool | The guide's buttons have the colours of a remote's keys. Else as the look has it. |
+| `banner` | `auto`, `bar`, `box`, `strip` | The shape of a channel's banner over a picture. Default: `"auto"`. |
+| `panelOpacity` | int | How much of the picture they hide, in percent; never so little that their words can't be read. Else as the look has it. |
+| `motionMs` | int | How long a movement takes, in milliseconds; 0 is none. Else as the look has it. A person who asked for less movement gets none. |
 | `nowLine` | bool | Line at now Default: `true`. |
 | `showProgress` | bool | Progress on what is on Default: `true`. |
 | `episodeNames` | bool | Episode names Default: `true`. |
@@ -820,7 +832,7 @@ Needs a data source.
 | `previewSize` | `auto`, `s`, `m`, `l`, `xl`, `xxl` | How wide it is. Else a share of the page that suits the look; never so wide that the words beside it or the grid have no room. Default: `"auto"`. |
 | `previewWidth` | int | In points, in place of a size: what the person dragged it to. |
 | `previewSide` | `auto`, `right`, `left` | Preview side Default: `"auto"`. |
-| `previewBar` | `under`, `over` | Preview's buttons Default: `"under"`. |
+| `previewBar` | `under`, `over` | Preview's buttons Default: `"over"`. |
 | `previewSound` | bool | Preview with sound Default: `false`. |
 | `settleMs` | int | How long the highlight stays on a channel before its stream starts, in milliseconds. Default: `600`. |
 | `fullPage` | bool | The guide takes the whole page, and the preview plays in the corner of the app's frame. Default: `false`. |
@@ -842,8 +854,8 @@ Added by the server:
 
 **Accessibility.** Role: grid, named by its heading. Each row is a row named "<number> <name>"; each slot a gridcell read "<title>, <start> to <end>, <flags>", and "On now" while it is. Page up and Page down move a screen of rows at the same time of day, Home and End to the first and last row, Ctrl or Shift with Page up and down a day back or on; a remote's channel keys page, and its colour keys do what the legend says.
 
-- **desktop:** A header of times over the grid; the rows below, each a column of its number, logo and name, then its slots as boxes as wide as they last. The now line crosses every row. The slot with the highlight is filled in the highlight's colour. The rows scroll down; moving past the right or left edge runs shift.
-- **phone:** The same, with the channel column only its logo and number, and 90 minutes in view.
+- **desktop:** The words of what is highlighted, a clock in the looks that have one, and the preview; then one line with Earlier, Now and Later over the channels and the times over their cells; then the rows, each a column of its number, logo and name, and its slots as boxes as wide as they last. Big picture has the preview and its words beside the grid. The now line crosses every row. The slot with the highlight is marked as the look has it. On a very wide screen what is above the times stands in the middle, and the grid has the whole width. A guide that is the first thing on its page has the page's title only for screen readers. The rows scroll down; moving past the right or left edge runs shift.
+- **phone:** The same, with the preview as a strip with its words beside it, no clock, the channel column only its logo and number, and 90 minutes in view.
 - **tv:** The same at ten feet. Left and right move slot by slot along a row and run shift at the edges; up and down keep to the same time.
 - **empty:** Its heading and emptyText.
 - **error:** Its heading and one line, "Couldn't load this", with a Retry button.
@@ -1129,7 +1141,7 @@ A button that opens a place in the app, one of the app's own screens, or a web p
 |---|---|---|
 | `label` (required) | text | Label |
 | `icon` | icon | One of the built-in icons. |
-| `variant` | `primary`, `secondary`, `ghost` | Look Default: `"secondary"`. |
+| `variant` | `primary`, `secondary`, `ghost` | One primary button a page, for what most people come to do. Name the look of every other one. Default: `"primary"`. |
 | `to` | route | A place in the app, such as /library/3 or /page/family-night. |
 | `native` | `settings`, `profiles`, `downloads`, `remote`, `nowPlaying`, `pair`, `collections`, `player`, `moduleSettings` | A screen the app draws itself. moduleSettings opens the settings of the module in item, or of the module the page belongs to. |
 | `url` | url | An http or https address, opened in the browser. Left out on a television. Only on: phone, tablet, desktop, web. |
@@ -1293,6 +1305,9 @@ One row of a List.
 | `params` | object | The command's other values by name, each a text or a $variable. |
 | `confirm` | text | A question the app asks before the command runs, such as Delete this memory? |
 | `back` | bool | Closes the page: Back. Default: `false`. |
+| `onHighlight` | action | What runs once the highlight rests on the row, before it is chosen: showing what it would do. |
+| `onLeave` | action | What runs when the highlight goes elsewhere, or the page is closed, without the row having been chosen: taking back what onHighlight did. |
+| `guideLook` | object of GuideLook | A small drawn picture of a guide's look in place of an icon: its name in name, and what is changed in it by a TimeGrid's own names. |
 
 Added by the server:
 

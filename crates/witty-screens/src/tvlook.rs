@@ -5,15 +5,15 @@
 //! small guide over a picture, a channel's banner). Every app and the server ask here.
 
 /// The looks of live TV, as the catalogue's `tvThemes` names them.
-pub const TV_LOOKS: [&str; 8] = ["modern", "classic", "satellite", "teletext", "listings", "bigpicture", "outline", "compact"];
-/// The look a person or a page makes of their own colours. Only they choose it: no theme suggests it.
+pub const TV_LOOKS: [&str; 8] = ["modern", "classic", "satellite", "teletext", "newspaper", "bigpicture", "outline", "compact"];
+/// The look a person or an owner makes of their own colours. Only they choose it: no theme suggests it.
 const CUSTOM: &str = "custom";
 
-/// The look live TV has. `chosen` is what somebody chose, the first of them that is a look: the
-/// person's, then the page's. Without one it is the chosen theme's `tvTheme`, then that of the app's look
-/// (the experience), then modern. A name that isn't a look counts as not given; "" is none.
-pub fn tv_look(chosen: &[&str], theme: &str, experience: &str) -> &'static str {
+/// The look live TV has: the person's own (`mine`), else what the chosen theme goes with (its `tvTheme`), else
+/// what the owner chose for everyone (`owner`: the source's `ownerLook`, or the page's `look`), else that of the
+/// app's look (the experience), else modern. A name that isn't a look counts as not given; "" is none.
+pub fn tv_look(mine: &str, theme: &str, owner: &str, experience: &str) -> &'static str {
     let known = |name: &str| TV_LOOKS.into_iter().find(|l| *l == name);
-    let own = |name: &&str| known(name).or_else(|| (*name == CUSTOM).then_some(CUSTOM));
-    chosen.iter().find_map(own).or_else(|| known(theme)).or_else(|| known(experience)).unwrap_or(TV_LOOKS[0])
+    let own = |name: &str| known(name).or_else(|| (name == CUSTOM).then_some(CUSTOM));
+    own(mine).or_else(|| known(theme)).or_else(|| own(owner)).or_else(|| known(experience)).unwrap_or(TV_LOOKS[0])
 }
