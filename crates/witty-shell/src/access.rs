@@ -322,7 +322,78 @@ mod system {
     }
 }
 
-#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+/// Vega's screen reader knows nothing of an app that draws itself, so what has focus is read out through the system's
+/// voice, while the person has the reader on.
+#[cfg(vega)]
+mod system {
+    use accesskit::{Role, Toggled, TreeUpdate};
+
+    /// What was read last: what the app said, and what has focus.
+    #[derive(Default)]
+    pub struct Adapter {
+        said: String,
+        focus: String,
+    }
+
+    impl Adapter {
+        pub fn update(&mut self, tree: impl FnOnce() -> TreeUpdate) {
+            let Some(host) = crate::host::current().filter(|host| host.reads()) else { return *self = Self::default() };
+            let tree = tree();
+            let said = words(&tree, super::ANNOUNCER);
+            let focus = words(&tree, tree.focus);
+            let new = [(&said, &self.said), (&focus, &self.focus)].map(|(now, before)| if now == before { "" } else { now });
+            let new = new.join(". ");
+            let new = new.trim_matches([' ', '.', '\u{a0}']);
+            if !new.is_empty() {
+                host.read(new);
+            }
+            *self = Self { said, focus };
+        }
+
+        pub fn window_focus(&mut self, _: bool) {}
+    }
+
+    /// Something's name, what it is, how it is and where it is among others, as a screen reader says it.
+    fn words(tree: &TreeUpdate, id: accesskit::NodeId) -> String {
+        let Some((_, node)) = tree.nodes.iter().find(|(node, _)| *node == id) else { return String::new() };
+        let kind = match node.role() {
+            Role::Button => "button",
+            Role::Link => "link",
+            Role::TextInput | Role::SearchInput => "text field",
+            Role::Slider => "slider",
+            Role::Tab => "tab",
+            Role::CheckBox => "tick box",
+            Role::Switch => "switch",
+            Role::RadioButton => "choice",
+            Role::ComboBox => "list to choose from",
+            _ => "",
+        };
+        let on = match node.toggled() {
+            Some(Toggled::True) => "on",
+            Some(Toggled::False) => "off",
+            Some(Toggled::Mixed) => "partly on",
+            None if node.is_selected() == Some(true) => "chosen",
+            None => "",
+        };
+        let place = node.position_in_set().zip(node.size_of_set());
+        let place = place.map(|(at, all)| format!("{at} of {all}")).unwrap_or_default();
+        [
+            node.label().unwrap_or_default(),
+            node.value().unwrap_or_default(),
+            kind,
+            on,
+            if node.is_disabled() { "can't be used now" } else { "" },
+            node.description().unwrap_or_default(),
+            &place,
+        ]
+        .into_iter()
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join(", ")
+    }
+}
+
+#[cfg(any(all(target_os = "linux", not(vega)), target_os = "freebsd"))]
 mod system {
     use raw_window_handle::RawWindowHandle;
 

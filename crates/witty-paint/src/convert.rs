@@ -26,7 +26,8 @@ pub enum Layout {
 impl Layout {
     pub fn of(video: &Video) -> Self {
         match video.pixels {
-            Pixels::Rgba(_) => Self::Rgba,
+            // One under the window never gets here.
+            Pixels::Rgba(_) | Pixels::Under(_) => Self::Rgba,
             Pixels::Nv12(_) => Self::Nv12,
             Pixels::P010(_) => Self::P010,
         }
@@ -198,7 +199,8 @@ impl Converter {
                 write(&source.a, p.y, p.y_stride, w * 2, h);
                 write(b, p.uv, p.uv_stride, cw, ch);
             }
-            (_, None) => return,
+            // It is shown under the window.
+            (Pixels::Under(_), _) | (_, None) => return,
         }
         let layout = match source.layout {
             Layout::Rgba => 0.0,
