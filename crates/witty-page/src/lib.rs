@@ -16,6 +16,7 @@ mod controls;
 mod dress;
 mod frame;
 mod picker;
+mod split;
 pub mod timegrid;
 
 pub use controls::{Deed, Outcome};
@@ -278,6 +279,8 @@ impl Page {
         text: &mut dyn witty_scene::TextMeasure,
     ) -> Self {
         let name = NodeId::of(&format!("page/{}/{}", document.page.id, document.page.route));
+        let mut document = document;
+        split::apply(&mut document, &space);
         let sheet = Sheet::new(document, |document| lay_out(document, &space, theme, text));
         let (view, hand) = (screens::View::default(), controls::Hand::default());
         Self {
@@ -388,7 +391,8 @@ impl Page {
         self.lay_again(document, text);
     }
 
-    fn lay_again(&mut self, document: Document, text: &mut dyn witty_scene::TextMeasure) {
+    fn lay_again(&mut self, mut document: Document, text: &mut dyn witty_scene::TextMeasure) {
+        split::apply(&mut document, &self.space);
         self.sheet = Sheet::new(document, |document| lay_out(document, &self.space, &self.theme, text));
     }
 
