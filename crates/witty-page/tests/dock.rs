@@ -72,3 +72,15 @@ fn a_phone_page_shows_options_and_it_opens_the_sheet() {
     let scene = page.scene(&space, Some(&scene), &mut text);
     assert!(named(&scene, "Settings").is_none());
 }
+
+#[test]
+fn the_dock_stands_above_what_covers_the_foot() {
+    let mut text = Text::default();
+    let insets = witty_scene::Insets { bottom: 70.0, ..Default::default() };
+    let space = Space { size: (1440.0, 900.0), insets, ..Space::default() };
+    let mut page = Page::new(parse(&with_dock("desktop")).unwrap(), space.clone(), &Theme::sample(), &mut text);
+    let scene = page.scene(&space, None, &mut text);
+    let node = named(&scene, "Settings").expect("Settings");
+    let at = scene.on_screen(node).0;
+    assert!(at.y > 900.0 - 170.0 && at.y + at.h <= 830.0, "Settings is at {at:?}");
+}
