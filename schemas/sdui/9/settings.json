@@ -12,6 +12,7 @@
         "chapterMarks": true,
         "hideAfter": 3.5,
         "subtitleSize": 1,
+        "subtitleStyle": "shaded",
         "picture": "fit",
         "remote": false,
         "remoteStyle": "floating",
@@ -46,7 +47,19 @@
           "default": 3.5,
           "enum": [0, 2, 3.5, 6]
         },
-        "subtitleSize": {"description": "A disc's subtitle scale, 0.75 to 1.5.", "type": "number", "default": 1, "minimum": 0.75, "maximum": 1.5},
+        "subtitleSize": {
+          "description": "The subtitles' scale, 0.75 to 1.5: a disc's, a film's and live television's.",
+          "type": "number",
+          "default": 1,
+          "minimum": 0.75,
+          "maximum": 1.5
+        },
+        "subtitleStyle": {
+          "description": "How subtitles stand out from the picture: shaded (white on a see-through black), box (white on solid black), outline (white with a black edge) or yellow (yellow on solid black). A disc's own drawn subtitles keep their look.",
+          "type": "string",
+          "default": "shaded",
+          "enum": ["shaded", "box", "outline", "yellow"]
+        },
         "picture": {
           "description": "fit (black bars) or fill (zoom to fill the screen).",
           "type": "string",
