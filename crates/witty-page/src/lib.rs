@@ -737,6 +737,8 @@ impl Page {
         let rtl = self.space.right_to_left;
         let shown = Rect::new(0.0, 0.0, width, height);
         let role = |name: &str| rgba(self.theme.role("Dock", name));
+        let ground =
+            if dress::tv(self.document()) { self.theme.colour("bg") } else { self.theme.role("Dock", "background") };
         let put = |scene: &mut Scene| {
             let how = How {
                 rtl,
@@ -756,7 +758,7 @@ impl Page {
             let under = self.space.insets.bottom;
             if under > 0.0 {
                 // The bar's own ground goes to the edge, so nothing of the page shows below it.
-                let paint = Paint::Box { fill: Fill::Solid(role("background")), radius: 0.0, border: None };
+                let paint = Paint::Box { fill: Fill::Solid(rgba(ground)), radius: 0.0, border: None };
                 scene.push("page/dock/ground", Rect::new(0.0, height - under, width, under), None, paint);
             }
             return put(scene);

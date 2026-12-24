@@ -101,7 +101,13 @@ impl<'d> Stage<'d> {
             blocks.push((y, h));
             y += if h > 0.0 { h + pen.section_gap() } else { 0.0 };
         }
-        let foot = pen.insets()[2] + if pen.dock_bar() { pen.l.dock.height as f32 } else { 0.0 };
+        let bar = match doc.dock() {
+            Some(n) if pen.dock_bar() && !(pen.dock_side() && doc.dock_has_buttons()) => pen.dock(n, false, false).1,
+            Some(_) if pen.dock_bar() => pen.l.dock.height as f32,
+            _ => 0.0,
+        };
+        pen.node = &doc.root;
+        let foot = pen.insets()[2] + bar;
         (s.blocks, s.height) = (blocks, y + foot);
         s.first_line = s.first_line(measure);
         s
@@ -2340,28 +2346,52 @@ impl<'d> Pen<'_, 'd> {
             return (w, h);
         }
         let (x, w) = self.content();
-        let mut h = if sheet { pad } else { self.l.dock.height as f32 };
         let drawn = self.out.is_some();
-        if sheet {
-            let rows = buttons.clone().count() as f32;
-            h += rows * (bh + pad) + self.insets()[2];
+        // Where each button of a bar goes: how far along, and on which row, onto further rows when they don't fit.
+        let mut places = Vec::new();
+        let (mut along, mut row) = (0.0, 0);
+        if !sheet {
+            for c in buttons.clone() {
+                let bw = self.natural(c, w);
+                if along > 0.0 && along + bw > w + 0.5 {
+                    (along, row) = (0.0, row + 1);
+                }
+                places.push((along, row, bw));
+                along += bw + pad;
+            }
+            self.node = n;
         }
-        let h = h.max(bh + 2.0 * pad);
-        let (ground, edge) = (self.role("background"), self.role("border"));
+        let h = if sheet {
+            (pad + buttons.clone().count() as f32 * (bh + pad) + self.insets()[2]).max(bh + 2.0 * pad)
+        } else if places.is_empty() {
+            // Keys alone: a bar as high as they are.
+            self.style("caption").line + 2.0 * pad
+        } else {
+            let rows = (row + 1) as f32;
+            (self.l.dock.height as f32).max(rows * bh + (rows + 1.0) * pad)
+        };
+        // A television's bar stands on the page's own ground: in a light theme a raised one is a white band.
+        let ground = if self.tv() { self.theme.colour("bg") } else { self.role("background") };
+        let edge = self.role("border");
         let whole = Rect::new(0.0, 0.0, self.window.width, h);
         self.fill(whole, ground, 0.0);
         self.fill(Rect { h: 1.0, ..whole }, edge, 0.0);
         self.inside = self.say("", "toolbar", n.props.text_or("title", self.word("options")), whole, None, None);
-        let (mut bx, mut by) = (x, if sheet { pad } else { (h - bh) / 2.0 });
-        for c in buttons {
-            let bw = if sheet { w } else { self.natural(c, w) };
+        let rows = places.last().map_or(1, |p| p.1 + 1) as f32;
+        let first = (h - rows * bh - (rows - 1.0) * pad) / 2.0;
+        let mut bx = x;
+        for (k, c) in buttons.enumerate() {
+            let at = match places.get(k) {
+                Some(&(along, row, bw)) => Rect::new(x + along, first + row as f32 * (bh + pad), bw, bh),
+                None => Rect::new(x, pad + k as f32 * (bh + pad), w, bh),
+            };
+            bx = if sheet { x } else { at.x + at.w + pad };
             if drawn {
                 self.node = c;
                 let b = self.lone_button(c);
-                self.say("", "button", &b.label, Rect::new(bx, by, bw, bh), None, None);
-                self.button(b, Rect::new(bx, by, bw, bh));
+                self.say("", "button", &b.label, at, None, None);
+                self.button(b, at);
             }
-            if sheet { by += bh + pad } else { bx += bw + pad }
         }
         if let Some(k) = n.children.iter().find(|c| c.component == "KeyLegend").filter(|_| !sheet) {
             self.node = k;
@@ -2374,7 +2404,8 @@ impl<'d> Pen<'_, 'd> {
                 if end - wide - line - pad < bx {
                     break;
                 }
-                let y = (h - line) / 2.0;
+                // Beside the last row of buttons.
+                let y = if places.is_empty() { (h - line) / 2.0 } else { first + (rows - 1.0) * (bh + pad) + (bh - line) / 2.0 };
                 self.text(text_of(e, "label"), "caption", "text", Rect::new(end - wide, y, wide, 0.0), 1, Align::Start);
                 self.put(
                     Rect::new(end - wide - line - 4.0, y, line, line),

@@ -7,12 +7,12 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use witty_page::{Chrome, Page, Space, parse, parse_menu};
-use witty_paint::{Marks, Pictures, Pixmap, Text, Views, render};
+use witty_page::{Chrome, Measure, Page, Space, parse, parse_menu};
+use witty_paint::{Marks, Pictures, Pixmap, Text, Typefaces, Views, render};
 use witty_scene::{Paint, Scene};
 use witty_screens::canned::Case;
-use witty_screens::scene::Theme;
-use witty_screens::{NameColour, NamePart, ServerName, catalogue, themes};
+use witty_screens::scene::{Colour, Paint as Drawing, TextMeasure, Theme, Window};
+use witty_screens::{Frame, FrameState, NameColour, NameHue, NamePart, ServerName, catalogue, themes};
 
 /// A size: its name, the device the server lays out for, the window, and pixels per point of the picture.
 type Size = (&'static str, &'static str, (f32, f32), f32);
@@ -180,13 +180,14 @@ fn draw(
     (_, form, size, _): Size,
     (rtl, large): (bool, f32),
     text: &mut Text,
+    name: ServerName,
 ) -> Option<Drawn> {
     let (_, case) = PAGES.iter().find(|(name, _)| *name == page)?;
     let theme = Theme::named(theme)?;
     let document = document(case, look, form, size)?;
     let menu = parse_menu(&witty_mock_server::menu(form, look)?).ok()?;
     let space = Space { size, right_to_left: rtl, text_scale: large, ..Space::default() };
-    let mut chrome = Chrome::new(menu, server(), &space, &theme, text);
+    let mut chrome = Chrome::new(menu, name, &space, &theme, text);
     let around = chrome.as_ref().map_or_else(|| space.clone(), |chrome| chrome.page_space(&document));
     let mut sheet = Page::new(document, around.clone(), &theme, text);
     let mut scene = sheet.scene(&around, None, text);
@@ -286,7 +287,7 @@ fn every_look_draws_every_page_at_every_size() {
                 let mut ground = [0, 0, 0, 255];
                 for (page, _) in PAGES.iter().filter(|page| wanted(pages.as_ref(), page.0)) {
                     let what = format!("{look} {} {page} {run}", size.0);
-                    let drawn = draw(look, &theme, page, *size, (*rtl, *large), &mut text)
+                    let drawn = draw(look, &theme, page, *size, (*rtl, *large), &mut text, server())
                         .unwrap_or_else(|| panic!("{what} isn't drawn"));
                     assert!(drawn.scene.nodes.len() > 8, "{what} has only {} nodes", drawn.scene.nodes.len());
                     // A page that is only words to read has nowhere for focus to go but the menu.
@@ -340,7 +341,7 @@ fn every_theme_draws_in_two_looks() {
             let mut shots = Vec::new();
             for theme in themes::built_in_ids() {
                 for page in ["home", "movie"] {
-                    let drawn = draw(look, theme, page, size, (false, 1.0), &mut text)
+                    let drawn = draw(look, theme, page, size, (false, 1.0), &mut text, server())
                         .unwrap_or_else(|| panic!("{look} in {theme}"));
                     let shot = pixels(&drawn, size.3, &mut text);
                     let copy = shot.clone();
@@ -356,4 +357,193 @@ fn every_theme_draws_in_two_looks() {
             );
         }
     }
+}
+
+/// A made-up long name in four colours: the text colour, one of its own, the accent and a gradient.
+fn long_name() -> ServerName {
+    let mut name = server();
+    name.name = "The Long Harbour House Media".to_owned();
+    for (part, text) in name.parts.iter_mut().zip(["The ", "Long ", "Harbour ", "House Media"]) {
+        part.text = text.to_owned();
+    }
+    name
+}
+
+const NAME_SIZES: [Size; 5] = [
+    ("phone", "phone", (390.0, 844.0), 1.0),
+    ("tablet", "tablet", (820.0, 1180.0), 1.0),
+    ("computer", "desktop", (1280.0, 800.0), 1.0),
+    ("wide", "desktop", (1920.0, 1080.0), 1.0),
+    ("tv", "tv", (1920.0, 1080.0), 1.0),
+];
+
+/// Lays one frame out and checks every place the name is drawn in it. Says what a place showed when it was cut.
+fn check_name(
+    look: &str,
+    (_, form, size, _): Size,
+    large: f32,
+    open: bool,
+    text: &mut Text,
+) -> Result<Vec<String>, String> {
+    let theme = Theme::named(&own_theme(look)).ok_or("no theme")?;
+    let menu = parse_menu(&witty_mock_server::menu(form, look).ok_or("no menu")?)?;
+    let shell = menu.shell.clone().ok_or("no shell")?;
+    let window = Window { text_scale: large, ..Window::new(size.0, size.1) };
+    let server = long_name();
+    let frame = Frame::new(&menu, &shell, &window, &theme, &server, &mut Measure(text));
+    let state = FrameState { open, scrolled: true, ..FrameState::default() };
+    let scene = frame.scene(&state, None, &mut Measure(text));
+    // Each letter of the name with its colour, spaces left out: they are what a line's end drops.
+    let want: Vec<(char, NameHue)> = server
+        .runs(&theme)
+        .iter()
+        .flat_map(|run| run.text.chars().filter(|c| *c != ' ').map(|c| (c, run.colour)))
+        .collect();
+    let words: Vec<usize> = server
+        .name
+        .split(' ')
+        .scan(0, |all, word| {
+            *all += word.len();
+            Some(*all)
+        })
+        .collect();
+    let (mut at, mut places, mut cuts) = (0, 0, Vec::new());
+    let mut shown = String::new();
+    for piece in scene.pieces.iter().filter(|p| p.node == "frame.brand" || p.node == "frame.statusBar") {
+        let Drawing::Text { text: said, style, colour, .. } = &piece.paint else { continue };
+        if said == "T" {
+            continue;
+        }
+        let r = piece.rect;
+        if r.x < -0.5 || r.y < -0.5 || r.x + r.w > size.0 + 0.5 || r.y + r.h > size.1 + 0.5 {
+            return Err(format!("{said:?} is off the screen at {r:?}"));
+        }
+        // Measured a hundred times as large, so the measure's rounding up to whole points doesn't count.
+        let large_style =
+            witty_screens::scene::TextStyle { size: style.size * 100.0, line: style.line * 100.0, ..*style };
+        let wide = Measure(text).measure(said.trim_end(), &large_style, f32::INFINITY, 1).width / 100.0;
+        if wide > r.w + 0.05 {
+            return Err(format!("{said:?} is {wide} wide in {}: whoever draws it cuts it", r.w));
+        }
+        if said == "…" {
+            if !words.contains(&at) {
+                return Err(format!("cut inside a word: {shown:?}"));
+            }
+            cuts.push(format!("{}…", shown.trim_end()));
+            (at, places, shown) = (0, places + 1, String::new());
+            continue;
+        }
+        shown.push_str(said);
+        shown.push(' ');
+        for c in said.chars().filter(|c| *c != ' ') {
+            let Some(&(expected, hue)) = want.get(at) else { return Err(format!("more than the name: {shown:?}")) };
+            if c != expected {
+                return Err(format!("{c:?} where {expected:?} belongs: {shown:?}"));
+            }
+            let coloured = match hue {
+                NameHue::Own(own) => *colour == own,
+                other => *colour == other.colour(&theme),
+            };
+            if !coloured {
+                return Err(format!("{c:?} isn't in its colour in {shown:?}"));
+            }
+            at += 1;
+        }
+        if at == want.len() {
+            (at, places, shown) = (0, places + 1, String::new());
+        }
+    }
+    if at != 0 {
+        return Err(format!("only {shown:?} is shown, with no ellipsis"));
+    }
+    if places == 0 {
+        return Err("the name isn't there".to_owned());
+    }
+    Ok(cuts)
+}
+
+/// The owner's rule: the server's name is whole and coloured in every look and on every size, and where it can't fit
+/// it ends between words in one ellipsis. `WITTY_SNAPSHOTS` also gets a picture of each.
+#[test]
+fn the_servers_name_is_whole_in_every_look() {
+    let mut text = Text::default();
+    let (mut wrong, mut cut) = (Vec::new(), Vec::new());
+    for (face, faces, scales) in [
+        ("plain", Typefaces::default(), &[1.0_f32, 2.0][..]),
+        (
+            "serif",
+            Typefaces { display: vec!["serif".into()], body: vec!["serif".into()], ..Typefaces::default() },
+            &[1.0, 2.0][..],
+        ),
+    ] {
+        text.wear(&faces);
+        for look in LOOKS {
+            for size in NAME_SIZES {
+                for &large in scales {
+                    for open in [false, true] {
+                        let what = format!("{look} {} {large} {face}{}", size.0, if open { " open" } else { "" });
+                        match check_name(look, size, large, open, &mut text) {
+                            Ok(cuts) => cut.extend(cuts.into_iter().map(|c| format!("{what}: {c}"))),
+                            Err(why) => wrong.push(format!("{what}: {why}")),
+                        }
+                    }
+                }
+            }
+        }
+    }
+    println!("shortened:\n{}", cut.join("\n"));
+    assert!(cut.is_empty(), "these sizes all hold the name:\n{}", cut.join("\n"));
+    // Where it can't fit, it ends between words in one ellipsis.
+    text.wear(&Typefaces::default());
+    for look in ["lumen", "classic", "bigpicture"] {
+        match check_name(look, ("narrow", "phone", (240.0, 600.0), 1.0), 2.0, false, &mut text) {
+            Ok(cuts) if cuts.len() == 1 => {}
+            other => wrong.push(format!("{look} narrow: {other:?}")),
+        }
+    }
+    // A television's keys stand on the theme's ground, and are read on it.
+    for theme in themes::built_in_ids() {
+        let t = Theme::named(theme).expect("a theme");
+        let [bg, fg, fg2]: [Colour; 3] = ["bg", "fg", "fg2"].map(|c| t.colour(c));
+        if fg.contrast(bg) < 4.5 || fg2.contrast(bg) < 4.5 {
+            wrong.push(format!("{theme}: a television's keys can't be read on the ground"));
+        }
+    }
+    assert!(wrong.is_empty(), "{} wrong:\n{}", wrong.len(), wrong.join("\n"));
+}
+
+/// The top of every look's Home with the long name, a sheet for each size and text size.
+#[test]
+fn pictures_of_the_servers_name() {
+    let Some(folder) = std::env::var_os("WITTY_NAME_PICS").map(std::path::PathBuf::from) else { return };
+    let mut text = Text::default();
+    for size in NAME_SIZES {
+        for large in [1.0_f32, 2.0] {
+            let mut tops = Vec::new();
+            for look in LOOKS {
+                let Some(drawn) = draw(look, &own_theme(look), "home", size, (false, large), &mut text, long_name())
+                else {
+                    panic!("{look} {} isn't drawn", size.0)
+                };
+                let shot = pixels(&drawn, 1.0, &mut text);
+                write(&folder.join(look), &format!("home-{}-{large}", size.0), shot.clone());
+                tops.push(top(&shot, (170.0 * large) as u16));
+            }
+            let (cell, columns) = match size.0 {
+                "phone" => (390, 5),
+                "tablet" => (820, 2),
+                "computer" => (640, 2),
+                _ => (960, 2),
+            };
+            write(&folder, &format!("sheet-{}-{large}", size.0), sheet(&tops, cell, columns, [255, 0, 255, 255]));
+        }
+    }
+}
+
+/// The first rows of a picture.
+fn top(shot: &Pixmap, rows: u16) -> Pixmap {
+    let mut out = Pixmap::new(shot.width(), rows.min(shot.height()));
+    let n = out.data_as_u8_slice().len();
+    out.data_as_u8_slice_mut().copy_from_slice(&shot.data_as_u8_slice()[..n]);
+    out
 }
