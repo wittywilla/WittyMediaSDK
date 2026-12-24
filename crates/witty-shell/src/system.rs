@@ -9,17 +9,17 @@ use std::path::Path;
 
 /// Whether there is a browser to open an address in.
 pub const fn can_open() -> bool {
-    !cfg!(target_os = "tvos")
+    !cfg!(any(target_os = "tvos", vega))
 }
 
 /// Whether words can be put on the clipboard.
 pub const fn can_copy() -> bool {
-    !cfg!(target_os = "tvos")
+    !cfg!(any(target_os = "tvos", vega))
 }
 
 /// Whether the system has a keyboard of its own to put on the screen, which may take spoken words too.
 pub const fn has_keyboard() -> bool {
-    cfg!(any(target_os = "android", target_os = "ios", target_os = "tvos"))
+    cfg!(any(target_os = "android", target_os = "ios", target_os = "tvos", target_os = "visionos"))
 }
 
 /// Whether the system has a share sheet to hand words to.
@@ -40,10 +40,10 @@ pub fn open_app(package: &str, activity: &str, extras: &[(&str, &str)]) -> Resul
 
 /// Whether a folder can be shown in the file manager. A phone's app folder is the app's own, which nothing else opens.
 pub const fn can_show_folder() -> bool {
-    !cfg!(any(target_os = "android", target_os = "ios", target_os = "tvos"))
+    !cfg!(any(target_os = "android", target_os = "ios", target_os = "tvos", target_os = "visionos", vega))
 }
 
-#[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))]
+#[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos", target_os = "visionos", vega)))]
 mod platform {
     use std::path::Path;
     use std::sync::Mutex;
@@ -137,6 +137,10 @@ mod platform {
                 let sig = jni_sig!(jni = jni, "(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;");
                 env.call_method(&intent, jni_str!(jni = jni, "putExtra"), sig, &[(&key).into(), (&value).into()])?;
             }
+            // A task of its own: opening this app from the home screen again doesn't close the other one.
+            const FLAG_ACTIVITY_NEW_TASK: i32 = 0x1000_0000;
+            let sig = jni_sig!(jni = jni, "(I)Landroid/content/Intent;");
+            env.call_method(&intent, jni_str!(jni = jni, "addFlags"), sig, &[FLAG_ACTIVITY_NEW_TASK.into()])?;
             let sig = jni_sig!(jni = jni, "(Landroid/content/Intent;)V");
             env.call_method(activity, jni_str!(jni = jni, "startActivity"), sig, &[(&intent).into()]).map(drop)
         })
@@ -146,12 +150,10 @@ mod platform {
         with_activity(|env, activity| {
             let service = env.new_string("clipboard")?;
             let sig = jni_sig!(jni = jni, "(Ljava/lang/String;)Ljava/lang/Object;");
-            let manager =
-                env.call_method(activity, jni_str!(jni = jni, "getSystemService"), sig, &[(&service).into()])?.l()?;
+            let manager = env.call_method(activity, jni_str!(jni = jni, "getSystemService"), sig, &[(&service).into()])?.l()?;
             let (label, words) = (env.new_string("WittyMediaClient")?, env.new_string(words)?);
             let class = env.find_class(jni_str!(jni = jni, "android/content/ClipData"))?;
-            let sig =
-                jni_sig!(jni = jni, "(Ljava/lang/CharSequence;Ljava/lang/CharSequence;)Landroid/content/ClipData;");
+            let sig = jni_sig!(jni = jni, "(Ljava/lang/CharSequence;Ljava/lang/CharSequence;)Landroid/content/ClipData;");
             let name = jni_str!(jni = jni, "newPlainText");
             let clip = env.call_static_method(class, name, sig, &[(&label).into(), (&words).into()])?.l()?;
             let sig = jni_sig!(jni = jni, "(Landroid/content/ClipData;)V");
@@ -164,8 +166,7 @@ mod platform {
         let read = with_activity(|env, activity| {
             let service = env.new_string("clipboard")?;
             let sig = jni_sig!(jni = jni, "(Ljava/lang/String;)Ljava/lang/Object;");
-            let manager =
-                env.call_method(activity, jni_str!(jni = jni, "getSystemService"), sig, &[(&service).into()])?.l()?;
+            let manager = env.call_method(activity, jni_str!(jni = jni, "getSystemService"), sig, &[(&service).into()])?.l()?;
             let sig = jni_sig!(jni = jni, "()Landroid/content/ClipData;");
             let clip = env.call_method(&manager, jni_str!(jni = jni, "getPrimaryClip"), sig, &[])?.l()?;
             if clip.is_null() {
@@ -255,8 +256,7 @@ mod platform {
         // SAFETY: an array of strings is an array of objects.
         let items: Retained<NSArray<AnyObject>> = unsafe { Retained::cast_unchecked(items) };
         // SAFETY: the items are strings, which the sheet takes, and there are no activities of the app's own.
-        let sheet =
-            unsafe { UIActivityViewController::initWithActivityItems_applicationActivities(mtm.alloc(), &items, None) };
+        let sheet = unsafe { UIActivityViewController::initWithActivityItems_applicationActivities(mtm.alloc(), &items, None) };
         let window = UIApplication::sharedApplication(mtm).keyWindow().ok_or("There is no window to share from.")?;
         let root = window.rootViewController().ok_or("There is no screen to share from.")?;
         // On an iPad the sheet is a popover, which needs somewhere to come from.
@@ -279,8 +279,7 @@ mod platform {
         // SAFETY: an array of addresses is an array of objects.
         let items: Retained<NSArray<AnyObject>> = unsafe { Retained::cast_unchecked(items) };
         // SAFETY: the items are file addresses, which the sheet takes, and there are no activities of the app's own.
-        let sheet =
-            unsafe { UIActivityViewController::initWithActivityItems_applicationActivities(mtm.alloc(), &items, None) };
+        let sheet = unsafe { UIActivityViewController::initWithActivityItems_applicationActivities(mtm.alloc(), &items, None) };
         let window = UIApplication::sharedApplication(mtm).keyWindow().ok_or("There is no window to share from.")?;
         let root = window.rootViewController().ok_or("There is no screen to share from.")?;
         if let Some(popover) = sheet.popoverPresentationController()
@@ -298,7 +297,7 @@ mod platform {
     }
 }
 
-#[cfg(target_os = "tvos")]
+#[cfg(any(target_os = "tvos", vega))]
 mod platform {
     use std::path::Path;
 
@@ -323,20 +322,24 @@ mod platform {
     }
 }
 
-/// Opens a web address in the system's browser. Only a web address: what a person was shown as a source, never something
-/// that starts a program.
+/// Opens a web address in the system's browser, a mail address in its mail app, or the key of a two-step sign-in
+/// (`otpauth:`) in an authenticator app. Nothing else: never something that starts a program.
 pub fn open_link(url: &str) -> Result<(), String> {
-    if !["https://", "http://", "mailto:"].iter().any(|scheme| url.starts_with(scheme)) {
-        return Err("Only a web or a mail address is opened.".into());
+    if !opens(url) {
+        return Err("Only a web address, a mail address or an authenticator's key is opened.".into());
     }
     platform::open_link(url)
 }
 
+fn opens(url: &str) -> bool {
+    ["https://", "http://", "mailto:", "otpauth://"].iter().any(|scheme| url.starts_with(scheme))
+}
+
 /// What is on the clipboard, on a computer. A phone's keyboard pastes by itself.
 pub fn paste() -> Result<String, String> {
-    #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))]
+    #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos", target_os = "visionos", vega)))]
     return platform::paste();
-    #[cfg(any(target_os = "android", target_os = "ios", target_os = "tvos"))]
+    #[cfg(any(target_os = "android", target_os = "ios", target_os = "tvos", target_os = "visionos", vega))]
     Err("The system's keyboard pastes here.".into())
 }
 
@@ -364,4 +367,38 @@ pub fn show_folder(folder: &Path) -> Result<(), String> {
 #[cfg(target_os = "ios")]
 pub fn share_file(file: &Path) -> Result<(), String> {
     platform::share_file(file)
+}
+
+/// A short, light tap under the finger. Does nothing where there is nothing to tap with, which is all but an iPhone.
+pub(crate) fn haptic_tap() {
+    #[cfg(target_os = "ios")]
+    {
+        use objc2::MainThreadOnly;
+        use objc2_ui_kit::{UIImpactFeedbackGenerator, UIImpactFeedbackStyle};
+        thread_local! {
+            static TAP: std::cell::OnceCell<objc2::rc::Retained<UIImpactFeedbackGenerator>> =
+                const { std::cell::OnceCell::new() };
+        }
+        let Some(main) = objc2::MainThreadMarker::new() else { return };
+        TAP.with(|tap| {
+            #[expect(deprecated, reason = "the replacement needs iOS 17.5")]
+            let tap = tap.get_or_init(|| {
+                UIImpactFeedbackGenerator::initWithStyle(UIImpactFeedbackGenerator::alloc(main), UIImpactFeedbackStyle::Light)
+            });
+            tap.impactOccurred();
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn only_addresses_are_opened() {
+        for good in ["https://example.org", "http://nas:8080/x", "mailto:me@example.org", "otpauth://totp/A?secret=B"] {
+            assert!(super::opens(good), "{good}");
+        }
+        for bad in ["", "file:///etc/passwd", "intent:#Intent;end", "javascript:1", "/usr/bin/true", "otpauth:x"] {
+            assert!(!super::opens(bad), "{bad}");
+        }
+    }
 }

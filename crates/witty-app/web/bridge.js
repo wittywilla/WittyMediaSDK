@@ -132,7 +132,7 @@ export function connect(frame, o) {
     }),
     // The logos are a server's. Nothing is picked.
     pickImage: () => (o.note('Choosing a logo needs WittyMediaServer.'), null),
-    media: (p) => ask('/api/media', { person, view: name, operationId: p.operationId, path: p.path ?? {}, query: p.query ?? {} }),
+    media: (p) => ask('/api/media', p.stream === undefined ? { person, view: name, operationId: p.operationId, path: p.path ?? {}, query: p.query ?? {} } : { person, view: name, stream: p.stream }),
     socket: (p) => ask('/api/socket', { person, view: name, operationId: p.operationId, path: p.path ?? {}, query: p.query ?? {} }),
     copy: async (p) => {
       if (typeof p.text !== 'string' || bytes(p.text) > 1024 * 1024) throw new Refused('text is a string of at most 1 MiB')

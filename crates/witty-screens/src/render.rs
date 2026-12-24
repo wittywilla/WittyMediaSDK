@@ -8,7 +8,7 @@ use crate::cards::{
     top_genres,
 };
 use crate::catalogue::{self, CardStyleSpec, SourceSpec, card_style, catalogue, component};
-use crate::experience::{merge_placements, object, shell_for, styled, zoned};
+use crate::experience::{object, shell_for, styled, zoned};
 use crate::words;
 use crate::{
     Action, Condition, Document, Experience, Facet, Item, Layout, Meta, ModuleSet, Node, Page, PageInfo, PageRegions, Personal,
@@ -248,7 +248,7 @@ const MAX_REFRESH_SEC: i64 = 300;
 const WHOLE_OVERVIEW: usize = 4000;
 
 /// The page parameters a source that follows filters takes.
-const FILTERS: [&str; 25] = [
+const FILTERS: [&str; 26] = [
     "sort",
     "desc",
     "genre",
@@ -265,6 +265,7 @@ const FILTERS: [&str; 25] = [
     "kind",
     "disc",
     "minRating",
+    "within",
     "audio",
     "subtitle",
     "audioFormat",
@@ -314,7 +315,7 @@ pub fn render(page: &Page, ctx: &RenderContext<'_>) -> Result<Document, RenderEr
     if page.when.as_ref().is_some_and(|c| !evaluate(c, ctx)) {
         return Err(RenderError::NotFound);
     }
-    let page = zoned(styled(expanded(page, ctx), ctx.experience), &ctx.profile.form_factor);
+    let page = zoned(styled(expanded(page, ctx), ctx.experience, &ctx.placements), &ctx.profile.form_factor);
     let mut r = Renderer::new(&page, ctx);
     let (sections, variant) = r.sections();
     let top = r.expand(sections, true)?;
@@ -475,7 +476,7 @@ pub fn render_section(page: &Page, node: &str, offset: usize, season: &str, ctx:
     if page.when.as_ref().is_some_and(|c| !evaluate(c, ctx)) {
         return Err(RenderError::NotFound);
     }
-    let page = styled(expanded(page, ctx), ctx.experience);
+    let page = styled(expanded(page, ctx), ctx.experience, &ctx.placements);
     let mut r = Renderer::new(&page, ctx);
     let (sections, _) = r.sections();
     let found = r.find(sections, node).ok_or(RenderError::NotFound)?;
@@ -705,9 +706,7 @@ impl<'a> Renderer<'a> {
             l = l.with_density(&p.density);
         }
         l.shell = ctx.experience.filter(|_| page.frame != "fullscreen").map(|look| {
-            let mut shell = shell_for(look, &l.form_factor);
-            shell.placements = merge_placements(&[&shell.placements, &ctx.placements]);
-            shell
+            shell_for(look, &l.form_factor).arranged(&ctx.placements, &l.form_factor)
         });
         l.reduced_motion |= ctx.capabilities.iter().any(|c| c == "reducedMotion");
         r.l = Rc::new(l);
@@ -972,7 +971,7 @@ impl<'a> Renderer<'a> {
             "server" => self.ctx.server_name.clone(),
             "greeting" => greeting(&self.ctx.locale, &self.ctx.now).into(),
             "library" => self.ctx.var("libraryName").into(),
-            "title" | "query" => self.ctx.var(name).into(),
+            "title" | "query" | "name" => self.ctx.var(name).into(),
             "each" => each.map(|e| e.label.clone()).unwrap_or_default(),
             "genre" | "studio" | "tag" | "network" => source.map(|s| self.resolve(&s.id(name), each)).unwrap_or_default(),
             _ => return None,
@@ -1224,7 +1223,7 @@ impl<'a> Renderer<'a> {
             "Form" => {
                 fill!("title");
                 n.props.insert("submitLabel".into(), p.text_or("submitLabel", self.word("save")).into());
-                copy(&mut n.props, p, &["cancelLabel"]);
+                copy(&mut n.props, p, &["cancelLabel", "sendAsIs"]);
                 n.action = Some(Box::new(self.command_of(p, self.resolve(&p.id("item"), each))));
                 self.children(n, at, depth)? && !p.text("op").is_empty()
             }
@@ -1498,6 +1497,8 @@ impl<'a> Renderer<'a> {
             "books" => return "book".into(),
             "games" => return "game".into(),
             "photos" => return "photo".into(),
+            // Their pictures are frames of the video.
+            "channels" | "musicvideos" | "videos" | "commercials" => return "landscape".into(),
             _ => {}
         }
         // A look with cards of its own draws films and shows in them.
@@ -2986,6 +2987,7 @@ fn read_only(n: &mut Node) {
             n.action = None;
             n.props.remove("submitLabel");
             n.props.remove("cancelLabel");
+            n.props.remove("sendAsIs");
         }
         // A remote still walks the rows, to read them and to move down the page.
         "ListItem" if n.action.is_none() => _ = n.props.insert("focusable".into(), true.into()),

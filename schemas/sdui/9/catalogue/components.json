@@ -2234,6 +2234,10 @@
           {
             "value": "minRating",
             "label": "Score at least"
+          },
+          {
+            "value": "within",
+            "label": "Time you have"
           }
         ]
       },
@@ -6069,6 +6073,12 @@
         "maxLength": 24
       },
       {
+        "name": "sendAsIs",
+        "type": "bool",
+        "label": "Ready to send",
+        "help": "What the form opens with can be sent as it is: its button works without a change. Required and wrong values are still checked."
+      },
+      {
         "name": "op",
         "type": "enum",
         "label": "Command",
@@ -6119,7 +6129,7 @@
     "renders": {
       "desktop": "The rows in a column at most 720 points wide, Save and Cancel at its foot.",
       "phone": "The rows full width, a Save and Cancel bar fixed at the foot above the keyboard.",
-      "tv": "The rows as a list, then a Dock of Save (primary) and Cancel; Save is disabled until something has changed."
+      "tv": "The rows as a list, then a Dock of Save (primary) and Cancel; Save is disabled until something has changed, unless sendAsIs."
     },
     "states": {
       "empty": "Left out.",

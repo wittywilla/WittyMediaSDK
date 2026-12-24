@@ -500,7 +500,7 @@ The controls that filter and sort a Grid on the same page. The server fills in e
 | Name | Type | What it does |
 |---|---|---|
 | `target` | section | The Grid or List this bar filters. Its source must be filterable. Left out (the search page), the bar filters the page's search by the page's own parameters: every filterable source on it follows them. |
-| `fields` | `genre`, `decade`, `year`, `content`, `resolution`, `watched`, `studio`, `network`, `tag`, `audio`, `subtitle`, `audioFormat`, `edition`, `series`, `kind`, `service`, `reading`, `format`, `platform`, `minRating` | Which filters are offered, in order. One with no choices in this library is left out. Default: `["genre","decade","watched"]`. |
+| `fields` | `genre`, `decade`, `year`, `content`, `resolution`, `watched`, `studio`, `network`, `tag`, `audio`, `subtitle`, `audioFormat`, `edition`, `series`, `kind`, `service`, `reading`, `format`, `platform`, `minRating`, `within` | Which filters are offered, in order. One with no choices in this library is left out. Default: `["genre","decade","watched"]`. |
 | `sorts` | `title`, `added`, `released`, `creator`, `year`, `rating`, `quality`, `shuffle` | The server's orders offered, first the default unless the page's own come first. Each can be turned around: ascending or descending. Default: `["title","added","released","rating"]`. |
 | `ownSorts` | list of SortOption | Orders the page's source understands beyond the server's: a field of the module's own, such as series or narrator. Each has a value (sent as sort), a label and whether it starts descending. They follow sorts; with sorts empty, the first of them is the default. Default: `[]`. |
 | `showCount` | bool | The number of titles found. Default: `true`. |
@@ -1321,6 +1321,7 @@ A group of rows with controls (switches, choices, fields, sliders) saved togethe
 | `title` | text | The heading above the items. Placeholders such as {library} and {each} are filled in. |
 | `submitLabel` | text | Save button |
 | `cancelLabel` | text | Left out: no Cancel; Back still goes back. |
+| `sendAsIs` | bool | What the form opens with can be sent as it is: its button works without a change. Required and wrong values are still checked. |
 | `op` (required) | enum | The command Save runs, one of the catalogue's commands. The choices are the catalogue's commands (commands.json). |
 | `item` | ref | The command's item, such as $item. |
 | `params` | object | Values sent with every control's, each a text or a $variable. |
@@ -1332,7 +1333,7 @@ A group of rows with controls (switches, choices, fields, sliders) saved togethe
 
 - **desktop:** The rows in a column at most 720 points wide, Save and Cancel at its foot.
 - **phone:** The rows full width, a Save and Cancel bar fixed at the foot above the keyboard.
-- **tv:** The rows as a list, then a Dock of Save (primary) and Cancel; Save is disabled until something has changed.
+- **tv:** The rows as a list, then a Dock of Save (primary) and Cancel; Save is disabled until something has changed, unless sendAsIs.
 - **empty:** Left out.
 - **error:** The error under Save, in the danger tone; the values stay as typed.
 - **loading:** The rows as loading rows.

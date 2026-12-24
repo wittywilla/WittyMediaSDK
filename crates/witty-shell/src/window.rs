@@ -3,6 +3,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use accesskit::Action as Asked;
+#[cfg(not(vega))]
 use raw_window_handle::HasWindowHandle;
 use winit::application::ApplicationHandler;
 use winit::data_transfer::{DataTransferId, TypedData};
@@ -10,7 +11,9 @@ use winit::dpi::PhysicalPosition;
 use winit::event::{
     ButtonSource, ElementState, Ime, MouseButton, MouseScrollDelta, PointerSource, TabletToolButton, WindowEvent,
 };
-use winit::event_loop::{ActiveEventLoop, AsyncRequestSerial, ControlFlow, EventLoop};
+#[cfg(not(vega))]
+use winit::event_loop::EventLoop;
+use winit::event_loop::{ActiveEventLoop, AsyncRequestSerial, ControlFlow};
 use winit::keyboard::{Key, ModifiersState, NamedKey, PhysicalKey};
 use winit::window::{Window, WindowAttributes, WindowId};
 use witty_paint::{Marks, Text, Views};
@@ -20,7 +23,7 @@ use crate::access::{Adapter, Request, Requests, announcer, said, tree};
 use crate::comfort::Comfort;
 use crate::draw::{Drawing, Drawn};
 use crate::drops::Drag;
-#[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))]
+#[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos", target_os = "visionos")))]
 use crate::geometry::{Screen, place};
 use crate::keys::{Modifiers, key_of};
 use crate::{App, Ask, Event, Geometry, Hand, Input, MOUSE, Phase, Pointer, Viewport};
@@ -46,7 +49,7 @@ const RETRY: Duration = Duration::from_millis(100);
 const PAGE: f32 = 0.85;
 
 /// The small window that stays over the others, in points.
-#[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))]
+#[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos", target_os = "visionos")))]
 const SMALL: (f64, f64) = (480.0, 270.0);
 
 /// Wakes the window's thread from any other.
@@ -89,13 +92,15 @@ pub fn run(
     title: &str,
     options: Options,
     #[cfg(target_os = "android")] android: crate::AndroidApp,
+    #[cfg(vega)] host: Box<dyn crate::Host>,
     make: impl FnOnce(Waker) -> Box<dyn App> + 'static,
 ) -> Result<(), String> {
-    #[cfg(any(target_os = "ios", target_os = "tvos"))]
+    #[cfg(any(target_os = "ios", target_os = "tvos", target_os = "visionos"))]
     crate::scenes::register();
+    #[cfg(not(vega))]
     let mut builder = EventLoop::builder();
     #[cfg(not(target_os = "android"))]
-    let tv = cfg!(target_os = "tvos");
+    let tv = cfg!(any(target_os = "tvos", vega));
     #[cfg(target_os = "android")]
     let tv = android.config().ui_mode_type() == ndk::configuration::UiModeType::Television;
     #[cfg(target_os = "android")]
@@ -104,14 +109,23 @@ pub fn run(
         crate::system::started(android.clone());
         builder.with_android_app(android);
     }
+    #[cfg(not(vega))]
     let event_loop = builder.build().map_err(|error| error.to_string())?;
     #[cfg(target_os = "macos")]
     crate::links::listen();
+    #[cfg(vega)]
+    let (event_loop, waker) = {
+        let host = crate::host::set(host)?;
+        (host, host.waker())
+    };
+    #[cfg(not(vega))]
     let waker = Waker::new({
         let proxy = event_loop.create_proxy();
         move || proxy.wake_up()
     });
     crate::opening::start(waker.clone());
+    #[cfg(target_os = "android")]
+    crate::typing::listen(waker.clone());
     let shell = Shell {
         #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
         pads: crate::pads::Pads::default(),
@@ -121,9 +135,11 @@ pub fn run(
         pads_told: None,
         #[cfg(any(target_os = "android", target_os = "macos"))]
         senses_motion: false,
-        #[cfg(any(target_os = "ios", target_os = "tvos"))]
+        #[cfg(any(target_os = "ios", target_os = "tvos", target_os = "visionos"))]
         pads_seen: Vec::new(),
-        #[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
+        #[cfg(any(target_os = "ios", target_os = "tvos", target_os = "visionos"))]
+        apple: Apple::default(),
+        #[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos", target_os = "visionos"))]
         apple_pads: crate::apple_pads::ApplePads::default(),
         fingers: Vec::new(),
         power_read: None,
@@ -152,6 +168,14 @@ pub fn run(
         is_tv: tv,
         #[cfg(target_os = "android")]
         covered: Default::default(),
+        #[cfg(target_os = "android")]
+        typist: Default::default(),
+        #[cfg(target_os = "android")]
+        keyboard: 0,
+        #[cfg(target_os = "android")]
+        keyboard_for: None,
+        #[cfg(target_os = "android")]
+        java: None,
         ring: tv,
         modifiers: ModifiersState::empty(),
         pointer: PhysicalPosition::default(),
@@ -162,7 +186,7 @@ pub fn run(
         small: None,
         title_bar: 0.0,
         edge: None,
-        wants_keyboard: cfg!(not(any(target_os = "android", target_os = "ios", target_os = "tvos"))),
+        wants_keyboard: cfg!(not(any(target_os = "android", target_os = "ios", target_os = "tvos", target_os = "visionos"))),
         layout: true,
         retry: None,
         pulsing: None,
@@ -176,6 +200,9 @@ pub fn run(
         windowed: None,
         closed: false,
     };
+    #[cfg(vega)]
+    return event_loop.run(Box::new(shell));
+    #[cfg(not(vega))]
     event_loop.run_app(Box::new(shell)).map_err(|error| error.to_string())
 }
 
@@ -223,7 +250,7 @@ struct Shell {
     title_bar: f32,
     /// The edge of a window without the system's frame that the pointer is over.
     #[cfg_attr(
-        any(target_os = "ios", target_os = "tvos"),
+        any(target_os = "ios", target_os = "tvos", target_os = "visionos"),
         expect(dead_code, reason = "a phone's window has no edges")
     )]
     edge: Option<winit::window::ResizeDirection>,
@@ -236,9 +263,11 @@ struct Shell {
     pads_told: Option<(usize, Instant)>,
     #[cfg(any(target_os = "android", target_os = "macos"))]
     senses_motion: bool,
-    #[cfg(any(target_os = "ios", target_os = "tvos"))]
+    #[cfg(any(target_os = "ios", target_os = "tvos", target_os = "visionos"))]
     pads_seen: Vec<crate::Held>,
-    #[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
+    #[cfg(any(target_os = "ios", target_os = "tvos", target_os = "visionos"))]
+    apple: Apple,
+    #[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos", target_os = "visionos"))]
     apple_pads: crate::apple_pads::ApplePads,
     /// The fingers a game took when they went down: the rest of what they do is its own.
     fingers: Vec<u64>,
@@ -281,6 +310,16 @@ struct Shell {
     /// What the system covers, in pixels.
     #[cfg(target_os = "android")]
     covered: winit::dpi::PhysicalInsets<u32>,
+    #[cfg(target_os = "android")]
+    typist: crate::typing::Typist,
+    /// How much of the window's foot the keyboard on the screen covers, in pixels.
+    #[cfg(target_os = "android")]
+    keyboard: u32,
+    /// What had focus when the app asked for the keyboard, for the field it names while no field has focus.
+    #[cfg(target_os = "android")]
+    keyboard_for: Option<Option<NodeId>>,
+    #[cfg(target_os = "android")]
+    java: Option<crate::AndroidApp>,
     /// Whether focus shows. It does from the first key press until the next tap or click.
     ring: bool,
     modifiers: ModifiersState,
@@ -316,21 +355,56 @@ struct Shell {
     closed: bool,
 }
 
+/// What an iPhone, an iPad and an Apple TV need kept between events.
+#[cfg(any(target_os = "ios", target_os = "tvos", target_os = "visionos"))]
+#[derive(Default)]
+struct Apple {
+    /// A direction or Backspace that is held down, and when it next counts.
+    repeat: Option<(NamedKey, Instant)>,
+    /// The field the app asked the system's keyboard for, while focus is elsewhere.
+    summoned: Option<NodeId>,
+    /// How much of the window the keyboard covers from below, how far the picture was moved up for it, and what the
+    /// system covered before it was.
+    #[cfg(target_os = "ios")]
+    keyboard: f32,
+    #[cfg(target_os = "ios")]
+    lifted: f32,
+    #[cfg(target_os = "ios")]
+    covered: Option<winit::dpi::PhysicalInsets<u32>>,
+    /// The keys a controller holds or has just let go of, which the system may tell of as presses too.
+    #[cfg(target_os = "ios")]
+    pad_keys: Vec<(NamedKey, Option<Instant>)>,
+    /// How far along a swipe has been counted, and which way it goes.
+    #[cfg(target_os = "tvos")]
+    swipe: (f64, f64),
+    #[cfg(target_os = "tvos")]
+    across: Option<bool>,
+    /// What is left of a fast swipe: the direction, how many steps, when the next is, and how long after the last.
+    #[cfg(target_os = "tvos")]
+    fling: Option<(NamedKey, u32, Instant, Duration)>,
+}
+
+/// How long a key is held before it counts again, and how often after that.
+#[cfg(any(target_os = "ios", target_os = "tvos", target_os = "visionos"))]
+const REPEAT: (Duration, Duration) = (Duration::from_millis(400), Duration::from_millis(90));
+
+#[cfg(any(target_os = "ios", target_os = "tvos", target_os = "visionos"))]
+fn repeats(key: NamedKey) -> bool {
+    matches!(key, NamedKey::ArrowUp | NamedKey::ArrowDown | NamedKey::ArrowLeft | NamedKey::ArrowRight | NamedKey::Backspace)
+}
+
 /// Where a window is, in points.
 fn geometry(window: &dyn Window) -> Geometry {
     let scale = window.scale_factor();
     let size = window.surface_size();
     Geometry {
         size: ((f64::from(size.width) / scale) as f32, (f64::from(size.height) / scale) as f32),
-        position: window
-            .outer_position()
-            .ok()
-            .map(|at| ((f64::from(at.x) / scale) as i32, (f64::from(at.y) / scale) as i32)),
+        position: window.outer_position().ok().map(|at| ((f64::from(at.x) / scale) as i32, (f64::from(at.y) / scale) as i32)),
         fullscreen: window.fullscreen().is_some(),
     }
 }
 
-#[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))]
+#[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos", target_os = "visionos")))]
 /// The screens, in points. Those that don't say where they are are left out.
 fn screens(event_loop: &dyn ActiveEventLoop) -> Vec<Screen> {
     let primary = event_loop.primary_monitor();
@@ -380,17 +454,28 @@ impl Shell {
         let size = window.surface_size();
         #[cfg(not(target_os = "android"))]
         let covered = window.safe_area();
+        // A picture moved up for the keyboard says less is covered at the top than is.
+        #[cfg(target_os = "ios")]
+        let covered = self.apple.covered.filter(|_| self.apple.lifted > 0.0).unwrap_or(covered);
         #[cfg(target_os = "android")]
-        let covered = self.covered;
+        let covered = {
+            let mut covered = self.covered;
+            covered.bottom = covered.bottom.max(self.keyboard);
+            covered
+        };
         let points = |pixels: u32| pixels as f32 / scale;
         let (side, end) = if self.tv { OVERSCAN } else { (0.0, 0.0) };
+        #[cfg(target_os = "ios")]
+        let keyboard = self.apple.keyboard;
+        #[cfg(not(target_os = "ios"))]
+        let keyboard = 0.0;
         Some(Viewport {
             size: (points(size.width), points(size.height)),
             scale,
             insets: Insets {
                 top: points(covered.top).max(end).max(self.app.title_bar()),
                 right: points(covered.right).max(side),
-                bottom: points(covered.bottom).max(end),
+                bottom: points(covered.bottom).max(end).max(keyboard),
                 left: points(covered.left).max(side),
             },
             tv: self.tv,
@@ -408,7 +493,7 @@ impl Shell {
     /// strip is solid in the system's light or dark: the window is made see-through, so without this a Mac's title bar
     /// would show what is behind the window.
     fn dress(&self) {
-        #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))]
+        #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos", target_os = "visionos")))]
         if let Some(window) = &self.window {
             use winit::window::Theme;
             let asked = self.dressed;
@@ -424,16 +509,11 @@ impl Shell {
                 window.set_theme(Some(if dark { Theme::Dark } else { Theme::Light }));
             }
             #[cfg(target_os = "macos")]
-            tint_title_bar(
-                window.as_ref(),
-                [_colours[0], _colours[1]],
-                (!self.options.own_frame).then_some(&self.title),
-            );
+            tint_title_bar(window.as_ref(), [_colours[0], _colours[1]], (!self.options.own_frame).then_some(&self.title));
             #[cfg(windows)]
             {
                 use winit::platform::windows::{Color, WindowExtWindows};
-                let [ground, words, edge] =
-                    _colours.map(|colour| Color::from_rgb(colour.0[0], colour.0[1], colour.0[2]));
+                let [ground, words, edge] = _colours.map(|colour| Color::from_rgb(colour.0[0], colour.0[1], colour.0[2]));
                 window.set_title_background_color(Some(ground));
                 window.set_title_text_color(words);
                 window.set_border_color(Some(edge));
@@ -453,7 +533,7 @@ impl Shell {
         if let Some(on) = ask.fullscreen {
             self.set_fullscreen(on);
         }
-        #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))]
+        #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos", target_os = "visionos")))]
         if let (Some(what), Some(window)) = (ask.frame, self.window.clone()) {
             match what {
                 crate::FrameDo::Drag => {
@@ -562,7 +642,7 @@ impl Shell {
             }
             self.senses_motion = sense.motion;
         }
-        #[cfg(any(target_os = "ios", target_os = "tvos"))]
+        #[cfg(any(target_os = "ios", target_os = "tvos", target_os = "visionos"))]
         {
             for rumble in ask.rumble {
                 self.apple_pads.rumble(rumble);
@@ -571,10 +651,28 @@ impl Shell {
                 self.apple_pads.sense(sense);
             }
         }
+        if ask.haptic {
+            crate::system::haptic_tap();
+        }
+        #[cfg(any(target_os = "ios", target_os = "tvos", target_os = "visionos"))]
+        if ask.keyboard {
+            self.wants_keyboard = true;
+            self.apple.summoned = self.field().or_else(|| self.app.types_into(self.focused, ""));
+            self.type_here();
+        }
+        #[cfg(not(any(target_os = "ios", target_os = "tvos", target_os = "visionos")))]
         if ask.keyboard
             && let Some(window) = &self.window
         {
             self.wants_keyboard = true;
+            #[cfg(target_os = "android")]
+            {
+                let _ = window;
+                self.typist.again();
+                self.keyboard_for = Some(self.focused);
+                self.type_here();
+            }
+            #[cfg(not(target_os = "android"))]
             #[expect(deprecated, reason = "the replacement needs a cursor, which fields don't have yet")]
             window.set_ime_allowed(true);
         }
@@ -595,9 +693,9 @@ impl Shell {
         self.dress();
     }
 
-    #[cfg_attr(any(target_os = "android", target_os = "ios", target_os = "tvos"), expect(unused_variables))]
+    #[cfg_attr(any(target_os = "android", target_os = "ios", target_os = "tvos", target_os = "visionos"), expect(unused_variables))]
     fn set_fullscreen(&mut self, on: bool) {
-        #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))]
+        #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos", target_os = "visionos")))]
         if let Some(window) = &self.window {
             if on && window.fullscreen().is_none() {
                 self.windowed = Some(geometry(window.as_ref()));
@@ -607,9 +705,9 @@ impl Shell {
     }
 
     /// A small window in the bottom right corner that stays over the others, or the window as it was.
-    #[cfg_attr(any(target_os = "android", target_os = "ios", target_os = "tvos"), expect(unused_variables))]
+    #[cfg_attr(any(target_os = "android", target_os = "ios", target_os = "tvos", target_os = "visionos"), expect(unused_variables))]
     fn set_small(&mut self, on: bool, event_loop: &dyn ActiveEventLoop) {
-        #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))]
+        #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos", target_os = "visionos")))]
         {
             use winit::dpi::{LogicalPosition, LogicalSize};
             use winit::window::WindowLevel;
@@ -677,7 +775,8 @@ impl Shell {
     /// Tells the app the window is going, once, and ends the loop.
     fn close(&mut self, event_loop: &dyn ActiveEventLoop) {
         let first = !std::mem::replace(&mut self.closed, true);
-        if let (true, true, Some(window)) = (first, cfg!(not(any(target_os = "ios", target_os = "tvos"))), &self.window)
+        if let (true, true, Some(window)) =
+            (first, cfg!(not(any(target_os = "ios", target_os = "tvos", target_os = "visionos"))), &self.window)
         {
             let fullscreen = window.fullscreen().is_some();
             let place = if fullscreen { self.windowed } else { self.small };
@@ -736,7 +835,7 @@ impl Shell {
         if let Some(id) = moved.filter(|_| same || scene.claim.is_some()) {
             self.app.reveal(&mut scene, id);
         }
-        #[cfg(any(target_os = "ios", target_os = "tvos"))]
+        #[cfg(any(target_os = "ios", target_os = "tvos", target_os = "visionos"))]
         crate::presses::take_back(self.app.goes_back());
         // Another screen is a change that people who can't see it have to be told of.
         if !same {
@@ -751,16 +850,36 @@ impl Shell {
                 self.redraw();
             }
         }
+        // The field that is typed in is never under the keyboard, on a screen that can't scroll it out either.
+        #[cfg(target_os = "android")]
+        if self.keyboard > 0
+            && let Some(id) = self.focused.filter(|id| scene.node(*id).is_some_and(is_field))
+        {
+            scene.clear_of(id, self.keyboard as f32 / viewport.scale);
+        }
         self.scene = Some(scene);
+        #[cfg(target_os = "ios")]
+        self.clear_keyboard();
         self.type_here();
     }
 
-    /// Turns the system's text input on while a text field has focus.
-    fn type_here(&self) {
-        let typing = self.wants_keyboard && self.field().is_some();
-        #[cfg(any(target_os = "ios", target_os = "tvos"))]
-        if typing && let (Some(window), Some(field)) = (&self.window, self.field()) {
-            crate::capitals::set(window.as_ref(), self.app.plain_typing(field));
+    /// Tells the keyboard on the screen which field is typed in, and what is in it.
+    #[cfg(target_os = "android")]
+    fn type_here(&mut self) {
+        use crate::typing::Field;
+        let asked = self.keyboard_for.is_some_and(|from| from == self.focused);
+        if !asked {
+            self.keyboard_for = None;
+        }
+        let id = self.field().or_else(|| self.takes("").filter(|_| asked)).filter(|_| self.wants_keyboard);
+        let field = id.map(|id| {
+            let node = self.scene.as_ref().and_then(|scene| scene.node(id));
+            Field::of(id, node.and_then(|node| node.access.as_ref()))
+        });
+        let typing = field.is_some();
+        let Some(what) = self.typist.wants(field, !self.layout) else { return };
+        if self.java.as_ref().is_some_and(|app| crate::typing::tell(app, &what)) {
+            return;
         }
         if let Some(window) = &self.window {
             #[expect(deprecated, reason = "the replacement needs a cursor, which fields don't have yet")]
@@ -768,9 +887,393 @@ impl Shell {
         }
     }
 
+    /// Does what was typed on the keyboard on the screen since the last time, and makes room for it.
+    #[cfg(target_os = "android")]
+    fn typed_on_screen(&mut self, event_loop: &dyn ActiveEventLoop) {
+        use crate::typing::Heard;
+        for heard in crate::typing::take() {
+            match heard {
+                Heard::Typed { session, serial, erased, words } => {
+                    let Some(id) = self.typist.typed(session, serial, erased, &words) else { continue };
+                    if self.takes("") != Some(id) {
+                        continue;
+                    }
+                    for _ in 0..erased {
+                        self.tell(Event::Erase(id), event_loop);
+                    }
+                    self.typed(&words, event_loop);
+                    // The words are the app's to change: they are compared once it has drawn them.
+                    self.layout = true;
+                    self.redraw();
+                }
+                Heard::Enter { session } => {
+                    let Some(id) = self.typist.entered(session) else { continue };
+                    if self.takes("") != Some(id) {
+                        continue;
+                    }
+                    let before = self.focused;
+                    self.confirm(event_loop);
+                    self.typist.changed();
+                    // Done here, unless there is another field to go on with.
+                    if self.focused == before {
+                        self.wants_keyboard = false;
+                        self.type_here();
+                    }
+                }
+            }
+        }
+        let keyboard = crate::typing::covered();
+        if keyboard != self.keyboard {
+            // Put away with Back on a TV: the next press on the field brings it again.
+            if keyboard == 0 && self.is_tv && self.typist.on() {
+                self.wants_keyboard = false;
+                self.type_here();
+            }
+            self.keyboard = keyboard;
+            self.layout = true;
+            self.redraw();
+        }
+    }
+
+    /// Turns the system's text input on while a text field has focus.
+    #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos", target_os = "visionos")))]
+    fn type_here(&self) {
+        let typing = self.wants_keyboard && self.field().is_some();
+        if let Some(window) = &self.window {
+            #[expect(deprecated, reason = "the replacement needs a cursor, which fields don't have yet")]
+            window.set_ime_allowed(typing);
+        }
+    }
+
+    /// Puts the system's own field and keyboard where the field with focus is, or puts them away.
+    #[cfg(any(target_os = "ios", target_os = "tvos", target_os = "visionos"))]
+    fn type_here(&self) {
+        let field = self.field().or(self.apple.summoned);
+        let (true, Some(field), Some(scene)) = (self.wants_keyboard, field, &self.scene) else {
+            return crate::uikit_input::stop_typing();
+        };
+        let node = scene.node(field);
+        let hint = self.app.field_hint(scene, field);
+        let value = node.and_then(|node| node.access.as_ref()?.value.clone());
+        // A code's boxes say in words what they hold, so what is typed here is all there is to go by.
+        let text = value.filter(|_| hint != crate::FieldHint::OneTimeCode).map(|value| {
+            match crate::hidden_count(&value).filter(|_| hint.secret()) {
+                Some(count) => "•".repeat(count),
+                None => value,
+            }
+        });
+        let rect = node.map(|node| scene.on_screen(node).0).unwrap_or_default();
+        let plain = !matches!(hint, crate::FieldHint::Text) || self.app.plain_typing(field);
+        let rect = (rect.x, rect.y, rect.w, rect.h);
+        crate::uikit_input::type_in(&crate::uikit_input::Typing { field, hint, text, plain, rect });
+    }
+
+    /// Keeps the field that is typed in above the keyboard: by scrolling to it, and where that isn't enough, by moving
+    /// the whole picture up.
+    #[cfg(target_os = "ios")]
+    fn clear_keyboard(&mut self) {
+        let keyboard = self.apple.keyboard;
+        let field = self.field().filter(|_| keyboard > 0.0 && self.wants_keyboard);
+        let tall = self.viewport().map(|viewport| viewport.size.1);
+        let mut lift = 0.0;
+        if let (Some(field), Some(tall), Some(scene)) = (field, tall, &mut self.scene) {
+            self.app.reveal(scene, field);
+            if let Some(node) = scene.node(field) {
+                let foot = scene.on_screen(node).0.bottom();
+                lift = (foot + 12.0 - (tall - keyboard)).clamp(0.0, keyboard);
+            }
+        }
+        if self.apple.lifted == 0.0 {
+            self.apple.covered = self.window.as_ref().map(|window| window.safe_area());
+        }
+        self.apple.lifted = lift;
+        crate::uikit_input::lift(lift);
+    }
+
+    /// Does what UIKit heard.
+    #[cfg(any(target_os = "ios", target_os = "tvos", target_os = "visionos"))]
+    fn heard(&mut self, heard: crate::uikit_input::Heard, event_loop: &dyn ActiveEventLoop) {
+        use crate::uikit_input::Heard;
+        match heard {
+            Heard::Key { code, key, text, modifiers, down } => {
+                self.modifiers = modifiers;
+                if self.app.plays() && self.play(Input::Key { code: code.to_owned(), down }, event_loop) {
+                    return;
+                }
+                if down {
+                    self.asked = Some(Instant::now());
+                    let modifier = matches!(key, Key::Named(NamedKey::Shift | NamedKey::Control | NamedKey::Alt | NamedKey::Meta));
+                    if modifier {
+                        return;
+                    }
+                    self.used(Hand::Keyboard);
+                    self.apple.repeat = match key {
+                        Key::Named(named) if repeats(named) => Some((named, Instant::now() + REPEAT.0)),
+                        _ => None,
+                    };
+                    self.key(&key, text.as_deref(), false, event_loop);
+                } else {
+                    if matches!(key, Key::Named(named) if self.apple.repeat.is_some_and(|(held, _)| held == named)) {
+                        self.apple.repeat = None;
+                    }
+                    if key == Key::Named(NamedKey::Enter) {
+                        self.let_go(event_loop);
+                    }
+                }
+            }
+            Heard::Edit { field, erase, add } => {
+                self.wants_keyboard = true;
+                self.typed_here = true;
+                for _ in 0..erase {
+                    self.tell(Event::Erase(field), event_loop);
+                }
+                let add: String = add.chars().filter(|c| !c.is_control()).collect();
+                if !add.is_empty() {
+                    self.tell(Event::Type(field, add), event_loop);
+                }
+                // The app may have taken less than was typed: the next picture puts the system's field right.
+                self.layout = true;
+                self.redraw();
+            }
+            Heard::Return(field) => {
+                self.typed_here = true;
+                if self.field() == Some(field) {
+                    self.confirm(event_loop);
+                    if self.field() != Some(field) {
+                        return;
+                    }
+                }
+                self.wants_keyboard = false;
+                self.apple.summoned = None;
+                self.type_here();
+            }
+            Heard::Dismissed => {
+                self.wants_keyboard = false;
+                self.apple.summoned = None;
+                self.type_here();
+                crate::uikit_input::take_keys();
+                self.redraw();
+            }
+            #[cfg(target_os = "tvos")]
+            Heard::Swipe(swipe) => self.swipe(swipe, event_loop),
+            #[cfg(not(target_os = "tvos"))]
+            Heard::Hover(at) => match at {
+                Some(at) => {
+                    let at = self.physical(at);
+                    // A button held down is followed by its touch.
+                    if self.press.is_none() {
+                        self.moved(at, false, event_loop);
+                    }
+                }
+                None => self.hover(None),
+            },
+            #[cfg(not(target_os = "tvos"))]
+            Heard::Scroll { at, by } => {
+                self.pointer = self.physical(at);
+                let delta = self.physical(by);
+                let delta = MouseScrollDelta::PixelDelta(delta);
+                self.wheel(delta, event_loop);
+            }
+            #[cfg(not(target_os = "tvos"))]
+            Heard::Context(at) => {
+                self.used(Hand::Pointer);
+                self.context_at(self.physical(at), event_loop);
+            }
+            #[cfg(target_os = "ios")]
+            Heard::Keyboard(height) => {
+                if height != self.apple.keyboard {
+                    self.apple.keyboard = height;
+                    self.layout = true;
+                    self.redraw();
+                }
+            }
+            #[cfg(target_os = "ios")]
+            Heard::Pad { button, down, kind, right_confirms } => {
+                self.pad(button, down, kind, right_confirms, event_loop);
+            }
+        }
+    }
+
+    /// Points of the view as winit's pixels.
+    #[cfg(any(target_os = "ios", target_os = "visionos"))]
+    fn physical(&self, (x, y): (f64, f64)) -> PhysicalPosition<f64> {
+        let scale = self.scale();
+        PhysicalPosition::new(x * scale, y * scale)
+    }
+
+    #[cfg(target_os = "ios")]
+    fn pad(
+        &mut self,
+        button: crate::uikit_input::PadButton,
+        down: bool,
+        kind: crate::Pad,
+        right_confirms: bool,
+        event_loop: &dyn ActiveEventLoop,
+    ) {
+        use crate::Button;
+        use crate::uikit_input::PadButton;
+        // A game reads its controllers itself.
+        if self.app.plays() {
+            return;
+        }
+        let swapped = right_confirms != crate::confirm_swapped();
+        let (key, other) = match button {
+            PadButton::Up => (Some(NamedKey::ArrowUp), None),
+            PadButton::Down => (Some(NamedKey::ArrowDown), None),
+            PadButton::Left => (Some(NamedKey::ArrowLeft), None),
+            PadButton::Right => (Some(NamedKey::ArrowRight), None),
+            PadButton::South => (Some(if swapped { NamedKey::GoBack } else { NamedKey::Enter }), None),
+            PadButton::East => (Some(if swapped { NamedKey::Enter } else { NamedKey::GoBack }), None),
+            PadButton::West => (None, Some(Button::Options)),
+            PadButton::North => (None, Some(Button::Search)),
+            PadButton::LeftBumper => (None, Some(Button::LeftBumper)),
+            PadButton::RightBumper => (None, Some(Button::RightBumper)),
+            PadButton::LeftTrigger => (None, Some(Button::LeftTrigger)),
+            PadButton::RightTrigger => (None, Some(Button::RightTrigger)),
+            PadButton::Menu => (None, Some(Button::Menu)),
+        };
+        if down {
+            self.used(Hand::Pad(kind));
+        }
+        // The system's own name for the same button, by where it is and not by what it is made to do here.
+        let same = match button {
+            PadButton::Up => Some(NamedKey::ArrowUp),
+            PadButton::Down => Some(NamedKey::ArrowDown),
+            PadButton::Left => Some(NamedKey::ArrowLeft),
+            PadButton::Right => Some(NamedKey::ArrowRight),
+            PadButton::South => Some(NamedKey::Select),
+            PadButton::East | PadButton::Menu => Some(NamedKey::GoBack),
+            PadButton::West => Some(NamedKey::MediaPlayPause),
+            _ => None,
+        };
+        if let Some(same) = same {
+            self.apple.pad_keys.retain(|(each, _)| *each != same);
+            self.apple.pad_keys.push((same, (!down).then(Instant::now)));
+        }
+        match (key, other) {
+            (Some(key), _) if down => {
+                self.apple.repeat = repeats(key).then(|| (key, Instant::now() + REPEAT.0));
+                self.key(&Key::Named(key), None, false, event_loop);
+            }
+            (Some(key), _) => {
+                if self.apple.repeat.is_some_and(|(held, _)| held == key) {
+                    self.apple.repeat = None;
+                }
+                if key == NamedKey::Enter {
+                    self.let_go(event_loop);
+                }
+            }
+            (None, Some(other)) if down => self.button(other, event_loop),
+            _ => {}
+        }
+    }
+
+    /// Whether a press the system tells of is a controller's, which was heard from the controller already.
+    #[cfg(target_os = "ios")]
+    fn of_a_pad(&self, key: NamedKey) -> bool {
+        let key = if key == NamedKey::ContextMenu { NamedKey::GoBack } else { key };
+        self.apple.pad_keys.iter().any(|(each, let_go)| *each == key && let_go.is_none_or(|at| at.elapsed() < Duration::from_millis(300)))
+    }
+
+    /// A finger on a Siri Remote moves focus a step for so far along, and on a slider or seek bar in finer steps.
+    #[cfg(target_os = "tvos")]
+    fn swipe(&mut self, swipe: crate::uikit_input::Swipe, event_loop: &dyn ActiveEventLoop) {
+        use crate::uikit_input::Swipe;
+        // A game reads the remote's surface itself.
+        if self.app.plays() {
+            return;
+        }
+        let slider = self
+            .focused
+            .zip(self.scene.as_ref())
+            .and_then(|(id, scene)| scene.node(id)?.access.as_ref())
+            .is_some_and(|access| access.role == Role::Slider);
+        match swipe {
+            Swipe::Began => {
+                (self.apple.swipe, self.apple.across, self.apple.fling) = ((0.0, 0.0), None, None);
+            }
+            Swipe::Moved(x, y) => {
+                let (dx, dy) = (x - self.apple.swipe.0, y - self.apple.swipe.1);
+                if dx.abs().max(dy.abs()) < 60.0 {
+                    return;
+                }
+                let across = *self.apple.across.get_or_insert(dx.abs() > dy.abs());
+                // Turning the corner takes a clear move the other way.
+                let turned =
+                    if across { dy.abs() > dx.abs() * 2.0 && dy.abs() > 200.0 } else { dx.abs() > dy.abs() * 2.0 && dx.abs() > 220.0 };
+                let across = if turned { !across } else { across };
+                self.apple.across = Some(across);
+                let step = match (across, slider) {
+                    (true, true) => 90.0,
+                    (true, false) => 250.0,
+                    (false, _) => 200.0,
+                };
+                let far = if across { dx } else { dy };
+                let key = match (across, far > 0.0) {
+                    (true, true) => NamedKey::ArrowRight,
+                    (true, false) => NamedKey::ArrowLeft,
+                    (false, true) => NamedKey::ArrowDown,
+                    (false, false) => NamedKey::ArrowUp,
+                };
+                let steps = (far.abs() / step) as u32;
+                if steps == 0 {
+                    return;
+                }
+                let used = f64::from(steps) * step * far.signum();
+                self.apple.swipe = if across { (self.apple.swipe.0 + used, y) } else { (x, self.apple.swipe.1 + used) };
+                self.used(Hand::Remote);
+                for _ in 0..steps.min(4) {
+                    self.key(&Key::Named(key), None, false, event_loop);
+                }
+            }
+            Swipe::Ended(x, y) => {
+                let Some(across) = self.apple.across else { return };
+                let speed = if across { x } else { y };
+                if slider || speed.abs() < 1800.0 {
+                    return;
+                }
+                let key = match (across, speed > 0.0) {
+                    (true, true) => NamedKey::ArrowRight,
+                    (true, false) => NamedKey::ArrowLeft,
+                    (false, true) => NamedKey::ArrowDown,
+                    (false, false) => NamedKey::ArrowUp,
+                };
+                let left = ((speed.abs() / 1500.0) as u32).clamp(1, 7);
+                let gap = Duration::from_millis(70);
+                self.apple.fling = Some((key, left, Instant::now() + gap, gap));
+            }
+        }
+    }
+
+    /// Counts a key that is held, and what is left of a swipe. Returns when there is next something to count.
+    #[cfg(any(target_os = "ios", target_os = "tvos", target_os = "visionos"))]
+    fn apple_timers(&mut self, event_loop: &dyn ActiveEventLoop) -> Option<Instant> {
+        let now = Instant::now();
+        if let Some((key, _)) = self.apple.repeat.filter(|(_, at)| *at <= now) {
+            self.apple.repeat = Some((key, now + REPEAT.1));
+            self.key(&Key::Named(key), None, true, event_loop);
+        }
+        let next = self.apple.repeat.map(|(_, at)| at);
+        #[cfg(target_os = "tvos")]
+        {
+            if let Some((key, left, _, gap)) = self.apple.fling.filter(|fling| fling.2 <= now) {
+                let gap = gap.mul_f32(1.25);
+                self.apple.fling = (left > 1).then(|| (key, left - 1, now + gap, gap));
+                self.key(&Key::Named(key), None, false, event_loop);
+            }
+            return next.into_iter().chain(self.apple.fling.map(|fling| fling.2)).min();
+        }
+        #[cfg(not(target_os = "tvos"))]
+        next
+    }
+
     fn focus(&mut self, id: NodeId) {
         let Some(scene) = &mut self.scene else { return };
         self.typed_here &= self.focused == Some(id);
+        #[cfg(any(target_os = "ios", target_os = "tvos", target_os = "visionos"))]
+        if self.focused != Some(id) {
+            self.apple.summoned = None;
+        }
         self.focused = Some(id);
         if let Some(row) = scene.node(id).and_then(|node| node.focus.as_ref()?.group.clone()) {
             // Screens come and go; only the last ones are worth remembering.
@@ -782,6 +1285,11 @@ impl Shell {
         self.layout |= self.app.focused(scene, id);
         self.app.reveal(scene, id);
         self.layout |= scene.outgrown() | self.app.scrolled(scene);
+        // Another field may need the screen elsewhere to be seen above the keyboard.
+        #[cfg(target_os = "android")]
+        {
+            self.layout |= self.keyboard > 0;
+        }
         self.type_here();
         self.redraw();
     }
@@ -891,7 +1399,15 @@ impl Shell {
         let action = self.focused.zip(self.scene.as_ref()).and_then(|(id, scene)| scene.node(id)?.action.clone());
         self.ring = true;
         // With nothing typed yet, on a TV or with a controller, a press on a field is to type in it.
-        if let Some(field) = self.field().filter(|_| !self.typed_here && (self.tv || matches!(self.hand, Hand::Pad(_))))
+        // An Apple TV has the system's keyboard, which also takes typing from a phone and dictation.
+        // Search is the exception there: its results come in beside the app's own keyboard as each letter is chosen.
+        let own = |field: NodeId| {
+            cfg!(not(target_os = "tvos"))
+                || self.scene.as_ref().is_some_and(|scene| crate::FieldHint::of(scene, field) == crate::FieldHint::Search)
+        };
+        if let Some(field) = self
+            .field()
+            .filter(|field| own(*field) && !self.typed_here && (self.tv || matches!(self.hand, Hand::Pad(_))))
             && self.tell(Event::Typing(field), event_loop)
         {
             return;
@@ -961,13 +1477,16 @@ impl Shell {
             }
             return tell(self, plain);
         }
+        // The keyboard on the screen has to hear what a real one did to the field.
+        #[cfg(target_os = "android")]
+        if matches!(key, Key::Character(_) | Key::Named(NamedKey::Backspace)) {
+            self.typist.changed();
+        }
         let Key::Named(named) = key else {
             match typed {
                 Some(words) if self.takes(words).is_some() => self.typed(words, event_loop),
                 Some(" ") if !own => self.confirm(event_loop),
-                Some("c" | "C")
-                    if !own && !self.modifiers.alt_key() && !self.focused.is_some_and(|id| self.app.long_list(id)) =>
-                {
+                Some("c" | "C") if !own && !self.modifiers.alt_key() && !self.focused.is_some_and(|id| self.app.long_list(id)) => {
                     self.tell(Event::Customise, event_loop);
                 }
                 _ if self.field().is_none() => tell(self, plain),
@@ -1056,6 +1575,8 @@ impl Shell {
             Ok(words) => {
                 let words: String = words.chars().filter(|c| !c.is_control()).collect();
                 if !words.is_empty() {
+                    #[cfg(target_os = "android")]
+                    self.typist.changed();
                     self.typed(&words, event_loop);
                 }
             }
@@ -1064,10 +1585,41 @@ impl Shell {
     }
 
     /// Whether the window has no frame of the system's and may be sized by its edges now.
-    #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))]
+    #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos", target_os = "visionos")))]
     fn pullable(&self) -> Option<&Arc<dyn Window>> {
         let free = self.options.own_frame && self.small.is_none();
         self.window.as_ref().filter(|window| free && !window.is_maximized() && window.fullscreen().is_none())
+    }
+
+    /// A right click at this place.
+    fn context_at(&mut self, position: PhysicalPosition<f64>, event_loop: &dyn ActiveEventLoop) {
+        let (x, y) = self.points(position);
+        let on = self.scene.as_ref().and_then(|scene| scene.hit(x, y)).map(|node| node.id);
+        if let Some(id) = on {
+            self.app.pointing(x, y);
+            self.context_of(id, event_loop);
+        }
+    }
+
+    /// A wheel, or two fingers on a trackpad.
+    fn wheel(&mut self, delta: MouseScrollDelta, event_loop: &dyn ActiveEventLoop) {
+        let scale = self.scale();
+        let (dx, dy) = match delta {
+            MouseScrollDelta::LineDelta(x, y) => (x * NOTCH, y * NOTCH),
+            MouseScrollDelta::PixelDelta(by) => ((by.x / scale) as f32, (by.y / scale) as f32),
+            _ => return,
+        };
+        let mut ask = Ask::default();
+        if Modifiers::of(self.modifiers).ctrl {
+            let (x, y) = self.points(self.pointer);
+            if self.app.pinched((dy / NOTCH * 0.15).exp(), x, y, &mut ask) {
+                return self.after(ask, event_loop);
+            }
+        }
+        if !self.scroll(self.pointer, -dx, -dy) {
+            self.app.wheeled(-dx, -dy, &mut ask);
+            self.after(ask, event_loop);
+        }
     }
 
     /// Asks the app what can be done with what has focus. `false` when it has nothing to say to that.
@@ -1121,9 +1673,10 @@ impl Shell {
                 crate::pads::Press::Key(key) => {
                     // The same arrow again this soon is one that is held down.
                     let now = Instant::now();
-                    let again = self.arrow.replace((key, now)).is_some_and(|(before, at)| {
-                        before == key && now.duration_since(at) < Duration::from_millis(450)
-                    });
+                    let again = self
+                        .arrow
+                        .replace((key, now))
+                        .is_some_and(|(before, at)| before == key && now.duration_since(at) < Duration::from_millis(450));
                     let held = again && !matches!(key, NamedKey::Enter | NamedKey::Escape);
                     self.key(&Key::Named(key), None, held, event_loop);
                 }
@@ -1134,6 +1687,8 @@ impl Shell {
     }
 
     /// A button of a controller: the app's, or else what the window does with it.
+    // An Apple TV and a Vision Pro tell of a controller's buttons as presses.
+    #[cfg_attr(any(target_os = "tvos", target_os = "visionos"), allow(dead_code))]
     fn button(&mut self, button: crate::Button, event_loop: &dyn ActiveEventLoop) {
         use crate::Button;
         // What can be done with what has focus comes before arranging the page it is on.
@@ -1211,13 +1766,7 @@ impl Shell {
     }
 
     /// A finger or the mouse, for a game. `true` when it took it.
-    fn game_finger(
-        &mut self,
-        id: u64,
-        position: PhysicalPosition<f64>,
-        phase: Phase,
-        event_loop: &dyn ActiveEventLoop,
-    ) -> bool {
+    fn game_finger(&mut self, id: u64, position: PhysicalPosition<f64>, phase: Phase, event_loop: &dyn ActiveEventLoop) -> bool {
         let took = self.fingers.contains(&id);
         // One the game didn't take when it went down is the app's until it lifts.
         if !took && (phase != Phase::Down || !self.app.plays()) {
@@ -1255,8 +1804,7 @@ impl Shell {
         let Some(scene) = &self.scene else { return };
         let over = position.map(|at| self.points(at)).and_then(|(x, y)| scene.hit(x, y)).map(|node| node.id);
         if over != self.hovered {
-            let shows =
-                |id: Option<NodeId>| id.is_some_and(|id| scene.nodes.iter().any(|node| node.when == When::Hovered(id)));
+            let shows = |id: Option<NodeId>| id.is_some_and(|id| scene.nodes.iter().any(|node| node.when == When::Hovered(id)));
             let changed = shows(over) || shows(self.hovered);
             self.hovered = over;
             let changes = self.app.hovered(scene, over);
@@ -1345,12 +1893,23 @@ impl Shell {
         let (end_x, end_y) = self.points(position);
         let Some(scene) = &self.scene else { return };
         let hit = scene.hit(x, y).filter(|node| scene.hit(end_x, end_y).is_some_and(|end| end.id == node.id));
-        let Some((id, action, focusable, field)) =
-            hit.map(|node| (node.id, node.action.clone(), node.focus.is_some(), is_field(node)))
+        let Some((id, action, focusable, field)) = hit.map(|node| (node.id, node.action.clone(), node.focus.is_some(), is_field(node)))
         else {
             return;
         };
         self.wants_keyboard = field;
+        #[cfg(any(target_os = "ios", target_os = "tvos", target_os = "visionos"))]
+        {
+            self.apple.summoned = None;
+            if !field {
+                self.type_here();
+                crate::uikit_input::take_keys();
+            }
+        }
+        #[cfg(target_os = "android")]
+        if field {
+            self.typist.again();
+        }
         self.ring = false;
         if focusable {
             self.focus(id);
@@ -1389,13 +1948,7 @@ impl Shell {
     }
 
     /// The source of a drag said what it holds. That may be after it was dropped.
-    fn dragged_files(
-        &mut self,
-        id: DataTransferId,
-        serial: AsyncRequestSerial,
-        value: &dyn TypedData,
-        event_loop: &dyn ActiveEventLoop,
-    ) {
+    fn dragged_files(&mut self, id: DataTransferId, serial: AsyncRequestSerial, value: &dyn TypedData, event_loop: &dyn ActiveEventLoop) {
         let Some(drag) = self.drag.take_if(|drag| drag.id == id && drag.asked == serial) else { return };
         let files = crate::drops::files(value);
         if files.is_empty() || !self.tell(Event::FilesOver(files.len()), event_loop) {
@@ -1427,8 +1980,7 @@ impl Shell {
     }
 
     fn screen_reader(&mut self, event_loop: &dyn ActiveEventLoop) {
-        let requests =
-            std::mem::take(&mut *self.requests.queue.lock().unwrap_or_else(|poisoned| poisoned.into_inner()));
+        let requests = std::mem::take(&mut *self.requests.queue.lock().unwrap_or_else(|poisoned| poisoned.into_inner()));
         for request in requests {
             match request {
                 Request::Tree => self.redraw(),
@@ -1512,9 +2064,7 @@ impl Shell {
             _ => (scene.id, Instant::now()),
         });
         self.pulse_due = None;
-        let seen = fades
-            .zip(self.pulsing)
-            .map_or(1.0, |(pulse, (_, since))| pulse.seen(since.elapsed().as_secs_f64() * 1000.0));
+        let seen = fades.zip(self.pulsing).map_or(1.0, |(pulse, (_, since))| pulse.seen(since.elapsed().as_secs_f64() * 1000.0));
         let (pictures, video) = self.app.sources();
         match drawing.draw(window, scene, viewport.scale, marks, &mut self.text, pictures, video, &self.views, seen) {
             Ok(Drawn::Done) => {
@@ -1559,6 +2109,11 @@ impl Shell {
 
 impl ApplicationHandler for Shell {
     fn can_create_surfaces(&mut self, event_loop: &dyn ActiveEventLoop) {
+        #[cfg(target_os = "android")]
+        {
+            use winit::platform::android::ActiveEventLoopExtAndroid;
+            self.java = Some(event_loop.android_app().clone());
+        }
         if self.window.is_none() {
             self.comfort(event_loop);
             let attributes = WindowAttributes::default()
@@ -1567,7 +2122,7 @@ impl ApplicationHandler for Shell {
                 // A screen reader's adapter has to be there before the window shows.
                 .with_visible(false);
             // Phones and TVs give the size.
-            #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))]
+            #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos", target_os = "visionos")))]
             let attributes = {
                 let (size, position) = place(self.options.size, self.options.position, &screens(event_loop));
                 let (width, height) = size.unwrap_or((1280.0, 800.0));
@@ -1577,7 +2132,7 @@ impl ApplicationHandler for Shell {
                     None => attributes,
                 }
             };
-            #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))]
+            #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos", target_os = "visionos")))]
             let attributes = if self.options.own_frame { crate::frame::framed(attributes) } else { attributes };
             let window: Arc<dyn Window> = match event_loop.create_window(attributes) {
                 Ok(window) => window.into(),
@@ -1586,12 +2141,18 @@ impl ApplicationHandler for Shell {
                     return event_loop.exit();
                 }
             };
+            #[cfg(vega)]
+            {
+                self.access = Some(Adapter::default());
+            }
+            #[cfg(not(vega))]
             if let Ok(handle) = window.window_handle() {
                 self.access = Adapter::new(event_loop, handle.as_raw(), self.requests.clone());
-                #[cfg(any(target_os = "ios", target_os = "tvos"))]
+                #[cfg(any(target_os = "ios", target_os = "tvos", target_os = "visionos"))]
                 {
                     crate::scenes::attach(handle.as_raw());
                     crate::presses::listen(handle.as_raw(), self.requests.waker.clone());
+                    crate::uikit_input::listen(handle.as_raw(), self.requests.waker.clone());
                 }
                 self.app.attach(handle.as_raw());
             }
@@ -1622,18 +2183,34 @@ impl ApplicationHandler for Shell {
     }
 
     fn suspended(&mut self, event_loop: &dyn ActiveEventLoop) {
+        #[cfg(any(target_os = "ios", target_os = "tvos", target_os = "visionos"))]
+        {
+            self.apple.repeat = None;
+        }
         self.tell(Event::Hidden, event_loop);
     }
 
     fn resumed(&mut self, event_loop: &dyn ActiveEventLoop) {
         self.comfort(event_loop);
+        #[cfg(any(target_os = "ios", target_os = "tvos", target_os = "visionos"))]
+        crate::uikit_input::take_keys();
         self.tell(Event::Shown, event_loop);
     }
 
     fn proxy_wake_up(&mut self, event_loop: &dyn ActiveEventLoop) {
+        #[cfg(target_os = "android")]
+        self.typed_on_screen(event_loop);
         self.screen_reader(event_loop);
-        #[cfg(any(target_os = "ios", target_os = "tvos"))]
+        #[cfg(any(target_os = "ios", target_os = "tvos", target_os = "visionos"))]
+        for heard in crate::uikit_input::take() {
+            self.heard(heard, event_loop);
+        }
+        #[cfg(any(target_os = "ios", target_os = "tvos", target_os = "visionos"))]
         for (key, held) in crate::presses::take() {
+            #[cfg(target_os = "ios")]
+            if self.of_a_pad(key) {
+                continue;
+            }
             if self.app.plays()
                 && let Some(code) = crate::presses::code(key)
                 && self.play(Input::Tap { code }, event_loop)
@@ -1658,6 +2235,22 @@ impl ApplicationHandler for Shell {
     }
 
     fn window_event(&mut self, event_loop: &dyn ActiveEventLoop, _: WindowId, event: WindowEvent) {
+        // An Apple TV has no touch screen: a finger on its remote is a swipe, heard by itself.
+        #[cfg(target_os = "tvos")]
+        if !self.app.plays()
+            && matches!(
+                event,
+                WindowEvent::PointerMoved { source: PointerSource::Touch { .. }, .. }
+                    | WindowEvent::PointerButton { button: ButtonSource::Touch { .. }, .. }
+            )
+        {
+            return;
+        }
+        // What was typed before a key counts before it.
+        #[cfg(target_os = "android")]
+        if matches!(event, WindowEvent::KeyboardInput { .. }) {
+            self.typed_on_screen(event_loop);
+        }
         match event {
             WindowEvent::CloseRequested => {
                 let mut ask = Ask::default();
@@ -1706,9 +2299,7 @@ impl ApplicationHandler for Shell {
             }
             WindowEvent::ModifiersChanged(modifiers) => self.modifiers = modifiers.state(),
             WindowEvent::KeyboardInput { device_id, ref event, .. } if self.game_key(device_id, event, event_loop) => {}
-            WindowEvent::KeyboardInput { device_id: _device, event, is_synthetic: false, .. }
-                if event.state == ElementState::Pressed =>
-            {
+            WindowEvent::KeyboardInput { device_id: _device, event, is_synthetic: false, .. } if event.state == ElementState::Pressed => {
                 self.asked = Some(Instant::now());
                 #[cfg(target_os = "android")]
                 if let Some(press) = pad_press(event_loop, _device, &event.logical_key) {
@@ -1728,10 +2319,7 @@ impl ApplicationHandler for Shell {
                 #[cfg(not(target_os = "android"))]
                 let _ = device_id;
                 #[cfg(target_os = "android")]
-                let ok = matches!(
-                    pad_press(event_loop, device_id, &event.logical_key),
-                    Some(crate::keys::PadPress::Key(NamedKey::Enter))
-                );
+                let ok = matches!(pad_press(event_loop, device_id, &event.logical_key), Some(crate::keys::PadPress::Key(NamedKey::Enter)));
                 #[cfg(not(target_os = "android"))]
                 let ok = false;
                 if ok || matches!(event.logical_key, Key::Named(NamedKey::Enter | NamedKey::Select)) {
@@ -1739,7 +2327,7 @@ impl ApplicationHandler for Shell {
                 }
             }
             WindowEvent::Ime(Ime::Commit(words)) => self.typed(&words, event_loop),
-            #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))]
+            #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos", target_os = "visionos")))]
             WindowEvent::PointerButton { state, position, button: ButtonSource::Mouse(MouseButton::Left), .. }
                 if state == ElementState::Pressed && self.edge.is_some() && self.pullable().is_some() =>
             {
@@ -1760,9 +2348,7 @@ impl ApplicationHandler for Shell {
             {
                 self.pointer = position;
             }
-            WindowEvent::PointerButton {
-                state, position, primary: false, button: ButtonSource::Touch { .. }, ..
-            } => {
+            WindowEvent::PointerButton { state, position, primary: false, button: ButtonSource::Touch { .. }, .. } => {
                 match state {
                     // A third finger changes nothing. Two are no tap, and nothing is held with them.
                     ElementState::Pressed if self.second.is_none() && self.press.is_some() => {
@@ -1773,9 +2359,7 @@ impl ApplicationHandler for Shell {
                     ElementState::Released => self.second = None,
                 }
             }
-            WindowEvent::PointerMoved { position, primary, source: PointerSource::Touch { .. }, .. }
-                if self.second.is_some() =>
-            {
+            WindowEvent::PointerMoved { position, primary, source: PointerSource::Touch { .. }, .. } if self.second.is_some() => {
                 self.pinch(primary, position, event_loop);
             }
             WindowEvent::PinchGesture { delta, .. } if delta.is_finite() => {
@@ -1785,7 +2369,7 @@ impl ApplicationHandler for Shell {
                 self.after(ask, event_loop);
             }
             WindowEvent::PointerMoved { position, primary: true, source, .. } => {
-                #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))]
+                #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos", target_os = "visionos")))]
                 if self.options.own_frame && matches!(source, PointerSource::Mouse) {
                     let scale = self.scale();
                     let edge = self.pullable().and_then(|window| {
@@ -1833,12 +2417,7 @@ impl ApplicationHandler for Shell {
                         self.tell(Event::Back, event_loop);
                     }
                     if matches!(button, ButtonSource::Mouse(MouseButton::Right)) && state == ElementState::Pressed {
-                        let (x, y) = self.points(position);
-                        let on = self.scene.as_ref().and_then(|scene| scene.hit(x, y)).map(|node| node.id);
-                        if let Some(id) = on {
-                            self.app.pointing(x, y);
-                            self.context_of(id, event_loop);
-                        }
+                        self.context_at(position, event_loop);
                     }
                     return;
                 }
@@ -1886,25 +2465,7 @@ impl ApplicationHandler for Shell {
                 }
                 self.hover(None);
             }
-            WindowEvent::MouseWheel { delta, .. } => {
-                let scale = self.scale();
-                let (dx, dy) = match delta {
-                    MouseScrollDelta::LineDelta(x, y) => (x * NOTCH, y * NOTCH),
-                    MouseScrollDelta::PixelDelta(by) => ((by.x / scale) as f32, (by.y / scale) as f32),
-                    _ => return,
-                };
-                let mut ask = Ask::default();
-                if Modifiers::of(self.modifiers).ctrl {
-                    let (x, y) = self.points(self.pointer);
-                    if self.app.pinched((dy / NOTCH * 0.15).exp(), x, y, &mut ask) {
-                        return self.after(ask, event_loop);
-                    }
-                }
-                if !self.scroll(self.pointer, -dx, -dy) {
-                    self.app.wheeled(-dx, -dy, &mut ask);
-                    self.after(ask, event_loop);
-                }
-            }
+            WindowEvent::MouseWheel { delta, .. } => self.wheel(delta, event_loop),
             WindowEvent::DragEntered { id, .. } => self.drag = Drag::entered(id, event_loop),
             WindowEvent::DataTransferReceived { id, serial, value } => {
                 self.dragged_files(id, serial, value.as_ref(), event_loop);
@@ -1962,14 +2523,9 @@ impl ApplicationHandler for Shell {
             self.redraw();
         }
         let held = self.press.as_ref().and_then(Press::holds_until).into_iter().chain(self.ok.map(|(_, at)| at)).min();
-        #[cfg(any(
-            windows,
-            target_os = "macos",
-            target_os = "linux",
-            target_os = "ios",
-            target_os = "tvos",
-            target_os = "android"
-        ))]
+        #[cfg(any(target_os = "ios", target_os = "tvos", target_os = "visionos"))]
+        let held = held.into_iter().chain(self.apple_timers(event_loop)).min();
+        #[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "ios", target_os = "tvos", target_os = "android"))]
         if self.app.plays() && self.power_read.is_none_or(|read| read.elapsed() > Duration::from_secs(60)) {
             self.power_read = Some(Instant::now());
             if let Some((full, charging)) = crate::power::read(event_loop) {
@@ -1977,7 +2533,7 @@ impl ApplicationHandler for Shell {
             }
         }
         // The system's controllers are looked at as often as a screen is drawn, and only while a game is played.
-        #[cfg(any(target_os = "ios", target_os = "tvos"))]
+        #[cfg(any(target_os = "ios", target_os = "tvos", target_os = "visionos"))]
         let held = if self.app.plays() {
             let pads = self.apple_pads.read();
             if pads != self.pads_seen {
@@ -2033,12 +2589,10 @@ impl ApplicationHandler for Shell {
         // A game that starts or stops says how controllers are to be read.
         #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
         self.pads.whole(self.app.plays());
-        event_loop.set_control_flow(
-            match self.app.alarm().into_iter().chain(self.retry).chain(self.pulse_due).chain(held).min() {
-                Some(alarm) => ControlFlow::WaitUntil(alarm),
-                None => ControlFlow::Wait,
-            },
-        );
+        event_loop.set_control_flow(match self.app.alarm().into_iter().chain(self.retry).chain(self.pulse_due).chain(held).min() {
+            Some(alarm) => ControlFlow::WaitUntil(alarm),
+            None => ControlFlow::Wait,
+        });
     }
 }
 
@@ -2056,11 +2610,7 @@ fn moved_by(source: &PointerSource) -> u64 {
 
 /// What a controller's button is, with A and B the other way round where that controller's maker or the person wants it.
 #[cfg(target_os = "android")]
-fn pad_press(
-    event_loop: &dyn ActiveEventLoop,
-    device: Option<winit::event::DeviceId>,
-    key: &Key,
-) -> Option<crate::keys::PadPress> {
+fn pad_press(event_loop: &dyn ActiveEventLoop, device: Option<winit::event::DeviceId>, key: &Key) -> Option<crate::keys::PadPress> {
     use crate::keys::PadPress;
     use winit::platform::android::ActiveEventLoopExtAndroid;
     let press = crate::keys::pad_button(key)?;
@@ -2083,7 +2633,7 @@ fn pressed_by(button: &ButtonSource) -> Option<u64> {
 }
 
 /// What a double click of the title bar does.
-#[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))]
+#[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos", target_os = "visionos")))]
 enum DoubleClick {
     Zoom,
     #[cfg_attr(not(target_os = "macos"), expect(dead_code, reason = "only a Mac lets it be chosen"))]
@@ -2093,13 +2643,12 @@ enum DoubleClick {
 }
 
 /// A Mac does what its System Settings say; others maximise, or restore.
-#[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))]
+#[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos", target_os = "visionos")))]
 fn double_click() -> DoubleClick {
     #[cfg(target_os = "macos")]
     {
         use objc2_foundation::{NSString, NSUserDefaults};
-        let chosen =
-            NSUserDefaults::standardUserDefaults().stringForKey(&NSString::from_str("AppleActionOnDoubleClick"));
+        let chosen = NSUserDefaults::standardUserDefaults().stringForKey(&NSString::from_str("AppleActionOnDoubleClick"));
         match chosen.map(|chosen| chosen.to_string()).as_deref() {
             Some("Minimize") => return DoubleClick::Minimise,
             Some("None") => return DoubleClick::Nothing,
@@ -2143,9 +2692,7 @@ mod tests {
 /// colour a title bar it draws itself.
 #[cfg(target_os = "macos")]
 fn tint_title_bar(window: &dyn winit::window::Window, [ground, words]: [witty_scene::Rgba; 2], title: Option<&String>) {
-    use objc2_app_kit::{
-        NSAccessibility, NSAutoresizingMaskOptions, NSColor, NSFont, NSLineBreakMode, NSTextField, NSWindowButton,
-    };
+    use objc2_app_kit::{NSAccessibility, NSAutoresizingMaskOptions, NSColor, NSFont, NSLineBreakMode, NSTextField, NSWindowButton};
     use objc2_foundation::{NSPoint, NSRect, NSSize, NSString};
     use raw_window_handle::RawWindowHandle;
     let Ok(handle) = window.window_handle() else { return };
@@ -2183,13 +2730,8 @@ fn tint_title_bar(window: &dyn winit::window::Window, [ground, words]: [witty_sc
             let (button, whole, high) = (last.frame(), bar.bounds().size, label.frame().size.height);
             let left = button.origin.x + button.size.width + 14.0;
             let foot = button.origin.y + (button.size.height - high) / 2.0;
-            label.setFrame(NSRect::new(
-                NSPoint::new(left, foot),
-                NSSize::new((whole.width - left - 14.0).max(0.0), high),
-            ));
-            label.setAutoresizingMask(
-                NSAutoresizingMaskOptions::ViewWidthSizable | NSAutoresizingMaskOptions::ViewMinYMargin,
-            );
+            label.setFrame(NSRect::new(NSPoint::new(left, foot), NSSize::new((whole.width - left - 14.0).max(0.0), high)));
+            label.setAutoresizingMask(NSAutoresizingMaskOptions::ViewWidthSizable | NSAutoresizingMaskOptions::ViewMinYMargin);
             bar.addSubview(&label);
             window.setTitleVisibility(objc2_app_kit::NSWindowTitleVisibility::Hidden);
             label

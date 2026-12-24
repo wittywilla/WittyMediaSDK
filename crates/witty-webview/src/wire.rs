@@ -55,6 +55,7 @@ pub const METHODS: &[&str] = &[
     "reader.file",
     "reader.chapter",
     "reader.search",
+    "reader.words",
     "reader.annotations.list",
     "reader.annotations.add",
     "reader.annotations.update",
@@ -441,6 +442,15 @@ fn check(method: &str, params: &Map<String, Value>) -> Check {
                 _ => Err("data is text or bytes, at most 64 MB.".into()),
             }
         }
+        "media" if params.contains_key("stream") => {
+            only(params, &["stream"])?;
+            let stream = text(params, "stream", 1, 2048)?;
+            if started_stream(stream).is_none() {
+                Err("stream is the address a module's stream was given.".into())
+            } else {
+                Ok(())
+            }
+        }
         "socket" | "media" => {
             only(params, &["operationId", "path", "query"])?;
             if !operation(text(params, "operationId", 1, 64)?) {
@@ -462,7 +472,7 @@ fn check(method: &str, params: &Map<String, Value>) -> Check {
             }
         }
         "settings.save" => values(params, MAX_SETTINGS),
-        "reader.page" => {
+        "reader.page" | "reader.words" => {
             only(params, &["n"])?;
             integer(params.get("n").ok_or("n is needed.")?, "n", 0, 100_000)
         }
@@ -566,6 +576,20 @@ pub fn file_name(name: &str) -> bool {
         && name != "."
         && name != ".."
         && !name.chars().any(|c| c.is_control() || matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|'))
+}
+
+/// The id of the stream an address names, when it is one a module's stream is given: `/api/v2/module-transcodes/<id>/index.m3u8`,
+/// whole or relative to the server. Whether the module started it, and for whom, is the server's to say. An address
+/// of another server is for the caller to refuse.
+pub fn started_stream(address: &str) -> Option<&str> {
+    let path = match address.split_once("://") {
+        Some(("http" | "https", rest)) => &rest[rest.find('/')?..],
+        Some(_) => return None,
+        None => address,
+    };
+    let rest = path.strip_prefix("/api/v2/module-transcodes/").or_else(|| path.strip_prefix("/api/v2/playbacks/"))?;
+    let id = rest.strip_suffix("/index.m3u8")?;
+    (!id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'))).then_some(id)
 }
 
 /// A media type: `type/subtype`, with `; charset=utf-8` after it if at all.
@@ -736,6 +760,16 @@ mod tests {
         assert!(!fits("reader.page", json!({"n": -1})));
         assert!(!fits("reader.page", json!({"n": 100_001})));
         assert!(fits("reader.chapter", json!({"path": "text/one.xhtml"})));
+        assert!(fits(
+            "media",
+            json!({"stream": "https://server.example:8443/api/v2/module-transcodes/a-1/index.m3u8"})
+        ));
+        for other in
+            ["/api/v2/module-transcodes/../users/index.m3u8", "/api/v2/users", "file:///api/v2/playbacks/a/index.m3u8"]
+        {
+            assert!(!fits("media", json!({"stream": other})), "{other}");
+        }
+        assert!(!fits("media", json!({"stream": "/api/v2/playbacks/a/index.m3u8", "operationId": "clip"})));
         assert!(fits("reader.search", json!({"q": "lantern"})));
         assert!(!fits("reader.search", json!({"q": ""})));
         assert!(fits(

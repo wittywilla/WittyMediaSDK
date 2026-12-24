@@ -24,16 +24,16 @@ winit.workspace = true
 libc = "0.2"
 
 # Words on the clipboard, and the browser and file manager, on the systems with windows of their own.
-[target.'cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))'.dependencies]
+[target.'cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos", target_os = "visionos", vega)))'.dependencies]
 arboard = { version = "3", default-features = false, features = ["wayland-data-control"] }
 open = "5"
 
 # One window, however often the app is started.
-[target.'cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))'.dependencies]
+[target.'cfg(any(windows, target_os = "macos", all(target_os = "linux", not(vega)), target_os = "freebsd"))'.dependencies]
 interprocess = "2.4"
 
 # Game controllers. Linux reads them through libudev, which every desktop has.
-[target.'cfg(any(windows, target_os = "macos", target_os = "linux"))'.dependencies]
+[target.'cfg(any(windows, target_os = "macos", all(target_os = "linux", not(vega))))'.dependencies]
 gilrs = "0.11.2"
 # How full a laptop's battery is, while a game covers the system's own sign of it.
 starship-battery = "0.12"
@@ -61,8 +61,12 @@ accesskit_windows = "0.35.3"
 windows = { version = "0.62", features = ["Foundation", "Media_SpeechRecognition"] }
 windows-future = "0.3"
 
-[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies]
+[target.'cfg(any(all(target_os = "linux", not(vega)), target_os = "freebsd"))'.dependencies]
 accesskit_unix = "0.24.2"
+
+# The window of a system that brings its own OpenGL ES: the version wgpu has.
+[target.'cfg(vega)'.dependencies]
+glow = "0.17"
 
 [target.'cfg(target_os = "android")'.dependencies]
 ndk = { version = "0.9", default-features = false }
@@ -70,7 +74,7 @@ accesskit_android = { version = "0.10", features = ["embedded-dex"] }
 winit = { workspace = true, features = ["android-native-activity"] }
 winit-android = "=0.31.0-beta.5"
 
-[target.'cfg(any(target_os = "ios", target_os = "tvos"))'.dependencies]
+[target.'cfg(any(target_os = "ios", target_os = "tvos", target_os = "visionos"))'.dependencies]
 accesskit_ios = "0.3"
 objc2 = "0.6"
 objc2-foundation = "0.3"
@@ -85,6 +89,9 @@ witty-screens = { workspace = true, features = ["scene"] }
 
 [lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
+# Amazon's Vega OS, the Fire TVs that aren't Android: a Linux with no desktop (src/host.rs). Given by RUSTFLAGS until
+# Rust's own Vega targets, which say `target_vendor = "vega"`, are in a stable release.
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(vega)'] }
 
 [lints.clippy]
 all = "warn"

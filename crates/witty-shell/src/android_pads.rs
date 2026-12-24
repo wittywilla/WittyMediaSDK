@@ -70,8 +70,7 @@ fn battery(env: &mut Env, device: &JObject) -> Jni<Option<(u8, bool)>> {
 pub(crate) fn maker(app: &AndroidApp, id: i64) -> Option<u16> {
     let told = with_java(app, |env, _| {
         let Some(device) = device(env, id)? else { return Ok(None) };
-        let maker =
-            env.call_method(&device, jni_str!(jni = jni, "getVendorId"), jni_sig!(jni = jni, "()I"), &[])?.i()?;
+        let maker = env.call_method(&device, jni_str!(jni = jni, "getVendorId"), jni_sig!(jni = jni, "()I"), &[])?.i()?;
         Ok(u16::try_from(maker).ok())
     });
     told.ok().flatten()
@@ -86,10 +85,8 @@ pub(crate) fn describe(app: &AndroidApp, id: i64, held: &mut Held) {
         if !name.is_null() {
             held.name = env.cast_local::<JString>(name)?.try_to_string(env)?;
         }
-        let vendor =
-            env.call_method(&device, jni_str!(jni = jni, "getVendorId"), jni_sig!(jni = jni, "()I"), &[])?.i()?;
-        let product =
-            env.call_method(&device, jni_str!(jni = jni, "getProductId"), jni_sig!(jni = jni, "()I"), &[])?.i()?;
+        let vendor = env.call_method(&device, jni_str!(jni = jni, "getVendorId"), jni_sig!(jni = jni, "()I"), &[])?.i()?;
+        let product = env.call_method(&device, jni_str!(jni = jni, "getProductId"), jni_sig!(jni = jni, "()I"), &[])?.i()?;
         held.model = (vendor != 0).then_some((vendor as u16, product as u16));
         held.rumbles = vibrator(env, &device)?.is_some();
         held.battery = battery(env, &device).unwrap_or_else(|_| {
@@ -123,8 +120,7 @@ fn controllers<T>(app: &AndroidApp, then: impl FnOnce(&mut Env, &JClass) -> Jni<
 /// Shakes a controller's two motors.
 pub(crate) fn shake(app: &AndroidApp, id: i64, strong: f32, weak: f32, ms: u32) {
     let shaken = controllers(app, |env, class| {
-        let how =
-            [JValue::Int(id as i32), JValue::Float(strong), JValue::Float(weak), JValue::Int(ms.min(60_000) as i32)];
+        let how = [JValue::Int(id as i32), JValue::Float(strong), JValue::Float(weak), JValue::Int(ms.min(60_000) as i32)];
         env.call_static_method(class, jni_str!(jni = jni, "rumble"), jni_sig!(jni = jni, "(IFFI)V"), &how).map(drop)
     });
     if let Err(error) = shaken {

@@ -3,10 +3,16 @@
 use std::num::NonZeroU32;
 use std::sync::Arc;
 
+#[cfg(not(vega))]
 use wgpu::{CompositeAlphaMode, CurrentSurfaceTexture, PresentMode, TextureFormat, TextureUsages};
 use winit::window::Window;
-use witty_paint::{Gpu, Handles, Marks, Pictures, Text, Video, Views};
+#[cfg(not(vega))]
+use witty_paint::Gpu;
+use witty_paint::{Handles, Marks, Pictures, Text, Video, Views};
 use witty_scene::Scene;
+
+#[cfg(vega)]
+use crate::draw_host::WithGpu;
 
 type Shared = Arc<dyn Window>;
 
@@ -17,8 +23,10 @@ pub enum Drawn {
     /// It's there, but pictures are still on their way to the GPU.
     More,
     /// The window wasn't ready: draw again at once.
+    #[cfg_attr(vega, allow(dead_code))]
     Again,
     /// The window wasn't ready and won't be for a moment. Trying again at once would keep the processor busy.
+    #[cfg_attr(vega, allow(dead_code))]
     Later,
     /// Nobody can see the window. The system says when that changes.
     OutOfSight,
@@ -29,6 +37,7 @@ pub enum Drawing {
     Memory(softbuffer::Surface<Shared, Shared>),
 }
 
+#[cfg(not(vega))]
 pub struct WithGpu {
     surface: wgpu::Surface<'static>,
     device: wgpu::Device,
@@ -53,7 +62,7 @@ impl Drawing {
     /// Whether the GPU draws, and which.
     pub fn describe(&self) -> String {
         match self {
-            Self::Gpu(gpu) => format!("GPU, {:?}, {:?}", gpu.config.format, gpu.config.alpha_mode),
+            Self::Gpu(gpu) => gpu.describe(),
             Self::Memory(_) => "memory".into(),
         }
     }
@@ -85,9 +94,7 @@ impl Drawing {
             return Ok(Drawn::OutOfSight);
         };
         match self {
-            Self::Gpu(gpu) => {
-                gpu.draw(window, (width.get(), height.get()), scene, scale, marks, text, pictures, video, views, seen)
-            }
+            Self::Gpu(gpu) => gpu.draw(window, (width.get(), height.get()), scene, scale, marks, text, pictures, video, views, seen),
             Self::Memory(surface) => {
                 surface.resize(width, height).map_err(|error| error.to_string())?;
                 let picture = witty_paint::render_at(scene, scale, marks, text, pictures, video, views, seen);
@@ -107,7 +114,12 @@ impl Drawing {
     }
 }
 
+#[cfg(not(vega))]
 impl WithGpu {
+    fn describe(&self) -> String {
+        format!("GPU, {:?}, {:?}", self.config.format, self.config.alpha_mode)
+    }
+
     async fn new(window: &Shared) -> Result<Self, String> {
         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
         let surface = instance.create_surface(window.clone()).map_err(|error| error.to_string())?;
@@ -142,11 +154,10 @@ impl WithGpu {
             .find(|format| can.formats.contains(format))
             .ok_or("no colour format that works")?;
         // Video goes under the window's drawing, so it has to let what's below show.
-        let alpha_mode =
-            [CompositeAlphaMode::PreMultiplied, CompositeAlphaMode::PostMultiplied, CompositeAlphaMode::Inherit]
-                .into_iter()
-                .find(|mode| can.alpha_modes.contains(mode))
-                .unwrap_or(CompositeAlphaMode::Auto);
+        let alpha_mode = [CompositeAlphaMode::PreMultiplied, CompositeAlphaMode::PostMultiplied, CompositeAlphaMode::Inherit]
+            .into_iter()
+            .find(|mode| can.alpha_modes.contains(mode))
+            .unwrap_or(CompositeAlphaMode::Auto);
         let size = window.surface_size();
         let config = wgpu::SurfaceConfiguration {
             usage: TextureUsages::RENDER_ATTACHMENT,
@@ -202,20 +213,8 @@ impl WithGpu {
         };
         let view = frame.texture.create_view(&wgpu::TextureViewDescriptor::default());
         let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-        let more = self.painter.render(
-            scene,
-            scale,
-            marks,
-            text,
-            pictures,
-            &self.device,
-            &self.queue,
-            &mut encoder,
-            &view,
-            video,
-            views,
-            seen,
-        )?;
+        let more =
+            self.painter.render(scene, scale, marks, text, pictures, &self.device, &self.queue, &mut encoder, &view, video, views, seen)?;
         self.queue.submit([encoder.finish()]);
         window.pre_present_notify();
         self.queue.present(frame);

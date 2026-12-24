@@ -1351,6 +1351,8 @@ impl WittyHost {
             confirmed: None,
             away: person.map(|_| self.state().away),
             reached: None,
+            time_zone: person.map(|_| "Etc/UTC".into()),
+            clock: None,
             sign_in: person.map(|p| format!("signin-{}", p.id)),
         };
         let token = person.map(|p| {
@@ -2011,6 +2013,24 @@ impl WittyHost {
         }
         let ticket = self.0.sockets.media_ticket(&self.0.signer, &self.0.o.manifest.id, routes, person, w)?;
         Ok(format!("{}/api/media/{}?ticket={ticket}", base.trim_end_matches('/'), witty_api::rt::escape(&w.operation)))
+    }
+
+    /// The address a view plays a stream of its module's from, for the bridge's `media` with `stream`: what
+    /// `startTranscode` answered the module with, made whole on `base`. Refused when the module has no such
+    /// stream now, or when the address is another server's. This host makes streams up, so nothing plays there.
+    pub fn stream_url(&self, base: &str, person: &Person, view: &str, stream: &str) -> Result<String, Problem> {
+        if !self.0.o.manifest.views.contains_key(view) {
+            return Err(parental::no_view(view));
+        }
+        self.may_open(person, view)?;
+        let base = base.trim_end_matches('/');
+        let path = stream.strip_prefix(base).unwrap_or(stream);
+        let id = path.strip_prefix("/api/v2/playbacks/").and_then(|p| p.strip_suffix("/index.m3u8"));
+        let s = self.state();
+        if !id.is_some_and(|id| s.streams.contains_key(id) && s.started_by.get(id).is_some_and(|m| *m == self.0.o.manifest.id)) {
+            return Err(Problem::new(404, "WM4001", "It isn't there", "the module has no such stream now"));
+        }
+        Ok(format!("{base}{path}"))
     }
 
     /// Answers a request for an address from [`media_url`](Self::media_url): the module's route,

@@ -232,6 +232,54 @@ fn a_picture_subtitle_sits_on_the_frame() {
     assert_eq!(at(&eye, 150, 225), (255, 0, 0));
 }
 
+/// A television's own player shows the film under the window: the window is clear there, told where, and the subtitles and
+/// what comes later are still on it.
+#[test]
+fn a_film_under_the_window_shows_through_it() {
+    #[derive(Debug, Default)]
+    struct Place(std::cell::Cell<[f32; 4]>);
+    impl witty_paint::Under for Place {
+        fn at(&self, frame: [f32; 4]) {
+            self.0.set(frame);
+        }
+    }
+    let subtitle =
+        Overlay { width: 4, height: 2, rgba: [0, 255, 0, 255].repeat(8).into(), rect: [0.25, 0.5, 0.5, 0.25], key: 7 };
+    let subtitles = [subtitle];
+    let mut text = Text::default();
+    for (rect, frame, inside) in [
+        // Part of the window, which is as wide as the frame is.
+        (Rect::new(0.0, 0.0, 400.0, 400.0), [0.0, 100.0, 400.0, 200.0], (50, 225)),
+        // All of it, cut off at both sides.
+        (Rect::new(0.0, 0.0, SIZE.0, SIZE.1), [0.0; 4], (5, 5)),
+    ] {
+        let mut scene = Scene::new("Film", SIZE, &Colours::default());
+        scene.background = witty_scene::Rgba([9, 9, 9, 255]);
+        scene.push("video", rect, None, Paint::Video);
+        let under = Place::default();
+        let fill = frame == [0.0; 4];
+        let video = Video {
+            width: 200,
+            height: 100,
+            pixels: Pixels::Under(&under),
+            hdr: None,
+            full_range: false,
+            matrix: Matrix::Bt709,
+            serial: 1,
+            placement: Placement { fit: if fill { Fit::Cover } else { Fit::Contain }, ..Placement::default() },
+            subtitles: &subtitles,
+        };
+        let drawn =
+            render(&scene, 1.0, Marks::default(), &mut text, &Pictures::default(), Some(video), &Views::default());
+        let alpha = |(x, y): (usize, usize)| drawn.data()[y * usize::from(drawn.width()) + x].a;
+        assert_eq!(alpha(inside), 0);
+        if !fill {
+            assert_eq!(under.0.get(), frame);
+            assert_eq!((alpha((200, 225)), alpha((50, 50))), (255, 255));
+        }
+    }
+}
+
 /// Was: "Both eyes, red and cyan" was refused. Without a GPU the eyes are mixed in memory, red from the left.
 #[test]
 fn red_and_cyan_mix_the_eyes() {

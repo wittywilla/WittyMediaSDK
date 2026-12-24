@@ -550,11 +550,24 @@ async fn socket_url(State(d): Shares, Json(s): Json<Socket>) -> Answer {
     Ok(Json(json!({ "url": url })))
 }
 
-/// What a view's `media` asks for: an address to play a route of the module from.
-async fn media_url(State(d): Shares, Json(s): Json<Socket>) -> Answer {
+/// What a view's `media` asks for: a route of the module, or a stream it started.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Media {
+    Stream { person: String, view: String, stream: String },
+    Route(Socket),
+}
+
+/// Answers a view's `media` with an address to play from.
+async fn media_url(State(d): Shares, Json(m): Json<Media>) -> Answer {
     let host = running(&d)?;
-    let person = person_of(&host, &s.person)?;
-    let url = host.media_url(&base(&d), &person, &wanted(s))?;
+    let url = match m {
+        Media::Stream { person, view, stream } => host.stream_url(&base(&d), &person_of(&host, &person)?, &view, &stream)?,
+        Media::Route(s) => {
+            let person = person_of(&host, &s.person)?;
+            host.media_url(&base(&d), &person, &wanted(s))?
+        }
+    };
     Ok(Json(json!({ "url": url })))
 }
 
@@ -780,7 +793,7 @@ fn kit_file(files: &[(&str, &[u8])], name: &str) -> Response {
     (h, bytes.to_vec()).into_response()
 }
 
-/// The policy a view's files are served with: a sandbox with scripts, its own files, the host
+/// The policy a view's files are served with: a sandbox with scripts, its own files (to fetch too), the host
 /// kit's scripts, the pictures and media of the host, the outside hosts the view's manifest lists
 /// for pictures, the module's sockets, and for a reader view the readers' addresses.
 fn policy(host: &str, key: &str, name: &str, m: &Manifest, images: &[String]) -> String {
@@ -799,7 +812,7 @@ fn policy(host: &str, key: &str, name: &str, m: &Manifest, images: &[String]) ->
     let readers = format!("http://{host}/api/reader/");
     let (book_images, book_connect) = if reads { (format!(" {readers}"), format!(" {readers}")) } else { Default::default() };
     format!(
-        "sandbox allow-scripts; default-src 'none'; script-src {own} {kit} 'wasm-unsafe-eval'; style-src {own} 'unsafe-inline'; img-src {own} {pictures} {media}{book_images}{outside} data: blob:; font-src {own}; media-src {own} {pictures} {media} blob:; connect-src ws://{host}/api/socket/{book_connect}; worker-src {own} blob:; frame-ancestors http://{host}"
+        "sandbox allow-scripts; default-src 'none'; script-src {own} {kit} 'wasm-unsafe-eval'; style-src {own} 'unsafe-inline'; img-src {own} {pictures} {media}{book_images}{outside} data: blob:; font-src {own}; media-src {own} {pictures} {media} blob:; connect-src {own} ws://{host}/api/socket/{book_connect}; worker-src {own} blob:; frame-ancestors http://{host}"
     )
 }
 

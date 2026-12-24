@@ -243,6 +243,7 @@ fn the_view_bridge_is_read_the_same() {
         say("reader.page", json!({"n":0})),
         say("reader.chapter", json!({"path":"OEBPS/one.xhtml"})),
         say("reader.search", json!({"q":"lantern"})),
+        say("reader.words", json!({"n":3})),
         say("reader.progress", json!({"position":2.5,"total":12})),
         say("reader.report", json!({"level":"error","message":"a","detail":{"stack":"Failed to fetch","page":"3"}})),
     ];
@@ -260,6 +261,7 @@ fn the_view_bridge_is_read_the_same() {
         ("readerFileResult", json!({"url":"http://127.0.0.1:8080/api/reader/10/file?ticket=t","size":412})),
         ("imageResult", json!({"url":"http://127.0.0.1:8080/api/reader/9/page/0?ticket=t"})),
         ("readerSearchResult", json!({"hits":[{"chapter":1,"snippet":"s","quote":"q","prefix":"p"}]})),
+        ("readerWordsResult", json!({"words":[{"text":"Once","box":[72,72,30.5,12],"after":"line"}]})),
         ("copyResult", json!({"copied":false})),
         ("openResult", json!({"opened":true})),
         ("pickImageResult", json!({"ref":"logo-1"})),

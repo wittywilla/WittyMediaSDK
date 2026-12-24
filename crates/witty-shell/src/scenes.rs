@@ -4,12 +4,12 @@
 use std::cell::RefCell;
 
 use objc2::rc::Retained;
-use objc2::runtime::{NSObject, NSObjectProtocol};
-use objc2::{ClassType, MainThreadOnly, Message, define_class};
+use objc2::runtime::{AnyObject, NSObject, NSObjectProtocol};
+use objc2::{ClassType, MainThreadOnly, Message, define_class, msg_send};
 use objc2_foundation::NSSet;
 use objc2_ui_kit::{
-    UICoordinateSpace, UIOpenURLContext, UIResponder, UIScene, UISceneConnectionOptions, UISceneDelegate,
-    UISceneSession, UIView, UIWindow, UIWindowScene,
+    UICoordinateSpace, UIOpenURLContext, UIResponder, UIScene, UISceneConnectionOptions, UISceneDelegate, UISceneSession, UIView, UIWindow,
+    UIWindowScene, UIWindowSceneDelegate,
 };
 use raw_window_handle::RawWindowHandle;
 
@@ -34,7 +34,12 @@ define_class!(
             let scene = scene.downcast_ref::<UIWindowScene>().map(|scene| scene.retain());
             SCENE.set(scene);
             join();
-            opened(&options.URLContexts());
+            // Nil, against what its binding says, when the app was opened with no link: asking for it as such aborts.
+            // SAFETY: the method takes nothing and returns this set or nil.
+            let links: Option<Retained<NSSet<UIOpenURLContext>>> = unsafe { msg_send![options, URLContexts] };
+            if let Some(links) = links {
+                opened(&links);
+            }
         }
 
         #[unsafe(method(scene:openURLContexts:))]
@@ -45,6 +50,20 @@ define_class!(
         #[unsafe(method(sceneDidDisconnect:))]
         fn disconnect(&self, _: &UIScene) {
             SCENE.set(None);
+        }
+    }
+
+    // Stage Manager, Split View, turning the device and unfolding it change the scene's size, and the window follows.
+    unsafe impl UIWindowSceneDelegate for Delegate {
+        #[unsafe(method(windowScene:didUpdateCoordinateSpace:interfaceOrientation:traitCollection:))]
+        fn resized(&self, _: &UIWindowScene, _: &AnyObject, _: isize, _: &AnyObject) {
+            join_size();
+        }
+
+        /// What iOS 26 says instead.
+        #[unsafe(method(windowScene:didUpdateEffectiveGeometry:))]
+        fn moved(&self, _: &UIWindowScene, _: &AnyObject) {
+            join_size();
         }
     }
 );
@@ -85,9 +104,26 @@ fn join() {
         SCENE.with_borrow(|scene| {
             let (Some(window), Some(scene)) = (window, scene) else { return };
             window.setWindowScene(Some(scene));
-            #[expect(deprecated, reason = "the replacement needs iOS 26")]
-            window.setFrame(scene.coordinateSpace().bounds());
+            fill(window, scene);
             window.makeKeyAndVisible();
+        });
+    });
+}
+
+fn fill(window: &UIWindow, scene: &UIWindowScene) {
+    #[expect(deprecated, reason = "the replacement needs iOS 26")]
+    let bounds = scene.coordinateSpace().bounds();
+    if window.frame() != bounds {
+        window.setFrame(bounds);
+    }
+}
+
+fn join_size() {
+    WINDOW.with_borrow(|window| {
+        SCENE.with_borrow(|scene| {
+            if let (Some(window), Some(scene)) = (window, scene) {
+                fill(window, scene);
+            }
         });
     });
 }

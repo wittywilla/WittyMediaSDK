@@ -231,16 +231,10 @@ mod system {
     pub struct Adapter(accesskit_macos::SubclassingAdapter);
 
     impl Adapter {
-        pub fn new(
-            _: &dyn winit::event_loop::ActiveEventLoop,
-            window: RawWindowHandle,
-            requests: super::Requests,
-        ) -> Option<Self> {
+        pub fn new(_: &dyn winit::event_loop::ActiveEventLoop, window: RawWindowHandle, requests: super::Requests) -> Option<Self> {
             let RawWindowHandle::AppKit(handle) = window else { return None };
             // SAFETY: the view is the window's own, which outlives this adapter, and this is the main thread.
-            let adapter = unsafe {
-                accesskit_macos::SubclassingAdapter::new(handle.ns_view.as_ptr(), requests.clone(), requests)
-            };
+            let adapter = unsafe { accesskit_macos::SubclassingAdapter::new(handle.ns_view.as_ptr(), requests.clone(), requests) };
             Some(Self(adapter))
         }
 
@@ -260,28 +254,18 @@ mod system {
 
 // An Apple TV has the same UIKit accessibility as an iPhone, so the same adapter serves it: VoiceOver there reads
 // these elements and moves between them.
-#[cfg(any(target_os = "ios", target_os = "tvos"))]
+#[cfg(any(target_os = "ios", target_os = "tvos", target_os = "visionos"))]
 mod system {
     use raw_window_handle::RawWindowHandle;
 
     pub struct Adapter(accesskit_ios::SubclassingAdapter);
 
     impl Adapter {
-        pub fn new(
-            _: &dyn winit::event_loop::ActiveEventLoop,
-            window: RawWindowHandle,
-            requests: super::Requests,
-        ) -> Option<Self> {
+        pub fn new(_: &dyn winit::event_loop::ActiveEventLoop, window: RawWindowHandle, requests: super::Requests) -> Option<Self> {
             let RawWindowHandle::UiKit(handle) = window else { return None };
             // SAFETY: the view is the window's own, which outlives this adapter, and this is the main thread.
-            let adapter = unsafe {
-                accesskit_ios::SubclassingAdapter::new(
-                    handle.ui_view.as_ptr(),
-                    requests.clone(),
-                    requests.clone(),
-                    requests,
-                )
-            };
+            let adapter =
+                unsafe { accesskit_ios::SubclassingAdapter::new(handle.ui_view.as_ptr(), requests.clone(), requests.clone(), requests) };
             Some(Self(adapter))
         }
 
@@ -302,11 +286,7 @@ mod system {
     pub struct Adapter(accesskit_windows::SubclassingAdapter);
 
     impl Adapter {
-        pub fn new(
-            _: &dyn winit::event_loop::ActiveEventLoop,
-            window: RawWindowHandle,
-            requests: super::Requests,
-        ) -> Option<Self> {
+        pub fn new(_: &dyn winit::event_loop::ActiveEventLoop, window: RawWindowHandle, requests: super::Requests) -> Option<Self> {
             let RawWindowHandle::Win32(handle) = window else { return None };
             let window = accesskit_windows::HWND(handle.hwnd.get() as *mut _);
             Some(Self(accesskit_windows::SubclassingAdapter::new(window, requests.clone(), requests)))
@@ -322,18 +302,86 @@ mod system {
     }
 }
 
-#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+/// Vega's screen reader knows nothing of an app that draws itself, so what has focus is read out through the system's
+/// voice, while the person has the reader on.
+#[cfg(vega)]
+mod system {
+    use accesskit::{Role, Toggled, TreeUpdate};
+
+    /// What was read last: what the app said, and what has focus.
+    #[derive(Default)]
+    pub struct Adapter {
+        said: String,
+        focus: String,
+    }
+
+    impl Adapter {
+        pub fn update(&mut self, tree: impl FnOnce() -> TreeUpdate) {
+            let Some(host) = crate::host::current().filter(|host| host.reads()) else { return *self = Self::default() };
+            let tree = tree();
+            let said = words(&tree, super::ANNOUNCER);
+            let focus = words(&tree, tree.focus);
+            let new =
+                [(&said, &self.said), (&focus, &self.focus)].map(|(now, before)| if now == before { "" } else { now });
+            let new = new.join(". ");
+            let new = new.trim_matches([' ', '.', '\u{a0}']);
+            if !new.is_empty() {
+                host.read(new);
+            }
+            *self = Self { said, focus };
+        }
+
+        pub fn window_focus(&mut self, _: bool) {}
+    }
+
+    /// Something's name, what it is, how it is and where it is among others, as a screen reader says it.
+    fn words(tree: &TreeUpdate, id: accesskit::NodeId) -> String {
+        let Some((_, node)) = tree.nodes.iter().find(|(node, _)| *node == id) else { return String::new() };
+        let kind = match node.role() {
+            Role::Button => "button",
+            Role::Link => "link",
+            Role::TextInput | Role::SearchInput => "text field",
+            Role::Slider => "slider",
+            Role::Tab => "tab",
+            Role::CheckBox => "tick box",
+            Role::Switch => "switch",
+            Role::RadioButton => "choice",
+            Role::ComboBox => "list to choose from",
+            _ => "",
+        };
+        let on = match node.toggled() {
+            Some(Toggled::True) => "on",
+            Some(Toggled::False) => "off",
+            Some(Toggled::Mixed) => "partly on",
+            None if node.is_selected() == Some(true) => "chosen",
+            None => "",
+        };
+        let place = node.position_in_set().zip(node.size_of_set());
+        let place = place.map(|(at, all)| format!("{at} of {all}")).unwrap_or_default();
+        [
+            node.label().unwrap_or_default(),
+            node.value().unwrap_or_default(),
+            kind,
+            on,
+            if node.is_disabled() { "can't be used now" } else { "" },
+            node.description().unwrap_or_default(),
+            &place,
+        ]
+        .into_iter()
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join(", ")
+    }
+}
+
+#[cfg(any(all(target_os = "linux", not(vega)), target_os = "freebsd"))]
 mod system {
     use raw_window_handle::RawWindowHandle;
 
     pub struct Adapter(accesskit_unix::Adapter);
 
     impl Adapter {
-        pub fn new(
-            _: &dyn winit::event_loop::ActiveEventLoop,
-            _: RawWindowHandle,
-            requests: super::Requests,
-        ) -> Option<Self> {
+        pub fn new(_: &dyn winit::event_loop::ActiveEventLoop, _: RawWindowHandle, requests: super::Requests) -> Option<Self> {
             Some(Self(accesskit_unix::Adapter::new(requests.clone(), requests.clone(), requests)))
         }
 
@@ -356,11 +404,7 @@ mod system {
     pub struct Adapter(InjectingAdapter);
 
     impl Adapter {
-        pub fn new(
-            event_loop: &dyn winit::event_loop::ActiveEventLoop,
-            _: RawWindowHandle,
-            requests: super::Requests,
-        ) -> Option<Self> {
+        pub fn new(event_loop: &dyn winit::event_loop::ActiveEventLoop, _: RawWindowHandle, requests: super::Requests) -> Option<Self> {
             let app = event_loop.android_app();
             let adapter = crate::activity::with_java(app, |env, activity| {
                 let view = crate::activity::view(env, activity)?;
@@ -412,9 +456,7 @@ mod tests {
     #[test]
     fn a_tick_is_a_check_box_that_is_on_off_or_halfway() {
         use witty_scene::Checked;
-        for (checked, toggled) in
-            [(Checked::Yes, Toggled::True), (Checked::No, Toggled::False), (Checked::Mixed, Toggled::Mixed)]
-        {
+        for (checked, toggled) in [(Checked::Yes, Toggled::True), (Checked::No, Toggled::False), (Checked::Mixed, Toggled::Mixed)] {
             let node = spoken(Access::new(Role::Checkbox, "Select track 1").checked(checked));
             assert_eq!((node.role(), node.toggled()), (Says::CheckBox, Some(toggled)));
         }

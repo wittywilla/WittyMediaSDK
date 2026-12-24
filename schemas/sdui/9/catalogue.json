@@ -920,7 +920,7 @@
       "properties": {
         "id": {"description": "Its name: lower-case letters, digits, - and _. One with a built-in page's ID replaces it.", "type": "string"},
         "kind": {"description": "What it is for, which decides when the app opens it and which $variables it has.", "type": "string"},
-        "title": {"description": "Its heading. It may hold placeholders ({library}, {title}, {query}, {user}).", "type": "string"},
+        "title": {"description": "Its heading. It may hold placeholders ({library}, {title}, {name}, {query}, {user}).", "type": "string"},
         "sections": {"description": "The page, top to bottom.", "type": "array", "items": {"$ref": "#/$defs/Section"}},
         "actions": {
           "description": "The buttons in its title's row: Button sections, with nothing but their properties and a condition. A page that opens with a Hero or a DetailHeader has its buttons in that.",
@@ -1967,7 +1967,8 @@
               "reading",
               "format",
               "platform",
-              "minRating"
+              "minRating",
+              "within"
             ]
           },
           "description": "Which filters are offered, in order. One with no choices in this library is left out.",
@@ -2976,6 +2977,10 @@
         },
         "submitLabel": {"type": "string", "description": "Save button", "maxLength": 24},
         "cancelLabel": {"type": "string", "description": "Left out: no Cancel; Back still goes back.", "maxLength": 24},
+        "sendAsIs": {
+          "type": "boolean",
+          "description": "What the form opens with can be sent as it is: its button works without a change. Required and wrong values are still checked."
+        },
         "op": {
           "type": "string",
           "anyOf": [

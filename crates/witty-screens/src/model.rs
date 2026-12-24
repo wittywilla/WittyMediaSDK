@@ -31,7 +31,7 @@ wire! {
         id: String,
         /// What it is for, which decides when the app opens it and which $variables it has.
         kind: String,
-        /// Its heading. It may hold placeholders ({library}, {title}, {query}, {user}).
+        /// Its heading. It may hold placeholders ({library}, {title}, {name}, {query}, {user}).
         title: String,
         /// The page, top to bottom.
         #[serde(default)]
@@ -576,13 +576,13 @@ impl Document {
     /// The page's dock: the Dock at its top level with something in it. A rendered page has one at
     /// most, since [`crate::render`] joins a page's Docks into the first.
     pub fn dock(&self) -> Option<&Node> {
-        self.root.children.iter().find(|n| n.component == "Dock" && !n.children.is_empty())
+        self.root.children.iter().find(|n| n.component == "Dock" && !n.hidden && n.children.iter().any(|c| !c.hidden))
     }
 
     /// Whether the page's dock has buttons, and not only a key legend: a dock with only a legend
     /// gets no column at the side, and is a bar with the legend at its end.
     pub fn dock_has_buttons(&self) -> bool {
-        self.dock().is_some_and(|d| d.children.iter().any(|c| c.component != "KeyLegend"))
+        self.dock().is_some_and(|d| d.children.iter().any(|c| c.component != "KeyLegend" && !c.hidden))
     }
 }
 

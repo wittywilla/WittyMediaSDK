@@ -40,6 +40,7 @@ test('the bridge sends each reader call as the schema says', async () => {
   const r = witty.reader
   await r.info()
   await r.page(3)
+  await r.words(3)
   await r.file()
   await r.chapter('text/one.xhtml')
   await r.search('lantern')
@@ -49,6 +50,7 @@ test('the bridge sends each reader call as the schema says', async () => {
   assert.deepEqual(asked.slice(1), [
     { method: 'reader.info', params: undefined },
     { method: 'reader.page', params: { n: 3 } },
+    { method: 'reader.words', params: { n: 3 } },
     { method: 'reader.file', params: undefined },
     { method: 'reader.chapter', params: { path: 'text/one.xhtml' } },
     { method: 'reader.search', params: { q: 'lantern' } },
@@ -56,7 +58,7 @@ test('the bridge sends each reader call as the schema says', async () => {
     { method: 'reader.report', params: { level: 'warn', message: 'x'.repeat(200), detail: { stack: 'Failed to fetch', page: '3' } } },
     { method: 'reader.report', params: { level: 'info', message: 'fine' } },
   ])
-  assert.deepEqual(Object.keys(r), ['info', 'page', 'file', 'chapter', 'search', 'progress', 'report'], 'the rest is the module\'s routes')
+  assert.deepEqual(Object.keys(r), ['info', 'page', 'file', 'chapter', 'search', 'words', 'progress', 'report'], 'the rest is the module\'s routes')
   close()
 })
 

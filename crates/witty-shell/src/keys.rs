@@ -92,7 +92,8 @@ pub(crate) struct Modifiers {
 impl Modifiers {
     pub(crate) fn of(state: ModifiersState) -> Self {
         Self {
-            ctrl: state.control_key() || (cfg!(target_os = "macos") && state.meta_key()),
+            ctrl: state.control_key()
+                || (cfg!(any(target_os = "macos", target_os = "ios", target_os = "tvos", target_os = "visionos")) && state.meta_key()),
             shift: state.shift_key(),
             alt: state.alt_key(),
         }
@@ -105,11 +106,7 @@ pub(crate) fn key_of(key: &Pressed) -> Option<Key> {
         Pressed::Character(text) => {
             let mut chars = text.chars();
             let (Some(first), None) = (chars.next(), chars.next()) else { return None };
-            if first == ' ' {
-                Key::Named(NamedKey::Space)
-            } else {
-                Key::Char(first.to_lowercase().next().unwrap_or(first))
-            }
+            if first == ' ' { Key::Named(NamedKey::Space) } else { Key::Char(first.to_lowercase().next().unwrap_or(first)) }
         }
         Pressed::Named(named) => Key::Named(match named {
             Named::PageUp => NamedKey::PageUp,
