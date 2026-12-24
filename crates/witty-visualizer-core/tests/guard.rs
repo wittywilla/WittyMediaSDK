@@ -41,7 +41,7 @@ fn run(mut show: impl FnMut(&[u8], [f64; 2]) -> Vec<u8>) -> Result<Proved, Guard
 
 fn held(picture: &[u8], gains: [f64; 2]) -> Vec<u8> {
     let red = held_as_red(picture, gains);
-    red.chunks_exact(4).flat_map(|p| shown_without_pure_red([p[0], p[1], p[2]]).into_iter().chain([255])).collect()
+    red.chunks(4).flat_map(|p| shown_without_pure_red([p[0], p[1], p[2]]).into_iter().chain([255])).collect()
 }
 
 // What a guard shows that holds back, and lets a saturated red be one.

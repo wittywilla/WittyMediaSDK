@@ -8,7 +8,7 @@ use witty_visualizer_core::cycle::Motion;
 use witty_visualizer_core::effect_file::parse_effect;
 use witty_visualizer_core::guard::{GuardFault, PROOF_SIZE, Proof, Proved};
 use witty_visualizer_core::look::{Area, Frame, Role, View, estimate};
-use witty_visualizer_core::safety::{FlashGuard, GUARD, flash_metric_of_light};
+use witty_visualizer_core::safety::{FlashGuard, GUARD, flash_metric_of_light, shown_without_pure_red};
 use witty_visualizer_core::session::{Catalogue, EffectMeta, MOST_OWN, Phase, Playback, STOP_AFTER, Session, Source, Start};
 use witty_visualizer_core::settings::{Calm, Settings};
 use witty_visualizer_core::stage::{Ask, CONTROLS_FOR, Can, Command, Key, Setting, Sheet, Stage};
@@ -29,9 +29,8 @@ fn proved() -> Proved {
             let pixels = (p.len() / 8) as f64;
             let by = sums.step(flash_metric_of_light(light.map(|v| v / pixels)), 1.0 / 30.0).powf(1.0 / 2.2);
             for px in p.chunks_exact_mut(half).skip(side).step_by(2).flat_map(|row| row.chunks_exact_mut(4)) {
-                for v in &mut px[..3] {
-                    *v = (f64::from(*v) * by).round() as u8;
-                }
+                let held = [px[0], px[1], px[2]].map(|v| (f64::from(v) * by).round() as u8);
+                px[..3].copy_from_slice(&shown_without_pure_red(held));
             }
         }
         proof.shown(&p).unwrap();

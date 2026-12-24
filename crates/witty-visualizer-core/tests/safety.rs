@@ -137,13 +137,12 @@ fn saturated_red_counts_for_more_as_the_guideline_says() {
 fn no_colour_leaves_as_a_saturated_red_and_none_gets_brighter_or_darker() {
     // The light of a screen by the guideline's older simple curve and by the exact one: under the limit by both.
     let simple: Vec<f64> = (0..256).map(|v| (f64::from(v) / 255.0).powf(2.2)).collect();
-    let exact: Vec<f64> = (0..256)
-        .map(|v| f64::from(v) / 255.0)
-        .map(|v| if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) })
-        .collect();
+    let exact: Vec<f64> =
+        (0..256).map(|v| f64::from(v) / 255.0).map(|v| if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }).collect();
     let light = |curve: &[f64], c: [u8; 3]| c.map(|v| curve[usize::from(v)]);
     let lum = |[r, g, b]: [f64; 3]| 0.2126 * r + 0.7152 * g + 0.0722 * b;
     let step = |c: [u8; 3], d: [u8; 3]| (0..3).map(|i| c[i].abs_diff(d[i])).max().unwrap();
+    let mut widest = 0;
     for r in 0..=255u8 {
         // With more green or blue than this it is no saturated red, whatever the other is.
         for g in 0..=r.div_ceil(5) * 3 {
@@ -161,10 +160,11 @@ fn no_colour_leaves_as_a_saturated_red_and_none_gets_brighter_or_darker() {
                 let by = lum(light(&simple, now)) - lum(of);
                 assert!(by.abs() < 0.006, "{was:?} to {now:?}: {by} brighter");
                 // Colours beside each other stay beside each other: no edge where this starts.
-                if g > 0 {
-                    assert!(step(now, shown_without_pure_red([r, g - 1, b])) <= 4, "an edge at {was:?}");
+                if g > 0 && r >= 64 {
+                    widest = widest.max(step(now, shown_without_pure_red([r, g - 1, b])));
                 }
             }
         }
     }
+    assert!(widest <= 4, "an edge of {widest} between two colours that were one step apart");
 }

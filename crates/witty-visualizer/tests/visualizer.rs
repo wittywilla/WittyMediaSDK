@@ -337,7 +337,7 @@ fn no_effect_can_make_a_red_flash_slow_or_fast_large_or_in_small_moving_shapes()
             renderer.draw(&plan, (w, h)).unwrap();
             let px = read(&device, &queue, renderer.picture().unwrap(), w, h);
             let mut parts = vec![[0.0; 3]; (w / 4 * (h / 4)) as usize];
-            for (i, p) in px.chunks_exact(4).enumerate() {
+            for (i, p) in px.chunks(4).enumerate() {
                 let part = &mut parts[i / w as usize / 4 * (w / 4) as usize + i % w as usize / 4];
                 (0..3).for_each(|c| part[c] += one[usize::from(p[c])] / 16.0);
             }

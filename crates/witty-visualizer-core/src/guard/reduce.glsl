@@ -182,28 +182,31 @@ float gainOf(vec2 tile) {
 // The most of a pixel's light that may be red. The guideline's limit is 0.8: the rest is room for a screen whose curve
 // isn't exactly 2.2, and for the arithmetic of a graphics card.
 const float MOST_RED = 0.79;
-// Where a red that is too pure goes: a cool rose, of brightness 1. It keeps a red livelier than grey would, and red.
-const vec3 ROSE = vec3(0.0, 1.0, 2.0) / 0.8596;
 
-// A saturated red goes towards a rose that is as bright, just until it is no saturated red any more. Nothing gets brighter
-// or darker, so the sums above hold as they are; and a colour just over the limit changes next to nothing, so no edge
-// shows where this starts. There is no exception for dark reds: beside a bright colour just under the limit they would
-// make a saturated red again.
-// No pixel being one, no average of light is one either (r < 0.8 (r + g + b) holds for a sum if it holds for each), which
-// is what an eye makes of a picture. A screen's scaling may average the numbers instead of the light: that still holds
-// between any two reds this has changed, as their green and blue are in the same proportion.
+// A saturated red moves, at the same brightness, just until it is no saturated red any more: a pure one towards a cool
+// rose, which stays livelier and more of a red than going towards grey would, and one that is nearly an orange or a pink
+// already on towards that. So nothing gets brighter or darker, and the sums above hold as they are; and no edge shows
+// where this starts, as a colour just over the limit changes next to nothing and in its own hue. There is no exception for
+// dark reds: beside a bright colour just under the limit they would make a saturated red again.
+// No pixel being one, no average of their light is one either (r < 0.8 (r + g + b) holds for a sum if it holds for each),
+// and that is what an eye makes of a picture. What scales a picture may average the numbers of the screen instead of the
+// light: inside one hue that holds too, and only the seam between two hues that are both at the limit can come out redder.
 // It works on the eight bits that will be shown, and rounds away from red, so that rounding brings nothing back.
 vec3 withoutPureRed(vec3 shown) {
   vec3 bits = floor(clamp(shown, 0.0, 1.0) * 255.0 + 0.5);
   vec3 light = toLight(bits / 255.0);
-  float over = light.r - MOST_RED * (light.r + light.g + light.b);
+  float rest = light.g + light.b;
+  float over = light.r - MOST_RED * (light.r + rest);
   if (over <= 0.0) return bits / 255.0;
-  float lum = dot(light, vec3(0.2126, 0.7152, 0.0722));
-  vec3 rose = lum * ROSE;
-  light = mix(light, rose, over / (over + MOST_RED * (rose.g + rose.b)));
-  vec3 to = pow(light, vec3(1.0 / 2.2)) * 255.0;
-  float red = floor(to.r + 0.01);
-  return vec3(red, min(ceil(to.gb - 0.01), vec2(red))) / 255.0;
+  // How much of the way is green, the other part being blue: a third in a pure red, a colour's own share at the limit.
+  float green = rest > 0.0 ? mix(1.0 / 3.0, light.g / rest, rest * MOST_RED / (light.r * (1.0 - MOST_RED))) : 1.0 / 3.0;
+  vec3 to = vec3(0.0, green, 1.0 - green);
+  vec3 weights = vec3(0.2126, 0.7152, 0.0722);
+  to *= dot(light, weights) / dot(to, weights);
+  light = mix(light, to, over / (over + MOST_RED * (to.g + to.b)));
+  vec3 out8 = pow(light, vec3(1.0 / 2.2)) * 255.0;
+  float red = floor(out8.r + 0.01);
+  return vec3(red, min(ceil(out8.gb - 0.01), vec2(red))) / 255.0;
 }
 
 vec4 shade_present(vec2 uv) {

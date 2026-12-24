@@ -59,22 +59,24 @@ pub fn flash_metric_of_light([lr, lg, lb]: [f64; 3]) -> f64 {
 
 /// The most of a pixel's light that may be red when it leaves the guard. The guideline calls it a saturated red from 0.8.
 pub const MOST_RED: f64 = 0.79;
-/// Where a red that is too pure goes: a cool rose, of brightness 1.
-const ROSE: [f64; 3] = [0.0, 1.0 / 0.8596, 2.0 / 0.8596];
 
-/// What the guard's last pass makes of a pixel's light (linear red, green and blue): a saturated red goes towards a rose
-/// that is as bright, just until it is none. So the brightness stays what it was, and as no pixel is a saturated red, no
-/// average of pixels is: there is no red flash at any speed or in any shape.
+/// What the guard's last pass makes of a pixel's light (linear red, green and blue): a saturated red moves, at the same
+/// brightness, just until it is none. A pure one goes towards a cool rose, one that is nearly an orange or a pink on
+/// towards that. As no pixel is a saturated red, no average of their light is: there is no red flash at any speed or in
+/// any shape.
 pub fn without_pure_red(light: [f64; 3]) -> [f64; 3] {
     let [r, g, b] = light;
-    let over = r - MOST_RED * (r + g + b);
+    let rest = g + b;
+    let over = r - MOST_RED * (r + rest);
     if over <= 0.0 {
         return light;
     }
-    let lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-    let rose = ROSE.map(|v| v * lum);
-    let by = over / (over + MOST_RED * (rose[1] + rose[2]));
-    [0, 1, 2].map(|c| light[c] + (rose[c] - light[c]) * by)
+    // How much of the way is green, the other part being blue: a third in a pure red, a colour's own share at the limit.
+    let near = rest * MOST_RED / (r * (1.0 - MOST_RED));
+    let green = if rest > 0.0 { 1.0 / 3.0 + (g / rest - 1.0 / 3.0) * near } else { 1.0 / 3.0 };
+    let bright = (0.2126 * r + 0.7152 * g + 0.0722 * b) / (0.7152 * green + 0.0722 * (1.0 - green));
+    let by = over / (over + MOST_RED * bright);
+    [r - r * by, g + (green * bright - g) * by, b + ((1.0 - green) * bright - b) * by]
 }
 
 /// [`without_pure_red`] for a pixel as it is shown, rounded away from red.
