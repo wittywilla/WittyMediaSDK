@@ -34,6 +34,19 @@ pub const CHAPTER_MOST: usize = 8 << 20;
 
 /// The made-up PDF: one page, with one line of text.
 pub const PDF: &[u8] = include_bytes!("book.pdf");
+/// The novel and the comic, for a module that takes books apart itself and reads the item's file.
+const EPUB: &[u8] = include_bytes!("book.epub");
+const CBZ: &[u8] = include_bytes!("book.cbz");
+
+/// What is in the file of the library's book with this path, if it is one.
+pub(crate) fn made_file(path: &str) -> Option<&'static [u8]> {
+    let b = BOOKS.iter().find(|b| b.file == path.rsplit('/').next().unwrap_or(path))?;
+    Some(match b.format {
+        "epub" => EPUB,
+        "cbz" => CBZ,
+        _ => PDF,
+    })
+}
 
 /// One book of the test library.
 #[derive(Debug, Clone, Copy)]

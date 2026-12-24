@@ -760,7 +760,11 @@ impl State {
 
     /// What a file of an item holds: what a test gave it, or the made-up bytes every file has.
     pub fn file_bytes(&self, item: &str, path: &str) -> Vec<u8> {
-        self.given.get(&(item.to_owned(), path.to_owned())).cloned().unwrap_or_else(sample)
+        self.given
+            .get(&(item.to_owned(), path.to_owned()))
+            .cloned()
+            .or_else(|| crate::reader::made_file(path).map(<[u8]>::to_vec))
+            .unwrap_or_else(sample)
     }
 
     /// The time the host goes by for how long ago a file was sent: the real time, and what a test added.

@@ -5,6 +5,8 @@ What changed in WittyMediaSDK (WittyModule before), newest first. What changed b
 
 ## 0.10.0-alpha (not released)
 
+- **`witty test` opens a reader with a real book:** the made-up novel, comic and paper are whole files now, for a module that takes books apart itself. A view that opens may take the focus.
+- **witty-shell: `App::pressed_with`** says before each press whether it is a mouse, a finger or a pen.
 - **`witty test` asks for every data source** of the screens files, by its short name (`source("stations", …)`), as a server does.
 - **`Options::identified_as`:** a test's item has the module's own word (`moduleKind`).
 - **The server's name is whole in every look:** a closed side menu shows it at the top of the page, and a phone's bar that can't hold it gives it a row of its own.

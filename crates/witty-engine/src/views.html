@@ -11,7 +11,8 @@
   const has = what.state.views[what.view.name].features ?? []
   const frame = document.createElement('iframe')
   frame.sandbox = `allow-scripts${has.includes('pointer-lock') ? ' allow-pointer-lock' : ''}`
-  frame.allow = has.map((f) => features[f]).filter(Boolean).map((f) => `${f} *`).join('; ')
+  // A view that opens may take the focus: whoever opened it did so with a key or a press on the app's side.
+  frame.allow = ['focus-without-user-activation', ...has.map((f) => features[f]).filter(Boolean)].map((f) => `${f} *`).join('; ')
   frame.src = what.src
   const nothing = () => {}
   const theme = () => ({

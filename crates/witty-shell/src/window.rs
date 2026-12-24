@@ -23,7 +23,7 @@ use crate::drops::Drag;
 #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))]
 use crate::geometry::{Screen, place};
 use crate::keys::{Modifiers, key_of};
-use crate::{App, Ask, Event, Geometry, Hand, Input, MOUSE, Phase, Viewport};
+use crate::{App, Ask, Event, Geometry, Hand, Input, MOUSE, Phase, Pointer, Viewport};
 
 /// How far a finger moves before it's a scroll and not a tap, in points.
 const SLOP: f64 = 10.0;
@@ -1820,6 +1820,13 @@ impl ApplicationHandler for Shell {
                     ButtonSource::TabletTool { data, .. } => data.force.as_ref(),
                     _ => None,
                 };
+                if state == ElementState::Pressed {
+                    self.app.pressed_with(match &button {
+                        ButtonSource::Touch { .. } => Pointer::Touch,
+                        ButtonSource::TabletTool { .. } => Pointer::Pen,
+                        _ => Pointer::Mouse,
+                    });
+                }
                 self.app.pressed_by(force.map(|force| force.normalized(None) as f32));
                 if !touch && !pen && !matches!(button, ButtonSource::Mouse(MouseButton::Left)) {
                     if matches!(button, ButtonSource::Mouse(MouseButton::Back)) && state == ElementState::Pressed {

@@ -100,7 +100,9 @@ pub fn items() -> Vec<Item> {
     .chain(crate::BOOKS.iter().map(|b| {
         let n = b.item.parse().unwrap_or_default();
         let mut i = one(n, "104", "book", b.title);
-        i.files = vec![file(0, b.file, b.file)];
+        let mut f = file(0, b.file, b.file);
+        f.size = crate::reader::made_file(b.file).map_or(FILE_SIZE, |d| d.len() as i64);
+        i.files = vec![f];
         i
     }))
     .chain([one(12, "107", "episode", "Sample episode")])

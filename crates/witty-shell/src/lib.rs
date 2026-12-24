@@ -99,6 +99,17 @@ pub struct Viewport {
     pub comfort: Comfort,
 }
 
+/// What someone points and presses with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Pointer {
+    /// A mouse or a trackpad.
+    Mouse,
+    /// A finger.
+    Touch,
+    /// A pen, on the screen or on a tablet beside it.
+    Pen,
+}
+
 /// A view the app puts in the window itself, such as a module's web view, where the scene has a slot for it (a
 /// `Paint::View` whose name starts with [`witty_scene::NATIVE`]).
 #[derive(Clone, Debug, PartialEq)]
@@ -460,6 +471,10 @@ pub trait App {
     fn scrolled(&mut self, _scene: &Scene) -> bool {
         false
     }
+
+    /// A press begins, with this. It comes before anything else the press leads to, and what it says holds until the
+    /// next one: a double tap can tell a finger from a mouse.
+    fn pressed_with(&mut self, _pointer: Pointer) {}
 
     /// A finger moved over what scrolls nowhere, by this much in points, since the last call. `true` when the app took
     /// it (a picture that pans); what it doesn't take adds up to a swipe, which comes as [`Event::Left`] or
