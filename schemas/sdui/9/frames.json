@@ -217,7 +217,7 @@
     "insets": [166, 90, 60, 250],
     "pieces": 42,
     "stops": 7,
-    "digest": "4887ddb767894f58",
+    "digest": "8bb96ffba0ffbce1",
     "layout": {
       "insets": [166, 90, 60, 250],
       "parts": [{"id": "nav", "rect": [0, 0, 210, 1080]}, {"id": "brand", "rect": [210, 0, 1710, 166]}, {"id": "legend", "rect": [960, 1031, 870, 39]}],
@@ -316,7 +316,7 @@
     "insets": [64, 0, 0, 0],
     "pieces": 109,
     "stops": 20,
-    "digest": "726a1c58318ace0d",
+    "digest": "064bfc06337dd462",
     "layout": {
       "insets": [64, 0, 0, 0],
       "parts": [{"id": "nav", "rect": [0, 0, 1440, 64]}],
@@ -340,7 +340,7 @@
           "order": 13,
           "part": "more",
           "role": "button",
-          "label": "More: the page open is here",
+          "label": "More: Podcasts",
           "selected": true,
           "expanded": true
         },
@@ -394,7 +394,7 @@
     "insets": [107, 0, 106, 0],
     "pieces": 82,
     "stops": 14,
-    "digest": "0c964477b2df2f78",
+    "digest": "c0c7a78f4b8b3775",
     "layout": {
       "insets": [107, 0, 106, 0],
       "parts": [{"id": "brand", "rect": [0, 0, 390, 107]}, {"id": "nav", "rect": [16, 746, 358, 56]}],
@@ -402,16 +402,7 @@
         {"node": "frame.brand", "group": "brand", "order": 1, "part": "brand", "role": "link", "label": "Riverside Home"},
         {"node": "home", "group": "nav", "order": 1, "role": "link", "label": "Home"},
         {"node": "search", "group": "nav", "order": 2, "role": "link", "label": "Search"},
-        {
-          "node": "frame.more",
-          "group": "nav",
-          "order": 3,
-          "part": "more",
-          "role": "button",
-          "label": "More: the page open is here",
-          "selected": true,
-          "expanded": true
-        },
+        {"node": "frame.more", "group": "nav", "order": 3, "part": "more", "role": "button", "label": "More: Music", "selected": true, "expanded": true},
         {"node": "you", "group": "nav", "order": 4, "role": "link", "label": "You"},
         {"node": "lib-1", "group": "nav.more", "order": 1, "role": "link", "label": "Films"},
         {"node": "lib-2", "group": "nav.more", "order": 2, "role": "link", "label": "Shows"},
@@ -429,7 +420,7 @@
     "insets": [148, 90, 60, 90],
     "pieces": 41,
     "stops": 6,
-    "digest": "205e5117ff9a26ef",
+    "digest": "feb754a6f624e9d0",
     "layout": {
       "insets": [148, 90, 60, 90],
       "parts": [{"id": "nav", "rect": [0, 0, 1920, 148]}, {"id": "legend", "rect": [960, 1031, 870, 39]}],
@@ -447,7 +438,7 @@
     "insets": [148, 90, 60, 90],
     "pieces": 78,
     "stops": 13,
-    "digest": "7674c5e6b2756938",
+    "digest": "7a4702ec225eb9b7",
     "layout": {
       "insets": [148, 90, 60, 90],
       "parts": [{"id": "nav", "rect": [0, 0, 1920, 148]}, {"id": "legend", "rect": [90, 1031, 870, 39]}],
@@ -492,25 +483,17 @@
     }
   },
   "paper-phone": {
-    "insets": [105, 0, 34, 0],
-    "pieces": 18,
-    "stops": 2,
-    "digest": "217a96ace703c9f6",
+    "insets": [171, 0, 34, 0],
+    "pieces": 24,
+    "stops": 3,
+    "digest": "80b386fce8bee364",
     "layout": {
-      "insets": [105, 0, 34, 0],
-      "parts": [{"id": "nav", "rect": [0, 0, 390, 105]}],
+      "insets": [171, 0, 34, 0],
+      "parts": [{"id": "brand", "rect": [0, 0, 390, 113]}, {"id": "nav", "rect": [0, 113, 390, 58]}],
       "entries": [
         {"node": "frame.brand", "group": "brand", "order": 1, "part": "brand", "role": "link", "label": "Riverside Home"},
-        {
-          "node": "frame.more",
-          "group": "nav",
-          "order": 1,
-          "part": "more",
-          "role": "button",
-          "label": "More: the page open is here",
-          "selected": true,
-          "expanded": false
-        }
+        {"node": "home", "group": "nav", "order": 1, "role": "link", "label": "Home", "selected": true},
+        {"node": "frame.more", "group": "nav", "order": 2, "part": "more", "role": "button", "label": "More", "expanded": false}
       ]
     }
   },
@@ -576,7 +559,7 @@
     "insets": [166, 90, 60, 250],
     "pieces": 95,
     "stops": 14,
-    "digest": "759c9d5de844c67d",
+    "digest": "54cbce1467fe4bb7",
     "layout": {
       "insets": [166, 90, 60, 250],
       "parts": [{"id": "nav", "rect": [0, 0, 210, 1080]}, {"id": "brand", "rect": [210, 0, 1710, 166]}, {"id": "legend", "rect": [960, 1031, 870, 39]}],
