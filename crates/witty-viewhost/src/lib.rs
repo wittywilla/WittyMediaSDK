@@ -780,7 +780,7 @@ fn kit_file(files: &[(&str, &[u8])], name: &str) -> Response {
     (h, bytes.to_vec()).into_response()
 }
 
-/// The policy a view's files are served with: a sandbox with scripts, its own files, the host
+/// The policy a view's files are served with: a sandbox with scripts, its own files (to fetch too), the host
 /// kit's scripts, the pictures and media of the host, the outside hosts the view's manifest lists
 /// for pictures, the module's sockets, and for a reader view the readers' addresses.
 fn policy(host: &str, key: &str, name: &str, m: &Manifest, images: &[String]) -> String {
@@ -799,7 +799,7 @@ fn policy(host: &str, key: &str, name: &str, m: &Manifest, images: &[String]) ->
     let readers = format!("http://{host}/api/reader/");
     let (book_images, book_connect) = if reads { (format!(" {readers}"), format!(" {readers}")) } else { Default::default() };
     format!(
-        "sandbox allow-scripts; default-src 'none'; script-src {own} {kit} 'wasm-unsafe-eval'; style-src {own} 'unsafe-inline'; img-src {own} {pictures} {media}{book_images}{outside} data: blob:; font-src {own}; media-src {own} {pictures} {media} blob:; connect-src ws://{host}/api/socket/{book_connect}; worker-src {own} blob:; frame-ancestors http://{host}"
+        "sandbox allow-scripts; default-src 'none'; script-src {own} {kit} 'wasm-unsafe-eval'; style-src {own} 'unsafe-inline'; img-src {own} {pictures} {media}{book_images}{outside} data: blob:; font-src {own}; media-src {own} {pictures} {media} blob:; connect-src {own} ws://{host}/api/socket/{book_connect}; worker-src {own} blob:; frame-ancestors http://{host}"
     )
 }
 
