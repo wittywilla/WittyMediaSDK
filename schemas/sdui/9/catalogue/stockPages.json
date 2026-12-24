@@ -1430,7 +1430,7 @@
         "component": "List",
         "props": {
           "empty": "message",
-          "emptyText": "You are all caught up.",
+          "emptyText": "You are all caught up. New episodes, finished recordings and messages from modules show up here.",
           "title": "Recent"
         },
         "source": {
@@ -3500,6 +3500,41 @@
         "props": {
           "role": "caption",
           "text": "Type at least two letters to search every library you can open. A letter or two wrong still finds it; year:1999 narrows it to a year."
+        },
+        "when": {
+          "not": {
+            "flag": "hasQuery"
+          }
+        }
+      },
+      {
+        "id": "browse",
+        "component": "Shelf",
+        "props": {
+          "cardStyle": "tile",
+          "seeAll": "never",
+          "empty": "hide",
+          "title": "Your libraries"
+        },
+        "source": {
+          "type": "libraries"
+        },
+        "when": {
+          "not": {
+            "flag": "hasQuery"
+          }
+        }
+      },
+      {
+        "id": "new",
+        "component": "Shelf",
+        "props": {
+          "seeAll": "never",
+          "title": "Recently added"
+        },
+        "source": {
+          "limit": 20,
+          "type": "recentlyAdded"
         },
         "when": {
           "not": {

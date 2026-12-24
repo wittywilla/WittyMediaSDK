@@ -259,7 +259,7 @@
           "role": "button",
           "label": "The Extraordinarily Long and Winding Title of a Film That Never Seems to Reach…, 1991",
           "text": {"subtitle": "1991", "title": "The Extraordinarily Long and Winding Title of a Film That Never Seems to Reach…"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"subtitle": 1, "title": 2},
           "image": "poster 480",
           "shows": ["title", "subtitle"],
           "action": "navigate /item/101"

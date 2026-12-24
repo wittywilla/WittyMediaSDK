@@ -292,8 +292,12 @@ pub fn derive(base: &Palette, over: &Palette) -> Palette {
     // In order: the accent as text before what follows it.
     if changed(&out, "accent") {
         let accent = get(&pal, "accent");
-        set(&mut out, &mut pal, "accentHover", mix_rgb(&accent, "#000000", 0.12));
         set(&mut out, &mut pal, "accentFg", label_on(&accent));
+        // Pointed at, the accent goes a step darker, or lighter where its label would no longer read.
+        let label = get(&pal, "accentFg");
+        let darker = mix_rgb(&accent, "#000000", 0.12);
+        let reads = darker.as_deref().and_then(|d| contrast_ratio(&label, d)).is_none_or(|r| r >= CONTRAST_AA);
+        set(&mut out, &mut pal, "accentHover", if reads { darker } else { mix_rgb(&accent, "#FFFFFF", 0.12) });
         // The accent as text also sits on its own soft fill (a selected row): the accent at 14%
         // over a surface.
         let mut on = surfaces(&pal);
@@ -351,7 +355,7 @@ fn contrast_pairs() -> impl Iterator<Item = (&'static str, &'static str)> {
     ["fg", "fg2", "fg3", "accentText", "brandAccent", "danger", "ok", "warn"]
         .into_iter()
         .flat_map(|t| ["bg", "bg2", "bg3"].map(move |s| (t, s)))
-        .chain([("accentFg", "accent")])
+        .chain([("accentFg", "accent"), ("accentFg", "accentHover")])
 }
 
 /// The text and surface pairs in `colours` below AA. Pairs with a missing or see-through colour

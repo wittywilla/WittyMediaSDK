@@ -438,7 +438,7 @@
           "role": "button",
           "label": "Film 1, 1991 · as Character 1",
           "text": {"subtitle": "1991 · as Character 1", "title": "Film 1"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"subtitle": 1, "title": 2},
           "image": "poster 320",
           "shows": ["title", "subtitle"],
           "action": "navigate /item/101"
@@ -450,7 +450,7 @@
           "role": "button",
           "label": "Film 2, 1992 · as Character 2",
           "text": {"subtitle": "1992 · as Character 2", "title": "Film 2"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"subtitle": 1, "title": 2},
           "image": "poster 320",
           "shows": ["title", "subtitle"],
           "action": "navigate /item/102"
@@ -462,7 +462,7 @@
           "role": "button",
           "label": "Film 3, 1993 · as Character 3",
           "text": {"subtitle": "1993 · as Character 3", "title": "Film 3"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"subtitle": 1, "title": 2},
           "image": "poster 320",
           "shows": ["title", "subtitle"],
           "action": "navigate /item/103"
@@ -474,7 +474,7 @@
           "role": "button",
           "label": "Film 4, 1994 · as Character 4",
           "text": {"subtitle": "1994 · as Character 4", "title": "Film 4"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"subtitle": 1, "title": 2},
           "image": "poster 320",
           "shows": ["title", "subtitle"],
           "action": "navigate /item/104"
@@ -486,7 +486,7 @@
           "role": "button",
           "label": "Film 5, 1995 · as Character 5",
           "text": {"subtitle": "1995 · as Character 5", "title": "Film 5"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"subtitle": 1, "title": 2},
           "image": "poster 320",
           "shows": ["title", "subtitle"],
           "action": "navigate /item/105"
@@ -513,7 +513,7 @@
           "role": "button",
           "label": "Film 6, 1996 · Director",
           "text": {"subtitle": "1996 · Director", "title": "Film 6"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"subtitle": 1, "title": 2},
           "image": "poster 320",
           "shows": ["title", "subtitle"],
           "action": "navigate /item/106"
@@ -525,7 +525,7 @@
           "role": "button",
           "label": "Film 7, 1997 · Director",
           "text": {"subtitle": "1997 · Director", "title": "Film 7"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"subtitle": 1, "title": 2},
           "image": "poster 320",
           "shows": ["title", "subtitle"],
           "action": "navigate /item/107"

@@ -49,6 +49,25 @@ impl Set {
     }
 }
 
+/// The time `seconds` after a time of day as the page writes it ("19:30", "7:30 PM"), in the same way.
+fn clock_at(label: &str, seconds: i64) -> Option<String> {
+    let (clock, half) = label.split_once(' ').map_or((label, ""), |(c, h)| (c, h));
+    let (h, m) = clock.split_once(':')?;
+    let digits = |s: &str| s.parse::<i64>().ok();
+    let twelve = matches!(half, "AM" | "PM");
+    if !half.is_empty() && !twelve {
+        return None;
+    }
+    let hours = if twelve { digits(h)? % 12 + if half == "PM" { 12 } else { 0 } } else { digits(h)? };
+    let at = (hours * 60 + digits(m)? + seconds.div_euclid(60)).rem_euclid(24 * 60);
+    let (h, m) = (at / 60, at % 60);
+    Some(if twelve {
+        format!("{}:{m:02} {}", if h % 12 == 0 { 12 } else { h % 12 }, if h < 12 { "AM" } else { "PM" })
+    } else {
+        format!("{h:02}:{m:02}")
+    })
+}
+
 static NO_LOOK: std::sync::LazyLock<Props> = std::sync::LazyLock::new(Props::new);
 
 impl<'d> Pen<'_, 'd> {
@@ -170,7 +189,18 @@ impl<'d> Pen<'_, 'd> {
             y += d.row;
         }
         if self.drawing() && (start..end).contains(&now) && d.look.flag("nowLine", true) {
-            self.fill(Rect::new(x_of(now) - 1.0, top, 2.0, y - top), t.accent, 1.0);
+            // Faint, since it crosses the names of what is on; the time itself stands on the ruler. A
+            // television says it in the frame's bar.
+            let x = x_of(now);
+            self.fill(Rect::new(x - 1.0, top, 2.0, y - top), Colour(t.accent.0 & !255 | 0x73), 1.0);
+            let tick = objects(p, "ticks").next().filter(|_| !self.tv());
+            if let Some(said) = tick.and_then(|k| clock_at(k.text("label"), now - k.int("at", 0))) {
+                let s = Set { align: Align::Centre, ..Set::new("caption", d.numbers, t.highlight_text).weight(700) };
+                let w = self.set_wide(&said, &s) + 2.0 * pad;
+                let chip = Rect::new(x - w / 2.0, top + pad / 2.0, w, line + pad);
+                self.fill(chip, t.highlight, chip.h / 2.0);
+                self.set(Cow::Owned(said), s, Rect { y: chip.y + pad / 2.0, h: line, ..chip }, 1);
+            }
         }
         self.again_in(30);
         self.want(p);
@@ -254,15 +284,21 @@ impl<'d> Pen<'_, 'd> {
             return 0.0;
         }
         let asked = Some(set.int("width", 0)).filter(|w| *w > 0).map(|w| w as f32);
-        let wide = guide_preview_width(shape, asked, [r.w, self.window.height], self.compact());
-        let over = set.text("bar") == "over";
+        let mut wide = guide_preview_width(shape, asked, [r.w, self.window.height], self.compact());
+        if self.tv() && asked.is_none() {
+            wide = wide.min((self.window.height * 0.183 * 16.0 / 9.0).round());
+        }
+        // On a phone the picture is small: its buttons are on it.
+        let over = set.text("bar") == "over" || self.compact();
         let pic_h = (wide * 9.0 / 16.0).round();
         let bar = if over { 0.0 } else { PREVIEW_BAR };
         // Words with no room beside the picture go under it.
-        let beside = r.w - wide - self.space("l") >= 160.0;
+        let space = self.space(if self.compact() { "m" } else { "l" });
+        let beside = r.w - wide - space >= 160.0;
         let (title, body, caption) = (self.style(shape.title).line, self.style("body").line, self.style("caption").line);
         let under = if beside { 0.0 } else { title + body + caption + self.space("s") };
-        let h = pic_h + bar + under;
+        let least = if self.compact() { title + body + caption } else { 0.0 };
+        let h = (pic_h + bar + under).max(least);
         if !draw || !self.near(r.y, h) {
             return h + gap;
         }
@@ -303,7 +339,6 @@ impl<'d> Pen<'_, 'd> {
             out.live.extend(play(pic, controls, false));
         }
 
-        let space = self.space("l");
         let mut words = if !beside {
             Rect::new(r.x, r.y + pic_h + bar, r.w, under)
         } else if left {
@@ -323,21 +358,25 @@ impl<'d> Pen<'_, 'd> {
             self.set(number, s, Rect { w: w.min(words.w), ..words }, 1);
             x += w + self.space("s");
         }
-        let name = self.cased(d, text_of(&row.props, "title"));
-        self.set(name, Set::new("body", d.family, t.soft), Rect { x, w: words.x + words.w - x, ..words }, 1);
-        let mut y = words.y + body;
-        let ink = if shape.name == "teletext" { t.accent } else { t.text };
-        let lines = if beside { 2 } else { 1 };
         // The words are of the highlighted programme, which may be a later one than what plays.
         let slot = self.guide_slot(row).map(|s| &s.props).filter(|s| s.text("kind") != "gap");
         let (about, text) = slot.map_or((p, "text"), |s| (s, "subtitle"));
-        let heading = self.cased(d, text_of(about, "title"));
-        y += self.set(heading, Set::new(shape.title, d.family, ink), Rect { y, ..words }, lines);
         let when = match (about.text("time"), about.text("rating")) {
             (time, "") => Cow::Borrowed(time),
             ("", rating) => Cow::Borrowed(rating),
             (time, rating) => Cow::Owned(format!("{time} · {rating}")),
         };
+        // The channel and the time share a line where there is one long enough.
+        let shared = beside && !self.compact() && !when.is_empty();
+        let name = text_of(&row.props, "title");
+        let name = self.cased(d, if shared { Cow::Owned(format!("{name} · {when}")) } else { name });
+        self.set(name, Set::new("body", d.family, t.soft), Rect { x, w: words.x + words.w - x, ..words }, 1);
+        let when = if shared { Cow::Borrowed("") } else { when };
+        let mut y = words.y + body;
+        let ink = if shape.name == "teletext" { t.accent } else { t.text };
+        let lines = if beside && !self.compact() { 2 } else { 1 };
+        let heading = self.cased(d, text_of(about, "title"));
+        y += self.set(heading, Set::new(shape.title, d.family, ink), Rect { y, ..words }, lines);
         let next = if slot.is_none_or(|s| s.contains_key("progress")) { text_of(p, "next") } else { Cow::Borrowed("") };
         let told = about.contains_key("description");
         for (said, role, colour, most) in [
@@ -513,7 +552,10 @@ impl<'d> Pen<'_, 'd> {
         let role = if self.compact() || (shape.name == "compact" && !self.tv()) { "caption" } else { "body" };
         let line = self.style(role).line;
         let second = if d.shape.details {
-            let mut said = vec![p.text("time"), p.text("details")];
+            // The ruler says the times, and the words above the grid in full: a slot repeats them only
+            // with room to spare.
+            let roomy = room >= 13.0 * small || p.text("details").is_empty();
+            let mut said = vec![if roomy { p.text("time") } else { "" }, p.text("details")];
             said.retain(|s| !s.is_empty());
             Cow::Owned(said.join(" · "))
         } else if d.look.flag("episodes", true) {
@@ -572,5 +614,24 @@ impl<'d> Pen<'_, 'd> {
             self.stop("", r, d.corner, slot.action.as_deref().map(Cow::Borrowed));
         }
         self.node = before;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::clock_at;
+
+    #[test]
+    fn now_is_written_as_the_ruler_is() {
+        for (label, after, says) in [
+            ("19:30", 840, "19:44"),
+            ("23:30", 3600, "00:30"),
+            ("7:30 PM", 840, "7:44 PM"),
+            ("11:30 AM", 1800, "12:00 PM"),
+            ("11:30 PM", 2400, "12:10 AM"),
+        ] {
+            assert_eq!(clock_at(label, after).as_deref(), Some(says));
+        }
+        assert_eq!(clock_at("noon", 60), None);
     }
 }

@@ -293,7 +293,7 @@
           "role": "button",
           "label": "Song 1, The Examples",
           "text": {"subtitle": "The Examples", "title": "Song 1"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"subtitle": 1, "title": 2},
           "shows": ["title", "subtitle"]
         },
         {
@@ -303,7 +303,7 @@
           "role": "button",
           "label": "Song 2, The Examples",
           "text": {"subtitle": "The Examples", "title": "Song 2"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"subtitle": 1, "title": 2},
           "shows": ["title", "subtitle"]
         },
         {
@@ -313,7 +313,7 @@
           "role": "button",
           "label": "Song 3, The Examples",
           "text": {"subtitle": "The Examples", "title": "Song 3"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"subtitle": 1, "title": 2},
           "shows": ["title", "subtitle"]
         },
         {
@@ -323,7 +323,7 @@
           "role": "button",
           "label": "Song 4, The Examples",
           "text": {"subtitle": "The Examples", "title": "Song 4"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"subtitle": 1, "title": 2},
           "shows": ["title", "subtitle"]
         },
         {"id": "dock", "type": "Dock", "depth": 1, "role": "toolbar", "label": "Options", "text": {"placement": "bottom"}, "cards": 1, "cardHeight": 112},

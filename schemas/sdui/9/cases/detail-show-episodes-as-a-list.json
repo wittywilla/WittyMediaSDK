@@ -3018,7 +3018,7 @@
           "role": "button",
           "label": "Show 2, 2012, 2 unwatched",
           "text": {"subtitle": "2012", "title": "Show 2", "unwatched": "2"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"subtitle": 1, "title": 2},
           "image": "poster 480",
           "shows": ["title", "subtitle", "unwatched"],
           "action": "navigate /show/2"
@@ -3030,7 +3030,7 @@
           "role": "button",
           "label": "Show 3, 2013, 3 unwatched",
           "text": {"subtitle": "2013", "title": "Show 3", "unwatched": "3"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"subtitle": 1, "title": 2},
           "image": "poster 480",
           "shows": ["title", "subtitle", "unwatched"],
           "action": "navigate /show/3"
@@ -3042,7 +3042,7 @@
           "role": "button",
           "label": "Show 4, 2014, 4 unwatched",
           "text": {"subtitle": "2014", "title": "Show 4", "unwatched": "4"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"subtitle": 1, "title": 2},
           "image": "poster 480",
           "shows": ["title", "subtitle", "unwatched"],
           "action": "navigate /show/4"
@@ -3054,7 +3054,7 @@
           "role": "button",
           "label": "Show 5, 2015, 5 unwatched",
           "text": {"subtitle": "2015", "title": "Show 5", "unwatched": "5"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"subtitle": 1, "title": 2},
           "image": "poster 480",
           "shows": ["title", "subtitle", "unwatched"],
           "action": "navigate /show/5"
@@ -3066,7 +3066,7 @@
           "role": "button",
           "label": "Show 6, 2016, 6 unwatched",
           "text": {"subtitle": "2016", "title": "Show 6", "unwatched": "6"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"subtitle": 1, "title": 2},
           "image": "poster 480",
           "shows": ["title", "subtitle", "unwatched"],
           "action": "navigate /show/6"

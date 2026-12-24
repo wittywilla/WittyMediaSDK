@@ -71,7 +71,7 @@
         {
           "id": "twoStep",
           "key": "rowTwoStep",
-          "title": "Two-step sign-in",
+          "title": "Two-factor sign-in",
           "icon": {
             "android": "shield_lock",
             "apple": "lock.shield",
@@ -109,8 +109,8 @@
       "rows": [
         {
           "id": "signInTv",
-          "key": "rowSignInTv",
-          "title": "Sign in a TV",
+          "key": "rowConnectDevice",
+          "title": "Connect a device",
           "icon": {
             "android": "tv",
             "apple": "tv",
@@ -125,25 +125,9 @@
           ]
         },
         {
-          "id": "connectDevice",
-          "key": "rowConnectDevice",
-          "title": "Connect a device",
-          "icon": {
-            "android": "add_link",
-            "apple": "link.badge.plus",
-            "web": "Link"
-          },
-          "tint": "#0a6fb8",
-          "path": "/away",
-          "when": [
-            "adult",
-            "notTv"
-          ]
-        },
-        {
           "id": "profiles",
           "key": "rowProfiles",
-          "title": "Profiles and parental limits",
+          "title": "People and parental limits",
           "icon": {
             "android": "family_restroom",
             "apple": "figure.2.and.child.holdinghands",

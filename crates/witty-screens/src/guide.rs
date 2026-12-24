@@ -414,19 +414,19 @@ pub fn guide_tones(look: &Props, theme: &Theme) -> GuideTones {
     }
 }
 
-/// How wide a guide's preview is: what was asked for, else its shape's share of the page, never so
-/// much that the words beside it or the grid under it have no room.
+/// How wide a guide's preview is: what was asked for, else its shape's share of the page and no
+/// taller than a quarter of it, since the rows are what a guide is for; never so much that the words
+/// beside it or the grid under it have no room. On a phone the words stand beside it too.
 pub fn guide_preview_width(shape: &GuideShape, asked: Option<f32>, page: [f32; 2], narrow: bool) -> f32 {
     let [w, h] = page;
     let by_width = if narrow { w } else { (w * 0.6).min(w - 440.0) };
     let by_height = (h * if narrow { 0.34 } else { shape.tall } - PREVIEW_BAR) * 16.0 / 9.0;
     let most = by_width.min(by_height).max(180.0).min(w);
     let usual = match narrow {
-        true if shape.name != "compact" => most,
-        true => w * 0.6,
-        false => w * shape.preview,
+        true => w * 0.4,
+        false => (w * shape.preview).min(h * 0.24 * 16.0 / 9.0),
     };
-    asked.unwrap_or(usual).max(180.0).min(most).round()
+    asked.unwrap_or(usual).max(if narrow { 120.0 } else { 180.0 }).min(most).round()
 }
 
 /// The height kept for the preview's controls under its picture.
@@ -506,7 +506,7 @@ mod tests {
             for (page, narrow) in [([390.0, 844.0], true), ([1280.0, 720.0], false), ([1920.0, 1080.0], false)] {
                 for asked in [None, Some(220.0), Some(880.0), Some(4000.0)] {
                     let w = guide_preview_width(s, asked, page, narrow);
-                    assert!((180.0..=page[0]).contains(&w) && w * 9.0 / 16.0 <= page[1] * 0.5, "{} {asked:?} {w}", s.name);
+                    assert!((120.0..=page[0]).contains(&w) && w * 9.0 / 16.0 <= page[1] * 0.5, "{} {asked:?} {w}", s.name);
                 }
             }
         }
