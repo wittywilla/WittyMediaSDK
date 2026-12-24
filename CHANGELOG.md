@@ -10,6 +10,7 @@ What changed in WittyMediaSDK (WittyModule before), newest first. What changed b
 - **Photos:** an item's file says the `folder` of the library it is in, and its detail when it was `taken`.
 - **An icon** for notifications, a bell.
 - **A page of documents** has its own words: the condition `documentsOnly`, beside `comicsOnly`.
+- **Out of a view with the remote:** on a television, an arrow key a view has no use for goes back to the app (`key`), which moves the focus on.
 - **One heading:** a view with `ownHeading` is told how much room the app's own buttons take in its first row (`theme.headingEnd`, `--heading-end`).
 - **A page opens** on a row itself, never on a button in it; a card without a picture shows the icon of its kind.
 - **An app's folder libraries** and their titles have whole numbers for ids, as a server's have. An app's own data from before starts anew.

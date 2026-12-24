@@ -101,13 +101,33 @@ function badParams(params) {
   return utf8(params) > MAX_PARAMS ? 'params is more than 4 KB' : null
 }
 
+/** The keys a view hands back to the app when it doesn't use them. */
+const HANDED_BACK = new Set(['Escape', 'GoBack', 'BrowserBack', 'MediaPlayPause', 'MediaPlay', 'MediaPause', 'MediaStop', 'MediaTrackNext', 'MediaTrackPrevious', 'MediaRewind', 'MediaFastForward'])
+
+/** Where an arrow key goes: how far across and how far down. */
+const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }
+
+/** Whether an arrow has something to do where it was pressed: a field that uses it, or room to scroll that way. */
+function arrowHasUse(e) {
+  const [x, y] = ARROWS[e.key]
+  for (let n = e.composedPath()[0]; n; n = n.parentNode ?? n.host) {
+    if (n.nodeType !== 1) continue
+    if (n.isContentEditable || n.matches('input, textarea, select, audio, video, [role="slider"], [role="application"]')) return true
+    const scrolls = n === document.scrollingElement ? /auto|scroll|visible/ : /auto|scroll/
+    const free = (way) => scrolls.test(getComputedStyle(n)[way])
+    const room = (at, seen, whole) => (Math.sign(x + y) < 0 ? at > 1 : at + seen < whole - 1)
+    if (y && free('overflowY') && room(n.scrollTop, n.clientHeight, n.scrollHeight)) return true
+    // Right to left counts from 0 down to minus the room there is.
+    const left = getComputedStyle(n).direction === 'rtl' ? n.scrollLeft + n.scrollWidth - n.clientWidth : n.scrollLeft
+    if (x && free('overflowX') && room(left, n.clientWidth, n.scrollWidth)) return true
+  }
+  return false
+}
+
 /**
  * Connects to the host. It fails after `timeout` milliseconds, which is what happens when the page
  * isn't in a host's frame.
  */
-/** The keys a view hands back to the app when it doesn't use them. */
-const HANDED_BACK = new Set(['Escape', 'GoBack', 'BrowserBack', 'MediaPlayPause', 'MediaPlay', 'MediaPause', 'MediaStop', 'MediaTrackNext', 'MediaTrackPrevious', 'MediaRewind', 'MediaFastForward'])
-
 export async function connect({ timeout = 10000 } = {}) {
   const port = await new Promise((resolve, reject) => {
     const late = setTimeout(() => {
@@ -191,7 +211,10 @@ export async function connect({ timeout = 10000 } = {}) {
   // media keys its player's. The view keeps a key by calling preventDefault on its keydown; this
   // looks after every handler of the page has had it.
   addEventListener('keydown', (e) => {
-    if (!HANDED_BACK.has(e.key) || e.repeat) return
+    // On a television an arrow with nothing left to do in the view takes the focus back into the app.
+    const arrow = hello.device === 'tv' && Object.hasOwn(ARROWS, e.key) && !(e.altKey || e.ctrlKey || e.metaKey || e.shiftKey)
+    if ((!HANDED_BACK.has(e.key) && !arrow) || e.repeat) return
+    if (arrow && arrowHasUse(e)) return
     setTimeout(() => e.defaultPrevented || ask('key', { key: e.key }).catch(() => {}), 0)
   })
   return {
