@@ -485,7 +485,7 @@ impl<'d> Pen<'_, 'd> {
 
     /// The outline of a card's form in its box, `by` points further out, as a path from the corner of a box that
     /// is larger by `around` on each side. A picture without a form has none.
-    fn around(&self, p: &Props, r: Rect, by: f32, around: f32) -> Option<String> {
+    fn outline_of(&self, p: &Props, r: Rect, by: f32, around: f32) -> Option<String> {
         let k = r.w / 100.0;
         let all: Vec<_> = Form::named(form_of(p)?)?.outline.iter().map(|c| Corner(c.0 * k, c.1 * k, c.2 * k)).collect();
         Some(path(&grown(&all, by), 1.0, (around, around)))
@@ -494,7 +494,7 @@ impl<'d> Pen<'_, 'd> {
     /// The shade that lies over a cover turned aside.
     pub(super) fn shade(&mut self, p: &Props, r: Rect, corner: f32) {
         let fill = Colour(0x0000_004c);
-        match self.around(p, r, 0.5, 1.0) {
+        match self.outline_of(p, r, 0.5, 1.0) {
             Some(path) => self.shape(r.inset(-1.0), path, fill),
             None => self.fill(r, fill, corner),
         }
@@ -508,7 +508,7 @@ impl<'d> Pen<'_, 'd> {
         }
         let (thick, off) = self.theme.focus_ring(self.tv(), self.window);
         let (out, line) = (thick + off, self.role("focus"));
-        let ring = match self.around(p, whole, off + thick / 2.0, out) {
+        let ring = match self.outline_of(p, whole, off + thick / 2.0, out) {
             Some(path) => Paint::Shape { path, fill: Colour::default(), to: None, down: false, line, thick },
             None => Paint::Box { fill: Colour::default(), line, thick, corner: corner + out },
         };

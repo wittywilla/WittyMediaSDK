@@ -28,7 +28,7 @@ use std::rc::Rc;
 use std::sync::LazyLock;
 
 mod carousel;
-mod forms;
+mod casing;
 mod guide;
 mod parts;
 mod resume;
