@@ -167,7 +167,7 @@ pub(crate) fn answer(mut request: Request, path: &str, query: &str, state: &Stat
             let libraries: Vec<Value> = LIBRARIES
                 .iter()
                 .map(|(id, name, kind)| {
-                    json!({"id": id, "name": name, "kind": kind, "createdAt": "2026-01-01T00:00:00Z"})
+                    json!({"id": id, "name": name, "kind": kind, "titles": 1, "createdAt": "2026-01-01T00:00:00Z"})
                 })
                 .collect();
             say(request, 200, &json!({"libraries": libraries}));

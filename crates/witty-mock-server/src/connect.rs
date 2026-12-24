@@ -152,7 +152,8 @@ impl Kept {
         }
         let mark = if link.image_mark { json!({"kind": "image", "shown": ""}) } else { mark };
         let mut details = json!({"product": "WittyMediaServer", "name": name, "nameParts": parts, "mark": mark,
-            "id": SERVER_ID, "api": link.api, "setupRequired": link.setup});
+            "id": SERVER_ID, "api": link.api, "setupRequired": link.setup,
+            "uiLanguage": "en", "features": []});
         details["fingerprint"] = json!(link.fingerprint);
         (200, details)
     }

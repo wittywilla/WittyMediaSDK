@@ -1,5 +1,6 @@
 //! Answers enough of the client API for tests: capabilities, signing in, Home, a title's page, a library's page,
 //! pictures, and a film that is a test pattern. Every title is made up, and nothing is read from or sent to anywhere else.
+#![recursion_limit = "256"]
 
 use std::collections::HashMap;
 use std::io::{Cursor, Read, Write};
@@ -977,11 +978,11 @@ fn playback(state: &State, (session, account): (&str, &str), item: &str, asked: 
         "kind": kind, "hasVideo": has_video,
         "url": format!("/api/media/film.mp4?st={STREAM}"), "positionMs": 0, "runtimeMs": runtime,
         "audioTracks": [
-            {"index": 0, "codec": "made-up", "language": "en", "channels": 6, "default": true, "forced": false},
-            {"index": 1, "codec": "made-up", "language": "fr", "channels": 2, "default": false, "forced": false}],
+            {"index": 0, "codec": "made-up", "language": "en", "channels": 6, "default": true, "forced": false, "sdh": false, "commentary": false},
+            {"index": 1, "codec": "made-up", "language": "fr", "channels": 2, "default": false, "forced": false, "sdh": false, "commentary": false}],
         "subtitleTracks": [
-            {"index": 0, "codec": "made-up", "language": "en", "default": false, "forced": false},
-            {"index": 1, "codec": "made-up", "language": "de", "default": false, "forced": false}],
+            {"index": 0, "codec": "made-up", "language": "en", "default": false, "forced": false, "sdh": false, "commentary": false},
+            {"index": 1, "codec": "made-up", "language": "de", "default": false, "forced": false, "sdh": false, "commentary": false}],
         "segments": [], "chapters": []});
     if let Some(next) = state.queues.lock().unwrap().next_for(session, account, item) {
         answer["next"] = next;
