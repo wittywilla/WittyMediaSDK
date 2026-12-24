@@ -32,7 +32,9 @@ fn document(props: Value, s: &Screen) -> Document {
             let slots: Vec<Value> = (0..12)
                 .map(|i| {
                     let at = 1_794_416_400 + c * 900 + i * 2700;
-                    json!({"id": format!("p{c}-{i}"), "title": format!("Programme {i}"), "subtitle": "Part two", "start": at, "end": at + 2700,
+                    // One later on is over in five minutes.
+                    let end = at + if i == 6 { 300 } else { 2700 };
+                    json!({"id": format!("p{c}-{i}"), "title": format!("Programme {i}"), "subtitle": "Part two", "start": at, "end": end,
                         "description": "What it is about.", "rating": "PG",
                         "action": {"type": "navigate", "to": format!("/m/madeuptv/programme/{c}-{i}")}})
                 })
@@ -256,9 +258,10 @@ fn the_line_at_now_is_behind_the_words_and_what_has_gone_by_ends_at_it() {
                 let x = scene.pieces[lines[0]].rect.x + 1.0;
                 for at in lines {
                     let node = scene.pieces[at].node;
+                    // A channel with nothing on at now has the line on its row.
+                    let Some((_, cell)) = cells(scene).into_iter().find(|c| c.0 == node) else { continue };
                     let words = |p: &Piece<'_>| p.node == node && matches!(p.paint, Paint::Text { .. });
                     assert!(!scene.pieces[..at].iter().any(words), "{look} {}: over the words of {node}", screen.form);
-                    let cell = cells(scene).into_iter().find(|c| c.0 == node).unwrap().1;
                     let foot = |p: &&Piece<'_>| {
                         p.node == node
                             && p.when == When::Always
