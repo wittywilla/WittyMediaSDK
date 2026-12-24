@@ -145,7 +145,7 @@
   "library-music-videos-phone": {"height": 820, "pieces": 72, "stops": 15, "digest": "ca28e4e1db78c1ff"},
   "library-photos-grid": {"height": 564, "pieces": 26, "stops": 12, "digest": "fd4f93c68c6b5c09"},
   "library-photos-native": {"height": 942, "pieces": 4, "stops": 1, "digest": "bf4a0c288d9cd064"},
-  "long-text": {"height": 993, "pieces": 47, "stops": 7, "digest": "915185d41849b0a0"},
+  "long-text": {"height": 993, "pieces": 47, "stops": 7, "digest": "8c6e149d14a557e0"},
   "map-override": {"height": 480, "pieces": 15, "stops": 3, "digest": "34ef2f392df672f3"},
   "module-home-insert": {"height": 601, "pieces": 29, "stops": 7, "digest": "31fe6e54dd2a9007"},
   "module-not-installed": {"height": 329, "pieces": 15, "stops": 3, "digest": "4f6c9e2ea2047bf6"},

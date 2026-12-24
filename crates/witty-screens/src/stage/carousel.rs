@@ -47,8 +47,8 @@ impl<'d> Pen<'_, 'd> {
             if titles && let Some(c) = n.children.get(front) {
                 let words = r.w.min(2.0 * step);
                 let at = Rect::new(middle + front as f32 * step - words / 2.0, r.y + tall + 2.0 * pad, words, 0.0);
-                pen.text(text_of(&c.props, "title"), "title", "text", at, 1, Align::Centre);
-                pen.text(text_of(&c.props, "subtitle"), "caption", "secondaryText", Rect { y: at.y + title, ..at }, 1, Align::Centre);
+                pen.title(text_of(&c.props, "title"), "title", "text", at, 1, Align::Centre);
+                pen.title(text_of(&c.props, "subtitle"), "caption", "secondaryText", Rect { y: at.y + title, ..at }, 1, Align::Centre);
             }
             if front + seen >= count {
                 pen.want(&n.props);

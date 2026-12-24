@@ -497,7 +497,7 @@ impl<'d> Pen<'_, 'd> {
         let beside = side > 0.0 && !self.compact();
         let w = if beside { (r.w - side - self.space("l")).max(1.0) } else { r.w };
         let mut y = r.y;
-        let used = self.text(text_of(p, "label"), "caption", "secondaryText", Rect { w, ..r }, 2, Align::Start);
+        let used = self.title(text_of(p, "label"), "caption", "secondaryText", Rect { w, ..r }, 2, Align::Start);
         y += if used > 0.0 { used + pad } else { 0.0 };
         let text = p.text("text");
         let short = text.chars().count() <= SHORT_CODE && !text.contains('\n');
@@ -583,7 +583,7 @@ impl<'d> Pen<'_, 'd> {
         let (p, pad, on) = (&c.props, self.space("s"), enabled(c, &form.children));
         let ink = if on { "text" } else { "hintText" };
         let mut y = r.y + pad;
-        y += self.text(text_of(p, "title"), "body", ink, Rect { y, ..r }, 2, Align::Start);
+        y += self.title(text_of(p, "title"), "body", ink, Rect { y, ..r }, 2, Align::Start);
         y += self.text(text_of(p, "subtitle"), "caption", "secondaryText", Rect { y, ..r }, 3, Align::Start) + pad / 2.0;
         let (line, corner) = (self.style("body").line, self.theme.corner("field"));
         let box_ = Rect { y, h: 6.0 * line + 2.0 * pad, ..r };
