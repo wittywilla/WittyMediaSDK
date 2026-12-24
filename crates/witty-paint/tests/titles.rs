@@ -105,7 +105,7 @@ fn wrong(scene: &Scene, wide: f32, text: &mut Text, seen: &mut Vec<(String, u32)
         .collect();
     for (at, (r, said, style)) in words.iter().enumerate() {
         let needs = text.measure(said, &style.lines(200), r.w + 0.5);
-        seen.push((said.to_string(), needs.lines as u32));
+        seen.push((said.to_string(), needs.lines));
         if needs.height > r.h + 1.0 || needs.width > r.w + 1.0 {
             wrong.push(format!("cut: {said:?} {r:?} of {} needs {} x {}", style.size, needs.width, needs.height));
         }
