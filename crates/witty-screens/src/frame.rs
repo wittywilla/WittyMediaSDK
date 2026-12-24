@@ -390,6 +390,8 @@ struct Run<'d> {
     /// How far from the name's start it is.
     at: f32,
     w: f32,
+    /// Its width without the spaces it ends in: what a line that ends with it takes.
+    ink: f32,
     colour: NameHue,
     bold: bool,
     /// Which way it runs within the name.
@@ -468,6 +470,10 @@ pub struct Frame<'d> {
     clock_w: f32,
     name: Vec<Run<'d>>,
     name_w: f32,
+    /// How wide the "…" that ends a name that can't fit is.
+    dots_w: f32,
+    /// The theme's ground, which the keys at a television's foot stand on.
+    ground: Colour,
     /// Which way the name itself is read, whatever the app's language is: as its first letter is.
     name_level: Level,
     mark: String,
@@ -716,12 +722,14 @@ impl<'d> Frame<'d> {
                 }
                 let text = &r.text[start..next];
                 let w = wide(measure, text, &style);
-                name.push(Run { text, at, w, colour: r.colour, bold: r.bold, level });
+                let ink = if text.ends_with(' ') { wide(measure, text.trim_end_matches(' '), &style) } else { w };
+                name.push(Run { text, at, w, ink, colour: r.colour, bold: r.bold, level });
                 at += w;
                 start = next;
             }
             from += r.text.len();
         }
+        let dots_w = wide(measure, "…", &ty.name);
         let mark = if server.mark.is_empty() {
             server.name.chars().next().map(|c| c.to_uppercase().collect()).unwrap_or_default()
         } else {
@@ -793,6 +801,8 @@ impl<'d> Frame<'d> {
             clock_w: if clock_at.is_empty() { 0.0 } else { clock_w },
             name,
             name_w: at,
+            dots_w,
+            ground: theme.colour("bg"),
             name_level,
             mark,
             focus,
@@ -902,11 +912,11 @@ impl<'d> Frame<'d> {
                 };
                 let mut y = top + safe_top + self.pad;
                 if !brand.is_empty() {
-                    g.slots.push(Slot {
-                        rect: Rect::new(cx + self.pad, y, cwi - 2.0 * self.pad, strip_h - 2.0 * self.pad),
-                        ..row(y, What::Brand, false)
-                    });
-                    y += strip_h;
+                    // The row is as high as the name is where the menu shows it: as it stands, or opened.
+                    let shown = if self.named { inner } else { self.open_w.max(inner) };
+                    let (_, high) = self.brand_size(shown - 2.0 * self.pad, strip_h - 2.0 * self.pad);
+                    g.slots.push(Slot { rect: Rect::new(cx + self.pad, y, cwi - 2.0 * self.pad, high), ..row(y, What::Brand, false) });
+                    y += high + 2.0 * self.pad;
                 }
                 // The end entries stand at the foot; the rest scroll above them when they don't fit.
                 let foot_top = h - sb - self.pad - end.len() as f32 * (self.bh + self.row_gap);
@@ -963,7 +973,18 @@ impl<'d> Frame<'d> {
                 let named_top = !self.named && !brand.is_empty();
                 if !tops.is_empty() || named_top {
                     let sx = if self.edge == Edge::Start { cw } else { 0.0 };
-                    let strip = Rect::new(sx, top, w - cw, safe_top + strip_h);
+                    let from = sx + (if self.edge == Edge::Start { 0.0 } else { ss }) + self.gap;
+                    let clock = if p.clock_at == "top" { self.clock_w + self.gap } else { 0.0 };
+                    // The name has what the buttons and the clock leave, on two lines if one won't do.
+                    let right = sx + w - cw - (if self.edge == Edge::Start { se } else { 0.0 }) - self.gap;
+                    let left_of = right - tops.iter().map(|i| self.cluster_w(*i) + self.pad).sum::<f32>();
+                    let room = (left_of - clock - from).max(0.0);
+                    let mut name_h = self.bh;
+                    let mut name_w = 0.0;
+                    if named_top {
+                        (name_w, name_h) = self.name_size(room, self.bh);
+                    }
+                    let strip = Rect::new(sx, top, w - cw, safe_top + strip_h + name_h - self.bh);
                     g.strip = Some(strip);
                     g.parts.push(("brand", strip));
                     let mut ex = strip.x + strip.w - (if self.edge == Edge::Start { se } else { 0.0 }) - self.gap;
@@ -981,11 +1002,9 @@ impl<'d> Frame<'d> {
                         ex -= self.pad;
                     }
                     if named_top {
-                        let from = strip.x + (if self.edge == Edge::Start { 0.0 } else { ss }) + self.gap;
-                        let clock = if p.clock_at == "top" { self.clock_w + self.gap } else { 0.0 };
                         g.slots.push(Slot {
                             what: What::Name,
-                            rect: Rect::new(from, top + safe_top + self.pad, self.name_w.min((ex - clock - from).max(0.0)), self.bh),
+                            rect: Rect::new(from, top + safe_top + self.pad, name_w, name_h),
                             column: false,
                             scrolls: false,
                             k: 0,
@@ -1008,21 +1027,23 @@ impl<'d> Frame<'d> {
             Kind::Bar => {
                 let bar_h = self.size.max(self.bh + 2.0 * self.l.space("xs") as f32);
                 // The server's name in a row of its own above the bar: at the top, in the middle,
-                // or always when the bar is at the foot. Also on a phone whose bar can't hold it whole.
+                // or always when the bar is at the foot. Also where the bar can't hold it whole: on a
+                // phone when it needs more than its three tenths.
                 let beside: usize = end.len() + tops.iter().filter(|i| !end.contains(i)).count();
-                let room = w - ss - se - 5.0 * self.gap - beside as f32 * (self.bh + self.pad) - self.tab_w(p.more_label, true);
-                let short = w < 600.0 && self.brand_w() > room;
+                let clock = if p.clock_at == "top" { self.clock_w + self.gap } else { 0.0 };
+                let room = w - ss - se - 5.0 * self.gap - beside as f32 * (self.bh + self.pad) - clock - self.tab_w(p.more_label, true);
+                let short = w < 600.0 && self.brand_w() > w * 0.3 || self.fit_name(room - self.brand_extra(), self.bh).2;
                 let strip = !brand.is_empty() && (brand != "start" || self.edge == Edge::Bottom || short);
                 let mut y = top;
                 if strip {
-                    let r = Rect::new(0.0, top, w, safe_top + strip_h);
+                    let (bw, high) = self.brand_size(w - ss - se - 2.0 * self.gap, strip_h - 2.0 * self.pad);
+                    let r = Rect::new(0.0, top, w, safe_top + high + 2.0 * self.pad);
                     g.strip = Some(r);
                     g.parts.push(("brand", r));
-                    let bw = self.brand_w().min(w - ss - se - 2.0 * self.gap);
                     let bx = if brand == "center" { (w - bw) / 2.0 } else { ss + self.gap };
                     g.slots.push(Slot {
                         what: What::Brand,
-                        rect: Rect::new(bx, top + safe_top + self.pad, bw, strip_h - 2.0 * self.pad),
+                        rect: Rect::new(bx, top + safe_top + self.pad, bw, high),
                         column: false,
                         scrolls: false,
                         k: 0,
@@ -1197,20 +1218,21 @@ impl<'d> Frame<'d> {
                 // The server's name, search and You in a row at the top.
                 let strip = !brand.is_empty() || !tops.is_empty() || p.clock_at == "top";
                 if strip {
-                    let r = Rect::new(0.0, top, w, safe_top + strip_h);
+                    let taken: f32 = tops.iter().map(|i| self.cluster_w(*i) + self.pad).sum::<f32>()
+                        + if p.clock_at == "top" { self.clock_w + self.gap } else { 0.0 };
+                    let free = w - ss - se - 2.0 * self.gap - if taken > 0.0 { taken + self.gap } else { 0.0 };
+                    // In the middle it keeps clear of the buttons at the end on both sides.
+                    let room = if brand == "center" && self.brand_w() <= free - taken { free - taken } else { free };
+                    let (bw, high) = self.brand_size(room.max(0.0), strip_h - 2.0 * self.pad);
+                    let r = Rect::new(0.0, top, w, safe_top + high + 2.0 * self.pad);
                     g.strip = Some(r);
                     g.parts.push(("brand", r));
                     let row_y = top + safe_top + self.pad;
                     if !brand.is_empty() {
-                        let taken: f32 = tops.iter().map(|i| self.cluster_w(*i) + self.pad).sum::<f32>()
-                            + if p.clock_at == "top" { self.clock_w + self.gap } else { 0.0 };
-                        let free = w - ss - se - 2.0 * self.gap - if taken > 0.0 { taken + self.gap } else { 0.0 };
-                        // In the middle it keeps clear of the buttons at the end on both sides.
-                        let bw = self.brand_w().min(if brand == "center" { free - taken } else { free }.max(w * 0.4));
-                        let bx = if brand == "center" { (w - bw) / 2.0 } else { ss + self.gap };
+                        let bx = if brand == "center" && bw <= free - taken { (w - bw) / 2.0 } else { ss + self.gap };
                         g.slots.push(Slot {
                             what: What::Brand,
-                            rect: Rect::new(bx, row_y, bw, strip_h - 2.0 * self.pad),
+                            rect: Rect::new(bx, row_y, bw, high),
                             column: false,
                             scrolls: false,
                             k: 0,
@@ -1398,6 +1420,34 @@ impl<'d> Frame<'d> {
 
     fn badge(&self) -> f32 {
         (self.bh * 0.8).round()
+    }
+
+    /// What a row with the server's name holds beside the name itself: the badge and the room about it.
+    fn brand_extra(&self) -> f32 {
+        let plate = if self.finish == Finish::Bevel && self.kind == Kind::Bar { 2.0 * self.pad } else { 0.0 };
+        self.badge() + self.pad + plate
+    }
+
+    /// How wide the name is drawn in a room, and how high its row is: `high`, or two lines where
+    /// one can't hold it.
+    fn name_size(&self, room: f32, high: f32) -> (f32, f32) {
+        let two = 2.0 * (self.ty.name.size * 0.9 * 1.2).round();
+        let high = if self.fit_name(room, 0.0).2 || self.name_w * 0.9 > room { high.max(two) } else { high };
+        let (scale, lines, cut) = self.fit_name(room, high);
+        let last = lines.len() - 1;
+        let wide = lines
+            .iter()
+            .enumerate()
+            .map(|(row, &(from, to))| self.line_w(from, to) * scale + if cut && row == last { self.dots_w * scale } else { 0.0 })
+            .fold(0.0, f32::max);
+        (wide.ceil().min(room.max(0.0)), high)
+    }
+
+    /// [`Frame::name_size`] with the badge beside the name.
+    fn brand_size(&self, room: f32, high: f32) -> (f32, f32) {
+        let extra = self.brand_extra();
+        let (wide, high) = self.name_size((room - extra).max(0.0), high);
+        ((wide + extra).min(room.max(0.0)), high)
     }
 
     /// How wide a button at the end of a bar is.
@@ -2043,7 +2093,7 @@ impl<'d> Frame<'d> {
     ) {
         match s.what {
             What::Brand => self.brand(b, r, bevel, named, at),
-            What::Name => self.name_in(b, "frame.brand", r, self.ty.name, false),
+            What::Name => self.name_in(b, "frame.brand", r, self.ty.name),
             What::Clock => {
                 if !state.clock.is_empty() {
                     b.say("frame.clock", "", "timer", &state.clock, r, false, None);
@@ -2333,8 +2383,7 @@ impl<'d> Frame<'d> {
         b.text("frame.brand", Cow::Borrowed(&self.mark), mark, self.hue(NameHue::Accent, b.lit), badge, Align::Centre);
         if !centred {
             let x = badge.x + d + self.pad;
-            let two = self.kind == Kind::Column;
-            self.name_in(b, "frame.brand", Rect::new(x, r.y, (inner.x + inner.w - x).max(0.0), r.h), self.ty.name, two);
+            self.name_in(b, "frame.brand", Rect::new(x, r.y, (inner.x + inner.w - x).max(0.0), r.h), self.ty.name);
         }
         // A television's remote skips the name, as the website's does: Home is the first tab.
         if !self.tv {
@@ -2344,63 +2393,86 @@ impl<'d> Frame<'d> {
         }
     }
 
-    /// How wide the runs from one to another are, at full size.
-    fn name_span(&self, from: usize, to: usize) -> f32 {
-        let at = |k: usize| self.name.get(k).map_or(self.name_w, |r| r.at);
-        at(to) - at(from)
+    /// How wide a line of the runs from one to another is, at full size.
+    fn line_w(&self, from: usize, to: usize) -> f32 {
+        match self.name.get(from..to) {
+            Some([first, .., last]) => last.at + last.ink - first.at,
+            Some([only]) => only.ink,
+            _ => 0.0,
+        }
     }
 
-    /// How the server's name fits in a width: the scale its type is drawn at, the runs of each
-    /// line, and whether it ends early, with an ellipsis. A name that fits is never changed. One
-    /// that doesn't goes on two lines where there are two (a side menu), broken between words;
-    /// else it is drawn smaller, down to three quarters; and only then does it end early, after a
-    /// whole word.
-    fn fit_name(&self, room: f32, two: bool) -> (f32, Vec<(usize, usize)>, bool) {
+    /// Whether a line may end before a run: between two words.
+    fn between_words(&self, k: usize) -> bool {
+        k == 0 || k >= self.name.len() || self.name[k - 1].text.ends_with(' ') || self.name[k].text.starts_with(' ')
+    }
+
+    /// How the server's name fits in a width and a height: the scale its type is drawn at, the runs
+    /// of each line, and whether it ends early, with an ellipsis. A name that fits is never changed.
+    /// One that doesn't goes on two lines where the height holds two, broken between words, or is
+    /// drawn smaller, down to three quarters; and only then does it end early, after a whole word.
+    fn fit_name(&self, room: f32, high: f32) -> (f32, Vec<(usize, usize)>, bool) {
         let n = self.name.len();
         // Half a pixel either way is rounding, not a name too long.
-        let fits = |from: usize, to: usize, scale: f32| self.name_span(from, to) * scale <= room + 0.5;
+        let fits = |from: usize, to: usize, scale: f32| self.line_w(from, to) * scale <= room + 0.5;
         if fits(0, n, 1.0) {
             return (1.0, vec![(0, n)], false);
         }
-        if two {
-            let breaks = |k: usize| self.name[k - 1].text.ends_with(' ') || self.name[k].text.starts_with(' ');
-            for scale in [1.0, 0.9, 0.8] {
-                if let Some(k) = (1..n).rev().find(|k| breaks(*k) && fits(0, *k, scale))
-                    && fits(k, n, scale)
-                {
-                    return (scale, vec![(0, k), (k, n)], false);
-                }
+        let two = [1.0, 0.9, 0.8, 0.75].into_iter().filter(|s| 2.0 * (self.ty.name.size * s * 1.2).round() <= high + 0.5);
+        let breaks: Vec<usize> = (1..n).filter(|k| self.between_words(*k)).collect();
+        for scale in two.clone() {
+            if let Some(&k) = breaks.iter().rev().find(|k| fits(0, **k, scale) && fits(**k, n, scale)) {
+                return (scale, vec![(0, k), (k, n)], false);
             }
         }
-        let scale = (room / self.name_w.max(1.0)).clamp(0.75, 1.0);
+        let scale = (room / self.line_w(0, n).max(1.0)).clamp(0.75, 1.0);
         if fits(0, n, scale) {
             return (scale, vec![(0, n)], false);
         }
-        let dots = self.ty.name.size * scale;
-        let shown = (1..=n).take_while(|k| self.name_span(0, *k) * scale + dots <= room).count();
-        if shown == 0 {
-            // Not one word fits: the first is drawn in the room there is, and whoever draws it ends it.
-            return (scale, vec![(0, 1.min(n))], n > 1);
+        // It can't be whole. The most words that leave room for the ellipsis after them.
+        let ended = |from: usize, scale: f32, words: bool| {
+            let dots = self.dots_w * scale;
+            (from + 1..n).rev().find(|k| (!words || self.between_words(*k)) && self.line_w(from, *k) * scale + dots <= room + 0.5)
+        };
+        if let Some(scale) = two.clone().next()
+            && let Some(&k) = breaks.iter().rev().find(|k| fits(0, **k, scale))
+            && let Some(end) = ended(k, scale, true)
+        {
+            return (scale, vec![(0, k), (k, end)], true);
         }
-        (scale, vec![(0, shown)], true)
+        match ended(0, scale, true).or_else(|| ended(0, scale, false)) {
+            Some(end) => (scale, vec![(0, end)], true),
+            // Not even the first word: see [`Frame::name_in`].
+            None => (scale, vec![(0, 0)], true),
+        }
     }
 
     /// Draws the server's name, run by run, in a rect, as [`Frame::fit_name`] fits it.
-    fn name_in<'s>(&'s self, b: &mut Brush<'_, 's>, node: &'s str, r: Rect, style: TextStyle, two: bool) {
-        let (scale, lines, cut) = self.fit_name(r.w, two);
-        let dots = style.size * scale;
+    fn name_in<'s>(&'s self, b: &mut Brush<'_, 's>, node: &'s str, r: Rect, style: TextStyle) {
+        let (scale, lines, cut) = self.fit_name(r.w, r.h);
         let size = style.size * scale;
+        let dots = (self.dots_w * scale).ceil();
         let line = if lines.len() > 1 { (size * 1.2).round() } else { r.h };
         let top = r.y + (r.h - line * lines.len() as f32) / 2.0;
         let lit = b.lit;
+        let set = |weight: u16| TextStyle { size, weight, line: if lines.len() > 1 { line } else { style.line }, ..style };
+        if let ([(0, 0)], Some(first)) = (&lines[..], self.name.first()) {
+            // Not one word fits: whoever draws it ends it inside the word, with the one ellipsis.
+            let text = format!("{}…", first.text.trim_end());
+            let s = set(if first.bold { style.weight.max(700) } else { style.weight });
+            b.text(node, Cow::Owned(text), s, self.hue(first.colour, lit), Rect::new(r.x, top, r.w, line), Align::Start);
+            return;
+        }
         for (row, &(from, to)) in lines.iter().enumerate() {
             let runs = &self.name[from..to];
+            let ends = cut && row + 1 == lines.len();
+            // A line's last run is drawn without the spaces after it.
+            let last = runs.len().saturating_sub(1);
             // The runs stand in the name's own order, not the app's: a Latin name is read from the left in an Arabic app
             // too. The ellipsis ends the name, so it is ordered with it.
-            let most = if cut { (r.w - dots).max(0.0) } else { r.w };
-            let mut widths: Vec<f32> = runs.iter().map(|run| (run.w * scale).min(most)).collect();
+            let mut widths: Vec<f32> = runs.iter().enumerate().map(|(k, run)| if k == last { run.ink } else { run.w } * scale).collect();
             let mut levels: Vec<Level> = runs.iter().map(|run| run.level).collect();
-            if cut {
+            if ends {
                 widths.push(dots);
                 levels.push(self.name_level);
             }
@@ -2413,13 +2485,13 @@ impl<'d> Frame<'d> {
                 left += widths[k];
             }
             let y = top + row as f32 * line;
-            let set = |weight: u16| TextStyle { size, weight, line: if lines.len() > 1 { line } else { style.line }, ..style };
             for (k, run) in runs.iter().enumerate() {
                 let s = set(if run.bold { style.weight.max(700) } else { style.weight });
                 let align = if run.level.is_rtl() == self.window.right_to_left { Align::Start } else { Align::End };
-                b.text(node, Cow::Borrowed(run.text), s, self.hue(run.colour, lit), Rect::new(places[k], y, widths[k], line), align);
+                let text = if k == last { run.text.trim_end_matches(' ') } else { run.text };
+                b.text(node, Cow::Borrowed(text), s, self.hue(run.colour, lit), Rect::new(places[k], y, widths[k], line), align);
             }
-            if cut {
+            if ends {
                 let colour = runs.last().map_or(NameHue::Text, |run| run.colour);
                 let at = Rect::new(places[runs.len()], y, dots, line);
                 b.text(node, Cow::Borrowed("…"), set(style.weight), self.hue(colour, lit), at, Align::Start);
@@ -2467,10 +2539,10 @@ impl<'d> Frame<'d> {
             ex -= self.gap;
         }
         if items.iter().any(|i| i.kind == "server") {
-            let nw = self.name_w.min(row.w / 3.0);
+            let (nw, _) = self.name_size((ex - x).max(0.0), row.h);
             ex -= nw;
             b.say("frame.statusBar", "", "text", &self.server.name, Rect::new(ex, row.y, nw, row.h), false, None);
-            self.name_in(b, "frame.statusBar", Rect::new(ex, row.y, nw, row.h), self.ty.name, false);
+            self.name_in(b, "frame.statusBar", Rect::new(ex, row.y, nw, row.h), self.ty.name);
         }
         b.inside = before;
     }
@@ -2481,7 +2553,7 @@ impl<'d> Frame<'d> {
         let line = r.h;
         // The theme's ground behind the keys, to the foot of the screen: nothing of a page shines through them.
         let top = (r.y - self.pad).min(self.window.height - self.safe()[2]);
-        b.fill("frame.legend", Rect::new(0.0, top, self.window.width, self.window.height - top), Colour(self.ink.background.0 | 255), 0.0);
+        b.fill("frame.legend", Rect::new(0.0, top, self.window.width, self.window.height - top), Colour(self.ground.0 | 255), 0.0);
         if self.clock_dock && !state.clock.is_empty() {
             let cw = measure.measure(&state.clock, &self.ty.label, f32::INFINITY, 1).width.ceil();
             ex -= cw;

@@ -595,6 +595,7 @@ impl State {
     /// Adds an item with the files a test gave, or gives an item that is there those files.
     fn give(&mut self, f: &crate::ItemFiles) {
         let files = f.files.iter().enumerate().map(|(i, (path, bytes))| ItemFile {
+            folder: None,
             index: i as i64,
             name: path.rsplit('/').next().unwrap_or(path).to_owned(),
             path: path.clone(),
@@ -642,7 +643,13 @@ impl State {
     ///
     /// A rating is the module's for an item it holds, or the one a file was written with.
     pub fn detail(&self, item: &Item) -> ItemDetail {
-        let mut d = made::detail(item);
+        // Nothing is made up about a title that is really there.
+        let mut d = if self.disk.contains_key(&item.library) {
+            let source = (item.files.len() == 1).then_some(ItemDetailSource::File);
+            ItemDetail { year: item.year, source, ..Default::default() }
+        } else {
+            made::detail(item)
+        };
         if let Some(disc) = self.discs.get(&item.id) {
             d.disc = Some(disc.clone());
         }

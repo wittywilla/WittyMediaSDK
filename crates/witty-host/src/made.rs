@@ -39,7 +39,15 @@ pub fn libraries() -> Vec<Library> {
 
 fn file(i: i64, name: &str, path: &str) -> ItemFile {
     let mime = Some("application/octet-stream".into());
-    ItemFile { index: i, name: name.into(), path: path.into(), size: FILE_SIZE, mime, modified: Some(modified()) }
+    ItemFile {
+        index: i,
+        name: name.into(),
+        path: path.into(),
+        size: FILE_SIZE,
+        mime,
+        modified: Some(modified()),
+        folder: Some(String::new()),
+    }
 }
 
 /// When every made-up file was last changed: the same each time, as files that stay as they are.
@@ -162,6 +170,7 @@ pub fn detail(item: &Item) -> ItemDetail {
     match item.kind.as_str() {
         "movie" => {
             d.runtime = Some(5400.0 + n as f64 * 60.0);
+            d.overview = Some("Two people share a boat for a summer.".into());
             d.studio = Some("Sample Studio".into());
             d.brand = Some("Sample Brand".into());
             d.aired = Some(format!("{}-01-0{n}", item.year.unwrap_or(2000)));

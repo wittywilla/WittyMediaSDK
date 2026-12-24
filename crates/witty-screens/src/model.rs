@@ -576,7 +576,11 @@ impl Document {
     /// The page's dock: the Dock at its top level with something in it. A rendered page has one at
     /// most, since [`crate::render`] joins a page's Docks into the first.
     pub fn dock(&self) -> Option<&Node> {
-        self.root.children.iter().find(|n| n.component == "Dock" && !n.hidden && n.children.iter().any(|c| !c.hidden))
+        // A key legend with no keys to show is nothing to make a bar for.
+        let shows = |c: &Node| {
+            !c.hidden && !(c.component == "KeyLegend" && c.props.get("entries").and_then(|e| e.as_array()).is_some_and(Vec::is_empty))
+        };
+        self.root.children.iter().find(|n| n.component == "Dock" && !n.hidden && n.children.iter().any(shows))
     }
 
     /// Whether the page's dock has buttons, and not only a key legend: a dock with only a legend

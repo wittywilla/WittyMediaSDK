@@ -12,7 +12,10 @@ pub(crate) fn framed(attributes: WindowAttributes) -> WindowAttributes {
     #[cfg(target_os = "macos")]
     {
         use winit::platform::macos::WindowAttributesMacOS;
-        let mac = WindowAttributesMacOS::default().with_titlebar_transparent(true).with_title_hidden(true).with_fullsize_content_view(true);
+        let mac = WindowAttributesMacOS::default()
+            .with_titlebar_transparent(true)
+            .with_title_hidden(true)
+            .with_fullsize_content_view(true);
         attributes.with_platform_attributes(Box::new(mac))
     }
     #[cfg(not(target_os = "macos"))]

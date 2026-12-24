@@ -133,10 +133,21 @@ async fn a_folder_library_is_scanned_with_the_modules_hooks_and_holds_items_of_t
     // The describe hook gave each a year and a field, under the module's name.
     assert!(found.iter().all(|i| i.year == Some(1999) && i.fields.get("games.console") == Some(&json!("sample"))), "{found:?}");
     // The disc is one item: the sheet, then the file it names, with the name it really has.
+    // A title that is really there has a whole number for its id, as a server's has, and nothing made up about it.
+    for i in &found {
+        assert!(i.id.parse::<i64>().is_ok_and(|n| (1..1 << 53).contains(&n)), "{}", i.id);
+        let asked = h.client(None).get_item(&i.id, &GetItemParams { detail: Some(true), ..Default::default() }).await.unwrap();
+        let d = asked.detail.unwrap();
+        assert!(
+            d.certificate.is_none() && d.score.is_none() && d.min_age.is_none() && d.genres.is_empty() && d.collections.is_empty(),
+            "{d:?}"
+        );
+    }
     let disc = found.iter().find(|i| i.title == "game").unwrap();
     let paths: Vec<&str> = disc.files.iter().map(|f| f.path.as_str()).collect();
     assert_eq!(paths, ["disc/game.cue", "disc/DISC.BIN"]);
     assert_eq!(disc.files[1].size, 16);
+    assert_eq!(disc.files[0].folder.as_deref(), Some("disc"), "the folder of the library it is in");
     // Only the folder library: none of the made-up ones.
     let all = h.client(None).list_libraries().await.unwrap().libraries;
     assert_eq!(all.len(), 1, "{all:?}");

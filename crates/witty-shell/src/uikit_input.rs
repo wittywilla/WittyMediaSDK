@@ -11,11 +11,12 @@ use objc2_foundation::{NSArray, NSNumber, NSObject, NSPoint, NSRect, NSSet, NSSi
 #[cfg(target_os = "ios")]
 use objc2_foundation::{NSNotification, NSNotificationCenter};
 use objc2_ui_kit::{
-    UIColor, UIControlEvents, UIGestureRecognizer, UIGestureRecognizerDelegate, UIGestureRecognizerState, UIKeyModifierFlags,
-    UIKeyboardType, UIPanGestureRecognizer, UIPress, UIPressesEvent, UIResponder, UIReturnKeyType, UITextAutocapitalizationType,
-    UITextAutocorrectionType, UITextContentType, UITextContentTypeEmailAddress, UITextContentTypeNewPassword, UITextContentTypeOneTimeCode,
-    UITextContentTypePassword, UITextContentTypeURL, UITextContentTypeUsername, UITextField, UITextFieldDelegate, UITextInput,
-    UITextInputTraits, UITextSpellCheckingType, UIView,
+    UIColor, UIControlEvents, UIGestureRecognizer, UIGestureRecognizerDelegate, UIGestureRecognizerState,
+    UIKeyModifierFlags, UIKeyboardType, UIPanGestureRecognizer, UIPress, UIPressesEvent, UIResponder, UIReturnKeyType,
+    UITextAutocapitalizationType, UITextAutocorrectionType, UITextContentType, UITextContentTypeEmailAddress,
+    UITextContentTypeNewPassword, UITextContentTypeOneTimeCode, UITextContentTypePassword, UITextContentTypeURL,
+    UITextContentTypeUsername, UITextField, UITextFieldDelegate, UITextInput, UITextInputTraits,
+    UITextSpellCheckingType, UIView,
 };
 use raw_window_handle::RawWindowHandle;
 use winit::keyboard::{Key, ModifiersState, NamedKey};
@@ -134,10 +135,11 @@ pub(crate) fn take() -> Vec<Heard> {
 /// nothing.
 fn usage(code: isize) -> (&'static str, Option<NamedKey>) {
     const LETTERS: [&str; 26] = [
-        "KeyA", "KeyB", "KeyC", "KeyD", "KeyE", "KeyF", "KeyG", "KeyH", "KeyI", "KeyJ", "KeyK", "KeyL", "KeyM", "KeyN", "KeyO", "KeyP",
-        "KeyQ", "KeyR", "KeyS", "KeyT", "KeyU", "KeyV", "KeyW", "KeyX", "KeyY", "KeyZ",
+        "KeyA", "KeyB", "KeyC", "KeyD", "KeyE", "KeyF", "KeyG", "KeyH", "KeyI", "KeyJ", "KeyK", "KeyL", "KeyM", "KeyN",
+        "KeyO", "KeyP", "KeyQ", "KeyR", "KeyS", "KeyT", "KeyU", "KeyV", "KeyW", "KeyX", "KeyY", "KeyZ",
     ];
-    const DIGITS: [&str; 10] = ["Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6", "Digit7", "Digit8", "Digit9", "Digit0"];
+    const DIGITS: [&str; 10] =
+        ["Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6", "Digit7", "Digit8", "Digit9", "Digit0"];
     const FS: [(&str, NamedKey); 12] = [
         ("F1", NamedKey::F1),
         ("F2", NamedKey::F2),
@@ -409,7 +411,10 @@ pub(crate) fn type_in(typing: &Typing) {
         field
     });
     let (x, y, w, h) = typing.rect;
-    field.setFrame(NSRect::new(NSPoint::new(x.into(), y.into()), NSSize::new(f64::from(w).max(1.0), f64::from(h).max(1.0))));
+    field.setFrame(NSRect::new(
+        NSPoint::new(x.into(), y.into()),
+        NSSize::new(f64::from(w).max(1.0), f64::from(h).max(1.0)),
+    ));
     let again = TARGET.get() == Some(typing.field) && field.isFirstResponder();
     let secret = typing.hint.secret();
     let traits_changed = field.isSecureTextEntry() != secret;
@@ -492,7 +497,8 @@ pub(crate) fn stop_typing() {
 
 /// A hardware keyboard's presses go to whoever is first: this makes that the window's, while nothing is typed in.
 pub(crate) fn take_keys() {
-    if TARGET.get().is_some() && FIELD.with_borrow(|field| field.as_ref().is_some_and(|field| field.isFirstResponder())) {
+    if TARGET.get().is_some() && FIELD.with_borrow(|field| field.as_ref().is_some_and(|field| field.isFirstResponder()))
+    {
         return;
     }
     if let Some(keys) = KEYS.with_borrow(Clone::clone) {
@@ -603,7 +609,8 @@ fn covered(told: &NSNotification) -> Option<f32> {
     let on_screen: NSRect = unsafe { msg_send![&*value, CGRectValue] };
     let screen = host.window()?.screen();
     // SAFETY: a plain conversion, from the screen's places to the view's.
-    let here: NSRect = unsafe { msg_send![&*host, convertRect: on_screen, fromCoordinateSpace: &*screen.coordinateSpace()] };
+    let here: NSRect =
+        unsafe { msg_send![&*host, convertRect: on_screen, fromCoordinateSpace: &*screen.coordinateSpace()] };
     let lifted = -host.frame().origin.y;
     let tall = host.bounds().size.height;
     // One that floats, or has been pulled away from the foot, covers nothing that matters.
@@ -637,7 +644,11 @@ pub(crate) fn listen(window: RawWindowHandle, waker: Waker) {
     {
         // SAFETY: a plain initialiser, and the selector is the method above.
         let pan = unsafe {
-            UIPanGestureRecognizer::initWithTarget_action(UIPanGestureRecognizer::alloc(main), Some(target), Some(sel!(swiped:)))
+            UIPanGestureRecognizer::initWithTarget_action(
+                UIPanGestureRecognizer::alloc(main),
+                Some(target),
+                Some(sel!(swiped:)),
+            )
         };
         add(&pan, &[1]);
     }
@@ -647,9 +658,21 @@ pub(crate) fn listen(window: RawWindowHandle, waker: Waker) {
         // SAFETY: plain initialisers, and the selectors are the methods above.
         let (hover, scroll, click) = unsafe {
             (
-                UIHoverGestureRecognizer::initWithTarget_action(UIHoverGestureRecognizer::alloc(main), Some(target), Some(sel!(hovered:))),
-                UIPanGestureRecognizer::initWithTarget_action(UIPanGestureRecognizer::alloc(main), Some(target), Some(sel!(scrolled:))),
-                UITapGestureRecognizer::initWithTarget_action(UITapGestureRecognizer::alloc(main), Some(target), Some(sel!(clicked:))),
+                UIHoverGestureRecognizer::initWithTarget_action(
+                    UIHoverGestureRecognizer::alloc(main),
+                    Some(target),
+                    Some(sel!(hovered:)),
+                ),
+                UIPanGestureRecognizer::initWithTarget_action(
+                    UIPanGestureRecognizer::alloc(main),
+                    Some(target),
+                    Some(sel!(scrolled:)),
+                ),
+                UITapGestureRecognizer::initWithTarget_action(
+                    UITapGestureRecognizer::alloc(main),
+                    Some(target),
+                    Some(sel!(clicked:)),
+                ),
             )
         };
         add(&hover, &[3]);

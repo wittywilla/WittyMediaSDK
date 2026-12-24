@@ -186,6 +186,8 @@ struct Validator<'m> {
     issues: Vec<Issue>,
     /// The kind of the page the sections are on.
     kind: String,
+    /// What the module's own routes give the page, by name: `$key` for a route with `key` in its params.
+    given: Vec<String>,
     modules: &'m ModuleSet,
     /// A module's own file: another module's component or source is an error in it.
     own: bool,
@@ -194,7 +196,7 @@ struct Validator<'m> {
 
 impl<'m> Validator<'m> {
     fn new(kind: &str, modules: &'m ModuleSet, own: bool) -> Self {
-        Self { issues: Vec::new(), kind: kind.into(), modules, own, count: 0 }
+        Self { issues: Vec::new(), kind: kind.into(), given: Vec::new(), modules, own, count: 0 }
     }
 
     fn add(&mut self, severity: Severity, path: impl Into<String>, fix: impl Into<String>, message: impl Into<String>) {
@@ -552,6 +554,7 @@ impl<'m> Validator<'m> {
         }
         self.only_on(format!("{sp}/component"), &format!("a {}", c.label), &c.page_kinds);
         let mut inner = Validator::new(&self.kind, modules, self.own);
+        inner.given.clone_from(&self.given);
         inner.sections(&[expand_component(c, s)], sp, depth, parent, &mut HashMap::new(), &mut BTreeMap::new());
         self.issues.extend(inner.issues.into_iter().map(|i| Issue { message: format!("{}: {}", c.label, i.message), ..i }));
     }
@@ -1071,7 +1074,8 @@ impl<'m> Validator<'m> {
     /// A "$name", which a page of this kind must have.
     fn variable(&mut self, name: &str, path: &str) {
         let allowed = page_kind(&self.kind).map_or(&[][..], |k| &k.variables);
-        if name == "$each" || allowed.iter().any(|a| a == name) {
+        let given = name.strip_prefix('$').is_some_and(|n| self.given.iter().any(|g| g == n));
+        if name == "$each" || given || allowed.iter().any(|a| a == name) {
             return;
         }
         let fix = if allowed.is_empty() {
@@ -1761,7 +1765,9 @@ impl Validator<'_> {
             if page.matches.as_ref().is_some_and(|m| m.library != 0) {
                 self.err(format!("{p}/match/library"), "Use match.libraryKind.", "a module doesn't know this server's libraries");
             }
-            let issues = Validator::new(kind, self.modules, true).page(page);
+            let mut v = Validator::new(kind, self.modules, true);
+            v.given = ui.routes.iter().filter(|r| r.page == page.id).flat_map(|r| r.params.keys().cloned()).collect();
+            let issues = v.page(page);
             self.take(issues, &p);
         }
         for (i, x) in ui.inserts.iter().enumerate() {

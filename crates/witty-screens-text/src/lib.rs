@@ -164,7 +164,9 @@ impl TextMeasure for Text {
         }
         let laid = self.layout(text, style, width, lines);
         // Rounded up: a box a hair narrower than its text would break it.
-        TextSize { width: laid.layout.width().ceil().min(width.ceil()), lines: laid.layout.len() as u32 }
+        // One line is as wide as what is drawn up to where the next thing begins: its last spaces too.
+        let wide = if lines <= 1 { laid.layout.full_width() } else { laid.layout.width() };
+        TextSize { width: wide.ceil().min(width.ceil()), lines: laid.layout.len() as u32 }
     }
 }
 

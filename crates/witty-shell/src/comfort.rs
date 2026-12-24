@@ -102,7 +102,10 @@ fn apple_size(category: &str) -> f32 {
 
 /// What Settings' caption style asks, on Apple's systems. Each is taken only where it isn't the system's own, so that
 /// an untouched device keeps the app's look.
-#[cfg_attr(not(any(target_os = "macos", target_os = "ios", target_os = "tvos", target_os = "visionos", test)), allow(dead_code))]
+#[cfg_attr(
+    not(any(target_os = "macos", target_os = "ios", target_os = "tvos", target_os = "visionos", test)),
+    allow(dead_code)
+)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Style {
     colour: Option<[f64; 3]>,
@@ -113,7 +116,10 @@ struct Style {
     size: f64,
 }
 
-#[cfg_attr(not(any(target_os = "macos", target_os = "ios", target_os = "tvos", target_os = "visionos", test)), allow(dead_code))]
+#[cfg_attr(
+    not(any(target_os = "macos", target_os = "ios", target_os = "tvos", target_os = "visionos", test)),
+    allow(dead_code)
+)]
 fn captioned(mine: Style, usual: Style, comfort: Comfort) -> Comfort {
     let byte = |part: f64| (part.clamp(0.0, 1.0) * 255.0).round() as u8;
     let edge = (mine.edge != usual.edge).then_some(mine.edge).and_then(|edge| match edge {
@@ -206,10 +212,12 @@ fn gnome(get: impl Fn(&str, &str) -> Option<String>) -> Comfort {
     Comfort {
         text_scale: number("org.gnome.desktop.interface", "text-scaling-factor").unwrap_or(1.0),
         // Only an explicit false: when it can't be asked, there is no reason to hold still.
-        reduce_motion: get("org.gnome.desktop.interface", "enable-animations").is_some_and(|text| text.trim() == "false"),
+        reduce_motion: get("org.gnome.desktop.interface", "enable-animations")
+            .is_some_and(|text| text.trim() == "false"),
         high_contrast: on("org.gnome.desktop.a11y.interface", "high-contrast"),
         bold_text: false,
-        light: get("org.gnome.desktop.interface", "color-scheme").is_some_and(|text| text.trim().trim_matches('\'') == "prefer-light"),
+        light: get("org.gnome.desktop.interface", "color-scheme")
+            .is_some_and(|text| text.trim().trim_matches('\'') == "prefer-light"),
         ..Comfort::USUAL
     }
 }
@@ -271,9 +279,9 @@ mod system {
     use objc2::MainThreadMarker;
     use objc2_foundation::NSProcessInfo;
     use objc2_ui_kit::{
-        UIAccessibilityDarkerSystemColorsEnabled, UIAccessibilityIsBoldTextEnabled, UIAccessibilityIsClosedCaptioningEnabled,
-        UIAccessibilityIsReduceMotionEnabled, UIAccessibilityIsReduceTransparencyEnabled, UIApplication, UITraitCollection,
-        UIUserInterfaceStyle,
+        UIAccessibilityDarkerSystemColorsEnabled, UIAccessibilityIsBoldTextEnabled,
+        UIAccessibilityIsClosedCaptioningEnabled, UIAccessibilityIsReduceMotionEnabled,
+        UIAccessibilityIsReduceTransparencyEnabled, UIApplication, UITraitCollection, UIUserInterfaceStyle,
     };
     use winit::event_loop::ActiveEventLoop;
 
@@ -291,9 +299,11 @@ mod system {
             bold_text: UIAccessibilityIsBoldTextEnabled(),
             // SAFETY: only read, and only on the main thread.
             light: MainThreadMarker::new().is_some()
-                && unsafe { UITraitCollection::currentTraitCollection().userInterfaceStyle() } == UIUserInterfaceStyle::Light,
+                && unsafe { UITraitCollection::currentTraitCollection().userInterfaceStyle() }
+                    == UIUserInterfaceStyle::Light,
             // Low Power Mode asks for the lighter screen too.
-            reduce_transparency: UIAccessibilityIsReduceTransparencyEnabled() || NSProcessInfo::processInfo().isLowPowerModeEnabled(),
+            reduce_transparency: UIAccessibilityIsReduceTransparencyEnabled()
+                || NSProcessInfo::processInfo().isLowPowerModeEnabled(),
             captions: UIAccessibilityIsClosedCaptioningEnabled(),
             ..Comfort::default()
         })
@@ -339,8 +349,9 @@ mod system {
             let global = env.find_class(jni_str!(jni = jni, "android/provider/Settings$Global"))?;
             // The caption style counts only while captions are on; a colour with no alpha is one that wasn't set.
             let captioned = int(env, &resolver, &secure, "accessibility_captioning_enabled")? != 0;
-            let mut argb =
-                |name: &str| -> Jni<[u8; 4]> { Ok(if captioned { int(env, &resolver, &secure, name)?.to_be_bytes() } else { [0; 4] }) };
+            let mut argb = |name: &str| -> Jni<[u8; 4]> {
+                Ok(if captioned { int(env, &resolver, &secure, name)?.to_be_bytes() } else { [0; 4] })
+            };
             let [ink_alpha, r, g, b] = argb("accessibility_captioning_foreground_color")?;
             let [behind, ..] = argb("accessibility_captioning_background_color")?;
             // Android's 1 is an outline and 2 a drop shadow.
@@ -461,7 +472,8 @@ mod system {
         let mut animated = 1_i32;
         // SAFETY: a BOOL's room is what this action writes.
         let asked = unsafe { SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, (&raw mut animated).cast(), 0) };
-        let mut contrast = HighContrast { size: size_of::<HighContrast>() as u32, flags: 0, scheme: core::ptr::null_mut() };
+        let mut contrast =
+            HighContrast { size: size_of::<HighContrast>() as u32, flags: 0, scheme: core::ptr::null_mut() };
         // SAFETY: the structure is the one this action fills, and says how big it is.
         let high = unsafe { SystemParametersInfoW(SPI_GETHIGHCONTRAST, contrast.size, (&raw mut contrast).cast(), 0) };
         Comfort {
@@ -470,13 +482,23 @@ mod system {
             high_contrast: high != 0 && contrast.flags & HCF_HIGHCONTRASTON != 0,
             bold_text: false,
             light: false,
-            reduce_transparency: registry("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", "EnableTransparency")
-                == Some(0),
+            reduce_transparency: registry(
+                "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+                "EnableTransparency",
+            ) == Some(0),
             forced: (high != 0 && contrast.flags & HCF_HIGHCONTRASTON != 0).then(colours),
             caption_color: captioning("CaptionColor").and_then(|at| {
                 // White, black, red, green, blue, yellow, magenta, cyan; 0 is "as the app has it".
-                const COLOURS: [[u8; 3]; 8] =
-                    [[255, 255, 255], [0, 0, 0], [255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 0], [255, 0, 255], [0, 255, 255]];
+                const COLOURS: [[u8; 3]; 8] = [
+                    [255, 255, 255],
+                    [0, 0, 0],
+                    [255, 0, 0],
+                    [0, 255, 0],
+                    [0, 0, 255],
+                    [255, 255, 0],
+                    [255, 0, 255],
+                    [0, 255, 255],
+                ];
                 COLOURS.get((at as usize).checked_sub(1)?).copied()
             }),
             // None, raised, depressed, uniform, drop shadow.

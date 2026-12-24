@@ -10,7 +10,8 @@ use objc2::AnyThread;
 use objc2_avf_audio::{AVAudioEngine, AVAudioPCMBuffer, AVAudioTime};
 use objc2_foundation::{NSBundle, NSError, ns_string};
 use objc2_speech::{
-    SFSpeechAudioBufferRecognitionRequest, SFSpeechRecognitionResult, SFSpeechRecognizer, SFSpeechRecognizerAuthorizationStatus,
+    SFSpeechAudioBufferRecognitionRequest, SFSpeechRecognitionResult, SFSpeechRecognizer,
+    SFSpeechRecognizerAuthorizationStatus,
 };
 
 use super::{Report, Speech, Spoken};
@@ -123,9 +124,10 @@ fn listen(report: &Report, sender: Sender<Message>, receiver: &Receiver<Message>
             return Err("There is no microphone to hear with.".into());
         }
         let into = request.clone();
-        let tap = RcBlock::new(move |buffer: std::ptr::NonNull<AVAudioPCMBuffer>, _: std::ptr::NonNull<AVAudioTime>| {
-            into.appendAudioPCMBuffer(buffer.as_ref());
-        });
+        let tap =
+            RcBlock::new(move |buffer: std::ptr::NonNull<AVAudioPCMBuffer>, _: std::ptr::NonNull<AVAudioTime>| {
+                into.appendAudioPCMBuffer(buffer.as_ref());
+            });
         microphone.installTapOnBus_bufferSize_format_block(0, 1024, Some(&format), RcBlock::as_ptr(&tap));
         let heard = RcBlock::new(move |result: *mut SFSpeechRecognitionResult, error: *mut NSError| {
             if let Some(result) = result.as_ref() {

@@ -231,10 +231,16 @@ mod system {
     pub struct Adapter(accesskit_macos::SubclassingAdapter);
 
     impl Adapter {
-        pub fn new(_: &dyn winit::event_loop::ActiveEventLoop, window: RawWindowHandle, requests: super::Requests) -> Option<Self> {
+        pub fn new(
+            _: &dyn winit::event_loop::ActiveEventLoop,
+            window: RawWindowHandle,
+            requests: super::Requests,
+        ) -> Option<Self> {
             let RawWindowHandle::AppKit(handle) = window else { return None };
             // SAFETY: the view is the window's own, which outlives this adapter, and this is the main thread.
-            let adapter = unsafe { accesskit_macos::SubclassingAdapter::new(handle.ns_view.as_ptr(), requests.clone(), requests) };
+            let adapter = unsafe {
+                accesskit_macos::SubclassingAdapter::new(handle.ns_view.as_ptr(), requests.clone(), requests)
+            };
             Some(Self(adapter))
         }
 
@@ -261,11 +267,21 @@ mod system {
     pub struct Adapter(accesskit_ios::SubclassingAdapter);
 
     impl Adapter {
-        pub fn new(_: &dyn winit::event_loop::ActiveEventLoop, window: RawWindowHandle, requests: super::Requests) -> Option<Self> {
+        pub fn new(
+            _: &dyn winit::event_loop::ActiveEventLoop,
+            window: RawWindowHandle,
+            requests: super::Requests,
+        ) -> Option<Self> {
             let RawWindowHandle::UiKit(handle) = window else { return None };
             // SAFETY: the view is the window's own, which outlives this adapter, and this is the main thread.
-            let adapter =
-                unsafe { accesskit_ios::SubclassingAdapter::new(handle.ui_view.as_ptr(), requests.clone(), requests.clone(), requests) };
+            let adapter = unsafe {
+                accesskit_ios::SubclassingAdapter::new(
+                    handle.ui_view.as_ptr(),
+                    requests.clone(),
+                    requests.clone(),
+                    requests,
+                )
+            };
             Some(Self(adapter))
         }
 
@@ -286,7 +302,11 @@ mod system {
     pub struct Adapter(accesskit_windows::SubclassingAdapter);
 
     impl Adapter {
-        pub fn new(_: &dyn winit::event_loop::ActiveEventLoop, window: RawWindowHandle, requests: super::Requests) -> Option<Self> {
+        pub fn new(
+            _: &dyn winit::event_loop::ActiveEventLoop,
+            window: RawWindowHandle,
+            requests: super::Requests,
+        ) -> Option<Self> {
             let RawWindowHandle::Win32(handle) = window else { return None };
             let window = accesskit_windows::HWND(handle.hwnd.get() as *mut _);
             Some(Self(accesskit_windows::SubclassingAdapter::new(window, requests.clone(), requests)))
@@ -381,7 +401,11 @@ mod system {
     pub struct Adapter(accesskit_unix::Adapter);
 
     impl Adapter {
-        pub fn new(_: &dyn winit::event_loop::ActiveEventLoop, _: RawWindowHandle, requests: super::Requests) -> Option<Self> {
+        pub fn new(
+            _: &dyn winit::event_loop::ActiveEventLoop,
+            _: RawWindowHandle,
+            requests: super::Requests,
+        ) -> Option<Self> {
             Some(Self(accesskit_unix::Adapter::new(requests.clone(), requests.clone(), requests)))
         }
 
@@ -404,7 +428,11 @@ mod system {
     pub struct Adapter(InjectingAdapter);
 
     impl Adapter {
-        pub fn new(event_loop: &dyn winit::event_loop::ActiveEventLoop, _: RawWindowHandle, requests: super::Requests) -> Option<Self> {
+        pub fn new(
+            event_loop: &dyn winit::event_loop::ActiveEventLoop,
+            _: RawWindowHandle,
+            requests: super::Requests,
+        ) -> Option<Self> {
             let app = event_loop.android_app();
             let adapter = crate::activity::with_java(app, |env, activity| {
                 let view = crate::activity::view(env, activity)?;
@@ -456,7 +484,9 @@ mod tests {
     #[test]
     fn a_tick_is_a_check_box_that_is_on_off_or_halfway() {
         use witty_scene::Checked;
-        for (checked, toggled) in [(Checked::Yes, Toggled::True), (Checked::No, Toggled::False), (Checked::Mixed, Toggled::Mixed)] {
+        for (checked, toggled) in
+            [(Checked::Yes, Toggled::True), (Checked::No, Toggled::False), (Checked::Mixed, Toggled::Mixed)]
+        {
             let node = spoken(Access::new(Role::Checkbox, "Select track 1").checked(checked));
             assert_eq!((node.role(), node.toggled()), (Says::CheckBox, Some(toggled)));
         }

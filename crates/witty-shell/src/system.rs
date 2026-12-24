@@ -150,10 +150,12 @@ mod platform {
         with_activity(|env, activity| {
             let service = env.new_string("clipboard")?;
             let sig = jni_sig!(jni = jni, "(Ljava/lang/String;)Ljava/lang/Object;");
-            let manager = env.call_method(activity, jni_str!(jni = jni, "getSystemService"), sig, &[(&service).into()])?.l()?;
+            let manager =
+                env.call_method(activity, jni_str!(jni = jni, "getSystemService"), sig, &[(&service).into()])?.l()?;
             let (label, words) = (env.new_string("WittyMediaClient")?, env.new_string(words)?);
             let class = env.find_class(jni_str!(jni = jni, "android/content/ClipData"))?;
-            let sig = jni_sig!(jni = jni, "(Ljava/lang/CharSequence;Ljava/lang/CharSequence;)Landroid/content/ClipData;");
+            let sig =
+                jni_sig!(jni = jni, "(Ljava/lang/CharSequence;Ljava/lang/CharSequence;)Landroid/content/ClipData;");
             let name = jni_str!(jni = jni, "newPlainText");
             let clip = env.call_static_method(class, name, sig, &[(&label).into(), (&words).into()])?.l()?;
             let sig = jni_sig!(jni = jni, "(Landroid/content/ClipData;)V");
@@ -166,7 +168,8 @@ mod platform {
         let read = with_activity(|env, activity| {
             let service = env.new_string("clipboard")?;
             let sig = jni_sig!(jni = jni, "(Ljava/lang/String;)Ljava/lang/Object;");
-            let manager = env.call_method(activity, jni_str!(jni = jni, "getSystemService"), sig, &[(&service).into()])?.l()?;
+            let manager =
+                env.call_method(activity, jni_str!(jni = jni, "getSystemService"), sig, &[(&service).into()])?.l()?;
             let sig = jni_sig!(jni = jni, "()Landroid/content/ClipData;");
             let clip = env.call_method(&manager, jni_str!(jni = jni, "getPrimaryClip"), sig, &[])?.l()?;
             if clip.is_null() {
@@ -256,7 +259,8 @@ mod platform {
         // SAFETY: an array of strings is an array of objects.
         let items: Retained<NSArray<AnyObject>> = unsafe { Retained::cast_unchecked(items) };
         // SAFETY: the items are strings, which the sheet takes, and there are no activities of the app's own.
-        let sheet = unsafe { UIActivityViewController::initWithActivityItems_applicationActivities(mtm.alloc(), &items, None) };
+        let sheet =
+            unsafe { UIActivityViewController::initWithActivityItems_applicationActivities(mtm.alloc(), &items, None) };
         let window = UIApplication::sharedApplication(mtm).keyWindow().ok_or("There is no window to share from.")?;
         let root = window.rootViewController().ok_or("There is no screen to share from.")?;
         // On an iPad the sheet is a popover, which needs somewhere to come from.
@@ -279,7 +283,8 @@ mod platform {
         // SAFETY: an array of addresses is an array of objects.
         let items: Retained<NSArray<AnyObject>> = unsafe { Retained::cast_unchecked(items) };
         // SAFETY: the items are file addresses, which the sheet takes, and there are no activities of the app's own.
-        let sheet = unsafe { UIActivityViewController::initWithActivityItems_applicationActivities(mtm.alloc(), &items, None) };
+        let sheet =
+            unsafe { UIActivityViewController::initWithActivityItems_applicationActivities(mtm.alloc(), &items, None) };
         let window = UIApplication::sharedApplication(mtm).keyWindow().ok_or("There is no window to share from.")?;
         let root = window.rootViewController().ok_or("There is no screen to share from.")?;
         if let Some(popover) = sheet.popoverPresentationController()
@@ -383,7 +388,10 @@ pub(crate) fn haptic_tap() {
         TAP.with(|tap| {
             #[expect(deprecated, reason = "the replacement needs iOS 17.5")]
             let tap = tap.get_or_init(|| {
-                UIImpactFeedbackGenerator::initWithStyle(UIImpactFeedbackGenerator::alloc(main), UIImpactFeedbackStyle::Light)
+                UIImpactFeedbackGenerator::initWithStyle(
+                    UIImpactFeedbackGenerator::alloc(main),
+                    UIImpactFeedbackStyle::Light,
+                )
             });
             tap.impactOccurred();
         });

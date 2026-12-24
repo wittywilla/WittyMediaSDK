@@ -5,6 +5,16 @@ What changed in WittyMediaSDK (WittyModule before), newest first. What changed b
 
 ## 0.10.0-alpha (not released)
 
+- **A library of comics** opens on its series, with words of its own: the condition `flag: comicsOnly`.
+- **An app opens a packed module** that bundles parts for several systems: `check_packed` looks for this one's alone.
+- **Photos:** an item's file says the `folder` of the library it is in, and its detail when it was `taken`.
+- **An icon** for notifications, a bell.
+- **A page of documents** has its own words: the condition `documentsOnly`, beside `comicsOnly`.
+- **One heading:** a view with `ownHeading` is told how much room the app's own buttons take in its first row (`theme.headingEnd`, `--heading-end`).
+- **A page opens** on a row itself, never on a button in it; a card without a picture shows the icon of its kind.
+- **An app's folder libraries** and their titles have whole numbers for ids, as a server's have. An app's own data from before starts anew.
+- **`witty check`** accepts `$name` in a source when a route of the module gives its page that name.
+- **`cx.time_zone()` and `cx.clock()`** say how the person reads times, and an item's detail has its `overview`.
 - **A module's socket in an app that draws it itself:** `App::socket` opens a route that says `x-witty-socket` with no view, and gives a `Socket` for text and bytes, held to all a view's is. A host has `WittyHost::socket_for` and `Opened::here`. A socket's route may be answered by another process of the module than the main one, and a socket ends when its switch goes off also while its view is slow to read. See [APP.md](docs/APP.md#sockets).
 - **Variables for the module's own processes:** `Setup::env` and `Options::env`. The host's own are refused.
 - **Controllers in web views:** a page can shake them (`vibrationActuator`, on Windows and Linux), a module's view in a frame has them when the frame is allowed `gamepad`, and so has a view opened with `WebHost::open` whose `Open::gamepad` says it asks for them. They are read only while the view is on the screen.

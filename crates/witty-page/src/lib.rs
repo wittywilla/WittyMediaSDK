@@ -737,6 +737,8 @@ impl Page {
         let rtl = self.space.right_to_left;
         let shown = Rect::new(0.0, 0.0, width, height);
         let role = |name: &str| rgba(self.theme.role("Dock", name));
+        let ground =
+            if dress::tv(self.document()) { self.theme.colour("bg") } else { self.theme.role("Dock", "background") };
         let put = |scene: &mut Scene| {
             let how = How {
                 rtl,
@@ -756,7 +758,7 @@ impl Page {
             let under = self.space.insets.bottom;
             if under > 0.0 {
                 // The bar's own ground goes to the edge, so nothing of the page shows below it.
-                let paint = Paint::Box { fill: Fill::Solid(role("background")), radius: 0.0, border: None };
+                let paint = Paint::Box { fill: Fill::Solid(rgba(ground)), radius: 0.0, border: None };
                 scene.push("page/dock/ground", Rect::new(0.0, height - under, width, under), None, paint);
             }
             return put(scene);
@@ -1019,7 +1021,14 @@ impl Page {
         append(&mut scene, from, &how);
         self.add_buttons(&mut scene, from);
         self.add_foot(&mut scene, stage.height);
-        let start = from.stops.iter().find(|stop| stop.focus.is_some_and(|focus| focus.default));
+        // The row itself before the buttons in it: a press on opening does what the row says, never what a button beside it does.
+        let default = |stop: &&screens::Stop| stop.focus.is_some_and(|focus| focus.default);
+        let start = from
+            .stops
+            .iter()
+            .filter(default)
+            .find(|stop| stop.part.is_empty())
+            .or_else(|| from.stops.iter().find(default));
         scene.default_focus = start.or(from.stops.first()).map(|stop| part_id("", stop.node, stop.part));
         // A column at the side is put where the frame says, once the frame is known.
         if let Some(dock) = laid.dock.as_ref().filter(|dock| !dock.side) {

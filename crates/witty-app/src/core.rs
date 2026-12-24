@@ -74,12 +74,12 @@ impl Setup {
     /// said in words for whoever starts the app.
     pub fn open(dir: &Path, data: Option<PathBuf>) -> Result<Self, String> {
         let dir = crate::config::whole(dir).map_err(|e| format!("There is no module in {}: {e}", dir.display()))?;
-        let checked = witty_manifest::check(&dir, None);
+        let platform = witty_hostkit::process::platform();
+        let checked = witty_manifest::check_packed(&dir, &platform, None);
         let wrong: Vec<String> = checked.found.iter().filter(|d| d.severity == Severity::Error).map(ToString::to_string).collect();
         let manifest =
             checked.manifest.filter(|_| wrong.is_empty()).ok_or_else(|| format!("The module can't be read.\n{}", wrong.join("\n")))?;
         let mut commands = BTreeMap::new();
-        let platform = witty_hostkit::process::platform();
         for (name, p) in manifest.processes.iter().filter(|(_, p)| !p.helper) {
             let mut file = dir.join(p.path(name, &platform));
             if cfg!(windows) {
@@ -172,9 +172,6 @@ pub(crate) fn locked<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 /// A number for a library, which pages know it by: the same one every time.
 pub(crate) fn number(id: &str) -> i64 {
     if let Ok(n) = id.parse::<i64>() {
-        return n;
-    }
-    if let Some(n) = id.strip_prefix("folder-").and_then(|h| i64::from_str_radix(h, 16).ok()) {
         return n;
     }
     // FNV-1a, kept within what a number in JavaScript holds whole.
@@ -845,7 +842,6 @@ mod tests {
     #[test]
     fn a_library_has_the_same_number_every_time_and_one_a_page_can_hold() {
         assert_eq!(number("7"), 7);
-        assert_eq!(number("folder-0000000000ff"), 255);
         assert_eq!(number("held-music"), number("held-music"));
         assert!((0..1 << 53).contains(&number("held-music")) && number("a") != number("b"));
     }

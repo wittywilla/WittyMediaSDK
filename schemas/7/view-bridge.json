@@ -2470,6 +2470,12 @@
         },
         "tokens": {
           "$ref": "#/$defs/themeTokens"
+        },
+        "headingEnd": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 2000,
+          "description": "How much room, in pixels, the app's own buttons for the page take at the end of the view's first row, for a view that draws the page's heading itself (ownHeading). The view keeps that room free there. Left out when there are none, or for any other view."
         }
       },
       "additionalProperties": false

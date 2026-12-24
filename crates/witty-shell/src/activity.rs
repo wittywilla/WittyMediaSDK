@@ -1,6 +1,8 @@
 //! What has to be asked of Android's own activity.
 
-use accesskit_android::jni::{self, Env, JValue, JavaVM, errors::Result as Jni, jni_sig, jni_str, objects::JObject, strings::JNIStr};
+use accesskit_android::jni::{
+    self, Env, JValue, JavaVM, errors::Result as Jni, jni_sig, jni_str, objects::JObject, strings::JNIStr,
+};
 use winit::dpi::PhysicalInsets;
 use winit::event_loop::ActiveEventLoop;
 use winit::platform::android::{ActiveEventLoopExtAndroid, activity::AndroidApp};
@@ -22,7 +24,12 @@ pub fn with_java<T>(app: &AndroidApp, work: impl FnOnce(&mut Env, &JObject) -> J
 
 /// The view the whole window is in.
 pub fn view<'a>(env: &mut Env<'a>, activity: &JObject) -> Jni<JObject<'a>> {
-    let window = env.call_method(activity, jni_str!(jni = jni, "getWindow"), jni_sig!(jni = jni, "()Landroid/view/Window;"), &[]);
+    let window = env.call_method(
+        activity,
+        jni_str!(jni = jni, "getWindow"),
+        jni_sig!(jni = jni, "()Landroid/view/Window;"),
+        &[],
+    );
     let name = jni_str!(jni = jni, "getDecorView");
     env.call_method(window?.l()?, name, jni_sig!(jni = jni, "()Landroid/view/View;"), &[])?.l()
 }

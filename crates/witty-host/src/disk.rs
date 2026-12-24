@@ -128,18 +128,21 @@ fn beside(folder: &Path) -> Vec<Found> {
     out
 }
 
-fn short_hash(text: &str) -> String {
-    Sha1::digest(text.as_bytes()).iter().take(6).map(|b| format!("{b:02x}")).collect()
+/// A server's libraries and titles have whole numbers for ids, and modules keep them as such: so a folder's do too.
+/// 53 bits of a hash, which a number in JavaScript holds exactly; never 0, which stands for none.
+fn number_of(text: &str) -> String {
+    let first = Sha1::digest(text.as_bytes()).iter().take(8).fold(0_u64, |n, b| (n << 8) | u64::from(*b));
+    (first >> 11).max(1).to_string()
 }
 
 /// The id of the library of a folder: the same for the same folder every time.
 pub fn library_id(folder: &Path) -> String {
-    format!("folder-{}", short_hash(&folder.to_string_lossy()))
+    number_of(&folder.to_string_lossy())
 }
 
 /// The id of an item of a folder library, from its library and its first file (or its group).
 fn item_id(library: &str, key: &str) -> String {
-    format!("{library}-{}", short_hash(key))
+    number_of(&format!("{library}/{key}"))
 }
 
 /// The answer for a part that a file of `len` bytes doesn't have.
@@ -665,6 +668,7 @@ impl WittyHost {
                     let (size, modified) = found.get(p.as_str()).map_or((0, None), |f| (f.size, f.modified));
                     let index = i.files.len() as i64;
                     i.files.push(ItemFile {
+                        folder: Some(p.rsplit_once('/').map_or("", |(folder, _)| folder).to_owned()),
                         index,
                         name,
                         path: p,
@@ -774,7 +778,11 @@ mod tests {
     fn the_same_folder_is_the_same_library() {
         assert_eq!(library_id(Path::new("/media/games")), library_id(Path::new("/media/games")));
         assert_ne!(library_id(Path::new("/media/games")), library_id(Path::new("/media/games2")));
-        assert!(item_id("folder-1", "a.bin").starts_with("folder-1-"));
+        assert_eq!(item_id("1", "a.bin"), item_id("1", "a.bin"));
+        assert!(item_id("1", "a.bin") != item_id("2", "a.bin") && item_id("1", "a.bin") != item_id("1", "b.bin"));
+        for id in [library_id(Path::new("/media/games")), item_id("1", "a.bin"), item_id("1", "")] {
+            assert!((1..1_i64 << 53).contains(&id.parse().unwrap()), "{id}: a number that JavaScript holds exactly");
+        }
     }
 
     #[test]

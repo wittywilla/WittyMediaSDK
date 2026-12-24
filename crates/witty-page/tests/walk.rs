@@ -168,3 +168,22 @@ fn a_remote_reaches_the_end_of_every_page_the_server_makes_and_comes_back() {
         assert!(seen.len() > 3, "{name} has only {} places to go", seen.len());
     }
 }
+
+/// "Resume" with "Start over" beside it opens on Resume: one press never throws away where a person was.
+#[test]
+fn a_page_opens_on_a_row_and_not_on_a_button_in_it() {
+    let page = r#"{"version": 9, "page": {"id": "item", "kind": "detail", "title": "A game"},
+        "root": {"type": "Page", "id": "page", "children": [{"type": "List", "id": "play", "children": [
+            {"type": "ListItem", "id": "resume", "props": {"title": "Resume", "actions": [
+                {"label": "Start over", "action": {"type": "navigate", "to": "/item/1?again=1"}}]},
+             "focus": {"group": "play", "order": 0, "default": true},
+             "action": {"type": "navigate", "to": "/item/1"}}]}]}}"#;
+    for (_, _, size) in PAGES {
+        let space = Space { size, ..Space::default() };
+        let mut text = Text::default();
+        let mut page = Page::new(parse(page.as_bytes()).unwrap(), space.clone(), &Theme::sample(), &mut text);
+        let scene = page.scene(&space, None, &mut text);
+        assert!(scene.node(NodeId::of("resume#Start over")).is_some(), "the button is there too");
+        assert_eq!(scene.default_focus, Some(NodeId::of("resume")));
+    }
+}
