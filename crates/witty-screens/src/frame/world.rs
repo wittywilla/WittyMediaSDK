@@ -17,6 +17,9 @@ const COLUMN: f32 = 1600.0;
 const WAY_BACK: &str = "frame.world";
 const LEAVES: &str = "worldBack";
 
+/// How small the names under a phone's tabs may get to be whole, against their usual size.
+const LEAST_TAB: f32 = 0.84;
+
 /// How a world's menu is drawn.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Nav {
@@ -111,6 +114,8 @@ pub(super) struct WorldFrame {
     bar: Rect,
     /// The menu and the page's keys share one band.
     band: bool,
+    /// The names under a phone's tabs.
+    tab: TextStyle,
     cells: Vec<Cell>,
     /// The page's insets: top, end, bottom, start.
     insets: [f32; 4],
@@ -255,6 +260,14 @@ impl<'d> Frame<'d> {
             Cell { at, pad: at, icon: Rect::new(ix, at.y + (at.h - line) / 2.0, line, line), label: named.then_some(words), tip: None }
         };
         let band = kind == Nav::Dock && afar && n > 0;
+        // The names under tabs get a little smaller when that is what it takes for all of them to be whole.
+        let tab_w = ((room - pad) / n.max(1) as f32).min(168.0);
+        let mut tab = self.ty.tab;
+        let mut fits = |style: &TextStyle| shell.menu.iter().all(|e| wide(&e.label, &heavy(style, &self.ty)) <= tab_w - 2.0);
+        while !fits(&tab) && tab.size - 0.5 >= self.ty.tab.size * LEAST_TAB {
+            tab.size -= 0.5;
+        }
+        let whole = fits(&tab);
         let (bar, cells): (Rect, Vec<Cell>) = if n == 0 {
             let y = if kind == Nav::Dock || kind == Nav::Tabs { foot } else { under };
             (Rect::new(x0, y, 0.0, 0.0), Vec::new())
@@ -285,7 +298,7 @@ impl<'d> Frame<'d> {
                     (bar, (0..n).map(|i| round(Rect::new(bar.x + pad + i as f32 * cw, bar.y, cw, ch), named)).collect())
                 }
                 Nav::Tabs => {
-                    let cw = ((room - pad) / n as f32).min(168.0);
+                    let cw = tab_w;
                     let icon = self.ty.tab_icon;
                     let ch = (pad * 1.5 + icon + pad + xs + self.ty.tab.line).max(56.0).max(self.window.min_target);
                     let bar = Rect::new((w - cw * n as f32 - pad) / 2.0, foot - ch, cw * n as f32 + pad, ch);
@@ -296,13 +309,15 @@ impl<'d> Frame<'d> {
                         let pw = (icon * 2.4).min(cw - 4.0);
                         let pill = Rect::new(at.x + (cw - pw) / 2.0, top, pw, icon + pad);
                         let ir = Rect::new(at.x + (cw - icon) / 2.0, top + pad / 2.0, icon, icon);
-                        // With many entries the current one alone says its name.
-                        let named = cw >= 56.0 || shell.menu[i].current;
+                        // Where they aren't all whole the current one alone says its name, over the room of the others.
+                        let lw = if whole { cw - 2.0 } else { long_w[i].min(bar.w - 2.0 * pad) };
+                        let x = (at.x + (cw - lw) / 2.0).min(bar.right() - pad - lw).max(bar.x + pad);
+                        let x = if whole { at.x + 1.0 } else { x };
                         Cell {
                             at,
                             pad: pill,
                             icon: ir,
-                            label: named.then(|| Rect::new(at.x + 2.0, pill.bottom() + xs, cw - 4.0, self.ty.tab.line)),
+                            label: (whole || shell.menu[i].current).then(|| Rect::new(x, pill.bottom() + xs, lw, self.ty.tab.line)),
                             tip: None,
                         }
                     };
@@ -372,6 +387,7 @@ impl<'d> Frame<'d> {
             clock,
             bar,
             band,
+            tab,
             cells,
             insets,
             actions: shell.menu.iter().map(|e| Action::navigate(e.route.clone())).collect(),
@@ -533,6 +549,11 @@ impl<'d> Frame<'d> {
             b.say("frame.clock", "", "timer", &state.clock, r, false, None);
             b.text("frame.clock", Cow::Owned(state.clock.clone()), label, ink.selected_text, r, Align::Centre);
         }
+        // Under a bar of the page's own buttons nothing of the page shows round the menu.
+        if world.band && self.l.dock.placement == "bottom" && !Frame::keys_alone(doc) {
+            let top = world.bar.y - self.pad;
+            b.fill("frame.nav", Rect::new(0.0, top, self.window.width, self.window.height - top), ink.dock, 0.0);
+        }
         if !world.cells.is_empty() {
             self.world_menu(world, b, ground);
         }
@@ -565,7 +586,7 @@ impl<'d> Frame<'d> {
                 let style = match world.nav {
                     _ if world.band => self.ty.label,
                     Nav::Dock | Nav::Rail => self.ty.small,
-                    Nav::Tabs => self.ty.tab,
+                    Nav::Tabs => world.tab,
                     _ => self.ty.label,
                 };
                 let style = if on { heavy(&style, &self.ty) } else { style };

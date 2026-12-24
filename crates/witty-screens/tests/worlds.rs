@@ -304,6 +304,68 @@ fn a_mistake_is_named_at_its_place() {
 
 /// Across a room the menu and the keys of the page share one band at the foot, and nothing in focus is ever under it.
 #[test]
+fn a_name_under_a_tab_is_whole_or_left_out() {
+    let mut v = example();
+    let menu = v["worlds"][0]["menu"].as_array_mut().unwrap();
+    let route = menu[0]["route"].clone();
+    menu.truncate(1);
+    for label in ["Consoles", "All games", "Together", "Memories", "Settings"] {
+        menu.push(json!({"id": label.to_lowercase().replace(' ', "-"), "label": label, "icon": "grid", "route": route}));
+    }
+    let ui = module(v);
+    let doc = open(&ui, "wittyplay", "phone", "adult", &person(Value::Null));
+    for (text_scale, all) in [(1.0, true), (2.0, false)] {
+        for right_to_left in [false, true] {
+            let window = Window { text_scale, right_to_left, insets: [47.0, 0.0, 34.0, 0.0], ..Window::new(390.0, 844.0) };
+            frame(&doc, &window, |frame, _| {
+                let state = FrameState::default();
+                let scene = frame.scene(&state, Some(&doc), &mut RoughMeasure);
+                let entries = &doc.layout.as_ref().unwrap().shell.as_ref().unwrap().world.as_ref().unwrap().menu;
+                let names: Vec<_> = scene.pieces.iter().filter(|p| entries.iter().any(|e| e.id == p.node)).collect();
+                let mut said = 0;
+                for p in names {
+                    let Paint::Text { text, style, .. } = &p.paint else { continue };
+                    said += 1;
+                    let w = RoughMeasure.measure(text, style, f32::INFINITY, 1).width;
+                    assert!(w <= p.rect.w + 0.5, "{text} at {text_scale}: {w} in {:?}", p.rect);
+                }
+                let current = entries.iter().filter(|e| e.current).count();
+                assert_eq!(said, if all { entries.len() } else { current }, "at {text_scale}");
+            });
+        }
+    }
+}
+
+#[test]
+fn nothing_of_the_page_shows_between_its_own_bar_and_the_menu() {
+    let mut v = example();
+    let source = json!({"type": "browse", "library": "7", "filterable": true});
+    v["pages"][0]["sections"] = json!([
+        {"id": "all", "component": "Grid", "source": source},
+        {"id": "bar", "component": "Dock", "props": {"target": "all", "controls": ["sort", "jump"]}}
+    ]);
+    let doc = open(&module(v), "wittyplay", "tv", "adult", &person(Value::Null));
+    assert!(doc.dock_has_buttons());
+    let window = Window::new(1920.0, 1080.0);
+    frame(&doc, &window, |frame, theme| {
+        let stage_window = frame.page(Some(&doc));
+        let stage = Stage::new(&doc, &stage_window, &Theme::sample(), &mut RoughMeasure);
+        let dock = stage.dock(&View::default(), &mut RoughMeasure).expect("it has a bar");
+        let place = frame.dock_at(Some(&doc), dock.width, dock.scene.height).unwrap();
+        let state = FrameState::default();
+        let scene = frame.scene(&state, Some(&doc), &mut RoughMeasure);
+        let covers = |p: &&witty_screens::scene::Piece<'_>| {
+            let Paint::Box { fill, .. } = &p.paint else { return false };
+            *fill == theme.role("Dock", "background")
+                && p.rect.w >= 1920.0
+                && p.rect.y <= place.y + place.h
+                && p.rect.y + p.rect.h >= 1080.0
+        };
+        assert!(scene.pieces.iter().any(|p| covers(&p)));
+    });
+}
+
+#[test]
 fn a_screen_seen_from_afar_has_one_band_at_its_foot() {
     let mut v = example();
     for id in ["library", "friends", "options"] {

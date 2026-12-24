@@ -330,6 +330,8 @@ struct Geom {
 #[derive(Debug, Clone, Copy, Default)]
 struct Ink {
     background: Colour,
+    /// The ground of a page's own bar of buttons.
+    dock: Colour,
     surface: Colour,
     text: Colour,
     hint: Colour,
@@ -600,6 +602,7 @@ impl<'d> Frame<'d> {
         let role = |r: &str| theme.role("Frame", r);
         let ink = Ink {
             background: role("background"),
+            dock: theme.role("Dock", "background"),
             surface: role("surface"),
             text: role("text"),
             hint: role("hintText"),
@@ -773,7 +776,7 @@ impl<'d> Frame<'d> {
                     continue;
                 }
                 let text = &r.text[start..next];
-                let mut to = |k: usize| (line_at + wide(measure, &whole[line..from + k], &style)).max(at);
+                let mut to = |k: usize| (line_at + measure.measure(&whole[line..from + k], &style, f32::INFINITY, 1).width).max(at);
                 let end = to(next);
                 let ink = to(start + text.trim_end_matches(' ').len()) - at;
                 let own = wide(measure, text.trim_end_matches(' '), &style);
