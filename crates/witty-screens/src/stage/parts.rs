@@ -5,9 +5,8 @@
 //! one line, and marks what is asked for again, what pulses and what stands above the page.
 
 use super::{Pen, Press, Style, action_in, action_of, text_of};
-use crate::controls::enabled;
 use crate::live::{OPEN, PAUSED, left};
-use crate::normalise::{Normaliser, clock, control_role, join, objects};
+use crate::normalise::{Normaliser, clock, join, objects};
 use crate::scene::{Align, Colour, Family, Paint, Raised, Rect, Scroller, TextStyle, When};
 use crate::{Action, Node, Props, PropsExt};
 use serde_json::Value;
@@ -575,40 +574,6 @@ impl<'d> Pen<'_, 'd> {
             self.again_in(1);
         }
         h
-    }
-
-    // A long field.
-
-    /// A field with more than one line: its words, a box of six lines, and what is wrong with it.
-    pub(super) fn long_field(&mut self, c: &'d Node, k: &'d Props, form: &'d Node, r: Rect) -> f32 {
-        let before = (self.node, self.inside);
-        self.node = c;
-        let (p, pad, on) = (&c.props, self.space("s"), enabled(c, &form.children));
-        let ink = if on { "text" } else { "hintText" };
-        let mut y = r.y + pad;
-        y += self.title(text_of(p, "title"), "body", ink, Rect { y, ..r }, 2, Align::Start);
-        y += self.text(text_of(p, "subtitle"), "caption", "secondaryText", Rect { y, ..r }, 3, Align::Start) + pad / 2.0;
-        let (line, corner) = (self.style("body").line, self.theme.corner("field"));
-        let box_ = Rect { y, h: 6.0 * line + 2.0 * pad, ..r };
-        let error = k.text("error");
-        let edge = self.role(if error.is_empty() { "fieldOutline" } else { "danger" });
-        self.line(box_, edge, corner);
-        let value = k.text("value");
-        let (words, colour) = if value.is_empty() { (k.text("placeholder"), "hintText") } else { (value, ink) };
-        self.text(words, "body", colour, box_.inset(pad), 6, Align::Start);
-        y += box_.h;
-        let label = join(&[p.text("title"), p.text("subtitle"), error]);
-        if let Some(i) = self.say("control", control_role("field"), &label, box_, None, None)
-            && let Some(o) = self.out.as_mut()
-        {
-            (o.access[i].input, o.access[i].multiline, o.access[i].disabled) = (k.text_or("input", "text"), true, !on);
-        }
-        if c.focus.is_some() && on {
-            self.stop("", box_, corner, c.action.as_deref().map(Cow::Borrowed));
-        }
-        y += self.text(error, "caption", "danger", Rect { y: y + pad / 2.0, ..r }, 2, Align::Start) + pad;
-        (self.node, self.inside) = before;
-        y - r.y
     }
 
     /// The sets of channels above a guide.
