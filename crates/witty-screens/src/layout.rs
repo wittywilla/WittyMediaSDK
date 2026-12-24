@@ -227,7 +227,7 @@ impl Layout {
     }
 
     /// How many columns a grid of these cards has: a television's fixed count, or as many as
-    /// fit, and at least two (three for cards under 130 points).
+    /// fit, and at least two (three for cards under 130 points, one for those that would be far too narrow).
     pub fn grid_columns(&self, style: &str, size: &str) -> i64 {
         let Some(m) = self.cards.get(style) else { return 0 };
         if m.columns > 0 {
@@ -241,7 +241,15 @@ impl Layout {
         if card <= 0 {
             return 0;
         }
-        let least = if card < 130 { 3 } else { 2 };
+        // Two on a narrow screen, unless that makes them less than two thirds as wide as the look has them.
+        let two = (self.content_width() - self.card_gap()) / 2;
+        let least = if card < 130 {
+            3
+        } else if two * 3 < card * 2 {
+            1
+        } else {
+            2
+        };
         ((self.content_width() + self.card_gap()) / (card + self.card_gap())).max(least)
     }
 

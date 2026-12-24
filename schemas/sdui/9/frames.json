@@ -164,13 +164,13 @@
     }
   },
   "compact-desktop-grouped": {
-    "insets": [0, 0, 0, 80],
-    "pieces": 65,
+    "insets": [52, 0, 0, 80],
+    "pieces": 67,
     "stops": 13,
-    "digest": "63c19d750b0fdb04",
+    "digest": "fc50860528d95cf5",
     "layout": {
-      "insets": [0, 0, 0, 80],
-      "parts": [{"id": "nav", "rect": [0, 0, 80, 900]}],
+      "insets": [52, 0, 0, 80],
+      "parts": [{"id": "nav", "rect": [0, 0, 80, 900]}, {"id": "brand", "rect": [80, 0, 1360, 52]}],
       "entries": [
         {"node": "frame.brand", "group": "brand", "order": 1, "part": "brand", "role": "link", "label": "Home"},
         {"node": "home", "group": "nav", "order": 1, "role": "link", "label": "Home", "selected": true},
@@ -214,13 +214,13 @@
     }
   },
   "dashboard-tv-closed": {
-    "insets": [60, 90, 60, 250],
-    "pieces": 37,
+    "insets": [166, 90, 60, 250],
+    "pieces": 42,
     "stops": 7,
-    "digest": "d4db40594627e0b3",
+    "digest": "9c36d94fd85f4f79",
     "layout": {
-      "insets": [60, 90, 60, 250],
-      "parts": [{"id": "nav", "rect": [0, 0, 210, 1080]}, {"id": "legend", "rect": [960, 1031, 870, 39]}],
+      "insets": [166, 90, 60, 250],
+      "parts": [{"id": "nav", "rect": [0, 0, 210, 1080]}, {"id": "brand", "rect": [210, 0, 1710, 166]}, {"id": "legend", "rect": [960, 1031, 870, 39]}],
       "entries": [
         {"node": "home", "group": "nav", "order": 1, "role": "link", "label": "Home", "selected": true},
         {"node": "search", "group": "nav", "order": 2, "role": "link", "label": "Search"},
@@ -516,13 +516,13 @@
     }
   },
   "rail-desktop-closed": {
-    "insets": [0, 0, 0, 76],
-    "pieces": 85,
+    "insets": [52, 0, 0, 76],
+    "pieces": 90,
     "stops": 17,
-    "digest": "4581698e6a54f183",
+    "digest": "c16199938e3afcd5",
     "layout": {
-      "insets": [0, 0, 0, 76],
-      "parts": [{"id": "nav", "rect": [0, 0, 76, 900]}],
+      "insets": [52, 0, 0, 76],
+      "parts": [{"id": "nav", "rect": [0, 0, 76, 900]}, {"id": "brand", "rect": [76, 0, 1364, 52]}],
       "entries": [
         {"node": "frame.brand", "group": "brand", "order": 1, "part": "brand", "role": "link", "label": "Riverside Home"},
         {"node": "home", "group": "nav", "order": 1, "role": "link", "label": "Home"},
@@ -545,13 +545,13 @@
     }
   },
   "rail-desktop-drawer": {
-    "insets": [0, 0, 0, 76],
-    "pieces": 110,
+    "insets": [52, 0, 0, 76],
+    "pieces": 115,
     "stops": 17,
-    "digest": "186a24281f626354",
+    "digest": "3fa129e7464b32f4",
     "layout": {
-      "insets": [0, 0, 0, 76],
-      "parts": [{"id": "nav", "rect": [0, 0, 76, 900]}],
+      "insets": [52, 0, 0, 76],
+      "parts": [{"id": "nav", "rect": [0, 0, 76, 900]}, {"id": "brand", "rect": [76, 0, 1364, 52]}],
       "entries": [
         {"node": "frame.brand", "group": "brand", "order": 1, "part": "brand", "role": "link", "label": "Riverside Home"},
         {"node": "home", "group": "nav", "order": 1, "role": "link", "label": "Home"},
@@ -574,13 +574,13 @@
     }
   },
   "rail-tv-open": {
-    "insets": [60, 90, 60, 250],
-    "pieces": 94,
+    "insets": [166, 90, 60, 250],
+    "pieces": 99,
     "stops": 14,
-    "digest": "2cc80c77e7100f55",
+    "digest": "93088ebd6351e2c6",
     "layout": {
-      "insets": [60, 90, 60, 250],
-      "parts": [{"id": "nav", "rect": [0, 0, 210, 1080]}, {"id": "legend", "rect": [960, 1031, 870, 39]}],
+      "insets": [166, 90, 60, 250],
+      "parts": [{"id": "nav", "rect": [0, 0, 210, 1080]}, {"id": "brand", "rect": [210, 0, 1710, 166]}, {"id": "legend", "rect": [960, 1031, 870, 39]}],
       "entries": [
         {"node": "home", "group": "nav", "order": 1, "role": "link", "label": "Home"},
         {"node": "search", "group": "nav", "order": 2, "role": "link", "label": "Search"},

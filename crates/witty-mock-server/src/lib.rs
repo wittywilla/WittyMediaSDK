@@ -211,7 +211,7 @@ pub fn menu(form: &str, look: &str) -> Option<Vec<u8>> {
                 "placement": "primary", "page": "search"},
             {"id": "settings", "label": "Settings", "icon": "settings", "kind": "native", "route": "/settings",
                 "placement": "end", "screen": "settings"},
-            {"id": "profiles", "label": "Profiles", "icon": "profile", "kind": "native", "route": "/profiles",
+            {"id": "profiles", "label": "Profiles", "icon": "user", "kind": "native", "route": "/profiles",
                 "placement": "end", "screen": "profiles"}]});
     serde_json::to_vec(&page).ok()
 }

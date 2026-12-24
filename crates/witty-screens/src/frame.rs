@@ -272,6 +272,8 @@ enum What {
     Heading(Head),
     /// The server's name.
     Brand,
+    /// The name alone, over the page: beside a closed side menu, which has room for the badge only.
+    Name,
     /// The time.
     Clock,
 }
@@ -954,7 +956,9 @@ impl<'d> Frame<'d> {
                     insets[1] = insets[1].max(room);
                 }
                 // Search and You, moved to the top, are at the end of a bar over the page.
-                if !tops.is_empty() {
+                // So is the server's name while the menu has no room for it: it is always there, whole.
+                let named_top = !self.named && !brand.is_empty();
+                if !tops.is_empty() || named_top {
                     let sx = if self.edge == Edge::Start { cw } else { 0.0 };
                     let strip = Rect::new(sx, top, w - cw, safe_top + strip_h);
                     g.strip = Some(strip);
@@ -973,6 +977,18 @@ impl<'d> Frame<'d> {
                         });
                         ex -= self.pad;
                     }
+                    if named_top {
+                        let from = strip.x + (if self.edge == Edge::Start { 0.0 } else { ss }) + self.gap;
+                        let clock = if p.clock_at == "top" { self.clock_w + self.gap } else { 0.0 };
+                        g.slots.push(Slot {
+                            what: What::Name,
+                            rect: Rect::new(from, top + safe_top + self.pad, self.name_w.min((ex - clock - from).max(0.0)), self.bh),
+                            column: false,
+                            scrolls: false,
+                            k: 0,
+                            bare: false,
+                        });
+                    }
                     insets[0] = insets[0].max(strip.y + strip.h);
                 }
                 if p.clock_at == "top" {
@@ -989,8 +1005,11 @@ impl<'d> Frame<'d> {
             Kind::Bar => {
                 let bar_h = self.size.max(self.bh + 2.0 * self.l.space("xs") as f32);
                 // The server's name in a row of its own above the bar: at the top, in the middle,
-                // or always when the bar is at the foot.
-                let strip = !brand.is_empty() && (brand != "start" || self.edge == Edge::Bottom);
+                // or always when the bar is at the foot. Also on a phone whose bar can't hold it whole.
+                let beside: usize = end.len() + tops.iter().filter(|i| !end.contains(i)).count();
+                let room = w - ss - se - 5.0 * self.gap - beside as f32 * (self.bh + self.pad) - self.tab_w(p.more_label, true);
+                let short = w < 600.0 && self.brand_w() > room;
+                let strip = !brand.is_empty() && (brand != "start" || self.edge == Edge::Bottom || short);
                 let mut y = top;
                 if strip {
                     let r = Rect::new(0.0, top, w, safe_top + strip_h);
@@ -2004,6 +2023,7 @@ impl<'d> Frame<'d> {
     fn slot<'s>(&'s self, b: &mut Brush<'_, 's>, s: &Slot, r: Rect, state: &FrameState, bevel: bool, at: &mut [usize; 8], named: bool) {
         match s.what {
             What::Brand => self.brand(b, r, bevel, named, at),
+            What::Name => self.name_in(b, "frame.brand", r, self.ty.name, false),
             What::Clock => {
                 if !state.clock.is_empty() {
                     b.say("frame.clock", "", "timer", &state.clock, r, false, None);

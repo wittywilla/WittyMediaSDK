@@ -196,6 +196,8 @@ enum Style {
     Chosen,
     /// Over a picture.
     OnImage,
+    /// One of a row of round-ended links, such as the libraries.
+    Chip,
 }
 
 /// One button to draw.
@@ -275,7 +277,7 @@ impl<'d> Pen<'_, 'd> {
     }
 
     fn section_gap(&self) -> f32 {
-        self.space(if self.compact() { "m" } else { "l" })
+        self.space("l").max(if self.compact() { 32.0 } else { 40.0 })
     }
 
     fn gap(&self) -> f32 {
@@ -334,6 +336,8 @@ impl<'d> Pen<'_, 'd> {
     }
 
     fn style(&self, role: &str) -> TextStyle {
+        // A button's words are the text's, a step heavier.
+        let (button, role) = if role == "button" { (true, "body") } else { (false, role) };
         let size = self.l.text.get(role).copied().unwrap_or(16) as f32 * self.window.text_scale;
         let heading = matches!(role, "display" | "heading" | "pageTitle");
         let weight = TYPE_WEIGHTS.get(role).copied().unwrap_or("body");
@@ -346,6 +350,7 @@ impl<'d> Pen<'_, 'd> {
                 .get(weight)
                 .copied()
                 .unwrap_or(400)
+                .max(if button { 600 } else { 0 })
                 .saturating_add(if self.window.bold_text { 200 } else { 0 })
                 .min(900),
             family: if heading { Family::Display } else { Family::Body },
@@ -490,15 +495,20 @@ impl<'d> Pen<'_, 'd> {
         } else if self.touch() {
             44.0
         } else {
-            36.0
+            40.0
         };
         (self.style("body").line + 14.0).max(least)
     }
 
+    /// The room beside a button's words.
+    fn button_side(&self) -> f32 {
+        (self.button_height() * if self.tv() { 0.485 } else { 0.4 }).round()
+    }
+
     fn button_width(&mut self, b: &Press<'d>) -> f32 {
-        let (h, text) = (self.button_height(), self.wide(&b.label, "body"));
+        let (h, text) = (self.button_height(), self.wide(&b.label, "button"));
         let icon = if b.icon.is_empty() { 0.0 } else { self.style("body").line + h * 0.2 };
-        (text + icon + h * 0.8).ceil()
+        (text + icon).ceil() + 2.0 * self.button_side()
     }
 
     fn button(&mut self, b: Press<'d>, r: Rect) {
@@ -506,8 +516,9 @@ impl<'d> Pen<'_, 'd> {
             return;
         }
         self.part = b.part;
-        let corner = self.theme.corner("button").min(r.h / 2.0);
+        let corner = if b.style == Style::Chip { r.h / 2.0 } else { self.theme.corner("button").min(r.h / 2.0) };
         let (fill, line, ink) = match b.style {
+            Style::Chip => (Colour::default(), self.role("outline"), "text"),
             Style::Primary => (self.role("accent"), Colour::default(), "onAccent"),
             Style::Secondary => (Colour::default(), self.role("outline"), "text"),
             Style::Ghost => (Colour::default(), Colour::default(), "text"),
@@ -526,7 +537,7 @@ impl<'d> Pen<'_, 'd> {
         let line = self.style("body").line;
         // In a button wider than it needs, the icon and the words are in its middle together.
         let spare = if b.icon.is_empty() { 0.0 } else { (r.w - self.button_width(&b)) / 2.0 };
-        let side = r.h * 0.4 + if spare > 1.0 { spare } else { 0.0 };
+        let side = self.button_side() + if spare > 1.0 { spare } else { 0.0 };
         let mut inner = Rect::new(r.x + side, r.y + (r.h - line) / 2.0, (r.w - 2.0 * side).max(0.0), line);
         if !b.icon.is_empty() {
             self.icon(b.icon, Rect { w: line, ..inner }, ink);
@@ -540,7 +551,7 @@ impl<'d> Pen<'_, 'd> {
         {
             o.access[i].selected = b.style == Style::Chosen;
         }
-        self.text(b.label, "body", ink, inner, 1, align);
+        self.text(b.label, "button", ink, inner, 1, align);
         self.stop(b.part, r, corner, b.action);
         self.part = "";
     }
@@ -617,6 +628,11 @@ impl<'d> Pen<'_, 'd> {
         self.node = root;
         let (title, line, gap) = (text_of(&root.props, "title"), self.style("pageTitle").line, self.space("m"));
         let buttons = self.actions(&root.props, false);
+        if buttons.is_empty() && self.doc.page.kind == "home" {
+            // The menu says where one is. A screen reader still hears it.
+            self.say("", "heading 1", &self.doc.page.title, Rect::new(x, y, w, 1.0), None, None);
+            return 0.0;
+        }
         if buttons.is_empty() {
             self.text(title, "pageTitle", "text", Rect::new(x, y, w, 0.0), 1, Align::Start);
             self.say("", "heading 1", &self.doc.page.title, Rect::new(x, y, w, line), None, None);
@@ -878,7 +894,7 @@ impl<'d> Pen<'_, 'd> {
                 part: "",
                 label: text_of(p, "title"),
                 icon: "",
-                style: Style::Secondary,
+                style: Style::Chip,
                 action: n.action.as_deref().map(Cow::Borrowed),
             };
             return self.button(b, r);
@@ -920,11 +936,16 @@ impl<'d> Pen<'_, 'd> {
         let pad = self.space("s");
         if over && titles {
             let h = self.style("title").line + self.style("caption").line + 2.0 * pad;
-            let (shade, foot) = (self.role("scrim"), Rect { y: pic.y + pic.h - h, h, ..pic });
-            self.put(foot, When::Always, Paint::Fade { from: Colour::default(), to: shade, down: true, corner });
+            let foot = Rect { y: pic.y + pic.h - h, h, ..pic };
+            // A tile with no picture is the theme's own surface: its words need no shade, and are in its colours.
+            let (title, small) = if pictured { ("onImage", "onImage") } else { ("text", "secondaryText") };
+            if pictured {
+                let shade = self.role("scrim");
+                self.put(foot, When::Always, Paint::Fade { from: Colour::default(), to: shade, down: true, corner });
+            }
             let at = Rect::new(pic.x + pad, foot.y + pad, pic.w - 2.0 * pad, 0.0);
-            let used = self.text(text_of(p, "title"), "title", "onImage", at, 1, Align::Start);
-            self.text(text_of(p, "subtitle"), "caption", "onImage", Rect { y: at.y + used, ..at }, 1, Align::Start);
+            let used = self.text(text_of(p, "title"), "title", title, at, 1, Align::Start);
+            self.text(text_of(p, "subtitle"), "caption", small, Rect { y: at.y + used, ..at }, 1, Align::Start);
         } else if titles {
             let mut at = Rect { y: pic.y + pic.h + pad, h: 0.0, ..r };
             let align = if s.shape == "circle" { Align::Centre } else { Align::Start };
@@ -1154,7 +1175,7 @@ impl<'d> Pen<'_, 'd> {
         let mut x = r.x;
         let mut places = Vec::with_capacity(n.children.len());
         for c in &n.children {
-            let w = self.wide(c.props.text("title"), "body") + h * 0.8;
+            let w = self.wide(c.props.text("title"), "button").ceil() + 2.0 * self.button_side();
             places.push(Rect::new(x, r.y, w, h));
             x += w + gap;
         }
@@ -1595,8 +1616,12 @@ impl<'d> Pen<'_, 'd> {
         let most = self.window.height * if self.compact() { 0.7 } else { 0.8 };
         // At the top of the page it runs up under a bar of the app's frame, and is that much taller.
         let under = if r.y <= 0.0 { (self.window.insets[0] - self.l.safe_area.top as f32).max(0.0) } else { 0.0 };
-        let h = (full.w * size.1 as f32 / size.0 as f32).min(most).round() + under;
         let count = n.children.len();
+        let w = if self.compact() { r.w } else { (r.w * 0.5).max(420.0).min(r.w) };
+        let below = self.space("l") + if count > 1 { 16.0 } else { 0.0 };
+        // With large letters it grows, so what a slide says and its buttons never run out of it.
+        let words = n.children.iter().map(|c| self.hero_words(&c.props, Rect::new(r.x, 0.0, w, 0.0), false)).fold(0.0, f32::max);
+        let h = (full.w * size.1 as f32 / size.0 as f32).min(most).max(words + below + self.space("m")).round() + under;
         if !self.drawing() || count == 0 {
             return h;
         }
@@ -1610,22 +1635,46 @@ impl<'d> Pen<'_, 'd> {
             let ground = self.role("surface");
             self.fill(box_, ground, 0.0);
         }
-        let (ground, shade) = (self.role("background"), self.role("scrim"));
-        self.put(box_, When::Always, Paint::Fade { from: shade, to: Colour::default(), down: false, corner: 0.0 });
-        self.put(
-            Rect { y: r.y + h * 0.5, h: h * 0.5, ..box_ },
-            When::Always,
-            Paint::Fade { from: Colour::default(), to: ground, down: true, corner: 0.0 },
-        );
-        let w = if self.compact() { r.w } else { (r.w * 0.5).max(420.0).min(r.w) };
-        let foot = r.y + h - self.space("l") - if count > 1 { 16.0 } else { 0.0 };
+        // The picture goes over into the page: its shade is the page's ground, so the words are in the page's colours,
+        // light or dark. It is strongest where the words are.
+        let ground = self.role("background");
+        let faint = |alpha: u32| Colour(ground.0 & !255 | alpha);
+        if self.compact() {
+            let from = (words + below + self.space("l")).min(h);
+            self.put(
+                Rect { y: r.y + h - from, h: from * 0.45, ..box_ },
+                When::Always,
+                Paint::Fade { from: faint(0), to: faint(0xd9), down: true, corner: 0.0 },
+            );
+            self.put(
+                Rect { y: r.y + h - from * 0.55, h: from * 0.55, ..box_ },
+                When::Always,
+                Paint::Fade { from: faint(0xd9), to: ground, down: true, corner: 0.0 },
+            );
+        } else {
+            let side = (r.x + w + self.space("l")).min(box_.w);
+            self.put(Rect { w: side, ..box_ }, When::Always, Paint::Fade { from: faint(0xe6), to: faint(0x66), down: false, corner: 0.0 });
+            self.put(
+                Rect { x: side, w: box_.w - side, ..box_ },
+                When::Always,
+                Paint::Fade { from: faint(0x66), to: faint(0), down: false, corner: 0.0 },
+            );
+            self.put(
+                Rect { y: r.y + h * 0.5, h: h * 0.5, ..box_ },
+                When::Always,
+                Paint::Fade { from: faint(0), to: ground, down: true, corner: 0.0 },
+            );
+        }
+        // Not a hair of the picture is left along its foot.
+        self.fill(Rect { y: r.y + h - 2.0, h: 2.0, ..box_ }, ground, 0.0);
+        let foot = r.y + h - below;
         let mut at = Rect::new(r.x, 0.0, w, 0.0);
         let total = self.hero_words(p, at, false);
         at.y = (foot - total).max(r.y + self.insets()[0]);
         self.hero_words(p, at, true);
         (self.node, self.inside) = before;
         if count > 1 {
-            let (ink, dim) = (self.role("onImage"), self.role("outline"));
+            let (ink, dim) = (self.role("text"), self.role("hintText"));
             for i in 0..count {
                 let side = if i == now { 8.0 } else { 6.0 };
                 let x = r.x + r.w - (count - i) as f32 * 14.0;
@@ -1648,10 +1697,10 @@ impl<'d> Pen<'_, 'd> {
             self.picture(p, "logo", Rect { y, h, w: r.w * 0.8, ..r }, 0.0, false);
             y += h + gap;
         } else {
-            y += self.text(text_of(p, "title"), "display", "onImage", Rect { y, ..r }, 2, Align::Start) + gap;
+            y += self.text(text_of(p, "title"), "display", "text", Rect { y, ..r }, 2, Align::Start) + gap;
         }
-        y += self.text(joined_facts(p), "caption", "onImage", Rect { y, ..r }, 1, Align::Start);
-        y += self.text(text_of(p, "synopsis"), "body", "onImage", Rect { y: y + gap, ..r }, 3, Align::Start) + gap;
+        y += self.text(joined_facts(p), "caption", "text", Rect { y, ..r }, 1, Align::Start);
+        y += self.text(text_of(p, "synopsis"), "body", "text", Rect { y: y + gap, ..r }, 3, Align::Start) + gap;
         y += gap + self.buttons(self.actions(p, true), Rect { y: y + gap, ..r });
         if !draw {
             self.out = kept;

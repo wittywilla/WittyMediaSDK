@@ -234,11 +234,13 @@ fn restructure(list: Vec<Section>, kind: &str, st: &PageStyle) -> Vec<Section> {
         return list;
     }
     let listed = |s: &Section, titled: bool| {
-        let mut props = object(json!({"dense": true}));
+        let mut out = s.clone();
+        as_list(&mut out);
+        out.props.remove("title");
         if titled {
-            props.insert("title".into(), tab_label(s).into());
+            out.props.insert("title".into(), tab_label(s).into());
         }
-        Section { component: "List".into(), props, ..s.clone() }
+        out
     };
     let tab = |s: &Section| Section {
         id: format!("{}-tab", s.id),
@@ -394,12 +396,20 @@ fn style_list(list: &mut [Section], st: &PageStyle, keep: &HashSet<String>) {
 }
 
 fn to_list(s: &mut Section) {
-    let title = s.props.text("title").to_owned();
-    s.component = "List".into();
-    s.props = object(json!({"dense": true}));
-    if !title.is_empty() {
-        s.props.insert("title".into(), title.into());
+    as_list(s);
+    if s.props.text("title").is_empty() {
+        s.props.remove("title");
     }
+}
+
+/// Makes a row a dense list. Of its own properties it keeps those a list has too, such as what it says when it is
+/// empty.
+fn as_list(s: &mut Section) {
+    s.component = "List".into();
+    if let Some(list) = crate::catalogue::component("List") {
+        s.props.retain(|name, _| list.props.iter().any(|p| p.name == *name));
+    }
+    s.props.insert("dense".into(), true.into());
 }
 
 /// A television's page with a filter bar over a grid gets a Dock: sort, filters, view and jump to

@@ -121,6 +121,73 @@ fn the_names_parts_are_drawn_in_their_colours() {
     assert!(colours("A").contains(&accent), "{:?}", colours("A"));
 }
 
+/// The owner's name, each word in a colour of its own, is whole and in those colours in every look, on every device,
+/// also with a menu that is closed. With letters twice as large it may end early, after a whole word, with one "…".
+#[test]
+fn the_servers_name_is_whole_and_in_its_colours_in_every_look() {
+    let mut text = Text::default();
+    let mut wrong = Vec::new();
+    let sizes = [("tablet", (820.0, 1180.0)), ("tablet", (768.0, 1024.0)), ("desktop", (1024.0, 700.0))];
+    let looks = [
+        "lumen",
+        "rail",
+        "stage",
+        "aero",
+        "classic",
+        "classicCable",
+        "classicSatellite",
+        "compact",
+        "paper",
+        "marquee",
+        "crossbar",
+        "bigpicture",
+        "dashboard",
+        "retro",
+    ];
+    assert_eq!(looks.len(), witty_screens::catalogue::catalogue().experiences.len(), "every look there is");
+    for look in looks {
+        for (form, size) in HOMES.into_iter().chain(sizes) {
+            for text_scale in [1.0, 2.0] {
+                let menu = parse_menu(&menu(form, look).unwrap()).unwrap();
+                let shell = menu.shell.clone();
+                let server: ServerName = serde_json::from_str(
+                    r##"{"name": "Lantern House Media", "parts": [
+                        {"text": "Lantern ", "color": {"kind": "static", "hex": "#e03131"}},
+                        {"text": "House ", "color": {"kind": "static", "hex": "#2f9e44"}},
+                        {"text": "Media", "color": {"kind": "static", "hex": "#1c7ed6"}}]}"##,
+                )
+                .unwrap();
+                let space = Space { size, text_scale, ..Space::default() };
+                let Some(mut chrome) = Chrome::new(menu, server, &space, &Theme::sample(), &mut text) else { continue };
+                let mut document = parse(&witty_mock_server::page("home", form, "").unwrap()).unwrap();
+                document.layout.as_mut().unwrap().shell = shell;
+                chrome.show(&document, false);
+                let mut scene = witty_scene::Scene::new("Test", size, &witty_scene::Theme::default());
+                chrome.paint(&mut scene, None, &mut text);
+                let drawn: Vec<(&str, Rgba)> = scene
+                    .nodes
+                    .iter()
+                    .filter_map(|node| match &node.paint {
+                        Paint::Text { text, style, .. } => Some((text.trim(), style.color)),
+                        _ => None,
+                    })
+                    .collect();
+                let has =
+                    |word: &str, colour: [u8; 3]| drawn.contains(&(word, Rgba([colour[0], colour[1], colour[2], 255])));
+                let words =
+                    [("Lantern", [0xe0, 0x31, 0x31]), ("House", [0x2f, 0x9e, 0x44]), ("Media", [0x1c, 0x7e, 0xd6])];
+                let shown = words.iter().take_while(|(word, colour)| has(word, *colour)).count();
+                let dots = drawn.iter().filter(|(word, _)| *word == "…").count();
+                let whole = shown == 3 && dots == 0;
+                if !whole && !(text_scale > 1.0 && shown > 0 && dots == 1) {
+                    wrong.push(format!("{look} {form} {size:?} at {text_scale}: {shown} words, {dots} ellipses"));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
 fn chrome_shell() -> Option<witty_screens::Shell> {
     parse_menu(&menu("desktop", "lumen").unwrap()).unwrap().shell
 }

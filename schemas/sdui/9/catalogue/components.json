@@ -189,9 +189,9 @@
     ],
     "renders": {
       "desktop": "A 21/9 backdrop at most 620 points tall, text block bottom-left, arrows at the edges on hover, page dots bottom-right.",
-      "phone": "A 16/9 backdrop the width of the screen (2/3 with style billboard), title and facts over a bottom scrim, buttons below; swipe sideways to change title, page dots under it. With peek, the slide is narrowed by layout.peek of its width so the next one's edge shows.",
+      "phone": "A 16/9 backdrop the width of the screen (2/3 with style billboard), title and facts over a bottom shade in the page's colour, buttons below; swipe sideways to change title, page dots under it. With peek, the slide is narrowed by layout.peek of its width so the next one's edge shows.",
       "tablet": "A 21/9 backdrop with the text block at the bottom-left third.",
-      "tv": "The top 620 points of the screen: backdrop full width behind a left-to-right scrim, the logo or title at the heading size bottom-left, facts, at most three lines of synopsis, then the buttons in a row. Left and right on the buttons' row past its ends change title; it never advances while one of its buttons has focus."
+      "tv": "The top 620 points of the screen: backdrop full width behind a left-to-right shade in the page's colour, the logo or title at the heading size bottom-left, facts, at most three lines of synopsis, then the buttons in a row. Left and right on the buttons' row past its ends change title; it never advances while one of its buttons has focus."
     },
     "states": {
       "empty": "Left out.",
@@ -218,15 +218,16 @@
         "badge": "scrim",
         "badgeText": "onImage",
         "focus": "focus",
+        "hintText": "fg3",
         "hover": "hover",
         "onAccent": "accentFg",
         "onImage": "onImage",
         "outline": "onImage",
         "pressed": "pressed",
         "scrim": "scrim",
-        "secondaryText": "onImage",
+        "secondaryText": "fg2",
         "surface": "bg3",
-        "text": "onImage"
+        "text": "fg"
       },
       "type": {
         "badge": "badge",

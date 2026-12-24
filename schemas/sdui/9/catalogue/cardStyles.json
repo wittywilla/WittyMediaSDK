@@ -795,7 +795,7 @@
         "scrim": "scrim",
         "secondaryText": "fg2",
         "surface": "bg3",
-        "text": "onImage",
+        "text": "fg",
         "watched": "accent"
       },
       "type": {
@@ -848,7 +848,7 @@
         "scrim": "scrim",
         "secondaryText": "fg2",
         "surface": "bg3",
-        "text": "onImage",
+        "text": "fg",
         "watched": "accent"
       },
       "type": {
