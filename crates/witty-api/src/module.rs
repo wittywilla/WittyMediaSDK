@@ -1156,7 +1156,7 @@ impl ModuleClient {
         rt_call.json(Some(body)).await
     }
 
-    /// Data for an SDUI source binding.
+    /// Data for an SDUI source binding. source is its short name, without the module's: stations for wittyradio.stations.
     pub async fn ui_source(&self, source: &str, body: &SourceRequest) -> Result<SourceAnswer, Problem> {
         let rt_call = self.0.call(&UI_SOURCE, &[source]);
         rt_call.json(Some(body)).await
@@ -1325,7 +1325,7 @@ pub trait ModuleApi: Send + Sync + 'static {
         async { Err(Problem::not_answered("scanDescribe")) }
     }
 
-    /// Data for an SDUI source binding.
+    /// Data for an SDUI source binding. source is its short name, without the module's: stations for wittyradio.stations.
     fn ui_source(&self, ctx: Self::Ctx, source: String, body: SourceRequest) -> impl Future<Output = Result<SourceAnswer, Problem>> + Send {
         let _ = (ctx, source, body,);
         async { Err(Problem::not_answered("uiSource")) }

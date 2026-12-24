@@ -184,7 +184,7 @@ Takes `Describe`. Answers 200: `Described`.
 
 `POST /v1/ui/sources/{source}`
 
-Data for an SDUI source binding.
+Data for an SDUI source binding. source is its short name, without the module's: stations for wittyradio.stations.
 
 | Parameter | In | Required | |
 | --- | --- | --- | --- |

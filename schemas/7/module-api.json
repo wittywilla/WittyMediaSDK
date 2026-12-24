@@ -602,7 +602,7 @@
     "/v1/ui/sources/{source}": {
       "post": {
         "operationId": "uiSource",
-        "summary": "Data for an SDUI source binding.",
+        "summary": "Data for an SDUI source binding. source is its short name, without the module's: stations for wittyradio.stations.",
         "x-witty-since": "7.0",
         "tags": [
           "ui"

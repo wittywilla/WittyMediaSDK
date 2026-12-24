@@ -252,6 +252,7 @@ pub async fn test(p: &Project, programs: &BTreeMap<String, PathBuf>, told: &mut 
         "diagnose.cancel" "A diagnose that is cancelled stops within 10 seconds" diagnose_cancel
         "scan.identify" "A module that identifies files answers for one with its endings" identify
         "scan.facets" "A module with facets fills in every one" facets
+        "sources.answer" "Every data source of the screens is answered" sources
         "features.answer" "A module that provides a feature answers every call of its contract" features
         "views.load" "Every view comes up without an error or a request that fails" views
         "programs.start" "Every program of the module's own starts, and stops when asked" own_programs
@@ -787,6 +788,36 @@ impl Run<'_> {
         self.measure();
         let missing = scan.facets.iter().filter(|f| !described.fields.contains_key(&f.id));
         wrong(missing.map(|f| format!("the answer of scanDescribe has no {:?} in fields", f.id)).collect())
+    }
+
+    /// Asks for every data source the screens files have, by its short name as a server does. What it answers, or
+    /// refuses without an item, is its own business: only one that nothing answers is wrong.
+    async fn sources(&mut self) -> Checked {
+        let mut names = std::collections::BTreeSet::new();
+        for file in self.p.screens() {
+            let (Some(f), _) = witty_screens_kit::open(&self.p.dir, &file) else { continue };
+            let witty_screens_kit::Content::Module(ui) = f.content else { continue };
+            names.extend(ui.sources.into_iter().map(|s| s.kind));
+        }
+        if names.is_empty() {
+            return skip("the screens have no data sources of the module's own");
+        }
+        let prefix = format!("{}.", self.p.manifest.id);
+        let ask = witty_api::module::SourceRequest { limit: Some(1), ..Default::default() };
+        let admin = &test_people()[0];
+        let mut bad = vec![];
+        for name in &names {
+            let short = name.strip_prefix(&prefix).unwrap_or(name);
+            let asked = self.h.source(Some(admin), short, &ask);
+            // One that takes its time is answered by something.
+            if let Ok(Err(p)) = tokio::time::timeout(Duration::from_secs(5), asked).await
+                && p.code == "WM3001"
+            {
+                bad.push(format!("nothing answers {name:?}: the module registers it with source({short:?}, ...)"));
+            }
+        }
+        self.measure();
+        wrong(bad)
     }
 
     /// Made-up data for one of the host's events.

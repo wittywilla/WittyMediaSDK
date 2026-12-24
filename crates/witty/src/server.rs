@@ -146,7 +146,8 @@ impl Module {
     named! {
         /// Runs one of the manifest's jobs.
         job in jobs: JobRun => ();
-        /// Gives an SDUI source its data.
+        /// Gives an SDUI source its data. It is named without the module's prefix, as a command is:
+        /// `stations` for the screens' `wittyradio.stations`.
         source in sources: SourceRequest => SourceAnswer;
         /// Runs an app's page command, named without the module's prefix, and answers what the app
         /// shows next, as an [`Answer`]: `Answer::refresh()` for nothing more. A form's wrong fields
