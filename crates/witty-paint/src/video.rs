@@ -181,6 +181,15 @@ pub enum Pixels<'a> {
     /// 10-bit 4:2:0 as decoders hand it over: like NV12, but each sample is a little-endian `u16` with its ten bits at
     /// the top (`code << 6`). Strides are in bytes.
     P010(Planes<'a>),
+    /// The system shows the film itself, on a layer of its own under the window, as a television's player does. The
+    /// painter leaves the window clear there and says where it is.
+    Under(&'a dyn Under),
+}
+
+/// A film that is shown under the window by the system.
+pub trait Under: std::fmt::Debug {
+    /// Where the whole frame goes, in pixels of the window: x, y, width and height. It may reach past where it is seen.
+    fn at(&self, frame: [f32; 4]);
 }
 
 /// The two planes of NV12 or P010. The strides are in bytes, and can be more than a row needs.
@@ -230,6 +239,8 @@ impl Video<'_> {
             Pixels::Rgba(bytes) => bytes.len() == w * h * 4,
             Pixels::Nv12(p) => plane(p.y, p.y_stride, w, h) && plane(p.uv, p.uv_stride, cw * 2, ch),
             Pixels::P010(p) => plane(p.y, p.y_stride, w * 2, h) && plane(p.uv, p.uv_stride, cw * 4, ch),
+            // There is nothing to draw it from.
+            Pixels::Under(_) => false,
         }
     }
 
@@ -266,6 +277,7 @@ impl Video<'_> {
                     out.extend([r, g, b, 255]);
                 }
             }
+            Pixels::Under(_) => return None,
             Pixels::Nv12(p) | Pixels::P010(p) => {
                 let ten = matches!(self.pixels, Pixels::P010(_));
                 let matrix = self.coefficients();
