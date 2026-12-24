@@ -6,9 +6,9 @@
 //! otherwise. Everything stands on a surface of its own over the page, inside a column in the
 //! middle of a wide window, and the way back is in the same place in every world.
 
-use super::{Brush, Frame, NAV, heavy, mix};
-use crate::scene::{Align, Colour, Paint, Rect, Scene, TextMeasure, TextStyle, Towards, View, When};
-use crate::{Action, Document, Focus, FrameState, WorldShell};
+use super::{Brush, Frame, NAV, heavy, mix, style, target};
+use crate::scene::{Align, Colour, Paint, Rect, Scene, TextMeasure, TextStyle, Theme, Towards, View, When, Window};
+use crate::{Action, DockEntry, Document, Focus, FrameState, Layout, WorldShell};
 use std::borrow::Cow;
 
 /// The widest the row at the top is: the same in every world, so the way back never moves.
@@ -32,6 +32,47 @@ enum Nav {
     Side,
 }
 
+/// A menu that shares one band at the foot with a page's keys, where a screen is seen from afar: round buttons in the
+/// middle, the current one with its name beside its icon.
+#[derive(Debug, Clone, Copy)]
+struct Band {
+    /// How high and wide a button is.
+    d: f32,
+    pad: f32,
+    gap: f32,
+    /// How wide the current entry is.
+    named: Option<f32>,
+    size: [f32; 2],
+}
+
+impl Band {
+    /// `wide` is how wide the current entry's name is, `line` how high the line it is on.
+    fn new(menu: &[DockEntry], d: f32, line: f32, [pad, gap]: [f32; 2], room: f32, wide: impl FnOnce(&str) -> f32) -> Self {
+        let n = menu.len() as f32;
+        let plain = n * d + (n - 1.0).max(0.0) * gap + pad;
+        let named = menu.iter().find(|e| e.current).map(|e| line + pad * 4.0 + wide(&e.label).min(d * 5.0));
+        let named = named.filter(|w| plain - d + w <= room);
+        Self { d, pad, gap, named, size: [plain + named.map_or(0.0, |w| w - d), d + pad] }
+    }
+
+    /// Where an entry is in a band that begins there.
+    fn cell(&self, menu: &[DockEntry], i: usize, bar: Rect) -> Rect {
+        let wide = |e: &DockEntry| self.named.filter(|_| e.current).unwrap_or(self.d);
+        let before: f32 = menu[..i].iter().map(|e| wide(e) + self.gap).sum();
+        Rect::new(bar.x + self.pad / 2.0 + before, bar.y + self.pad / 2.0, wide(&menu[i]), self.d)
+    }
+}
+
+/// How wide and high the band of a world's menu is, for the page whose keys stand beside it.
+pub(crate) fn band_of(l: &Layout, theme: &Theme, window: &Window, menu: &[DockEntry], measure: &mut dyn TextMeasure) -> [f32; 2] {
+    let label = style(l, theme, window, "body", false);
+    let label = TextStyle { weight: label.weight.max(style(l, theme, window, "title", true).weight), ..label };
+    let d = target(&l.form_factor, label.line, 1.0, window).max(44.0);
+    let room = window.width - (l.safe_area.left + l.safe_area.right) as f32;
+    let wide = |text: &str| measure.measure(text, &label, f32::INFINITY, 1).width.ceil();
+    Band::new(menu, d, label.line, [l.space("s") as f32, l.space("xs") as f32], room, wide).size
+}
+
 /// One entry of the menu.
 #[derive(Debug, Clone, Default)]
 struct Cell {
@@ -42,6 +83,8 @@ struct Cell {
     icon: Rect,
     /// Where its name is, when there is room for it.
     label: Option<Rect>,
+    /// Where its name comes up over the menu while it has focus, when it isn't there already.
+    tip: Option<Rect>,
 }
 
 /// The way back's place and words: what is before the server's name and after it.
@@ -66,6 +109,8 @@ pub(super) struct WorldFrame {
     title: Option<(Rect, bool)>,
     clock: Option<Rect>,
     bar: Rect,
+    /// The menu and the page's keys share one band.
+    band: bool,
     cells: Vec<Cell>,
     /// The page's insets: top, end, bottom, start.
     insets: [f32; 4],
@@ -163,10 +208,11 @@ impl<'d> Frame<'d> {
 
         // The menu.
         let n = shell.menu.len();
+        let afar = self.tv || self.l.safe_area.bottom > 0;
         let foot = h
             - sb
-            - if self.tv || self.l.safe_area.bottom > 0 {
-                self.keys_h()
+            - if afar {
+                if nav == "bottomTabs" { self.keys_h() } else { 0.0 }
             } else if phone {
                 pad
             } else {
@@ -193,20 +239,42 @@ impl<'d> Frame<'d> {
         // Round buttons, each with its name under it, all as wide.
         let round = |at: Rect, named: bool| {
             let pad_ = Rect::new(at.x + (at.w - d) / 2.0, at.y + pad * 0.75, d, d);
-            Cell { at, pad: pad_, icon: pad_.inset(d * 0.26), label: named.then(|| Rect::new(at.x, pad_.bottom() + xs, at.w, small.line)) }
+            Cell {
+                at,
+                pad: pad_,
+                icon: pad_.inset(d * 0.26),
+                label: named.then(|| Rect::new(at.x, pad_.bottom() + xs, at.w, small.line)),
+                tip: None,
+            }
         };
         // A name beside its icon.
         let line = label.line;
         let beside = |at: Rect, named: bool| {
             let ix = if named { at.x + ends } else { at.x + (at.w - line) / 2.0 };
             let words = Rect::new(ix + line + pad, at.y, (at.right() - ix - line - pad - ends).max(0.0), at.h);
-            Cell { at, pad: at, icon: Rect::new(ix, at.y + (at.h - line) / 2.0, line, line), label: named.then_some(words) }
+            Cell { at, pad: at, icon: Rect::new(ix, at.y + (at.h - line) / 2.0, line, line), label: named.then_some(words), tip: None }
         };
+        let band = kind == Nav::Dock && afar && n > 0;
         let (bar, cells): (Rect, Vec<Cell>) = if n == 0 {
             let y = if kind == Nav::Dock || kind == Nav::Tabs { foot } else { under };
             (Rect::new(x0, y, 0.0, 0.0), Vec::new())
         } else {
             match kind {
+                Nav::Dock if band => {
+                    let most = w - (self.l.safe_area.left + self.l.safe_area.right) as f32;
+                    let b = Band::new(&shell.menu, d, line, [pad, xs], most, |text| wide(text, &heavy(&label, &self.ty)));
+                    let [bw, bh] = b.size;
+                    let bar = Rect::new((w + ss - se - bw) / 2.0, foot - bh, bw, bh);
+                    let cell = |i: usize| {
+                        let at = b.cell(&shell.menu, i, bar);
+                        let named = shell.menu[i].current && b.named.is_some();
+                        let tw = long_w[i] + 2.0 * ends;
+                        let x = (at.x + (at.w - tw) / 2.0).min(w - se - tw).max(ss);
+                        let tip = Rect::new(x, bar.y - xs - line - pad, tw, line + pad);
+                        Cell { tip: (!named).then_some(tip), ..beside(at, named) }
+                    };
+                    (bar, (0..n).map(cell).collect())
+                }
                 Nav::Dock => {
                     let whole = most(&small_w).max(d) + 2.0 * pad;
                     let named = whole * n as f32 + 2.0 * pad <= column;
@@ -235,6 +303,7 @@ impl<'d> Frame<'d> {
                             pad: pill,
                             icon: ir,
                             label: named.then(|| Rect::new(at.x + 2.0, pill.bottom() + xs, cw - 4.0, self.ty.tab.line)),
+                            tip: None,
                         }
                     };
                     (bar, (0..n).map(cell).collect())
@@ -279,6 +348,9 @@ impl<'d> Frame<'d> {
         let (mut from, mut to) = (ss + margin, w - se - margin);
         match kind {
             _ if n == 0 => {}
+            // The page keeps a gap of its own at its top. A row of tall cards with two lines of words is whole under a
+            // heading only with one gap there, and a small one here.
+            Nav::Dock if band => (top, bottom) = (y0 + rh, h - bar.y + pad),
             Nav::Dock | Nav::Tabs => bottom = h - bar.y + gap,
             Nav::Top => top = bar.bottom() + gap,
             Nav::Rail | Nav::Side => {
@@ -299,6 +371,7 @@ impl<'d> Frame<'d> {
             title,
             clock,
             bar,
+            band,
             cells,
             insets,
             actions: shell.menu.iter().map(|e| Action::navigate(e.route.clone())).collect(),
@@ -391,7 +464,13 @@ impl WorldFrame {
     /// Where the page's dock starts: its keys alone under the menu at the foot, its buttons above it.
     pub(super) fn dock_top(&self, frame: &Frame<'_>, doc: Option<&Document>, high: f32) -> f32 {
         let window = frame.window.height;
-        if Frame::keys_alone(doc) { window - frame.safe()[2] - high } else { self.floor(window) - frame.pad - high }
+        if self.band && Frame::keys_alone(doc) {
+            self.bar.y + (self.bar.h - high) / 2.0
+        } else if Frame::keys_alone(doc) {
+            window - frame.safe()[2] - high
+        } else {
+            self.floor(window) - frame.pad - high
+        }
     }
 }
 
@@ -479,11 +558,12 @@ impl<'d> Frame<'d> {
                 b.fill(&e.id, c.pad, ink.accent, corner);
             }
             // Names beside their icons are on the accent too; those under them are on the bar.
-            let beside = matches!(world.nav, Nav::Top | Nav::Side);
+            let beside = world.band || matches!(world.nav, Nav::Top | Nav::Side);
             let mark = if on { ink.on_accent } else { ink.icon };
             b.icon(&e.id, &e.icon, c.icon, mark);
             if let Some(at) = c.label {
                 let style = match world.nav {
+                    _ if world.band => self.ty.label,
                     Nav::Dock | Nav::Rail => self.ty.small,
                     Nav::Tabs => self.ty.tab,
                     _ => self.ty.label,
@@ -495,6 +575,16 @@ impl<'d> Frame<'d> {
                     _ => ink.text,
                 };
                 b.text(&e.id, Cow::Borrowed(e.label.as_str()), style, colour, at, if beside { Align::Start } else { Align::Centre });
+            }
+            if let Some(at) = c.tip {
+                for when in [When::Hovered, When::Focused] {
+                    b.put(&e.id, "", at, when, Paint::Box { fill: ground, line: ink.outline, thick: 1.0, corner: at.h / 2.0 });
+                    let style = heavy(&self.ty.label, &self.ty);
+                    let text =
+                        Paint::Text { text: Cow::Borrowed(&e.label), style, colour: ink.selected_text, lines: 1, align: Align::Centre };
+                    let at = Rect { y: at.y + (at.h - style.line) / 2.0, h: style.line, ..at };
+                    b.put(&e.id, "", at, when, text);
+                }
             }
             b.say(&e.id, "", "link", &e.label, c.at, on, None);
             // The ring goes round the button, and a press anywhere in its cell counts.

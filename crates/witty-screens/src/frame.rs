@@ -20,6 +20,7 @@ use std::borrow::Cow;
 use unicode_bidi::{BidiInfo, Level};
 
 mod world;
+pub(crate) use world::band_of;
 
 wire! {
     /// The server's name as the server sends it: its parts ready to draw, each in its own colour,
@@ -394,6 +395,8 @@ struct Run<'d> {
     w: f32,
     /// Its width without the spaces it ends in: what a line that ends with it takes.
     ink: f32,
+    /// Its width measured alone, without those spaces.
+    own: f32,
     colour: NameHue,
     bold: bool,
     /// Which way it runs within the name.
@@ -542,6 +545,16 @@ fn style(l: &Layout, theme: &Theme, window: &Window, role: &str, bold: bool) -> 
 /// The style of a menu entry while it is the current one, which is what every entry is measured in.
 fn heavy(style: &TextStyle, ty: &Type) -> TextStyle {
     TextStyle { weight: ty.name.weight.max(style.weight), ..*style }
+}
+
+/// How high what is pressed in the frame is.
+fn target(form_factor: &str, line: f32, control: f32, window: &Window) -> f32 {
+    let least = match form_factor {
+        "tv" => 66.0,
+        "phone" | "tablet" | "headset" => 44.0,
+        _ => 36.0,
+    };
+    ((line + 14.0).max(least) * control).round().max(window.min_target)
 }
 
 /// One colour laid over another by a share of it, 0 to 1.
@@ -701,14 +714,7 @@ impl<'d> Frame<'d> {
         let system = placed("systemDock");
         let pad = l.space("s") as f32;
         let gap = l.space("m") as f32;
-        let least = if tv {
-            66.0
-        } else if matches!(ff, "phone" | "tablet" | "headset") {
-            44.0
-        } else {
-            36.0
-        };
-        let bh = ((ty.label.line + 14.0).max(least) * control).round().max(window.min_target);
+        let bh = target(ff, ty.label.line, control, window);
         let size = (shell.size as f32 * control).round();
         let xs = l.space("xs") as f32;
         let ts = window.text_scale.max(1.0);
@@ -747,7 +753,13 @@ impl<'d> Frame<'d> {
         let bidi = BidiInfo::new(&whole, None);
         let name_level = bidi.paragraphs.first().map_or(Level::ltr(), |p| p.level);
         let mut from = 0;
+        // The name is set as one line: a part is where the line has got to after all that is before it, and not after
+        // the widths of the parts, each rounded up. A line begins anew where the weight changes.
+        let (mut line, mut line_at, mut bold) = (0, 0.0, None);
         for r in runs {
+            if bold.replace(r.bold) != Some(r.bold) {
+                (line, line_at) = (from, at);
+            }
             let style = if r.bold { TextStyle { weight: ty.name.weight.max(700), ..ty.name } } else { ty.name };
             // Cut where the direction changes: the space before a Latin word in a Hebrew name belongs to the name.
             // And after each word, so a name too long for its room breaks or ends between words.
@@ -761,14 +773,17 @@ impl<'d> Frame<'d> {
                     continue;
                 }
                 let text = &r.text[start..next];
-                let w = wide(measure, text, &style);
-                let ink = if text.ends_with(' ') { wide(measure, text.trim_end_matches(' '), &style) } else { w };
-                name.push(Run { text, at, w, ink, colour: r.colour, bold: r.bold, level });
-                at += w;
+                let mut to = |k: usize| (line_at + wide(measure, &whole[line..from + k], &style)).max(at);
+                let end = to(next);
+                let ink = to(start + text.trim_end_matches(' ').len()) - at;
+                let own = wide(measure, text.trim_end_matches(' '), &style);
+                name.push(Run { text, at, w: end - at, ink: ink.max(own), own, colour: r.colour, bold: r.bold, level });
+                at = end;
                 start = next;
             }
             from += r.text.len();
         }
+        let name_w = name.last().map_or(0.0, |last| at.max(last.at + last.ink));
         let mark = if server.mark.is_empty() {
             server.name.chars().next().map(|c| c.to_uppercase().collect()).unwrap_or_default()
         } else {
@@ -840,7 +855,7 @@ impl<'d> Frame<'d> {
             more_w: 0.0,
             clock_w: if clock_at.is_empty() { 0.0 } else { clock_w },
             name,
-            name_w: at,
+            name_w,
             ground: theme.colour("bg"),
             mark,
             focus,
@@ -2602,7 +2617,10 @@ impl<'d> Frame<'d> {
                 let s = set(if run.bold { style.weight.max(700) } else { style.weight });
                 let align = if run.level.is_rtl() == self.window.right_to_left { Align::Start } else { Align::End };
                 let text = if k == last { run.text.trim_end_matches(' ') } else { run.text };
-                b.text(node, Cow::Borrowed(text), s, self.hue(run.colour, lit), Rect::new(places[k], y, widths[k], line), align);
+                // Its box is as wide as it is alone, which may be a hair more than its share of the line: it is never cut.
+                let room = widths[k].max(run.own * scale);
+                let x = if align == Align::Start { places[k] } else { places[k] + widths[k] - room };
+                b.text(node, Cow::Borrowed(text), s, self.hue(run.colour, lit), Rect::new(x, y, room, line), align);
             }
         }
     }

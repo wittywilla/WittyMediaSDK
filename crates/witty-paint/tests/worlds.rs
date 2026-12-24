@@ -16,8 +16,10 @@ use witty_screens::{
     SourceResult, profile_for,
 };
 
-const SCREENS: [(&str, &str, (f32, f32), f32); 5] = [
+const SCREENS: [(&str, &str, (f32, f32), f32); 6] = [
     ("tv", "tv", (1920.0, 1080.0), 1.0),
+    // A panel of 1280 by 720: every television is laid out as large as this, and drawn as large as it is.
+    ("tv720", "tv", (1920.0, 1080.0), 2.0 / 3.0),
     ("desktop", "desktop", (1440.0, 900.0), 1.0),
     ("ultrawide", "desktop", (3440.0, 1440.0), 1.0),
     ("phone", "phone", (390.0, 844.0), 2.0),
@@ -180,6 +182,14 @@ fn an_app_draws_the_world_and_its_way_back() {
             let shot = render(&scene, scale, marks, &mut text, &covers(&scene), None, &Views::default());
             std::fs::create_dir_all(folder).unwrap();
             std::fs::write(folder.join(format!("world-{screen}-{theme}.png")), shot.into_png().unwrap()).unwrap();
+            if form == "tv" {
+                let entry = chrome.enter_towards(middle, Direction::Down).unwrap();
+                let friends = scene.nodes.iter().find(|n| n.access.as_ref().is_some_and(|a| a.label == "Friends"));
+                let marks = Marks { focused: friends.map(|n| n.id).or(Some(entry)), ..Marks::default() };
+                let shot = render(&scene, scale, marks, &mut text, &covers(&scene), None, &Views::default());
+                std::fs::write(folder.join(format!("world-{screen}-{theme}-menu.png")), shot.into_png().unwrap())
+                    .unwrap();
+            }
         }
     }
 }

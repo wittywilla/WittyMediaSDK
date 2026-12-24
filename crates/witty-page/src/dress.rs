@@ -456,6 +456,7 @@ pub(crate) fn legend<'d>(
     theme: &screens::Theme,
     window: &screens::Window,
     held: Option<Held>,
+    from: f32,
     measure: &mut dyn screens::TextMeasure,
 ) {
     let held = held.unwrap_or(if tv(document) { Held::Remote } else { Held::Keyboard });
@@ -516,7 +517,7 @@ pub(crate) fn legend<'d>(
         let cap = (letters + pad * 2.0).max(style.size * 1.5);
         let gap = if label.is_empty() { 0.0 } else { inner };
         let start = end - wide - gap - cap;
-        if start < buttons + between {
+        if start < (buttons + between).max(from) {
             break;
         }
         // A key of the page's own can be pressed here, so what is pressed goes with its words.

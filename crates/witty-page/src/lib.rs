@@ -133,7 +133,9 @@ pub struct Measure<'a>(pub &'a mut dyn witty_scene::TextMeasure);
 impl screens::TextMeasure for Measure<'_> {
     fn measure(&mut self, text: &str, style: &screens::TextStyle, width: f32, lines: u32) -> screens::TextSize {
         let style = text_style(style, screens::Colour::default(), lines, Align::Start);
-        let size = self.0.measure(text, &style, width);
+        // Spaces alone are none of them left out by some measures, and are counted once here.
+        let words = if lines <= 1 { text.trim_end_matches(' ') } else { text };
+        let size = self.0.measure(words, &style, width);
         // One line is as wide as it is drawn up to where the next thing begins: its last spaces too.
         let spaces = if lines <= 1 { end_spaces(&mut *self.0, text, &style) } else { 0.0 };
         screens::TextSize { width: size.width + spaces, lines: size.lines }
@@ -272,8 +274,7 @@ impl Page {
         self.foot = foot;
     }
 
-    /// How much higher the page is for them.
-    /// How far from the window's foot the dock stands: on what covers it. A world's menu has a page's keys under it.
+    /// How far from the window's foot the dock stands: on what covers it. A world's menu shares the foot with a page's keys.
     fn dock_foot(&self) -> f32 {
         let document = self.document();
         match document.layout.as_ref().filter(|_| dress::in_world(document) && !document.dock_has_buttons()) {
@@ -282,6 +283,7 @@ impl Page {
         }
     }
 
+    /// How much higher the page is for them.
     fn foot_height(&self) -> f32 {
         if self.foot.is_empty() {
             return 0.0;
@@ -463,7 +465,8 @@ impl Page {
             dress::page(&mut laid.scene, document, &theme, &window, &mut Measure(text));
             if let Some(dock) = &mut laid.dock {
                 dress::buttons(&mut dock.scene, document, &theme, &mut Measure(text));
-                dress::legend(&mut dock.scene, document, &theme, &window, held, &mut Measure(text));
+                let from = dock.keys_from;
+                dress::legend(&mut dock.scene, document, &theme, &window, held, from, &mut Measure(text));
             }
         });
         let ticks = self.sheet.borrow_dependent().scene.ticks;
@@ -1698,13 +1701,16 @@ pub fn still(
 mod tests {
     use super::*;
 
-    /// Measures as the app's letters do: ten wide each, and the spaces a line ends in aren't counted.
+    /// Measures as the app's letters do: ten wide each, and the spaces a line ends in aren't counted, but those of a
+    /// line that has nothing else are.
     struct Trimming;
 
     impl witty_scene::TextMeasure for Trimming {
         fn measure(&mut self, text: &str, _: &TextStyle, _: f32) -> witty_scene::TextSize {
             witty_scene::TextSize {
-                width: text.trim_end_matches(' ').chars().count() as f32 * 10.0,
+                width: Some(text.trim_end_matches(' ')).filter(|t| !t.is_empty()).unwrap_or(text).chars().count()
+                    as f32
+                    * 10.0,
                 height: 20.0,
                 lines: 1,
             }

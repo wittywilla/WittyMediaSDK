@@ -6,8 +6,8 @@
 use serde_json::{Value, json};
 use witty_screens::{
     Action, Document, Each, Facet, Frame, FrameState, Item, Menu, ModuleSet, ModuleUi, RenderContext, Resolver, ServerName, SourceError,
-    SourceRequest, SourceResult, profile_for, render,
-    scene::{Rect, RoughMeasure, Theme, Towards, View, Window},
+    SourceRequest, SourceResult, Stage, profile_for, render,
+    scene::{Paint, Rect, RoughMeasure, TextMeasure, TextSize, TextStyle, Theme, Towards, View, Window},
     themes, validate_module, way_back,
 };
 
@@ -299,4 +299,94 @@ fn a_mistake_is_named_at_its_place() {
         let found = said(change);
         assert!(found.iter().any(|p| p.starts_with(at) || (at == "/keys/0" && p.contains(at))), "{at}: {found:?}");
     }
+}
+
+/// Across a room the menu and the keys of the page share one band at the foot, and nothing in focus is ever under it.
+#[test]
+fn a_screen_seen_from_afar_has_one_band_at_its_foot() {
+    let mut v = example();
+    for id in ["library", "friends", "options"] {
+        let page = format!("wittyplay-{id}");
+        let entry = json!({"id": id, "label": id, "icon": "grid", "route": format!("/page/{page}")});
+        v["worlds"][0]["menu"].as_array_mut().unwrap().push(entry);
+        let page = json!({"id": page, "kind": "custom", "title": id, "world": "play", "sections": []});
+        v["pages"].as_array_mut().unwrap().push(page);
+    }
+    for id in ["one", "two", "three"] {
+        let shelf = json!({"id": id, "component": "Shelf", "props": {"title": id}, "source": {"type": "recommended"}});
+        v["pages"][0]["sections"].as_array_mut().unwrap().push(shelf);
+    }
+    let ui = module(v);
+    // Every television is laid out 1920 by 1080, whatever its panel has.
+    for (form, width, height) in [("tv", 1920.0, 1080.0), ("headset", 1600.0, 1000.0), ("headset", 1280.0, 720.0)] {
+        for right_to_left in [false, true] {
+            let at = format!("{form} {width} rtl {right_to_left}");
+            let doc = open(&ui, "wittyplay", form, "adult", &person(Value::Null));
+            let window = Window { right_to_left, ..Window::new(width, height) };
+            let safe = doc.layout.as_ref().unwrap().safe_area.bottom as f32;
+            frame(&doc, &window, |frame, _| {
+                let (_, bar) = *frame.parts(Some(&doc)).iter().find(|(id, _)| *id == "nav").unwrap();
+                assert!((bar.y + bar.h - (height - safe)).abs() < 1.0, "{at}: {bar:?} is at the foot of the safe area");
+                let inner = frame.page(Some(&doc));
+                let stage = Stage::new(&doc, &inner, &Theme::sample(), &mut RoughMeasure);
+                let dock = stage.dock(&View::default(), &mut RoughMeasure).expect("it has keys");
+                let place = frame.dock_at(Some(&doc), dock.width, dock.scene.height).unwrap();
+                let keys: Vec<_> =
+                    dock.scene.pieces.iter().filter(|p| matches!(p.paint, Paint::Text { .. } | Paint::View { .. })).collect();
+                assert!(!keys.is_empty(), "{at}: there is room for some");
+                assert!(
+                    keys.iter().any(|p| matches!(&p.paint, Paint::Text { text, .. } if text == "Together")),
+                    "{at}: the page's own is one"
+                );
+                for key in keys {
+                    let r = Rect { y: key.rect.y + place.y, ..key.rect };
+                    assert!(r.y >= bar.y && r.y + r.h <= bar.y + bar.h + 0.5, "{at}: {r:?} is in the band");
+                    assert!(apart(r, bar), "{at}: {r:?} lies over the menu");
+                }
+                let mut view = View::default();
+                let first = stage.scene(&view, &mut RoughMeasure);
+                let row = first.stops.first().expect("a card");
+                assert_eq!(first.reveal(0, &view, &inner), 0.0, "{at}: the first row is whole at rest");
+                let words = first.pieces.iter().filter(|p| p.node == row.node && matches!(p.paint, Paint::Text { .. }));
+                for p in words {
+                    assert!(p.rect.y + p.rect.h <= bar.y, "{at}: {:?} is under the menu", p.rect);
+                }
+                // Down through the page, a row at a time.
+                let mut rows = 0;
+                let mut seen = 0.0;
+                loop {
+                    let scene = stage.scene(&view, &mut RoughMeasure);
+                    let Some(next) = scene.stops.iter().position(|s| s.rect.y > seen) else { break };
+                    seen = scene.stops[next].rect.y;
+                    view.page = scene.reveal(next, &view, &inner);
+                    let r = scene.stops[next].rect;
+                    assert!(r.y + r.h - view.page <= bar.y, "{at}: {r:?} at {} is under the menu", view.page);
+                    rows += 1;
+                }
+                assert!(rows >= 4, "{at}: {rows}");
+            });
+        }
+    }
+}
+
+/// The owner's name is as it was written: a part is where it is in the whole name, whatever its colour.
+#[test]
+fn the_parts_of_the_servers_name_stand_as_one_line() {
+    /// Letters of a broken width, each measure rounded up, as fonts and apps do it.
+    struct Uneven;
+    impl TextMeasure for Uneven {
+        fn measure(&mut self, text: &str, _: &TextStyle, _: f32, _: u32) -> TextSize {
+            TextSize { width: (text.chars().count() as f32 * 10.3).ceil(), lines: 1 }
+        }
+    }
+    let doc = open(&module(example()), "wittyplay", "tv", "adult", &person(Value::Null));
+    let shell = doc.layout.as_ref().unwrap().shell.clone().unwrap();
+    let (menu, name) = (Menu { form_factor: "tv".into(), ..Menu::default() }, name());
+    let theme = Theme::sample();
+    let frame = Frame::new(&menu, &shell, &Window::new(1920.0, 1080.0), &theme, &name, &mut Uneven);
+    let scene = frame.scene(&FrameState::default(), Some(&doc), &mut Uneven);
+    let of = |what: &str| scene.pieces.iter().find(|p| matches!(&p.paint, Paint::Text { text, .. } if text.trim() == what)).unwrap().rect.x;
+    let start = of("River");
+    let widths = ["River", "Riverside "].map(|before| (before.chars().count() as f32 * 10.3).ceil());
+    assert_eq!([of("side") - start, of("Home") - start].map(f32::round), widths);
 }

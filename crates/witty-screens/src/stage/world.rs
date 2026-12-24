@@ -20,6 +20,22 @@ impl Pen<'_, '_> {
         self.doc.theme.as_ref().is_some_and(|t| t.world.is_some())
     }
 
+    /// How high the band is that a world's menu shares with the page's keys, and where the keys may begin in it. None:
+    /// the menu is somewhere else.
+    pub(super) fn band(&mut self) -> Option<[f32; 2]> {
+        let l = self.l;
+        let shell = l.shell.as_ref().filter(|s| s.nav != "bottomTabs")?;
+        let menu = &shell.world.as_ref().filter(|w| !w.menu.is_empty())?.menu;
+        // The frame leaves the page more room at the foot than keys alone take only where the menu is there too.
+        let keys = self.style("caption").line + 2.0 * self.space("s");
+        let safe = l.safe_area.bottom as f32;
+        if safe <= 0.0 || self.window.insets[2] <= safe + keys + 0.5 {
+            return None;
+        }
+        let [wide, high] = crate::frame::band_of(l, &self.theme, self.window, menu, self.measure);
+        Some([high, (self.window.width + wide) / 2.0 + self.space("m")])
+    }
+
     /// Draws what is behind the page on its ground. It needs nothing of an app but what every
     /// scene does, and scrolls with the page.
     pub(super) fn backdrop(&mut self, all: Rect) {

@@ -310,7 +310,9 @@ in one with `"world": "<id>"`. A menu entry of the server's opens it like any ot
 
 **The menu** has up to eight entries, all to pages of the same world. An entry is left out for whoever its `when`, its
 `parental` switch or the page it opens isn't for. `nav` says how each device draws it: `dock` (round buttons at the foot),
-`bottomTabs`, `topTabs`, `rail` or `sidebar`. Left out it is `bottomTabs` on a phone and `dock` elsewhere. `width` (960 to
+`bottomTabs`, `topTabs`, `rail` or `sidebar`. Left out it is `bottomTabs` on a phone and `dock` elsewhere. On a television and a
+headset the dock shares one band with the page's keys: the current entry has its name beside its icon, another's comes up over it
+while it has focus, and keys there is no room for are left out, the page's own last. `width` (960 to
 1600 points) is the widest the content gets in the middle of a wide window; a television's fills the screen.
 
 **The way back** reads "Back to" and the server's name in its own colours. The frame draws it, never the module, and nothing
