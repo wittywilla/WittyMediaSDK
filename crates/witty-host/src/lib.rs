@@ -446,6 +446,8 @@ pub struct Options {
     pub item_files: Vec<ItemFiles>,
     /// Items the module's scan hook identified, made by [`identified`](Self::identified).
     pub identified: Vec<String>,
+    /// The module's own word for items it identified, made by [`identified_as`](Self::identified_as).
+    pub module_kinds: Vec<(String, String)>,
     /// Items the module's scan hook described, made by [`described`](Self::described).
     pub described: Vec<String>,
     /// Pictures (item, kind) an administrator set by hand, made by [`admin_picture`](Self::admin_picture).
@@ -630,6 +632,7 @@ impl Options {
             user_library: None,
             item_files: vec![],
             identified: vec![],
+            module_kinds: vec![],
             described: vec![],
             admin_kinds: vec![],
             admin_ratings: vec![],
@@ -773,6 +776,14 @@ impl Options {
     pub fn identified(mut self, ids: &[&str]) -> Self {
         self.identified.extend(ids.iter().map(|i| (*i).to_owned()));
         self
+    }
+
+    /// Counts an item as one the module's scan hook identified, with the module's own word for what it
+    /// is, such as `game`: the item then has it as `moduleKind`, beside `module`.
+    #[must_use]
+    pub fn identified_as(mut self, item: &str, word: &str) -> Self {
+        self.module_kinds.push((item.to_owned(), word.to_owned()));
+        self.identified(&[item])
     }
 
     /// Marks the picture of this kind (`poster`, `backdrop`, `logo` or `thumbnail`) of an item as one

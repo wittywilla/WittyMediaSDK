@@ -569,6 +569,7 @@ impl State {
         s.described = o.described.iter().cloned().collect();
         for i in s.items.iter_mut().filter(|i| o.identified.contains(&i.id)) {
             i.module = Some(o.manifest.id.clone());
+            i.module_kind = o.module_kinds.iter().find(|(id, _)| *id == i.id).map(|(_, word)| word.clone());
         }
         s.admin_pictures = o.admin_pictures.iter().cloned().collect();
         s.admin_kinds = o.admin_kinds.iter().cloned().collect();

@@ -5,6 +5,7 @@ What changed in WittyMediaSDK (WittyModule before), newest first. What changed b
 
 ## 0.10.0-alpha (not released)
 
+- **`Options::identified_as`:** a test's item has the module's own word (`moduleKind`).
 - **The server's name is whole in every look:** a closed side menu shows it at the top of the page, and a phone's bar that can't hold it gives it a row of its own.
 - **Who sees where photos were taken:** `Person.seesPlaces` (`cx.sees_places()`), left out when they may not.
 - **`witty.controls([...])`:** any open view says which `control` actions it takes, and the media keys and the system's now-playing buttons follow it. A view that gives no answer to `stop` within 15 seconds stays open, and the app offers "Close anyway". Links out of a layer, out of a window of its own and the browser's Back ask `stop` too.

@@ -1202,3 +1202,10 @@ async fn a_module_changes_the_kind_of_its_own_items_alone() {
     let told = said(&mut heard, "library.item.changed").len();
     assert_eq!(told, 1, "what is refused tells nobody");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_item_a_test_gives_has_the_modules_own_word() {
+    let (_d, h) = start(json!({}), |o| o.identified_as("1", "game"));
+    let one = h.client(None).get_item("1", &GetItemParams::default()).await.unwrap();
+    assert_eq!((one.module.as_deref(), one.module_kind.as_deref()), (Some("test"), Some("game")));
+}
