@@ -9,12 +9,12 @@ use std::path::Path;
 
 /// Whether there is a browser to open an address in.
 pub const fn can_open() -> bool {
-    !cfg!(target_os = "tvos")
+    !cfg!(any(target_os = "tvos", vega))
 }
 
 /// Whether words can be put on the clipboard.
 pub const fn can_copy() -> bool {
-    !cfg!(target_os = "tvos")
+    !cfg!(any(target_os = "tvos", vega))
 }
 
 /// Whether the system has a keyboard of its own to put on the screen, which may take spoken words too.
@@ -40,10 +40,10 @@ pub fn open_app(package: &str, activity: &str, extras: &[(&str, &str)]) -> Resul
 
 /// Whether a folder can be shown in the file manager. A phone's app folder is the app's own, which nothing else opens.
 pub const fn can_show_folder() -> bool {
-    !cfg!(any(target_os = "android", target_os = "ios", target_os = "tvos", target_os = "visionos"))
+    !cfg!(any(target_os = "android", target_os = "ios", target_os = "tvos", target_os = "visionos", vega))
 }
 
-#[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos", target_os = "visionos")))]
+#[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos", target_os = "visionos", vega)))]
 mod platform {
     use std::path::Path;
     use std::sync::Mutex;
@@ -137,6 +137,10 @@ mod platform {
                 let sig = jni_sig!(jni = jni, "(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;");
                 env.call_method(&intent, jni_str!(jni = jni, "putExtra"), sig, &[(&key).into(), (&value).into()])?;
             }
+            // A task of its own: opening this app from the home screen again doesn't close the other one.
+            const FLAG_ACTIVITY_NEW_TASK: i32 = 0x1000_0000;
+            let sig = jni_sig!(jni = jni, "(I)Landroid/content/Intent;");
+            env.call_method(&intent, jni_str!(jni = jni, "addFlags"), sig, &[FLAG_ACTIVITY_NEW_TASK.into()])?;
             let sig = jni_sig!(jni = jni, "(Landroid/content/Intent;)V");
             env.call_method(activity, jni_str!(jni = jni, "startActivity"), sig, &[(&intent).into()]).map(drop)
         })
@@ -293,7 +297,7 @@ mod platform {
     }
 }
 
-#[cfg(target_os = "tvos")]
+#[cfg(any(target_os = "tvos", vega))]
 mod platform {
     use std::path::Path;
 
@@ -318,20 +322,24 @@ mod platform {
     }
 }
 
-/// Opens a web address in the system's browser. Only a web address: what a person was shown as a source, never something
-/// that starts a program.
+/// Opens a web address in the system's browser, a mail address in its mail app, or the key of a two-step sign-in
+/// (`otpauth:`) in an authenticator app. Nothing else: never something that starts a program.
 pub fn open_link(url: &str) -> Result<(), String> {
-    if !["https://", "http://", "mailto:"].iter().any(|scheme| url.starts_with(scheme)) {
-        return Err("Only a web or a mail address is opened.".into());
+    if !opens(url) {
+        return Err("Only a web address, a mail address or an authenticator's key is opened.".into());
     }
     platform::open_link(url)
 }
 
+fn opens(url: &str) -> bool {
+    ["https://", "http://", "mailto:", "otpauth://"].iter().any(|scheme| url.starts_with(scheme))
+}
+
 /// What is on the clipboard, on a computer. A phone's keyboard pastes by itself.
 pub fn paste() -> Result<String, String> {
-    #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos", target_os = "visionos")))]
+    #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos", target_os = "visionos", vega)))]
     return platform::paste();
-    #[cfg(any(target_os = "android", target_os = "ios", target_os = "tvos", target_os = "visionos"))]
+    #[cfg(any(target_os = "android", target_os = "ios", target_os = "tvos", target_os = "visionos", vega))]
     Err("The system's keyboard pastes here.".into())
 }
 
@@ -379,5 +387,18 @@ pub(crate) fn haptic_tap() {
             });
             tap.impactOccurred();
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn only_addresses_are_opened() {
+        for good in ["https://example.org", "http://nas:8080/x", "mailto:me@example.org", "otpauth://totp/A?secret=B"] {
+            assert!(super::opens(good), "{good}");
+        }
+        for bad in ["", "file:///etc/passwd", "intent:#Intent;end", "javascript:1", "/usr/bin/true", "otpauth:x"] {
+            assert!(!super::opens(bad), "{bad}");
+        }
     }
 }

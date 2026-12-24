@@ -199,7 +199,7 @@ mod media {
 }
 
 /// Reads a GNOME setting's text, as `gsettings get` prints it: `true`, `1.25`, or `uint32 3`.
-#[cfg_attr(not(any(target_os = "linux", target_os = "freebsd", test)), allow(dead_code))]
+#[cfg_attr(any(not(any(target_os = "linux", target_os = "freebsd", test)), vega), allow(dead_code))]
 fn gnome(get: impl Fn(&str, &str) -> Option<String>) -> Comfort {
     let number = |schema, key| get(schema, key)?.split_whitespace().last()?.parse::<f32>().ok();
     let on = |schema, key| get(schema, key).is_some_and(|text| text.trim() == "true");
@@ -215,7 +215,7 @@ fn gnome(get: impl Fn(&str, &str) -> Option<String>) -> Comfort {
 }
 
 /// The value of a key in a group of the `.ini` files KDE keeps its settings in.
-#[cfg_attr(not(any(target_os = "linux", target_os = "freebsd", test)), allow(dead_code))]
+#[cfg_attr(any(not(any(target_os = "linux", target_os = "freebsd", test)), vega), allow(dead_code))]
 fn ini<'a>(file: &'a str, group: &str, key: &str) -> Option<&'a str> {
     let mut inside = false;
     for line in file.lines().map(str::trim) {
@@ -232,7 +232,7 @@ fn ini<'a>(file: &'a str, group: &str, key: &str) -> Option<&'a str> {
 }
 
 /// KDE keeps its text size as a dots-per-inch that the fonts are laid out for, 96 being usual.
-#[cfg_attr(not(any(target_os = "linux", target_os = "freebsd", test)), allow(dead_code))]
+#[cfg_attr(any(not(any(target_os = "linux", target_os = "freebsd", test)), vega), allow(dead_code))]
 fn kde(globals: &str, fonts: &str) -> Comfort {
     let dpi = ini(fonts, "General", "forceFontDPI").and_then(|dpi| dpi.parse::<f32>().ok()).filter(|dpi| *dpi > 0.0);
     // 0 is "no animations at all".
@@ -491,7 +491,15 @@ mod system {
     }
 }
 
-#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+/// Vega's own settings for text and contrast aren't told to an app.
+#[cfg(vega)]
+mod system {
+    pub fn read(_: &dyn winit::event_loop::ActiveEventLoop) -> super::Comfort {
+        super::Comfort::default()
+    }
+}
+
+#[cfg(any(all(target_os = "linux", not(vega)), target_os = "freebsd"))]
 mod system {
     use std::process::{Command, Stdio};
 

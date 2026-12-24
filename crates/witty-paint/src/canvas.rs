@@ -8,7 +8,7 @@ use vello_common::TextureId;
 use vello_common::paint::{TextureRegion, Tint, TintMode};
 use vello_cpu::color::{AlphaColor, Srgb};
 use vello_cpu::kurbo::{Affine, BezPath, Rect, Shape, Stroke};
-use vello_cpu::peniko::{Gradient, ImageAlphaType, ImageQuality, ImageSampler};
+use vello_cpu::peniko::{BlendMode, Compose, Gradient, ImageAlphaType, ImageQuality, ImageSampler, Mix};
 use vello_cpu::{Glyph, Image, ImageSource, PaintType, PixelMetadata, Pixmap};
 
 use crate::gpu::Uploaded;
@@ -36,6 +36,10 @@ pub trait Canvas {
     /// Fills a path with the app's texture for a slot, which `place` puts on the screen's points. Only the GPU has these.
     fn view(&mut self, slot: &str, path: &BezPath, place: Affine);
     fn fill(&mut self, path: &BezPath);
+    /// Takes away everything drawn in a path so far, so that what is under the window shows there.
+    fn punch(&mut self, path: &BezPath);
+    /// Takes away everything drawn so far.
+    fn start_over(&mut self, transform: Affine);
     fn stroke(&mut self, path: &BezPath, stroke: Stroke);
     fn push_clip(&mut self, path: &BezPath);
     fn pop_clip(&mut self);
@@ -84,6 +88,19 @@ macro_rules! canvas {
 
             fn fill(&mut self, path: &BezPath) {
                 self.context.fill_path(path);
+            }
+
+            fn punch(&mut self, path: &BezPath) {
+                self.context.push_layer(None, Some(BlendMode::new(Mix::Normal, Compose::DestOut)), None, None, None);
+                self.context.reset_paint_transform();
+                self.context.set_paint(AlphaColor::<Srgb>::BLACK);
+                self.context.fill_path(path);
+                self.context.pop_layer();
+            }
+
+            fn start_over(&mut self, transform: Affine) {
+                self.context.reset();
+                self.context.set_transform(transform);
             }
 
             fn stroke(&mut self, path: &BezPath, stroke: Stroke) {
