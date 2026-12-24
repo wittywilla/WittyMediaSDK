@@ -1164,7 +1164,10 @@ impl<'d> Pen<'_, 'd> {
     fn time_row(&mut self, row: &'d Node, d: &Drawn, r: Rect, x_of: &dyn Fn(i64) -> f32, now: i64, [at, of]: [usize; 2], current: bool) {
         let before = (self.node, self.inside);
         self.node = row;
-        let (p, shape, t, pad) = (&row.props, d.shape, d.tones, self.space("s"));
+        let (p, shape, t) = (&row.props, d.shape, d.tones);
+        // A phone's column has room for a number and a logo when they stand close.
+        let narrow = self.compact() || d.low;
+        let pad = self.space("s").min(if narrow { 6.0 } else { 14.0 });
         let (number, name) = (text_of(p, "number"), text_of(p, "title"));
         let label = super::join_words(&[number.as_ref(), name.as_ref()]);
         if let Some(i) = self.say("", "row", &label, r, Some([at + 1, of]), None) {
@@ -1226,7 +1229,7 @@ impl<'d> Pen<'_, 'd> {
                 self.set(self.cased(d, name.clone()), s, Rect::new(x, at.bottom(), wide, small), 1);
             }
         } else {
-            let side = (r.h - 2.0 * pad).min(wide);
+            let side = (r.h - 2.0 * if narrow { pad } else { self.space("s") }).min(wide);
             if side > 8.0 && logos && self.logo(p, d, Rect::new(x, r.y + (r.h - side) / 2.0, side, side), fill, false) {
                 x += side + pad;
             }
