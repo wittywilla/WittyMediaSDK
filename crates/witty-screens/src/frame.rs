@@ -330,6 +330,8 @@ struct Geom {
 #[derive(Debug, Clone, Copy, Default)]
 struct Ink {
     background: Colour,
+    /// What the page itself stands on.
+    ground: Colour,
     /// The ground of a page's own bar of buttons.
     dock: Colour,
     surface: Colour,
@@ -602,6 +604,7 @@ impl<'d> Frame<'d> {
         let role = |r: &str| theme.role("Frame", r);
         let ink = Ink {
             background: role("background"),
+            ground: theme.colour("bg"),
             dock: if tv { theme.colour("bg") } else { theme.role("Dock", "background") },
             surface: role("surface"),
             text: role("text"),

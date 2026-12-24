@@ -307,6 +307,50 @@ fn a_mistake_is_named_at_its_place() {
 
 /// Across a room the menu and the keys of the page share one band at the foot, and nothing in focus is ever under it.
 #[test]
+fn a_page_under_the_row_at_the_top_ends_below_it() {
+    let doc = open(&module(example()), "wittyplay", "tv", "adult", &person(Value::Null));
+    frame(&doc, &Window::new(1920.0, 1080.0), |frame, _| {
+        let back = frame.parts(Some(&doc)).iter().find(|(id, _)| *id == "back").unwrap().1;
+        for scrolled in [false, true] {
+            let state = FrameState { scrolled, ..FrameState::default() };
+            let scene = frame.scene(&state, Some(&doc), &mut RoughMeasure);
+            let covers = |p: &witty_screens::scene::Piece<'_>| {
+                matches!(&p.paint, Paint::Box { fill, .. } if fill.0 & 255 == 255)
+                    && p.rect.y <= 0.0
+                    && p.rect.w >= 1920.0
+                    && p.rect.h >= back.y + back.h
+            };
+            assert_eq!(scene.pieces.first().is_some_and(covers), scrolled);
+        }
+    });
+}
+
+#[test]
+fn a_control_that_is_in_the_dock_too_is_drawn_once() {
+    let mut v = example();
+    let sorts = json!([{"value": "newest", "label": "Newest"}, {"value": "oldest", "label": "Oldest"}]);
+    let bar = |target: &str| json!({"fields": [], "sorts": [], "ownSorts": sorts, "showCount": false, "target": target});
+    let mut sorted = |form: &str, controls: Value| {
+        v["pages"][0]["sections"] = json!([
+            {"id": "bar", "component": "FilterBar", "props": bar("all")},
+            {"id": "all", "component": "Grid", "props": {"title": ""}, "source": {"type": "recommended", "filterable": true}},
+            {"id": "dock", "component": "Dock", "props": {"controls": controls, "target": "all"}},
+        ]);
+        let doc = open(&module(v.clone()), "wittyplay", form, "adult", &person(Value::Null));
+        let window = if form == "tv" { Window::new(1920.0, 1080.0) } else { Window::new(390.0, 844.0) };
+        let stage = Stage::new(&doc, &window, &Theme::sample(), &mut RoughMeasure);
+        let high = stage.sections().find(|(id, ..)| id == "bar").expect("the bar is in the page").2;
+        let scene = stage.scene(&View::default(), &mut RoughMeasure);
+        (scene.stops.iter().any(|s| s.part == "sort"), high > 0.0)
+    };
+    // In a television's dock, which is always in sight, and with nothing left the bar takes no room.
+    assert_eq!(sorted("tv", json!(["sort"])), (false, false));
+    // A dock without it leaves it where it is, and so does one behind a button.
+    assert_eq!(sorted("tv", json!(["view"])), (true, true));
+    assert_eq!(sorted("phone", json!(["sort"])), (true, true));
+}
+
+#[test]
 fn a_row_shows_its_short_labels() {
     let mut v = example();
     v["pages"][0]["sections"] = json!([{"id": "rows", "component": "List", "props": {"title": ""}, "source": {"type": "recommended"}}]);

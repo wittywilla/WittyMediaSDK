@@ -507,6 +507,14 @@ impl<'d> Frame<'d> {
             b.fill(node, r, ground, corner);
             b.outline(node, r, ink.outline, 1.0, corner);
         };
+        // A page scrolled under the row at the top ends below it: nothing of it shows between what stands there.
+        if state.scrolled && (world.back.is_some() || world.title.is_some() || world.clock.is_some()) {
+            let bottom = self.world_top(world);
+            let clear = Colour(ink.ground.0 & !255);
+            b.fill("frame.world.top", Rect::new(0.0, 0.0, self.window.width, bottom), ink.ground, 0.0);
+            let fade = Rect::new(0.0, bottom, self.window.width, self.gap);
+            b.put("frame.world.top", "", fade, When::Always, Paint::Fade { from: ink.ground, to: clear, down: true, corner: 0.0 });
+        }
         let label = self.ty.label;
         if let Some(back) = &world.back {
             let r = back.at;
@@ -558,6 +566,13 @@ impl<'d> Frame<'d> {
             self.world_menu(world, b, ground);
         }
         self.corner(b, state, doc);
+    }
+
+    /// Where what a world's frame has at the top ends.
+    fn world_top(&self, world: &WorldFrame) -> f32 {
+        let tabs = (world.nav == Nav::Top && !world.cells.is_empty()).then_some(world.bar);
+        let parts = [world.back.as_ref().map(|b| b.at), world.title.map(|(r, _)| r), world.clock, tabs];
+        parts.into_iter().flatten().map(|r| r.bottom()).fold(0.0, f32::max)
     }
 
     fn world_menu<'s>(&'s self, world: &'s WorldFrame, b: &mut Brush<'_, 's>, ground: Colour) {

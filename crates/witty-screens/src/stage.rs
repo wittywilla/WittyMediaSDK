@@ -387,6 +387,16 @@ impl<'d> Pen<'_, 'd> {
         self.l.dock.placement == "bottom" && self.doc.dock().is_some()
     }
 
+    /// Whether a dock that is always in sight has a button that opens this control of a section's: it is drawn there then,
+    /// and not a second time by the section.
+    fn docked(&self, control: &str, target: &str) -> bool {
+        let opens = |a: &Action| {
+            let on = a.params.text("target");
+            a.op == "control.open" && a.params.text("control") == control && (on.is_empty() || on == target)
+        };
+        self.dock_bar() && self.doc.dock().is_some_and(|d| d.children.iter().filter_map(|c| c.action.as_deref()).any(opens))
+    }
+
     /// The look puts the dock at the side.
     fn dock_side(&self) -> bool {
         self.l.shell.as_ref().and_then(|s| s.placements.get("dock")).is_some_and(|p| p.position == "side")
@@ -2326,7 +2336,7 @@ impl<'d> Pen<'_, 'd> {
         let p = &n.props;
         let mut list = Vec::new();
         let choice = |m: &'d Props| objects(m, "options").find(|o| o.text("value") == m.text("value")).map(|o| o.text("label"));
-        if let Some(s) = p.object("sort") {
+        if let Some(s) = p.object("sort").filter(|_| !self.docked("sort", p.text("target"))) {
             list.push(Press {
                 part: "sort",
                 label: self.word_with("sortBy", &[("value", choice(s).unwrap_or(""))]).into(),
@@ -2335,12 +2345,14 @@ impl<'d> Pen<'_, 'd> {
                 action: None,
             });
         }
-        for f in objects(p, "fields") {
+        // The dock's one button opens every filter.
+        let apart = !self.docked("filter", p.text("target"));
+        for f in objects(p, "fields").filter(|_| apart) {
             let label = choice(f).map_or_else(|| text_of(f, "label"), |c| format!("{}: {c}", f.text("label")).into());
             list.push(Press { part: f.text("id"), label, icon: "", style: Style::Secondary, action: None });
         }
+        let gap = if list.is_empty() { 0.0 } else { self.space("s") };
         let h = self.buttons(list, r);
-        let gap = self.space("s");
         let used = self.text(text_of(p, "countText"), "caption", "secondaryText", Rect { y: r.y + h + gap, ..r }, 1, Align::Start);
         h + if used > 0.0 { gap + used } else { 0.0 }
     }
