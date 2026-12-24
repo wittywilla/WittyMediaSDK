@@ -11,13 +11,14 @@ import { applyTokens, connect, tileAddress, WittyError } from './bridge.js'
 const TOKENS = { surface: '#111', surfaceRaised: '#222', text: '#eee', textMuted: '#999', accent: '#38f', onAccent: '#fff', border: '#333', field: '#181818', danger: '#e55', focus: '#8cf', radius: 8, font: 'system-ui' }
 
 /** A bridge connected to a fake host that answers with `answer(method, params)` and keeps what it was asked. */
-async function bridge(answer = () => ({})) {
+async function bridge(answer = () => ({}), device = 'phone') {
   const asked = []
   const frame = {}
   const listeners = []
+  const keys = []
   const style = new Map()
   globalThis.parent = frame
-  globalThis.addEventListener = (type, f) => listeners.push(f)
+  globalThis.addEventListener = (type, f) => (type === 'keydown' ? keys : listeners).push(f)
   globalThis.removeEventListener = () => {}
   globalThis.document = { documentElement: { style: { setProperty: (k, v) => style.set(k, v) } } }
   const { port1, port2 } = new MessageChannel()
@@ -26,7 +27,7 @@ async function bridge(answer = () => ({})) {
     if (m.method === undefined) return toHost.push(m)
     asked.push({ method: m.method, params: m.params })
     const done = (x) => port2.postMessage({ jsonrpc: '2.0', id: m.id, ...x })
-    if (m.method === 'hello') return done({ result: { api: '7.0', module: 'm', view: 'v', person: { id: '2', name: 'Sam', profile: 'Sam', admin: false }, device: 'phone', can: ['share'], theme: { mode: 'dark', tokens: TOKENS }, locale: 'en' } })
+    if (m.method === 'hello') return done({ result: { api: '7.0', module: 'm', view: 'v', person: { id: '2', name: 'Sam', profile: 'Sam', admin: false }, device, can: ['share'], theme: { mode: 'dark', tokens: TOKENS }, locale: 'en' } })
     Promise.resolve()
       .then(() => answer(m.method, m.params ?? {}))
       .then((result) => done({ result }), (e) => done({ error: { code: -32000, message: e.message, data: e.problem } }))
@@ -39,7 +40,12 @@ async function bridge(answer = () => ({})) {
     while (toHost.length < n) await new Promise((r) => setTimeout(r, 5))
     return toHost
   }
-  return { witty, asked, tell, style, answers, close: () => (port1.close(), port2.close()) }
+  /** A key pressed on a node; `used` is a view that prevents its default. */
+  const press = async (key, node, used = false) => {
+    keys.forEach((f) => f({ key, defaultPrevented: used, composedPath: () => [node] }))
+    await new Promise((r) => setTimeout(r, 20))
+  }
+  return { witty, asked, press, tell, style, answers, close: () => (port1.close(), port2.close()) }
 }
 
 test('the theme tokens are CSS variables in kebab-case, on hello and on theme.changed', async () => {
@@ -50,7 +56,8 @@ test('the theme tokens are CSS variables in kebab-case, on hello and on theme.ch
   assert.equal(b.style.get('--radius'), '8px')
   assert.equal(b.style.get('--font'), 'system-ui')
   assert.equal(b.style.get('--heading-end'), '0px')
-  assert.equal(b.style.size, 13)
+  assert.equal(b.style.get('--control-radius'), '8px', 'the tokens’ own, as the look says no other')
+  assert.equal(b.style.size, 14)
   b.tell({ method: 'theme.changed', params: { mode: 'light', tokens: { ...TOKENS, surface: '#fff', radius: 12 } } })
   await new Promise((r) => setTimeout(r, 20))
   assert.equal(b.style.get('--surface'), '#fff')
@@ -274,4 +281,25 @@ test('a tile has its address, spread over the names', () => {
   const t = 'https://{s:a,b}.tiles.example.org/{z}/{x}/{y}.png'
   assert.equal(tileAddress(t, { z: 3, x: 1, y: 2 }), 'https://b.tiles.example.org/3/1/2.png')
   assert.equal(tileAddress(t, { z: 3, x: 2, y: 2 }), 'https://a.tiles.example.org/3/2/2.png')
+})
+
+test('on a television an arrow with nothing left to do goes back to the app', async () => {
+  const node = (more = {}) => ({ nodeType: 1, matches: () => false, scrollTop: 0, clientHeight: 100, scrollHeight: 100, scrollLeft: 0, clientWidth: 100, scrollWidth: 100, ...more })
+  globalThis.getComputedStyle = () => ({ overflowX: 'auto', overflowY: 'auto', direction: 'ltr' })
+  const tv = await bridge(undefined, 'tv')
+  const handed = () => tv.asked.filter((a) => a.method === 'key').map((a) => a.params.key)
+  await tv.press('ArrowUp', node(), true)
+  await tv.press('ArrowLeft', node({ matches: () => true }))
+  await tv.press('ArrowDown', node({ parentNode: node({ scrollHeight: 300 }) }))
+  assert.deepEqual(handed(), [], 'used by the view, by a field, or by what still scrolls')
+  await tv.press('ArrowUp', node({ parentNode: node({ scrollHeight: 300 }) }))
+  await tv.press('ArrowDown', node({ parentNode: node({ scrollHeight: 300, scrollTop: 200 }) }))
+  await tv.press('ArrowLeft', node())
+  assert.deepEqual(handed(), ['ArrowUp', 'ArrowDown', 'ArrowLeft'])
+  tv.close()
+  const phone = await bridge()
+  await phone.press('ArrowUp', node())
+  await phone.press('Escape', node())
+  assert.deepEqual(phone.asked.filter((a) => a.method === 'key').map((a) => a.params.key), ['Escape'])
+  phone.close()
 })

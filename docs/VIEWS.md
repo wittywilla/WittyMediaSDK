@@ -125,7 +125,7 @@ witty.controls(playing ? ['pause', 'seek', 'skip', 'next'] : ['play', 'seek'])
 
 WittyStudio shows the list under the view, and lets only what is in it be asked.
 
-**Keys the view doesn't use** go back to the app. A keydown of Escape, the Back keys (`GoBack`, `BrowserBack`) or a media key (`MediaPlayPause`, `MediaTrackNext`, `MediaRewind` and the rest) whose default the view didn't prevent is sent to the host (`key`), after every handler of the page has had it: Escape and Back are then the app's own Back, without asking the view `back` again, and the media keys go to the app's player, or without one to the view that takes them. A view that uses a key calls `event.preventDefault()` on it.
+**Keys the view doesn't use** go back to the app. A keydown of Escape, the Back keys (`GoBack`, `BrowserBack`) or a media key (`MediaPlayPause`, `MediaTrackNext`, `MediaRewind` and the rest) whose default the view didn't prevent is sent to the host (`key`), after every handler of the page has had it: Escape and Back are then the app's own Back, without asking the view `back` again, and the media keys go to the app's player, or without one to the view that takes them. A view that uses a key calls `event.preventDefault()` on it. On a television (`hello.device` is `"tv"`) the arrow keys come back too, so that a person never gets stuck in a view: an arrow the view didn't use, pressed where no field uses it and nothing scrolls further that way, moves the focus out of the view on that side. So a view that moves its focus with the arrows prevents the default of each one it uses, and lets the others go.
 
 **Addresses in a view are relative.** The app opens a view at a signed address of its files that is good for up to an hour, so `src="witty.js"` and `href="style.css"` work and an absolute `/api/v2/modules/...` path doesn't. `witty check` says WM7001 for a path that starts with `/`.
 
@@ -136,6 +136,8 @@ A view may start a worker (`new Worker(...)`, as pdf.js does) from its own files
 ## The look: theme tokens
 
 `hello.theme` is `{ mode: "light" | "dark", tokens }`, and `theme.changed` tells the same when the person changes it. `tokens` has **exactly** these, all always there: `surface`, `surfaceRaised`, `text`, `textMuted`, `accent`, `onAccent`, `border`, `field`, `danger`, `focus` (CSS colour strings), `radius` (a number, pixels) and `font` (a `font-family` value). `connect()` sets each as a CSS variable on `:root` in kebab-case, on hello and on every `theme.changed`: `--surface`, `--surface-raised`, `--text`, `--text-muted`, `--accent`, `--on-accent`, `--border`, `--field`, `--danger`, `--focus`, `--radius` (as `8px`) and `--font`. A view styles itself with `var(--surface)` and follows the app's look with no more code.
+
+**Buttons.** A look can give its buttons another corner than its cards, such as round ones: `theme.controlRadius`, in pixels. `connect()` sets it as `--control-radius`, and as the same as `--radius` when the look has no other, so buttons and chips take `border-radius: var(--control-radius)`.
 
 **One heading.** A page whose view has `ownHeading` gets no title from the app, and the app puts its own buttons for the page (Customize, Manage) at the end of the view's first row, over the view. `theme.headingEnd` says how many pixels they take, and `connect()` sets it as `--heading-end`: give the first row `padding-inline-end: var(--heading-end, 0px)`.
 

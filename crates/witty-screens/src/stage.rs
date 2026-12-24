@@ -1645,14 +1645,17 @@ impl<'d> Pen<'_, 'd> {
         let ground = self.role("background");
         let faint = |alpha: u32| Colour(ground.0 & !255 | alpha);
         if self.compact() {
+            // They meet on a whole pixel, so no line of the picture shows between them.
             let from = (words + below + self.space("l")).min(h);
+            let (top, foot) = ((r.y + h - from).floor(), r.y + h);
+            let meet = (foot - from * 0.55).round();
             self.put(
-                Rect { y: r.y + h - from, h: from * 0.45, ..box_ },
+                Rect { y: top, h: meet - top, ..box_ },
                 When::Always,
                 Paint::Fade { from: faint(0), to: faint(0xd9), down: true, corner: 0.0 },
             );
             self.put(
-                Rect { y: r.y + h - from * 0.55, h: from * 0.55, ..box_ },
+                Rect { y: meet, h: foot - meet, ..box_ },
                 When::Always,
                 Paint::Fade { from: faint(0xd9), to: ground, down: true, corner: 0.0 },
             );

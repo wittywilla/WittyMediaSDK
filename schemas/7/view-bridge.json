@@ -1626,7 +1626,7 @@
       ]
     },
     "keyParams": {
-      "description": "A key the view didn't use, handed back to the app: a keydown in this list whose default the view didn't prevent. Escape, GoBack and BrowserBack are the app's own Back, without asking the view back again; the media keys go to the app's player. The host answers {}.",
+      "description": "A key the view didn't use, handed back to the app: a keydown in this list whose default the view didn't prevent. Escape, GoBack and BrowserBack are the app's own Back, without asking the view back again; the media keys go to the app's player. An arrow key comes only from a view on a television, when the view has nothing left that way: the app moves the focus on from the view's edge on that side. The host answers {}.",
       "type": "object",
       "required": [
         "key"
@@ -1644,7 +1644,11 @@
             "MediaTrackNext",
             "MediaTrackPrevious",
             "MediaRewind",
-            "MediaFastForward"
+            "MediaFastForward",
+            "ArrowLeft",
+            "ArrowRight",
+            "ArrowUp",
+            "ArrowDown"
           ]
         }
       },
@@ -2470,6 +2474,11 @@
         },
         "tokens": {
           "$ref": "#/$defs/themeTokens"
+        },
+        "controlRadius": {
+          "type": "number",
+          "minimum": 0,
+          "description": "The corner radius of the look's buttons and chips, in pixels, where it isn't the radius of the tokens: half a button's height or more makes them round."
         },
         "headingEnd": {
           "type": "number",
