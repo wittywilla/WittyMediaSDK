@@ -8,6 +8,7 @@ What changed in WittyMediaSDK (WittyModule before), newest first. What changed b
 - **A module's socket in an app that draws it itself:** `App::socket` opens a route that says `x-witty-socket` with no view, and gives a `Socket` for text and bytes, held to all a view's is. A host has `WittyHost::socket_for` and `Opened::here`. A socket's route may be answered by another process of the module than the main one, and a socket ends when its switch goes off also while its view is slow to read. See [APP.md](docs/APP.md#sockets).
 - **Variables for the module's own processes:** `Setup::env` and `Options::env`. The host's own are refused.
 - **Controllers in web views:** a page can shake them (`vibrationActuator`, on Windows and Linux), a module's view in a frame has them when the frame is allowed `gamepad`, and so has a view opened with `WebHost::open` whose `Open::gamepad` says it asks for them. They are read only while the view is on the screen.
+- **`WebHost::new` and `Library::new` take the app's name,** for the title of a view's own window.
 - **The words of a page:** `reader.words` gives a view the words of a PDF's page with their places, for selecting, highlighting and reading aloud, and `Book::words` gives them to an app. The module answers them with a fifth route, `readerWords`, which it may leave out.
 - **A person's clock:** `RequestContext.timeZone` and `clock` say the time zone and the 12-hour or 24-hour clock the person goes by.
 - **A view plays a stream its module started:** `witty.media({ stream })`, with the `url` of `startTranscode`.

@@ -21,6 +21,7 @@ pub fn build() -> &'static CStr {
     static SAID: OnceLock<CString> = OnceLock::new();
     SAID.get_or_init(|| {
         let sizes = [
+            size_of::<Given>(),
             size_of::<Open>(),
             size_of::<Event>(),
             size_of::<Reply>(),
@@ -35,6 +36,8 @@ pub fn build() -> &'static CStr {
 
 /// What the app gives the library.
 pub struct Given {
+    /// What the app is called.
+    pub name: String,
     pub wake: Waker,
     pub logger: &'static dyn log::Log,
     pub level: log::LevelFilter,
@@ -43,19 +46,21 @@ pub struct Given {
 /// The host of views, whose library is opened with the first of them.
 pub struct Library {
     window: Option<RawWindowHandle>,
+    name: String,
     wake: Waker,
     host: Option<Box<dyn Host>>,
     files: Vec<PathBuf>,
 }
 
 impl Library {
-    pub fn new(wake: Waker) -> Self {
-        Self { window: None, wake, host: None, files: Self::files() }
+    /// `name` is what the app is called, which a window of a view's own has in its title.
+    pub fn new(name: impl Into<String>, wake: Waker) -> Self {
+        Self { window: None, name: name.into(), wake, host: None, files: Self::files() }
     }
 
     /// The library is this file, for a test.
-    pub fn at(file: PathBuf, wake: Waker) -> Self {
-        Self { files: vec![file], ..Self::new(wake) }
+    pub fn at(file: PathBuf, name: impl Into<String>, wake: Waker) -> Self {
+        Self { files: vec![file], ..Self::new(name, wake) }
     }
 
     /// The library is beside the app, or in the folder a package has for it. Nowhere else is looked.
@@ -88,7 +93,12 @@ impl Library {
             let make = library
                 .get::<unsafe extern "C" fn(*const c_void) -> *mut c_void>(b"witty_webview_host\0")
                 .map_err(failed)?;
-            let given = Given { wake: self.wake.clone(), logger: log::logger(), level: log::max_level() };
+            let given = Given {
+                name: self.name.clone(),
+                wake: self.wake.clone(),
+                logger: log::logger(),
+                level: log::max_level(),
+            };
             let host = make((&raw const given).cast());
             // GTK can't be closed again, so the library stays for as long as the app.
             std::mem::forget(library);

@@ -140,6 +140,8 @@ struct Shown {
 
 /// The views that are open, by the name the app gave each.
 pub struct WebHost {
+    /// What the app is called.
+    name: String,
     parent: Option<Parent>,
     wake: Waker,
     shown: HashMap<String, Shown>,
@@ -160,8 +162,10 @@ pub struct WebHost {
 }
 
 impl WebHost {
-    pub fn new(wake: Waker) -> Self {
+    /// `name` is what the app is called: a view that has a window of its own shows it in the title.
+    pub fn new(name: impl Into<String>, wake: Waker) -> Self {
         Self {
+            name: name.into(),
             parent: None,
             wake,
             shown: HashMap::new(),
@@ -227,7 +231,7 @@ impl WebHost {
         }
         let late = Late::default();
         let background = open.theme.surface_rgba();
-        let title = format!("{} - WittyMediaClient", open.view);
+        let title = format!("{} - {}", open.view, self.name);
         let runtime = Runtime::new(open, backend, Box::new(late.clone()), self.wake.clone())?;
         let files = Arc::new(runtime.files(self.origins.clone()));
         let (jobs, work) = channel::<Job>();
@@ -658,7 +662,7 @@ impl WebHost {
             });
         #[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
         let builder = builder.with_initialization_script_for_main_only(pads.borrow().script(), false);
-        let (web, window, closed) = build_web(builder, parent, "WittyMediaClient", &self.wake)?;
+        let (web, window, closed) = build_web(builder, parent, &self.name, &self.wake)?;
         let (jobs, _) = channel::<Job>();
         self.shown.insert(
             key.to_owned(),

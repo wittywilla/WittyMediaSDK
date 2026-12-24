@@ -38,6 +38,8 @@ Tell the page what it can't know: `Page::changed(topic)` when the server says so
 
 ### Web views
 
+`WebHost::new(name, wake)` of `witty-webview-system`, and `Library::new(name, wake)` on Linux and FreeBSD, take the app's name, which a view with a window of its own has in its title.
+
 A page (`open_page`) has the controllers through the browser's Gamepad API, and so has a view whose `Open::gamepad` is true: set it when the view's `features` in `witty.json` list `gamepad`. The app reads them only while such a page or view is on the screen. A frame in the page has them when its `allow` gives it `gamepad`, or when it is of the page's own origin and `allow` says nothing. `vibrationActuator` plays `dual-rumble` for at most 5 seconds on Windows and Linux, and is null on macOS, where `gilrs` can't shake a controller.
 
 ## Linux and FreeBSD

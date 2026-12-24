@@ -35,6 +35,6 @@ pub unsafe extern "C" fn witty_webview_host(given: *const c_void) -> *mut c_void
         log::set_max_level(given.level);
     }
     log::debug!("The web view is {BUILD}");
-    let host: Box<dyn Host> = Box::new(WebHost::new(given.wake.clone()));
+    let host: Box<dyn Host> = Box::new(WebHost::new(given.name.clone(), given.wake.clone()));
     Box::into_raw(Box::new(host)).cast()
 }
