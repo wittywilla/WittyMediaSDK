@@ -6,6 +6,9 @@
 //! [`validate_user_shader`] holds it to a small safe subset whose worst case can be counted
 //! before it runs. The module's build and every app read effect files with this, so a file that
 //! is fine in one place is fine in all of them.
+//!
+//! Pure red is shown as raspberry red, because flashing red can trigger seizures. The guard does it to
+//! whatever an effect draws ([`crate::safety::without_pure_red`]).
 
 use crate::cycle::Motion;
 use crate::session::EffectMeta;
