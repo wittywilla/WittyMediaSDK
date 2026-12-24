@@ -16,12 +16,12 @@
 //! |---|---|---|
 //! | `reduce` | the picture, every pixel | [`REDUCED`], the average light and the brightest point of each part |
 //! | `guard` | the reduced picture, the memory | [`TILES`], the new memory and each tile's gain, which falls at once and comes back slowly |
-//! | `present` | the picture, the new memory | the screen, the gain blended from tile to tile and never above a tile's own |
+//! | `present` | the picture, the new memory | the screen, the gain blended from tile to tile and never above a tile's own, and no saturated red |
 //!
 //! The uniform block of all three is [`block`]; for `reduce` and `present` its size is the
 //! picture's.
 
-use crate::safety::{FlashGuard, GUARD, GuardLimits, flash_metric_of_light};
+use crate::safety::{FlashGuard, GUARD, GuardLimits, flash_metric_of_light, without_pure_red};
 
 /// The tiles of the memory, across and down.
 pub const TILES: (u32, u32) = (8, 5);
@@ -236,16 +236,23 @@ impl Proof {
             for tx in 0..TILES.0 as usize {
                 let metric = flash_metric_of_light(light(tx < TILES.0 as usize / 2));
                 let most = metric * self.sums[ty * TILES.0 as usize + tx].step(metric, PROOF_DT);
+                // A red comes out as bright but less red, and so counts for less: it is judged as the red it was.
+                let less = flash_metric_of_light(without_pure_red(light(tx < TILES.0 as usize / 2)));
+                let worth = if less > 0.0 { metric / less } else { 1.0 };
                 let mut sum = [0.0f64; 3];
                 for y in ty * th..(ty + 1) * th {
                     for x in tx * tw..(tx + 1) * tw {
                         let at = (y * w as usize + x) * 4;
-                        for c in 0..3 {
-                            sum[c] += (f64::from(rgba[at + c]) / 255.0).powf(2.2);
+                        let pixel = [0, 1, 2].map(|c| (f64::from(rgba[at + c]) / 255.0).powf(2.2));
+                        if pixel[0] > 0.0 && pixel[0] >= 0.8 * pixel.iter().sum::<f64>() {
+                            return fault("the flash guard let a saturated red through");
+                        }
+                        for (sum, v) in sum.iter_mut().zip(pixel) {
+                            *sum += v;
                         }
                     }
                 }
-                let out = flash_metric_of_light(sum.map(|v| v / (tw * th) as f64));
+                let out = worth * flash_metric_of_light(sum.map(|v| v / (tw * th) as f64));
                 if out > most + SLACK {
                     return fault(format!("the flash guard let {out:.3} of the light through where {most:.3} is the most"));
                 }

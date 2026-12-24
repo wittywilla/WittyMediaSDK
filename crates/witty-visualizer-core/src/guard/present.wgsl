@@ -5,6 +5,10 @@ struct Guard {
 
 const TILES: vec2<f32> = vec2<f32>(8f, 5f);
 
+const MOST_RED: f32 = 0.79f;
+
+const ROSE: vec3<f32> = vec3<f32>(0f, 1.1633317f, 2.3266635f);
+
 @group(0) @binding(0)
 var<uniform> global: Guard;
 
@@ -567,6 +571,54 @@ fn gainOf(tile_13: vec2<f32>) -> f32 {
     return (1f - _e20);
 }
 
+fn withoutPureRed(shown: vec3<f32>) -> vec3<f32> {
+    var shown_1: vec3<f32>;
+    var bits: vec3<f32>;
+    var light_1: vec3<f32>;
+    var over: f32;
+    var lum_1: f32;
+    var rose: vec3<f32>;
+    var to_2: vec3<f32>;
+    var red_1: f32;
+
+    shown_1 = shown;
+    let _e13 = shown_1;
+    bits = floor(((clamp(_e13, vec3(0f), vec3(1f)) * 255f) + vec3(0.5f)));
+    let _e26 = bits;
+    let _e30 = toLight((_e26 / vec3(255f)));
+    light_1 = _e30;
+    let _e32 = light_1;
+    let _e34 = light_1;
+    let _e36 = light_1;
+    let _e39 = light_1;
+    over = (_e32.x - (MOST_RED * ((_e34.x + _e36.y) + _e39.z)));
+    let _e45 = over;
+    if (_e45 <= 0f) {
+        let _e48 = bits;
+        return (_e48 / vec3(255f));
+    }
+    let _e52 = light_1;
+    lum_1 = dot(_e52, vec3<f32>(0.2126f, 0.7152f, 0.0722f));
+    let _e59 = lum_1;
+    rose = (_e59 * ROSE);
+    let _e62 = light_1;
+    let _e63 = rose;
+    let _e64 = over;
+    let _e65 = over;
+    let _e66 = rose;
+    let _e68 = rose;
+    light_1 = mix(_e62, _e63, vec3((_e64 / (_e65 + (MOST_RED * (_e66.y + _e68.z))))));
+    let _e76 = light_1;
+    to_2 = (pow(_e76, vec3(0.45454544f)) * 255f);
+    let _e85 = to_2;
+    red_1 = floor((_e85.x + 0.01f));
+    let _e91 = red_1;
+    let _e92 = to_2;
+    let _e98 = red_1;
+    let _e100 = min(ceil((_e92.yz - vec2(0.01f))), vec2(_e98));
+    return (vec3<f32>(_e91, _e100.x, _e100.y) / vec3(255f));
+}
+
 fn shade_present(uv_4: vec2<f32>) -> vec4<f32> {
     var uv_5: vec2<f32>;
     var c_2: vec3<f32>;
@@ -584,63 +636,63 @@ fn shade_present(uv_4: vec2<f32>) -> vec4<f32> {
     var gain_2: f32;
 
     uv_5 = uv_4;
-    let _e11 = uv_5;
-    let _e14 = uv_5;
-    let _e19 = textureSampleLevel(iPicture, iSamp, vec2<f32>(_e11.x, (1f - _e14.y)), 0f);
-    c_2 = _e19.xyz;
-    let _e22 = uv_5;
-    let _e25 = inside(floor((_e22 * TILES)));
-    tile_15 = _e25;
-    let _e27 = tile_15;
-    let _e34 = gainOf((_e27 + vec2<f32>(-1f, -1f)));
-    a = _e34;
-    let _e36 = tile_15;
-    let _e42 = gainOf((_e36 + vec2<f32>(0f, -1f)));
-    b = _e42;
-    let _e44 = tile_15;
-    let _e50 = gainOf((_e44 + vec2<f32>(1f, -1f)));
-    d = _e50;
-    let _e52 = tile_15;
-    let _e58 = gainOf((_e52 + vec2<f32>(-1f, 0f)));
-    e = _e58;
-    let _e60 = tile_15;
-    let _e61 = gainOf(_e60);
-    own_1 = _e61;
-    let _e63 = tile_15;
-    let _e68 = gainOf((_e63 + vec2<f32>(1f, 0f)));
-    f_3 = _e68;
-    let _e70 = tile_15;
-    let _e76 = gainOf((_e70 + vec2<f32>(-1f, 1f)));
-    g = _e76;
-    let _e78 = tile_15;
-    let _e83 = gainOf((_e78 + vec2<f32>(0f, 1f)));
-    h = _e83;
-    let _e85 = tile_15;
-    let _e90 = gainOf((_e85 + vec2<f32>(1f, 1f)));
-    i = _e90;
-    let _e92 = own_1;
-    let _e94 = a;
-    let _e95 = b;
-    let _e97 = e;
-    let _e99 = b;
-    let _e100 = d;
-    let _e102 = f_3;
-    let _e104 = e;
-    let _e105 = g;
-    let _e107 = h;
-    let _e109 = f_3;
-    let _e110 = h;
-    let _e112 = i;
-    corners_3 = min(vec4(_e92), vec4<f32>(min(min(_e94, _e95), _e97), min(min(_e99, _e100), _e102), min(min(_e104, _e105), _e107), min(min(_e109, _e110), _e112)));
-    let _e117 = corners_3;
-    let _e118 = uv_5;
-    let _e120 = tile_15;
-    let _e122 = soft(_e117, ((_e118 * TILES) - _e120));
-    gain_2 = _e122;
-    let _e124 = c_2;
-    let _e125 = gain_2;
-    let _e130 = (_e124 * pow(_e125, 0.45454544f));
-    return vec4<f32>(_e130.x, _e130.y, _e130.z, 1f);
+    let _e13 = uv_5;
+    let _e16 = uv_5;
+    let _e21 = textureSampleLevel(iPicture, iSamp, vec2<f32>(_e13.x, (1f - _e16.y)), 0f);
+    c_2 = _e21.xyz;
+    let _e24 = uv_5;
+    let _e27 = inside(floor((_e24 * TILES)));
+    tile_15 = _e27;
+    let _e29 = tile_15;
+    let _e36 = gainOf((_e29 + vec2<f32>(-1f, -1f)));
+    a = _e36;
+    let _e38 = tile_15;
+    let _e44 = gainOf((_e38 + vec2<f32>(0f, -1f)));
+    b = _e44;
+    let _e46 = tile_15;
+    let _e52 = gainOf((_e46 + vec2<f32>(1f, -1f)));
+    d = _e52;
+    let _e54 = tile_15;
+    let _e60 = gainOf((_e54 + vec2<f32>(-1f, 0f)));
+    e = _e60;
+    let _e62 = tile_15;
+    let _e63 = gainOf(_e62);
+    own_1 = _e63;
+    let _e65 = tile_15;
+    let _e70 = gainOf((_e65 + vec2<f32>(1f, 0f)));
+    f_3 = _e70;
+    let _e72 = tile_15;
+    let _e78 = gainOf((_e72 + vec2<f32>(-1f, 1f)));
+    g = _e78;
+    let _e80 = tile_15;
+    let _e85 = gainOf((_e80 + vec2<f32>(0f, 1f)));
+    h = _e85;
+    let _e87 = tile_15;
+    let _e92 = gainOf((_e87 + vec2<f32>(1f, 1f)));
+    i = _e92;
+    let _e94 = own_1;
+    let _e96 = a;
+    let _e97 = b;
+    let _e99 = e;
+    let _e101 = b;
+    let _e102 = d;
+    let _e104 = f_3;
+    let _e106 = e;
+    let _e107 = g;
+    let _e109 = h;
+    let _e111 = f_3;
+    let _e112 = h;
+    let _e114 = i;
+    corners_3 = min(vec4(_e94), vec4<f32>(min(min(_e96, _e97), _e99), min(min(_e101, _e102), _e104), min(min(_e106, _e107), _e109), min(min(_e111, _e112), _e114)));
+    let _e119 = corners_3;
+    let _e120 = uv_5;
+    let _e122 = tile_15;
+    let _e124 = soft(_e119, ((_e120 * TILES) - _e122));
+    gain_2 = _e124;
+    let _e126 = c_2;
+    let _e127 = gain_2;
+    let _e133 = withoutPureRed((_e126 * pow(_e127, 0.45454544f)));
+    return vec4<f32>(_e133.x, _e133.y, _e133.z, 1f);
 }
 
 struct VsOut {

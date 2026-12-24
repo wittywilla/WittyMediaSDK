@@ -16,6 +16,9 @@
 //! sums, for checking the card's ([`crate::guard::Proof`]) and for tests. A change to the rule
 //! goes to both. What this gives is the most a tile may show: the card shows less where tiles that
 //! are held back differently meet, so that no edge can be seen between them.
+//!
+//! A saturated red counts as a flash far sooner than any other colour, so none leaves the guard at all
+//! ([`without_pure_red`]).
 
 /// How far a picture may jump, and how fast its memory rises.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -52,6 +55,38 @@ pub fn flash_metric_of_light([lr, lg, lb]: [f64; 3]) -> f64 {
     let sum = lr + lg + lb;
     let red = if sum > 0.0 && lr / sum >= 0.8 { (lr - lg - lb) * 1.6 } else { 0.0 };
     lum.max(red)
+}
+
+/// The most of a pixel's light that may be red when it leaves the guard. The guideline calls it a saturated red from 0.8.
+pub const MOST_RED: f64 = 0.79;
+/// Where a red that is too pure goes: a cool rose, of brightness 1.
+const ROSE: [f64; 3] = [0.0, 1.0 / 0.8596, 2.0 / 0.8596];
+
+/// What the guard's last pass makes of a pixel's light (linear red, green and blue): a saturated red goes towards a rose
+/// that is as bright, just until it is none. So the brightness stays what it was, and as no pixel is a saturated red, no
+/// average of pixels is: there is no red flash at any speed or in any shape.
+pub fn without_pure_red(light: [f64; 3]) -> [f64; 3] {
+    let [r, g, b] = light;
+    let over = r - MOST_RED * (r + g + b);
+    if over <= 0.0 {
+        return light;
+    }
+    let lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    let rose = ROSE.map(|v| v * lum);
+    let by = over / (over + MOST_RED * (rose[1] + rose[2]));
+    [0, 1, 2].map(|c| light[c] + (rose[c] - light[c]) * by)
+}
+
+/// [`without_pure_red`] for a pixel as it is shown, rounded away from red.
+pub fn shown_without_pure_red(rgb: [u8; 3]) -> [u8; 3] {
+    let light = rgb.map(|v| (f64::from(v) / 255.0).powf(2.2));
+    let to = without_pure_red(light);
+    if to == light {
+        return rgb;
+    }
+    let [r, g, b] = to.map(|v| v.powf(1.0 / 2.2) * 255.0);
+    let red = (r + 0.01).floor();
+    [red, (g - 0.01).ceil().min(red), (b - 0.01).ceil().min(red)].map(|v| v as u8)
 }
 
 /// One tile's limiter.
