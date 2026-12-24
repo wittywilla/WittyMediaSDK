@@ -323,6 +323,25 @@ impl Chapter {
         all
     }
 
+    /// Where each block's letters are.
+    fn block_letters(&self) -> impl Iterator<Item = Range<usize>> + '_ {
+        let ends = self.blocks.iter().skip(1).map(|b| b.from).chain([self.letters]);
+        self.blocks.iter().zip(ends).map(|(b, end)| b.from..end)
+    }
+
+    /// The letters of the block a letter is in; none past the end.
+    pub fn around(&self, letter: usize) -> Range<usize> {
+        self.block_letters().find(|r| r.contains(&letter)).unwrap_or(letter..letter)
+    }
+
+    /// Some of its letters as someone reads them, for a quote: between one block and the next stands a space.
+    pub fn quote(&self, letters: Range<usize>) -> String {
+        let text = self.text();
+        let parts = self.block_letters().filter_map(|b| text.get(b.start.max(letters.start)..b.end.min(letters.end)));
+        let parts: Vec<String> = parts.map(|p| p.iter().collect::<String>().trim().to_owned()).filter(|p| !p.is_empty()).collect();
+        parts.join(" ")
+    }
+
     /// Its sentences: the letters each one is, and its words as they are said. The number of a note stands in
     /// a sentence without being a part of it.
     pub fn sentences(&self) -> Vec<(Range<usize>, String)> {
@@ -692,6 +711,16 @@ mod tests {
         assert_eq!(c.places["a"], 0);
         assert_eq!(c.letters, 3 + 25 + 1 + 1 + 1 + 1);
         assert_eq!(c.find("bold ", "WORDS"), Some(3 + 10));
+    }
+
+    #[test]
+    fn a_quote_has_a_space_between_a_heading_and_its_text_and_is_found_again() {
+        let c = Chapter::read("<h1>One</h1><p>It rained.</p><hr><p>All day.</p>");
+        assert_eq!(c.quote(0..c.letters), "One It rained. All day.");
+        assert_eq!(c.quote(1..5), "ne It");
+        assert_eq!(c.quote(500..600), "");
+        assert_eq!(c.range("", &c.quote(1..5)), Some(1..5));
+        assert_eq!((c.around(2), c.around(3), c.around(99)), (0..3, 3..13, 99..99));
     }
 
     #[test]

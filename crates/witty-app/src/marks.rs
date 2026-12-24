@@ -370,8 +370,8 @@ impl Book {
         let (pos, _) = self.place();
         let quote = {
             let r = locked(&self.0.now);
-            let words: String = r.chapter.text().iter().skip(r.on_page().start).take(80).collect();
-            words.trim().to_owned()
+            let from = r.on_page().start;
+            r.chapter.quote(from..from + 80)
         };
         self.add_mark(&Mark { kind: "bookmark".into(), chapter: pos as usize, pos, quote, ..Mark::default() }).await?;
         Ok(true)
@@ -386,17 +386,20 @@ impl Book {
         let (a, b) = (letter_at(page, from.0, from.1, measure)?, letter_at(page, to.0, to.1, measure)?);
         let text = r.chapter.text();
         let (mut a, mut b) = (a.min(b), (a.max(b) + 1).min(text.len()));
-        while a > 0 && word(text[a - 1]) && word(text[a]) {
+        // A word ends where its paragraph does, even with no blank between them.
+        let (first, last) = (r.chapter.around(a).start, r.chapter.around(b.max(1) - 1).end);
+        while a > first && word(text[a - 1]) && word(text[a]) {
             a -= 1;
         }
-        while b < text.len() && word(text[b]) && word(text[b - 1]) {
+        while b < last && word(text[b]) && word(text[b - 1]) {
             b += 1;
         }
-        let words: String = text.get(a..b)?.iter().take(MOST).collect();
-        if words.trim().is_empty() {
+        b = b.min(a + MOST);
+        let words = r.chapter.quote(a..b);
+        if words.is_empty() {
             return None;
         }
-        r.selected = Some(a..b.min(a + MOST));
+        r.selected = Some(a..b);
         Some(words)
     }
 
@@ -409,7 +412,7 @@ impl Book {
     pub fn selected(&self) -> Option<String> {
         let r = locked(&self.0.now);
         let of = r.selected.clone()?;
-        Some(r.chapter.text().get(of)?.iter().collect())
+        Some(r.chapter.quote(of))
     }
 
     /// Highlights the words that are selected.
@@ -417,15 +420,13 @@ impl Book {
         let m = {
             let mut r = locked(&self.0.now);
             let Some(of) = r.selected.take() else { return Ok(None) };
-            let text = r.chapter.text();
-            let some = |of: Range<usize>| text[of].iter().collect::<String>();
             Mark {
                 kind: "highlight".into(),
                 chapter: r.at,
                 pos: r.at as f64 + of.start as f64 / r.chapter.letters.max(1) as f64,
-                quote: some(of.clone()),
-                prefix: some(of.start.saturating_sub(BESIDE)..of.start),
-                suffix: some(of.end..(of.end + BESIDE).min(text.len())),
+                quote: r.chapter.quote(of.clone()),
+                prefix: r.chapter.quote(of.start.saturating_sub(BESIDE)..of.start),
+                suffix: r.chapter.quote(of.end..of.end + BESIDE),
                 color: color.into(),
                 note: note.into(),
                 ..Mark::default()
@@ -498,8 +499,7 @@ impl Book {
             Parts::Chapters(_) => {
                 let page = r.sheet().ok_or_else(nowhere)?;
                 let a = letter_at(page, sx, sy, measure).ok_or_else(nowhere)?;
-                let words: String = r.chapter.text().iter().skip(a).take(60).collect();
-                let quote = words.trim().to_owned();
+                let quote = r.chapter.quote(a..a + 60);
                 // It hangs where its words are found again.
                 let a = r.chapter.find("", &quote).filter(|a| r.on_page().contains(a)).unwrap_or(a);
                 (a, r.hangs(a, measure).ok_or_else(nowhere)?, quote, a as f64 / r.chapter.letters.max(1) as f64)
