@@ -3,6 +3,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use accesskit::Action as Asked;
+#[cfg(not(vega))]
 use raw_window_handle::HasWindowHandle;
 use winit::application::ApplicationHandler;
 use winit::data_transfer::{DataTransferId, TypedData};
@@ -10,7 +11,9 @@ use winit::dpi::PhysicalPosition;
 use winit::event::{
     ButtonSource, ElementState, Ime, MouseButton, MouseScrollDelta, PointerSource, TabletToolButton, WindowEvent,
 };
-use winit::event_loop::{ActiveEventLoop, AsyncRequestSerial, ControlFlow, EventLoop};
+#[cfg(not(vega))]
+use winit::event_loop::EventLoop;
+use winit::event_loop::{ActiveEventLoop, AsyncRequestSerial, ControlFlow};
 use winit::keyboard::{Key, ModifiersState, NamedKey, PhysicalKey};
 use winit::window::{Window, WindowAttributes, WindowId};
 use witty_paint::{Marks, Text, Views};
@@ -89,13 +92,15 @@ pub fn run(
     title: &str,
     options: Options,
     #[cfg(target_os = "android")] android: crate::AndroidApp,
+    #[cfg(vega)] host: Box<dyn crate::Host>,
     make: impl FnOnce(Waker) -> Box<dyn App> + 'static,
 ) -> Result<(), String> {
     #[cfg(any(target_os = "ios", target_os = "tvos"))]
     crate::scenes::register();
+    #[cfg(not(vega))]
     let mut builder = EventLoop::builder();
     #[cfg(not(target_os = "android"))]
-    let tv = cfg!(target_os = "tvos");
+    let tv = cfg!(any(target_os = "tvos", vega));
     #[cfg(target_os = "android")]
     let tv = android.config().ui_mode_type() == ndk::configuration::UiModeType::Television;
     #[cfg(target_os = "android")]
@@ -104,9 +109,16 @@ pub fn run(
         crate::system::started(android.clone());
         builder.with_android_app(android);
     }
+    #[cfg(not(vega))]
     let event_loop = builder.build().map_err(|error| error.to_string())?;
     #[cfg(target_os = "macos")]
     crate::links::listen();
+    #[cfg(vega)]
+    let (event_loop, waker) = {
+        let host = crate::host::set(host)?;
+        (host, host.waker())
+    };
+    #[cfg(not(vega))]
     let waker = Waker::new({
         let proxy = event_loop.create_proxy();
         move || proxy.wake_up()
@@ -186,6 +198,9 @@ pub fn run(
         windowed: None,
         closed: false,
     };
+    #[cfg(vega)]
+    return event_loop.run(Box::new(shell));
+    #[cfg(not(vega))]
     event_loop.run_app(Box::new(shell)).map_err(|error| error.to_string())
 }
 
@@ -1719,6 +1734,11 @@ impl ApplicationHandler for Shell {
                     return event_loop.exit();
                 }
             };
+            #[cfg(vega)]
+            {
+                self.access = Some(Adapter::default());
+            }
+            #[cfg(not(vega))]
             if let Ok(handle) = window.window_handle() {
                 self.access = Adapter::new(event_loop, handle.as_raw(), self.requests.clone());
                 #[cfg(any(target_os = "ios", target_os = "tvos"))]

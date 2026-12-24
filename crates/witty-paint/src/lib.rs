@@ -19,7 +19,7 @@ use witty_scene::{Fill, NodeId, Paint, Rect, Rgba, Scene, Shadow, When};
 
 pub use gpu::{Gpu, Handles};
 pub use vello_cpu::Pixmap;
-pub use video::{Effects, Eyes, Fit, Hdr, Matrix, Overlay, Pixels, Placement, Planes, Primaries, Transfer, Video};
+pub use video::{Effects, Eyes, Fit, Hdr, Matrix, Overlay, Pixels, Placement, Planes, Primaries, Transfer, Under, Video};
 pub use wgpu::TextureView;
 pub use witty_text::{Face, Text, Typefaces, flow};
 
@@ -344,7 +344,19 @@ fn paint(
                             )
                             * Affine::translate((f64::from(-part_x * w), f64::from(-part_y * h)));
                         let path = rounded(shown, 0.0);
-                        canvas.video(video, &path, place);
+                        if let Pixels::Under(under) = video.pixels {
+                            let whole = place.transform_rect_bbox(vello_cpu::kurbo::Rect::new(0.0, 0.0, w.into(), h.into()));
+                            let pixel = |points: f64| (points * f64::from(scale)) as f32;
+                            under.at([whole.x0, whole.y0, whole.width(), whole.height()].map(pixel));
+                            // All of the window: nothing drawn so far is seen, and starting over costs nothing.
+                            if shown == window {
+                                canvas.start_over(base);
+                            } else {
+                                canvas.punch(&path);
+                            }
+                        } else {
+                            canvas.video(video, &path, place);
+                        }
                         // Picture subtitles sit on the whole frame, so they move with it: the same placing, then
                         // where each says it goes in the frame.
                         for overlay in video.subtitles.iter().filter(|overlay| overlay.is_whole()) {
