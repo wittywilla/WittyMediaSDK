@@ -593,7 +593,7 @@ fn paint<C: Canvas>(
                     canvas.fill(&path);
                 }
                 canvas.picture(url, pictures, &path, node.look.tint.map(color), &|w, h| {
-                    if !fill {
+                    if !fill || node.look.whole && w < h * 1.2 {
                         let fit = (rect.w / w).min(rect.h / h);
                         let middle = (rect.x + (rect.w - w * fit) / 2.0, rect.y + (rect.h - h * fit) / 2.0);
                         return turned

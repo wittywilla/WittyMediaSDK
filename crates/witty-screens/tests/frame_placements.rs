@@ -429,3 +429,49 @@ fn a_long_list_under_more_stands_in_columns_a_remote_walks_down() {
     assert!(wrong.is_empty(), "{wrong:#?}");
     assert!(stood > 0, "no look put its libraries under More");
 }
+
+/// The windows the frame is drawn in: what the apps, browsers and televisions have.
+const WINDOWS: [(&str, f32, f32); 17] = [
+    ("phone", 320.0, 640.0),
+    ("phone", 375.0, 667.0),
+    ("phone", 430.0, 932.0),
+    ("phone", 844.0, 390.0),
+    ("tablet", 768.0, 1024.0),
+    ("tablet", 1180.0, 820.0),
+    ("web", 390.0, 844.0),
+    ("web", 700.0, 800.0),
+    ("web", 1024.0, 768.0),
+    ("web", 1440.0, 900.0),
+    ("desktop", 800.0, 600.0),
+    ("desktop", 1280.0, 800.0),
+    ("tv", 960.0, 540.0),
+    ("tv", 1280.0, 720.0),
+    ("tv", 1440.0, 900.0),
+    ("tv", 1920.0, 1080.0),
+    ("tv", 2304.0, 1296.0),
+];
+
+#[test]
+fn home_and_search_never_go_under_more() {
+    let mut wrong = Vec::new();
+    for look in witty_screens::catalogue::catalogue().experiences.iter().map(|e| e.id.as_str()) {
+        for (form_factor, width, height) in WINDOWS {
+            for text_scale in [1.0, 1.5, 2.0] {
+                for (name, language) in [("Home", "en"), ("The Riverside Family Media Server", "de")] {
+                    let mut c = case(look, form_factor, &[]);
+                    (c.width, c.height, c.text_scale, c.server) = (width, height, text_scale, ServerName::plain(name));
+                    let (mut menu, shell, window, theme) = (c.menu(), c.shell(), c.window(), Theme::sample());
+                    menu.language = language.into();
+                    let frame = Frame::new(&menu, &shell, &window, &theme, &c.server, &mut RoughMeasure);
+                    let scene = frame.scene(&FrameState { current: "home".into(), ..FrameState::default() }, None, &mut RoughMeasure);
+                    for node in ["home", "search"] {
+                        if menu.items.iter().any(|e| e.id == node) && !scene.stops.iter().any(|s| s.node == node) {
+                            wrong.push(format!("{look} {form_factor} {width}x{height} text {text_scale} \"{name}\": no {node}"));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{} times:\n{}", wrong.len(), wrong.join("\n"));
+}

@@ -74,7 +74,8 @@ static TABLES: LazyLock<Tables> = LazyLock::new(|| {
         .unwrap_or_else(|e| panic!("catalogue/theme.json: {e}"))
 });
 
-/// How something moves: `focus`, `reveal`, `page`, `layer`, `toast` or `value`. One there is no such
+/// How something moves: `press`, `focus`, `reveal`, `page`, `layer`, `toast`, `backdrop`, `hero` or `value`. The
+/// table is written from the server's design tokens by `scripts/motion.py`. One there is no such
 /// way for, and any but its fade when `reduce` is set, is at once.
 pub fn motion(name: &str, reduce: bool) -> Motion {
     let m = TABLES.motion.get(name).copied().unwrap_or(Motion { scale: 1.0, ..Motion::default() });

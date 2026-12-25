@@ -155,10 +155,26 @@ canvas!(
     Cpu,
     |this, url, pictures, path, place| {
         let Some(picture) = pictures.pixels(url) else { return };
-        this.context.set_paint_transform(place(picture.width().into(), picture.height().into()));
+        let place = place(picture.width().into(), picture.height().into());
+        this.context.set_paint_transform(place);
         let sampler = ImageSampler::new().with_quality(ImageQuality::Medium);
         this.context.set_paint(PaintType::Image(Image { image: ImageSource::Pixmap(picture.clone()), sampler }));
-        this.context.fill_path(path);
+        // A picture that doesn't fill the path ends at its own edge, and isn't smeared past it.
+        let own = Rect::new(0.0, 0.0, picture.width().into(), picture.height().into());
+        let (seen, whole) = (place.transform_rect_bbox(own), path.bounding_box());
+        if seen.x0 <= whole.x0 + 0.5
+            && seen.y0 <= whole.y0 + 0.5
+            && seen.x1 >= whole.x1 - 0.5
+            && seen.y1 >= whole.y1 - 0.5
+        {
+            this.context.fill_path(path);
+        } else {
+            let mut area = own.to_path(0.1);
+            area.apply_affine(place);
+            this.context.push_clip_path(path);
+            this.context.fill_path(&area);
+            this.context.pop_clip();
+        }
     },
     |this, video, path, place| {
         // Only drawing without a GPU gets here, where the copy is a small part of what it costs.

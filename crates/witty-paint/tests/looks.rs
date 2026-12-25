@@ -17,11 +17,12 @@ use witty_screens::{Frame, FrameState, NameColour, NameHue, NamePart, ServerName
 /// A size: its name, the device the server lays out for, the window, and pixels per point of the picture.
 type Size = (&'static str, &'static str, (f32, f32), f32);
 
-const SIZES: [Size; 5] = [
+const SIZES: [Size; 6] = [
     ("phone", "phone", (393.0, 852.0), 2.0),
     ("tablet", "tablet", (820.0, 1180.0), 1.0),
     ("desktop", "desktop", (1440.0, 900.0), 1.0),
     ("wide", "desktop", (1920.0, 1080.0), 1.0),
+    ("lowtv", "tv", (2304.0, 1296.0), 1.0),
     ("tv", "tv", (1920.0, 1080.0), 1.0),
 ];
 
@@ -559,7 +560,7 @@ struct Shown {
 }
 
 /// The owner's rule for a bar: the name is whole and in its colours, whatever the look, the window and the letters.
-/// The menu gives way: beside a name that had to be made smaller stands nothing but More.
+/// The menu gives way: beside a name that had to be made smaller stand only Home, Search and More, as icons.
 #[test]
 fn a_long_name_is_whole_and_the_menu_gives_way() {
     let mut text = Text::default();
@@ -631,6 +632,8 @@ fn a_long_name_is_whole_and_the_menu_gives_way() {
                         .filter(|stop| {
                             brand.is_some_and(|b| stop.rect.y < b.y + b.h && b.y < stop.rect.y + stop.rect.h)
                         })
+                        // Home and Search always stay; as icons they take no more than they must.
+                        .filter(|stop| !(matches!(stop.node, "home" | "search") && stop.rect.w <= stop.rect.h * 1.25))
                         .map(|stop| stop.node)
                         .collect();
                     if let Some(b) = brand {

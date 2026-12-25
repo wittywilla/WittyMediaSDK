@@ -115,8 +115,8 @@ impl<'d> Stage<'d> {
         let (x, w) = pen.content();
         let mut y = pen.page_top() + pen.page_title(x, w);
         let mut blocks = Vec::with_capacity(doc.root.children.len());
-        // How far the section before may be stood over: a hero's foot is the page's own ground.
-        let (mut above, mut foot) = (None, 0.0);
+        // Whether a section came before, and where its foot is: the greeting never stands on it.
+        let (mut above, mut foot) = (false, 0.0);
         // The greeting, while nothing has come after it: which block it is, and how wide its words are.
         let mut greeted: Option<(usize, f32)> = None;
         for n in &doc.root.children {
@@ -124,7 +124,7 @@ impl<'d> Stage<'d> {
             if pen.greets(n) && h > 0.0 {
                 // It stands in the space over the first row, and takes more only when it is higher than that.
                 let step = pen.space(if pen.tv() { "xs" } else { "s" });
-                let at = above.map_or(y, |over: f32| (y - step - h).max(foot - over));
+                let at = if above { (y - step - h).max(foot) } else { y };
                 greeted = Some((blocks.len(), pen.greeting_width(n)));
                 blocks.push(Block { x: 0.0, y: at, h });
                 y = y.max(at + h + step);
@@ -142,14 +142,14 @@ impl<'d> Stage<'d> {
                 hello.y += ((h - hello.h) / 2.0).max(0.0);
                 let line = hello.h.max(h);
                 blocks.push(Block { x: wide + pen.space("l"), y: top + (line - h) / 2.0, h });
-                (foot, above) = (top + line, Some(0.0));
-                y = foot + pen.section_gap();
+                (foot, above) = (top + line, true);
+                y = foot + if pen.tv() { pen.space("s") } else { pen.section_gap() };
                 continue;
             }
             blocks.push(Block { x: 0.0, y, h });
             if h > 0.0 {
                 foot = y + h;
-                above = Some(if n.component == "Hero" && pen.bleeds(n) { pen.space("s") } else { 0.0 });
+                above = true;
                 y = foot + pen.section_gap();
             }
         }
@@ -707,7 +707,15 @@ impl<'d> Pen<'_, 'd> {
     fn picture(&mut self, p: &'d Props, key: &str, rect: Rect, corner: f32, fill: bool) -> bool {
         let Some(url) = p.object(key).map(|m| m.text("url")).filter(|u| !u.is_empty()) else { return false };
         let before = if fill { self.role("surface") } else { Colour::default() };
-        self.put(rect, When::Always, Paint::Picture { url, fill, corner, before, tint: None });
+        self.put(rect, When::Always, Paint::Picture { url, fill, corner, before, tint: None, whole: false });
+        true
+    }
+
+    /// A card's picture fills the card, but a wide card shows an upright or a square one whole, on the card's ground.
+    fn card_picture(&mut self, p: &'d Props, rect: Rect, corner: f32) -> bool {
+        let Some(url) = p.object("image").map(|m| m.text("url")).filter(|u| !u.is_empty()) else { return false };
+        let (before, whole) = (self.role("surface"), rect.w >= rect.h * 1.2);
+        self.put(rect, When::Always, Paint::Picture { url, fill: true, corner, before, tint: None, whole });
         true
     }
 
@@ -1370,7 +1378,8 @@ impl<'d> Pen<'_, 'd> {
             let ground = self.role("surface");
             self.fill(pic, ground, corner);
         }
-        let pictured = formed.is_some() || !bare && self.picture(p, "image", inside, if logo { 0.0 } else { corner }, !logo);
+        let pictured = formed.is_some()
+            || !bare && if logo { self.picture(p, "image", inside, 0.0, false) } else { self.card_picture(p, inside, corner) };
         // One with no logo is its name, in the middle of the tile.
         let named = logo && !pictured;
         if bare {
@@ -1731,7 +1740,46 @@ impl<'d> Pen<'_, 'd> {
         }
         // A small picture of a guide has to be large enough to know it by.
         let least = if !n.children.iter().any(|c| c.props.contains_key("guideLook")) { 0.0 } else { self.look_high() };
-        top + self.rows(n, &n.children, at, self.row_height(n.props.flag("dense", false)).max(least))
+        let dense = n.props.flag("dense", false);
+        let tall = if dense { 0.0 } else { self.two_lined(&n.children, r.w) };
+        top + self.rows(n, &n.children, at, self.row_height(dense).max(least).max(tall))
+    }
+
+    /// Whether a row's title may take two lines: in a window too narrow for most of them on one.
+    fn title_wraps(&self) -> bool {
+        !self.tv() && self.window.width < 640.0
+    }
+
+    /// How high the rows of a list are where a title of theirs needs a second line, or 0.
+    fn two_lined(&mut self, rows: &'d [Node], w: f32) -> f32 {
+        if !self.title_wraps() || has_controls(rows) {
+            return 0.0;
+        }
+        let (body, small) = (self.style("body"), self.style("caption").line);
+        let h = body.line * 2.0 + small + 12.0;
+        let pad = self.space("s");
+        let long = rows.iter().filter(|c| c.component == "ListItem").any(|c| {
+            let p = &c.props;
+            let title = p.text("title");
+            // Short enough for any phone, whatever stands beside it.
+            if title.chars().count() < 12 {
+                return false;
+            }
+            let mut taken = 2.0 * pad;
+            if let Some(m) = p.object("image") {
+                taken += (h - 8.0) * m.int("width", 1) as f32 / m.int("height", 1).max(1) as f32 + pad;
+            } else if !p.text("icon").is_empty() {
+                taken += body.line + pad;
+            }
+            if !p.text("trailing").is_empty() {
+                taken += self.wide(p.text("trailing"), "caption").min(w / 3.0) + pad;
+            }
+            for b in Self::row_actions(p) {
+                taken += self.button_width(&b) + pad;
+            }
+            self.wide(title, "body") > w - taken
+        });
+        if long { h.ceil() } else { 0.0 }
     }
 
     /// Rows of one height, under each other: those whose conditions hold.
@@ -1847,14 +1895,17 @@ impl<'d> Pen<'_, 'd> {
             [p.text("subtitle"), p.text("credit")].into_iter().find(|s| !s.is_empty()).unwrap_or("")
         };
         let mut words = Rect::new(x, 0.0, (end - x).max(1.0), 0.0);
-        let tall = body + if under.is_empty() { 0.0 } else { small };
+        let own = if under.is_empty() { 0.0 } else { small };
+        let wraps = !track && !dense && self.title_wraps() && r.h >= 2.0 * body + own + 4.0;
+        let title_lines = if wraps { self.lines(p.text("title"), &self.style("body"), words.w).clamp(1, 2) } else { 1 };
+        let tall = body * title_lines as f32 + own;
         // What the row has room for of an episode's synopsis.
         let room = ((r.h - tall - 12.0) / small).floor().clamp(0.0, 2.0) as u32;
         let about = if room > 0 { p.text("synopsis") } else { "" };
         let style = self.style("caption");
         let about_lines = if about.is_empty() { 0 } else { self.measure.measure(about, &style, words.w, room).lines };
         words.y = middle(tall + small * about_lines as f32);
-        words.y += self.text(text_of(p, "title"), "body", "text", words, 1, Align::Start);
+        words.y += self.text(text_of(p, "title"), "body", "text", words, title_lines, Align::Start);
         words.y += self.text(under, "caption", "secondaryText", words, 1, Align::Start);
         self.text(about, "caption", "secondaryText", words, room, Align::Start);
         if let Some(f) = p.num("progress") {
@@ -2010,11 +2061,32 @@ impl<'d> Pen<'_, 'd> {
         // The dots of its slides, and what the app has to turn them and hold them still, are a row under the buttons.
         let (some, step) = (count > 1, self.space("s"));
         let control = if some { self.window.min_target.max(if self.tv() { 48.0 } else { 24.0 }) } else { 0.0 };
-        let below = if some { control + 2.0 * step } else { self.space("l") };
+        // On a television they stand at the end of the buttons' own line: a remote passes over them, and the room is the
+        // first row's.
+        let inline = self.tv() && self.window.width > 700.0;
+        let below = if inline {
+            self.space("m")
+        } else if some {
+            control + 2.0 * step
+        } else {
+            self.space("l")
+        };
         // A narrow one shows some of its picture over the words.
         let clear = if some && self.window.width <= 700.0 { self.window.min_target } else { 0.0 };
         // With large letters it grows, so what a slide says and its buttons never run out of it.
-        let words = n.children.iter().map(|c| self.hero_words(&c.props, Rect::new(r.x, 0.0, w, 0.0), false)).fold(0.0, f32::max);
+        let mut lines = 3;
+        let words = loop {
+            let high = |pen: &mut Self| {
+                n.children.iter().map(|c| pen.hero_words(&c.props, Rect::new(r.x, 0.0, w, 0.0), lines, false)).fold(0.0, f32::max)
+            };
+            let words = high(self);
+            // A low television's Home says less of the story, so that the first row is seen.
+            if !home || lines == 0 || words + below + under <= most {
+                break words;
+            }
+            lines -= 1;
+        };
+        let most = if home { most - under } else { most };
         let h = (full.w * size.1 as f32 / size.0 as f32).min(most).max(words + below + clear + self.space("m")).round() + under;
         if !self.drawing() || count == 0 {
             return h;
@@ -2066,17 +2138,18 @@ impl<'d> Pen<'_, 'd> {
         self.fill(Rect { y: r.y + h - 2.0, h: 2.0, ..box_ }, ground, 0.0);
         let foot = r.y + h - below;
         let mut at = Rect::new(r.x, 0.0, w, 0.0);
-        let total = self.hero_words(p, at, false);
+        let total = self.hero_words(p, at, lines, false);
         at.y = (foot - total).max(r.y + self.insets()[0]);
-        self.hero_words(p, at, true);
+        self.hero_words(p, at, lines, true);
         (self.node, self.inside) = before;
         if count > 1 {
             let (ink, dim) = (self.role("text"), self.role("hintText"));
+            let middle = if inline { foot - self.button_height() / 2.0 } else { r.y + h - step - control / 2.0 };
             for i in 0..count {
                 let side = if i == now { 8.0 } else { 6.0 };
                 let x = r.x + r.w - (count - i) as f32 * 14.0;
                 self.fill(
-                    Rect::new(x, r.y + h - step - (control + side) / 2.0, side, side),
+                    Rect::new(x, middle - side / 2.0, side, side),
                     if i == now { ink } else { Colour(dim.0 & !255 | 128) },
                     side / 2.0,
                 );
@@ -2086,7 +2159,7 @@ impl<'d> Pen<'_, 'd> {
     }
 
     /// A slide's words and buttons. Drawn, or only measured.
-    fn hero_words(&mut self, p: &'d Props, r: Rect, draw: bool) -> f32 {
+    fn hero_words(&mut self, p: &'d Props, r: Rect, lines: u32, draw: bool) -> f32 {
         let kept = if draw { None } else { self.out.take() };
         let (mut y, gap) = (r.y, self.space("s"));
         if has_picture(p, "logo") {
@@ -2097,7 +2170,9 @@ impl<'d> Pen<'_, 'd> {
             y += self.title(text_of(p, "title"), "display", "text", Rect { y, ..r }, 2, Align::Start) + gap;
         }
         y += self.text(joined_facts(p), "caption", "text", Rect { y, ..r }, 1, Align::Start);
-        y += self.text(text_of(p, "synopsis"), "body", "text", Rect { y: y + gap, ..r }, 3, Align::Start) + gap;
+        if lines > 0 {
+            y += self.text(text_of(p, "synopsis"), "body", "text", Rect { y: y + gap, ..r }, lines, Align::Start) + gap;
+        }
         y += gap + self.buttons(self.actions(p, true), Rect { y: y + gap, ..r });
         if !draw {
             self.out = kept;

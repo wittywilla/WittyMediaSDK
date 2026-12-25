@@ -713,7 +713,11 @@ impl<'d> Pen<'_, 'd> {
             } else if look == "mono" {
                 tint = Some(readable_on(ground));
             }
-            self.put(at, When::Always, Paint::Picture { url, fill: false, corner: d.corner, before: Colour::default(), tint });
+            self.put(
+                at,
+                When::Always,
+                Paint::Picture { url, fill: false, corner: d.corner, before: Colour::default(), tint, whole: false },
+            );
             return true;
         }
         if !drawn {

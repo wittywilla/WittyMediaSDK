@@ -317,7 +317,7 @@
     "insets": [64, 0, 0, 0],
     "pieces": 125,
     "stops": 20,
-    "digest": "9a8b96c67305db3b",
+    "digest": "ed9a62a8c7294c16",
     "layout": {
       "insets": [64, 0, 0, 0],
       "parts": [{"id": "nav", "rect": [0, 0, 1440, 64]}],
@@ -485,16 +485,17 @@
   },
   "paper-phone": {
     "insets": [171, 0, 34, 0],
-    "pieces": 26,
-    "stops": 3,
-    "digest": "dbacdba66da4631b",
+    "pieces": 30,
+    "stops": 4,
+    "digest": "e12778feaaf9fa09",
     "layout": {
       "insets": [171, 0, 34, 0],
       "parts": [{"id": "brand", "rect": [0, 0, 390, 113]}, {"id": "nav", "rect": [0, 113, 390, 58]}],
       "entries": [
         {"node": "frame.brand", "group": "brand", "order": 1, "part": "brand", "role": "link", "label": "Riverside Home"},
         {"node": "home", "group": "nav", "order": 1, "role": "link", "label": "Home", "selected": true},
-        {"node": "frame.more", "group": "nav", "order": 2, "part": "more", "role": "button", "label": "More", "expanded": false}
+        {"node": "search", "group": "nav", "order": 2, "role": "link", "label": "Search"},
+        {"node": "frame.more", "group": "nav", "order": 3, "part": "more", "role": "button", "label": "More", "expanded": false}
       ]
     }
   },

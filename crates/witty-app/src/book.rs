@@ -477,7 +477,8 @@ impl Book {
                 }
                 None => inner,
             };
-            let picture = Paint::Picture { url: &r.picture, fill: false, corner: 0.0, before: theme.colour("bg"), tint: None };
+            let picture =
+                Paint::Picture { url: &r.picture, fill: false, corner: 0.0, before: theme.colour("bg"), tint: None, whole: false };
             scene.pieces.push(piece("", r.shown, picture));
             for (rect, colour) in marks::on_picture(&locked(&self.0.marks), &r) {
                 scene.pieces.push(piece("", rect, Paint::Box { fill: colour, line: Default::default(), thick: 0.0, corner: 2.0 }));
@@ -547,7 +548,7 @@ impl Book {
                 }
                 (Ink::Picture, What::Picture { src, alt, .. }) => {
                     scene.access.push(told("", b.rect, "image", alt.clone()));
-                    Paint::Picture { url: src, fill: false, corner: 0.0, before: theme.colour("bg2"), tint: None }
+                    Paint::Picture { url: src, fill: false, corner: 0.0, before: theme.colour("bg2"), tint: None, whole: false }
                 }
                 _ => Paint::Box { fill: theme.colour("fg3"), line: Default::default(), thick: 0.0, corner: 0.0 },
             };

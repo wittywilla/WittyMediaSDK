@@ -1083,7 +1083,7 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
                     request,
                     401,
                     "application/problem+json",
-                    problem(401, "code_needed", "A two-factor code is needed"),
+                    problem(401, "code_needed", "The code of your two-step sign-in is needed"),
                 ),
                 Some(CODE) => say(request, 201, &signed_in_as(&name)),
                 // A recovery code works once.

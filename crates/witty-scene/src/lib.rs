@@ -595,6 +595,9 @@ pub struct Look {
     /// A picture is drawn in this one colour, as much of it as the picture has of its own: a logo that reads on any
     /// ground.
     pub tint: Option<Rgba>,
+    /// A picture that fills its box is fitted inside it, on its placeholder's colour, when it isn't wide itself: its
+    /// width is under 1.2 times its height. An upright cover in a wide card is never cut.
+    pub whole: bool,
     pub shadow: Option<Shadow>,
     /// It stands for what is still coming, and fades in and out as the scene's [`Pulse`] says.
     pub pulses: bool,
