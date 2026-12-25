@@ -1719,11 +1719,8 @@ impl<'a> Renderer<'a> {
         // drawn in is settled by its first cards, so that the ones asked for later are the same.
         if auto && !rows && self.widened(&style, &s.source) {
             let bare = |items: &[Item]| items.iter().any(|it| first_image(it, &["backdrop"]).is_none());
-            let posters = if offset == 0 {
-                bare(&res.items)
-            } else {
-                self.ask(&s.source, each, 0, limit).is_ok_and(|(first, _)| bare(&first.items))
-            };
+            let posters =
+                if offset == 0 { bare(&res.items) } else { self.ask(&s.source, each, 0, limit).is_ok_and(|(first, _)| bare(&first.items)) };
             if posters {
                 style = "poster".into();
                 self.card_props(n, &style, &size);

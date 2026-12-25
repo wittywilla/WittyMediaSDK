@@ -37,10 +37,12 @@ impl Resolver for Films {
 
 /// The style of the row's cards in this look, with this many films that have a wide picture.
 fn drawn(look: &str, wide: usize, style: &str) -> String {
-    let row = json!({"id": "new", "component": "Shelf", "props": {"title": "New", "cardStyle": style}, "source": {"type": "recentlyAdded"}});
+    let row =
+        json!({"id": "new", "component": "Shelf", "props": {"title": "New", "cardStyle": style}, "source": {"type": "recentlyAdded"}});
     let page: Page = serde_json::from_value(json!({"id": "home", "kind": "home", "title": "Home", "sections": [row]})).unwrap();
     let films = Films(wide);
-    let ctx = RenderContext { profile: profile_for("tv", ""), experience: experience(look), resolver: Some(&films), ..RenderContext::default() };
+    let ctx =
+        RenderContext { profile: profile_for("tv", ""), experience: experience(look), resolver: Some(&films), ..RenderContext::default() };
     let document = serde_json::to_value(render(&page, &ctx).unwrap()).unwrap();
     fn card(v: &Value) -> Option<&str> {
         match v {
