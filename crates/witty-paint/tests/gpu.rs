@@ -43,16 +43,10 @@ fn pictures(scene: &Scene) -> Pictures {
 
 type MakeViews<'a> = &'a dyn Fn(&wgpu::Device, &wgpu::Queue) -> Views;
 
-fn with_gpu(
-    scene: &Scene,
-    text: &mut Text,
-    pictures: &mut Pictures,
-    video: Option<Video<'_>>,
-    make_views: MakeViews<'_>,
-) -> Option<Pixmap> {
+fn gpu() -> Option<&'static (wgpu::Device, wgpu::Queue)> {
     // One device for the whole run: some drivers (software Vulkan) hang when a process makes several.
     static DEVICE: OnceLock<Option<(wgpu::Device, wgpu::Queue)>> = OnceLock::new();
-    let (device, queue) = DEVICE
+    DEVICE
         .get_or_init(|| {
             let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
             let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())).ok()?;
@@ -65,7 +59,17 @@ fn with_gpu(
             };
             Some(pollster::block_on(adapter.request_device(&wants)).unwrap())
         })
-        .as_ref()?;
+        .as_ref()
+}
+
+fn with_gpu(
+    scene: &Scene,
+    text: &mut Text,
+    pictures: &mut Pictures,
+    video: Option<Video<'_>>,
+    make_views: MakeViews<'_>,
+) -> Option<Pixmap> {
+    let (device, queue) = gpu()?;
     let (width, height) = (SIZE.0 as u32, SIZE.1 as u32);
     let size = Extent3d { width, height, depth_or_array_layers: 1 };
     let format = TextureFormat::Rgba8Unorm;
@@ -603,4 +607,114 @@ fn a_slot_shows_what_the_app_drew() {
     let inside = at(100 + 200, 100 + 100);
     assert!(inside.g > 150 && inside.r < 60 && inside.a == 255, "{inside:?}");
     assert_eq!(at(50, 50).a, 0);
+}
+
+/// A picture the graphics card has already, as a test's own textures; or one whose textures can't be had.
+#[derive(Debug)]
+struct Lent {
+    ten: bool,
+    size: (u32, u32),
+    luma: Vec<u8>,
+    chroma: Vec<u8>,
+    refuses: bool,
+}
+
+impl witty_paint::Held for Lent {
+    fn ten_bit(&self) -> bool {
+        self.ten
+    }
+
+    fn textures(&self, device: &wgpu::Device) -> Option<[wgpu::Texture; 2]> {
+        if self.refuses {
+            return None;
+        }
+        let (w, h) = self.size;
+        let formats = if self.ten {
+            [TextureFormat::Rg8Unorm, TextureFormat::Rgba8Unorm]
+        } else {
+            [TextureFormat::R8Unorm, TextureFormat::Rg8Unorm]
+        };
+        let make = |format: TextureFormat, width: u32, height: u32, bytes: &[u8]| {
+            let texture = device.create_texture(&TextureDescriptor {
+                label: None,
+                size: Extent3d { width, height, depth_or_array_layers: 1 },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: TextureDimension::D2,
+                format,
+                usage: TextureUsages::TEXTURE_BINDING | TextureUsages::COPY_DST,
+                view_formats: &[],
+            });
+            let rows = TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(bytes.len() as u32 / height),
+                rows_per_image: None,
+            };
+            let (_, queue) = gpu().expect("it is being drawn with");
+            queue.write_texture(texture.as_image_copy(), bytes, rows, texture.size());
+            texture
+        };
+        Some([make(formats[0], w, h, &self.luma), make(formats[1], w / 2, h / 2, &self.chroma)])
+    }
+
+    fn planes(&self) -> Planes<'_> {
+        let stride = self.size.0 as usize * if self.ten { 2 } else { 1 };
+        Planes { y: &self.luma, y_stride: stride, uv: &self.chroma, uv_stride: stride }
+    }
+}
+
+/// Was: every picture was copied into textures of the painter's own.
+#[test]
+fn a_picture_the_graphics_card_has_looks_the_same_as_its_copy() {
+    let (width, height) = (64_usize, 48_usize);
+    let mut scene = Scene::new("Film", SIZE, &Colours::default());
+    scene.push("video", Rect::new(100.0, 100.0, width as f32, height as f32), None, Paint::Video);
+    let mut text = Text::default();
+    let pq = Some(Hdr { transfer: Transfer::Pq, primaries: Primaries::Bt2020, peak_nits: None });
+    for (ten, hdr, anaglyph) in
+        [(false, None, None), (true, pq, None), (true, None, Some(witty_paint::Eyes::SideBySide))]
+    {
+        let bytes = |codes: Vec<u16>| -> Vec<u8> {
+            codes
+                .into_iter()
+                .flat_map(|c| if ten { (c << 6).to_le_bytes().to_vec() } else { vec![(c >> 2) as u8] })
+                .collect()
+        };
+        let luma = bytes((0..width * height).map(|at| (64 + (at % width) * 13) as u16).collect());
+        let chroma = bytes((0..width * height / 2).map(|at| (300 + at / width * 9 + at % 2 * 150) as u16).collect());
+        let held = |refuses| Lent {
+            ten,
+            size: (width as u32, height as u32),
+            luma: luma.clone(),
+            chroma: chroma.clone(),
+            refuses,
+        };
+        let (lent, refused) = (held(false), held(true));
+        let planes = witty_paint::Held::planes(&lent);
+        let copied = if ten { Pixels::P010(planes) } else { Pixels::Nv12(planes) };
+        let mut draw = |pixels| {
+            let video = Video {
+                width: width as u32,
+                height: height as u32,
+                pixels,
+                hdr,
+                full_range: false,
+                matrix: Matrix::Bt709,
+                serial: 1,
+                placement: Placement { anaglyph, ..Placement::default() },
+                subtitles: &[],
+            };
+            with_gpu(&scene, &mut text, &mut Pictures::default(), Some(video), &|_, _| Views::default())
+        };
+        let Some(want) = draw(copied) else {
+            assert!(std::env::var_os("WITTY_NEEDS_GPU").is_none(), "no GPU here");
+            return;
+        };
+        let at = |x: usize| want.data()[110 * usize::from(want.width()) + 100 + x];
+        assert_ne!(at(2), at(28), "a flat colour says nothing");
+        for held in [&lent, &refused] {
+            let got = draw(Pixels::Held(held)).unwrap();
+            assert!(got.data() == want.data(), "ten bits {ten}, {hdr:?}, refused {}", held.refuses);
+        }
+    }
 }

@@ -6,7 +6,8 @@
 // texture, which the scene then draws like any picture.
 struct Uniforms {
     yuv2rgb: mat4x4<f32>,
-    // x: 0 RGBA, 1 NV12, 2 P010. y: 0 SDR, 1 PQ, 2 HLG. z: peak nits of HLG (0 = 1000).
+    // x: 0 RGBA, 1 NV12, 2 P010, 3 P010 as the decoder's own textures. y: 0 SDR, 1 PQ, 2 HLG.
+    // z: peak nits of HLG (0 = 1000).
     // w: 0 as it is; red and cyan from a pair stored 1 side by side, 2 over-under.
     params: vec4<f32>,
     // A game's screen effects, as WittyPlay's effects file has them. size: the picture's width and height on the
@@ -18,7 +19,8 @@ struct Uniforms {
     c: vec4<f32>,
 }
 @group(0) @binding(0) var<uniform> u: Uniforms;
-// RGBA: the picture. NV12: Y in R8. P010: Y as pairs of bytes, low then high, in R8 twice as wide.
+// RGBA: the picture. NV12: Y in R8. P010: Y as pairs of bytes, low then high, in R8 twice as wide; as the decoder's own
+// texture, in Rg8.
 @group(0) @binding(1) var tex_a: texture_2d<f32>;
 // NV12: UV in Rg8, half size. P010: U and V as pairs of bytes in Rgba8, half size. RGBA: unused.
 @group(0) @binding(2) var tex_b: texture_2d<f32>;
@@ -82,6 +84,10 @@ fn code10(low: f32, high: f32) -> f32 {
 }
 
 fn luma(p: vec2<i32>) -> f32 {
+    if (u.params.x > 2.5) {
+        let t = textureLoad(tex_a, p, 0);
+        return code10(t.r, t.g);
+    }
     if (u.params.x > 1.5) {
         let low = textureLoad(tex_a, vec2<i32>(p.x * 2, p.y), 0).r;
         let high = textureLoad(tex_a, vec2<i32>(p.x * 2 + 1, p.y), 0).r;
@@ -130,7 +136,7 @@ fn colour(p: vec2<i32>) -> vec3<f32> {
 
 fn frame_size() -> vec2<f32> {
     var size = vec2<f32>(textureDimensions(tex_a));
-    if (u.params.x > 1.5) {
+    if (u.params.x > 1.5 && u.params.x < 2.5) {
         size.x = size.x / 2.0;
     }
     return size;
@@ -220,9 +226,9 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let p = vec2<i32>(in.position.xy);
     var rgb = colour(p);
     if (u.params.w > 0.5) {
-        // The frame's size in pixels: P010's luma texture has two texels a pixel.
+        // The frame's size in pixels: a copied P010's luma texture has two texels a pixel.
         var size = vec2<i32>(textureDimensions(tex_a));
-        if (u.params.x > 1.5) {
+        if (u.params.x > 1.5 && u.params.x < 2.5) {
             size.x = size.x / 2;
         }
         let half = select(vec2<i32>(size.x / 2, 0), vec2<i32>(0, size.y / 2), u.params.w > 1.5);
