@@ -76,6 +76,8 @@ winit-android = "=0.31.0-beta.5"
 
 [target.'cfg(any(target_os = "ios", target_os = "tvos", target_os = "visionos"))'.dependencies]
 accesskit_ios = "0.3"
+# Told when the system connects a scene.
+block2 = "0.6"
 objc2 = "0.6"
 objc2-foundation = "0.3"
 objc2-game-controller = { version = "0.3", features = ["GCController", "GCExtendedGamepad", "GCControllerElement", "GCControllerButtonInput", "GCControllerDirectionPad", "GCControllerAxisInput", "GCPhysicalInputProfile", "GCDevice", "GCDeviceBattery", "GCMotion", "GCDeviceLight", "GCColor", "GCDeviceHaptics", "objc2-core-haptics"] }
