@@ -148,4 +148,58 @@ mod tests {
         assert_eq!(screen_for(Some(&hdr), (true, false), of(4.0, 4.0)), Screen::Deep);
         assert_eq!(screen_for(Some(&hdr), (false, false), of(4.0, 4.0)), Screen::Plain);
     }
+
+    /// A layer that is on no screen: what the system lets a window's surface be, and what the layer is told.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_macs_layer_goes_bright_and_back() {
+        use objc2::msg_send;
+        use objc2::rc::Retained;
+        use objc2::runtime::{AnyClass, AnyObject, Bool};
+
+        // SAFETY: a new layer, which outlives the surface made of it.
+        let layer: Retained<AnyObject> =
+            unsafe { msg_send![AnyClass::get(c"CAMetalLayer").expect("QuartzCore is linked"), layer] };
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
+        let target = wgpu::SurfaceTargetUnsafe::CoreAnimationLayer(Retained::as_ptr(&layer).cast_mut().cast());
+        // SAFETY: as above.
+        let surface = unsafe { instance.create_surface_unsafe(target) }.unwrap();
+        let options = wgpu::RequestAdapterOptions { compatible_surface: Some(&surface), ..Default::default() };
+        let Ok(adapter) = pollster::block_on(instance.request_adapter(&options)) else {
+            return eprintln!("no GPU here");
+        };
+        let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+            required_limits: wgpu::Limits::downlevel_webgl2_defaults().using_resolution(adapter.limits()),
+            ..Default::default()
+        }))
+        .unwrap();
+        assert_eq!(abilities(&surface.get_capabilities(&adapter)), (true, true));
+        let mut painter = witty_paint::Gpu::new(&device, &queue, TextureFormat::Bgra8Unorm, 64, 64);
+        let bright = Screen::Bright { headroom: 2.0 };
+        for (screen, format) in [
+            (Screen::Plain, TextureFormat::Bgra8Unorm),
+            (Screen::Deep, DEEP),
+            (bright, DEEP),
+            (Screen::Plain, TextureFormat::Bgra8Unorm),
+        ] {
+            surface.configure(
+                &device,
+                &wgpu::SurfaceConfiguration {
+                    usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+                    format,
+                    color_space: space(screen),
+                    width: 64,
+                    height: 64,
+                    present_mode: wgpu::PresentMode::AutoVsync,
+                    desired_maximum_frame_latency: 1,
+                    alpha_mode: wgpu::CompositeAlphaMode::Auto,
+                    view_formats: vec![],
+                },
+            );
+            painter.retarget(&device, &queue, format, (64, 64), screen);
+            // SAFETY: a property that says yes or no.
+            let wants: Bool = unsafe { msg_send![&*layer, wantsExtendedDynamicRangeContent] };
+            assert_eq!(wants.as_bool(), screen == bright, "{screen:?}");
+        }
+    }
 }
