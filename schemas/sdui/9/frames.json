@@ -376,9 +376,9 @@
   },
   "lumen-phone-floating-search": {
     "insets": [107, 0, 117, 0],
-    "pieces": 34,
+    "pieces": 35,
     "stops": 5,
-    "digest": "08ba34e5498bcc9e",
+    "digest": "734b3e152dd1e025",
     "layout": {
       "insets": [107, 0, 117, 0],
       "parts": [{"id": "brand", "rect": [0, 0, 390, 107]}, {"id": "nav", "rect": [16, 735, 358, 67]}, {"id": "search", "rect": [319, 656, 55, 55]}],
@@ -393,9 +393,9 @@
   },
   "lumen-phone-more": {
     "insets": [107, 0, 106, 0],
-    "pieces": 82,
+    "pieces": 83,
     "stops": 14,
-    "digest": "8aaaad571fd0be2b",
+    "digest": "706622ea0bba72c0",
     "layout": {
       "insets": [107, 0, 106, 0],
       "parts": [{"id": "brand", "rect": [0, 0, 390, 107]}, {"id": "nav", "rect": [16, 746, 358, 56]}],
@@ -635,9 +635,9 @@
   },
   "stage-phone": {
     "insets": [107, 0, 106, 0],
-    "pieces": 33,
+    "pieces": 34,
     "stops": 5,
-    "digest": "8b2a558124c94a6d",
+    "digest": "3fdea57ef0f443f0",
     "layout": {
       "insets": [107, 0, 106, 0],
       "parts": [{"id": "brand", "rect": [0, 0, 390, 107]}, {"id": "nav", "rect": [16, 746, 358, 56]}],
