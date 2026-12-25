@@ -24,6 +24,18 @@ fn biggest(scene: &Scene) -> f32 {
         .fold(0.0, f32::max)
 }
 
+/// The body and captions grow in full; only a phone's large titles stop short.
+fn smallest(scene: &Scene) -> f32 {
+    scene
+        .nodes
+        .iter()
+        .filter_map(|node| match &node.paint {
+            Paint::Text { style, .. } => Some(style.size),
+            _ => None,
+        })
+        .fold(f32::MAX, f32::min)
+}
+
 #[test]
 fn larger_text_reaches_the_window_wittyscreens_lays_out() {
     let mut text = Text::default();
@@ -31,7 +43,7 @@ fn larger_text_reaches_the_window_wittyscreens_lays_out() {
     for scale in [1.0, 1.5, 2.0] {
         let space = space(scale);
         let mut page = Page::new(parse(&home()).unwrap(), space.clone(), &Theme::sample(), &mut text);
-        sizes.push(biggest(&page.scene(&space, None, &mut text)));
+        sizes.push(smallest(&page.scene(&space, None, &mut text)));
     }
     assert!((sizes[1] / sizes[0] - 1.5).abs() < 0.01 && (sizes[2] / sizes[0] - 2.0).abs() < 0.01, "{sizes:?}");
 }
