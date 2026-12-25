@@ -5,8 +5,8 @@ use std::cell::RefCell;
 
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject, NSObjectProtocol};
-use objc2::{ClassType, MainThreadOnly, Message, define_class, msg_send};
-use objc2_foundation::NSSet;
+use objc2::{ClassType, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send};
+use objc2_foundation::{NSNotification, NSNotificationCenter, NSSet, NSString};
 use objc2_ui_kit::{
     UICoordinateSpace, UIOpenURLContext, UIResponder, UIScene, UISceneConnectionOptions, UISceneDelegate,
     UISceneSession, UIView, UIWindow, UIWindowScene, UIWindowSceneDelegate,
@@ -17,6 +17,8 @@ thread_local! {
     // Either can be there first.
     static SCENE: RefCell<Option<Retained<UIWindowScene>>> = const { RefCell::new(None) };
     static WINDOW: RefCell<Option<Retained<UIWindow>>> = const { RefCell::new(None) };
+    // The delegate given to a scene that came with another's: a scene doesn't keep it.
+    static TAKEN_OVER: RefCell<Option<Retained<Delegate>>> = const { RefCell::new(None) };
 }
 
 define_class!(
@@ -86,9 +88,47 @@ fn opened(links: &NSSet<UIOpenURLContext>) {
     }
 }
 
+/// Takes a scene whose delegate is another's. iOS and tvOS save a scene with its delegate's name, and make that one
+/// again after the app was replaced by this one: an app updated from the SwiftUI one was handed SwiftUI's delegate,
+/// which puts no window of ours in the scene, so it stayed black.
+fn take_over(scene: &UIScene) {
+    let Some(windowed) = scene.downcast_ref::<UIWindowScene>() else { return };
+    // SAFETY: a scene's own property, on the main thread; nil or an object.
+    let delegate: Option<Retained<AnyObject>> = unsafe { msg_send![scene, delegate] };
+    if delegate.is_some_and(|delegate| delegate.downcast_ref::<Delegate>().is_some()) {
+        return;
+    }
+    let Some(mtm) = MainThreadMarker::new() else { return };
+    // SAFETY: NSObject's own initialiser.
+    let ours: Retained<Delegate> = unsafe { msg_send![mtm.alloc::<Delegate>(), init] };
+    // SAFETY: the delegate is a UIWindowSceneDelegate, kept below for as long as the scene may ask it.
+    let () = unsafe { msg_send![scene, setDelegate: &*ours] };
+    TAKEN_OVER.set(Some(ours));
+    SCENE.set(Some(windowed.retain()));
+    join();
+}
+
 /// Has to be called before the app starts: the system looks the class up by its name.
 pub fn register() {
     let _ = Delegate::class();
+    let connected = block2::RcBlock::new(|notice: std::ptr::NonNull<NSNotification>| {
+        // SAFETY: the system's notification, which lives while the block runs.
+        let object = unsafe { notice.as_ref() }.object();
+        if let Some(scene) = object.as_deref().and_then(|object| object.downcast_ref::<UIScene>()) {
+            take_over(scene);
+        }
+    });
+    let name = NSString::from_str("UISceneWillConnectNotification");
+    // SAFETY: the block takes the one argument it is given. The observer stays for as long as the app runs.
+    let observer = unsafe {
+        NSNotificationCenter::defaultCenter().addObserverForName_object_queue_usingBlock(
+            Some(&name),
+            None,
+            None,
+            &connected,
+        )
+    };
+    std::mem::forget(observer);
 }
 
 pub fn attach(window: RawWindowHandle) {
