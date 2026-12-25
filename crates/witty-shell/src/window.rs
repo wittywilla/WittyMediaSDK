@@ -508,6 +508,16 @@ impl Shell {
     /// strip is solid in the system's light or dark: the window is made see-through, so without this a Mac's title bar
     /// would show what is behind the window.
     fn dress(&self) {
+        // An iPhone's clock and battery are drawn over the page, so they go with what is in it.
+        #[cfg(target_os = "ios")]
+        if let (Some(window), Some((dark, _))) = (&self.window, self.dressed) {
+            use winit::platform::ios::{StatusBarStyle, WindowExtIOS};
+            window.set_preferred_status_bar_style(if dark {
+                StatusBarStyle::LightContent
+            } else {
+                StatusBarStyle::DarkContent
+            });
+        }
         #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos", target_os = "visionos")))]
         if let Some(window) = &self.window {
             use winit::window::Theme;
