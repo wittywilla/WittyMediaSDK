@@ -280,9 +280,9 @@ impl Sandbox {
     /// socket at all, not even in its own folders, and is the only program it can ever be: it can't
     /// become another file it may [read](Self::read) either. This holds over
     /// [`programs`](Self::programs), [`network`](Self::network), [`socket`](Self::socket) and
-    /// [`port`](Self::port), whatever they say. On Windows it can still open a port of its own, which
-    /// no other program reaches. On Linux it can also be the system's program loader, which only loads
-    /// what it could load itself.
+    /// [`port`](Self::port), whatever they say. On Windows it can't make any socket, except that one
+    /// that [draws](Self::draws) can open a port of its own, which no other program reaches. On Linux
+    /// it can also be the system's program loader, which only loads what it could load itself.
     pub fn alone(mut self, only: bool) -> Self {
         self.alone = only;
         self
@@ -296,6 +296,13 @@ impl Sandbox {
             s.sockets.clear();
         }
         s
+    }
+
+    /// On Windows: whether it has less than any AppContainer. The drivers of graphics cards for OpenGL don't
+    /// work there, so one that draws hasn't.
+    #[cfg(windows)]
+    fn has_fewer_rights(&self) -> bool {
+        self.alone && !self.gpu
     }
 
     /// Whether named shared memory of its own can be given here, which no other program can open.
@@ -402,7 +409,7 @@ impl Sandbox {
     /// where it may start programs: there is nothing left to enforce.
     pub fn layers(&self) -> Layers {
         #[cfg(windows)]
-        return Layers::every(true);
+        return Layers { network: self.has_fewer_rights() || windows::network_is_kept(), ..Layers::every(true) };
         #[cfg(any(target_os = "linux", target_os = "macos"))]
         return system::layers(&self.settled());
         #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
