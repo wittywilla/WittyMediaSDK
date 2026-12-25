@@ -70,6 +70,7 @@ fn host() -> Option<Host> {
     }
     std::fs::create_dir_all(&bin).unwrap();
     std::fs::copy(PROBE, bin.join(program("probe"))).unwrap();
+    std::fs::copy(PROBE, root.join("package/tables/other")).unwrap();
     for (f, text) in [
         ("library/0.bin", "an item"),
         ("library/1.bin", "another file"),
@@ -183,6 +184,21 @@ async fn a_room_has_what_the_start_named_and_nothing_else() {
     assert!(std::net::TcpStream::connect(at).is_ok());
     Channel::refused(&c.ask(&format!("connect {at}")).await, "the network");
     Channel::refused(&c.ask("code").await, "code of its own, which the start didn't ask for");
+    #[cfg(unix)]
+    {
+        // Nothing but its channel, though it may write one folder and read another program.
+        let own = Path::new(&write).join("way.sock").display().to_string();
+        Channel::refused(&c.ask(&format!("serve {own}")).await, "a local socket of its own");
+        assert!(!Path::new(&own).exists());
+        let theirs = h.root.join("theirs.sock");
+        let _l = std::os::unix::net::UnixListener::bind(&theirs).unwrap();
+        Channel::refused(&c.ask(&format!("socket {}", theirs.display())).await, "another program's local socket");
+        let other = Path::new(&r.read[3]).join("other").display().to_string();
+        Channel::refused(&c.ask(&format!("run {other}")).await, "to become another program");
+        Channel::refused(&c.ask(&format!("look {}", std::process::id())).await, "a look at the host");
+        Channel::refused(&c.ask(&format!("signal {}", std::process::id())).await, "a signal to the host");
+        Channel::refused(&c.ask(&format!("datagram {at}")).await, "a packet");
+    }
 
     drop(c); // the channel closing ends the program's input
     let e = h.end(&r.id).await;

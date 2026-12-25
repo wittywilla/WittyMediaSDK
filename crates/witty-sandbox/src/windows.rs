@@ -145,7 +145,8 @@ impl Sandbox {
     /// unless the sandbox may start [`programs`](Self::programs): then there is no such number.
     pub fn room(&self, most: u32) -> io::Result<Room> {
         let desk = desk::Desk::needed(&Sid::derive(&self.name)?)?.map(Arc::new);
-        Ok(Room { job: Arc::new(self.job(most)?), sandbox: self.clone(), desk })
+        let sandbox = self.settled();
+        Ok(Room { job: Arc::new(sandbox.job(most)?), sandbox, desk })
     }
 
     /// The addresses of a pipe called `name` that a program in this sandbox makes for the host to

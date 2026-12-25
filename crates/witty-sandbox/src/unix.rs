@@ -94,8 +94,9 @@ impl Sandbox {
             return Err(io::Error::new(io::ErrorKind::Unsupported, e));
         }
         let own = Own::new()?;
-        let place = system::Place::new(self)?;
-        let held = Held { sandbox: self.clone(), most, programs: Mutex::default(), seen: AtomicU64::new(0), place, own };
+        let sandbox = self.settled();
+        let place = system::Place::new(&sandbox)?;
+        let held = Held { sandbox, most, programs: Mutex::default(), seen: AtomicU64::new(0), place, own };
         Ok(Room(Arc::new(held)))
     }
 }

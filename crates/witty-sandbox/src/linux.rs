@@ -112,7 +112,8 @@ fn layers_on(a: &Able, s: &Sandbox) -> Layers {
         },
         // Named ones are files; the others are part of the network namespace.
         sockets: (named || l >= ABI::V9) && ((named && s.network == Network::None) || l >= ABI::V6),
-        programs: s.programs || a.seccomp,
+        // Only Landlock keeps a program from becoming another file it may read.
+        programs: s.programs || (a.seccomp && (!s.alone || l != ABI::Unsupported)),
         processes: named || (l >= ABI::V6 && a.seccomp),
         memory: true, // by a cgroup, or measured
         rights: a.seccomp,
@@ -563,6 +564,11 @@ fn usual(s: &Sandbox) -> BTreeMap<PathBuf, May> {
 /// Where a system keeps its libraries.
 const LIBRARIES: [&str; 4] = ["/lib", "/lib64", "/usr/lib", "/usr/lib64"];
 
+/// Whether this is the system's program loader, which starts every other program.
+fn is_loader(p: &Path) -> bool {
+    p.is_file() && p.file_name().and_then(OsStr::to_str).is_some_and(|n| ["ld-", "libc.musl-", "ld.so"].iter().any(|l| n.starts_with(l)))
+}
+
 /// Whether this is a part of the system's C library, or what compilers count on beside it. No other
 /// library of the system is given.
 fn is_c_library(name: &str) -> bool {
@@ -866,6 +872,7 @@ fn ruleset(
     s: &Sandbox,
     all: &BTreeMap<PathBuf, May>,
     exact: &[(PathBuf, (u64, u64))],
+    program: &Path,
     abi: ABI,
 ) -> Result<Option<OwnedFd>, Box<dyn std::error::Error>> {
     if abi == ABI::Unsupported {
@@ -884,6 +891,9 @@ fn ruleset(
     let mut r = r.create()?;
     for (p, may) in all {
         let mut may = may.landlock(abi);
+        if s.alone && !(p == program || is_loader(p)) {
+            may &= !AccessFs::Execute;
+        }
         if !p.is_dir() {
             may &= AccessFs::from_file(abi) | (AccessFs::from_all(abi) & AccessFs::ResolveUnix);
         }
@@ -894,6 +904,10 @@ fn ruleset(
                 None => r.add_rule(PathBeneath::new(PathFd::new(p)?, may))?,
             };
         }
+    }
+    if s.alone && !all.contains_key(program) {
+        let may = AccessFs::Execute | AccessFs::ReadFile;
+        r = r.add_rule(PathBeneath::new(PathFd::new(program)?, may))?;
     }
     if let Some(port) = s.port.filter(|_| ports) {
         r = r.add_rule(NetPort::new(port, AccessNet::ConnectTcp))?;
@@ -944,8 +958,8 @@ pub(crate) fn start(mut s: Start<'_>) -> io::Result<i32> {
             Some(Fresh { user: n.user.try_clone()?, net, steps })
         }
     };
-    let landlock =
-        ruleset(s.sandbox, &all, &s.granted.exact, a.landlock).map_err(|e| io::Error::other(format!("its Landlock rules: {e}")))?;
+    let landlock = ruleset(s.sandbox, &all, &s.granted.exact, s.program, a.landlock)
+        .map_err(|e| io::Error::other(format!("its Landlock rules: {e}")))?;
     let (mut told, tell) = io::pipe()?;
     let plan = Plan {
         cgroup: s.place.cgroup.as_ref().map(cgroup::Group::door).transpose()?,

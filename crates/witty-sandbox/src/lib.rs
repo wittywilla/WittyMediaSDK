@@ -194,6 +194,7 @@ pub struct Sandbox {
     exact: Vec<(PathBuf, Arc<File>)>,
     home: Option<PathBuf>,
     makes_code: bool,
+    alone: bool,
 }
 
 impl Sandbox {
@@ -217,6 +218,7 @@ impl Sandbox {
             exact: Vec::new(),
             home: None,
             makes_code: true,
+            alone: false,
         }
     }
 
@@ -260,6 +262,28 @@ impl Sandbox {
     pub fn makes_code(mut self, may: bool) -> Self {
         self.makes_code = may;
         self
+    }
+
+    /// Whether it is shut in with nothing but its standard input and output. It then has no local
+    /// socket at all, not even in its own folders, and is the only program it can ever be: it can't
+    /// become another file it may [read](Self::read) either. This holds over
+    /// [`programs`](Self::programs), [`network`](Self::network), [`socket`](Self::socket) and
+    /// [`port`](Self::port), whatever they say. On Windows it can still open a port of its own, which
+    /// no other program reaches. On Linux it can also be the system's program loader, which only loads
+    /// what it could load itself.
+    pub fn alone(mut self, only: bool) -> Self {
+        self.alone = only;
+        self
+    }
+
+    /// What it is held to: one that is [`alone`](Self::alone) has none of what that rules out.
+    fn settled(&self) -> Self {
+        let mut s = self.clone();
+        if s.alone {
+            (s.programs, s.network, s.port, s.coders) = (false, Network::None, None, false);
+            s.sockets.clear();
+        }
+        s
     }
 
     /// Whether named shared memory of its own can be given here, which no other program can open.
@@ -345,7 +369,7 @@ impl Sandbox {
         #[cfg(windows)]
         return Layers::every(true);
         #[cfg(any(target_os = "linux", target_os = "macos"))]
-        return system::layers(self);
+        return system::layers(&self.settled());
         #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
         return Layers::every(false);
     }
