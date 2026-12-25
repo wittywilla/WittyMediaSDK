@@ -20,6 +20,7 @@ use objc2_core_haptics::{
 use objc2_foundation::{NSArray, NSError};
 use objc2_game_controller::{
     GCColor, GCController, GCControllerButtonInput, GCControllerDirectionPad, GCDevice, GCDeviceBatteryState,
+    GCInputDualShockTouchpadButton, GCInputDualShockTouchpadOne,
 };
 #[cfg(not(target_os = "macos"))]
 use objc2_game_controller::{GCControllerPlayerIndex, GCHapticsLocalityDefault, GCSystemGestureState};
@@ -304,6 +305,17 @@ impl ApplePads {
     }
 }
 
+/// A DualSense's or a DualShock 4's touchpad: where the finger is, and whether it is clicked in.
+fn touchpad(controller: &GCController) -> Option<([f32; 2], bool)> {
+    // SAFETY: the framework's own constants and plain readings of its objects, on the main thread.
+    unsafe {
+        let profile = controller.physicalInputProfile();
+        let surface = profile.dpads().objectForKey(GCInputDualShockTouchpadOne?)?;
+        let click = profile.buttons().objectForKey(GCInputDualShockTouchpadButton?)?;
+        Some((stick(&surface), click.isPressed()))
+    }
+}
+
 /// Every controller with two sticks. The TV's own remote isn't one.
 fn read(motion: bool) -> Vec<Held> {
     // SAFETY: as above.
@@ -344,6 +356,7 @@ fn read(motion: bool) -> Vec<Held> {
                 battery,
                 rumbles: controller.haptics().is_some(),
                 motion: moved(&controller, motion),
+                touchpad: touchpad(&controller),
             });
         }
         // An Apple TV's own remote, after the controllers so that it takes no player's place from one. Its surface is a
@@ -373,6 +386,7 @@ fn read(motion: bool) -> Vec<Held> {
                 battery: None,
                 rumbles: false,
                 motion: None,
+                touchpad: None,
             });
         }
         held

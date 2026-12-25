@@ -363,6 +363,7 @@ mod computer {
                 },
                 rumbles: pad.is_ff_supported(),
                 motion: None,
+                touchpad: None,
             });
         }
         all
