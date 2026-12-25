@@ -678,11 +678,14 @@ impl Page {
         if self.is_asking() {
             return self.next_in_card(from, direction);
         }
+        if let Some(on) = lies_on(scene, from, direction) {
+            return Some(on);
+        }
         let page = self.next_on_page(scene, from, direction).filter(|next| *next != from);
         page.or_else(|| self.next_added(scene, from, direction))
     }
 
-    /// To, from and between the buttons the app adds to the page: a search box's clear button, a hero's.
+    /// To, from and between the buttons the app adds to the page: a hero's, and a search box's from anywhere else.
     fn next_added(&self, scene: &Scene, from: NodeId, direction: Direction) -> Option<NodeId> {
         if matches!(direction, Direction::Next | Direction::Previous) {
             return None;
@@ -1266,6 +1269,22 @@ fn append(scene: &mut Scene, from: &screens::Scene, how: &How<'_>) {
         let node = scene.push("", rect, scroller, Paint::None);
         node.id = id(stop.node, stop.part);
         (node.focus, node.action) = (focus(stop, how.frame), act(at, stop));
+    }
+}
+
+/// The way from a search box to the button that clears it, and back. The button lies on the box, so nothing that looks
+/// for what stands beside it finds it.
+fn lies_on(scene: &Scene, from: NodeId, direction: Direction) -> Option<NodeId> {
+    let is_box = |n: &witty_scene::Node| n.access.as_ref().is_some_and(|a| a.role == Role::SearchField);
+    let here = scene.node(from)?;
+    let stops = || scene.nodes.iter().filter(|n| n.focus.is_some() && n.id != from && n.scroller == here.scroller);
+    let on = |a: &Rect, b: &Rect| {
+        a.x >= b.x - 1.0 && a.right() <= b.right() + 1.0 && a.y >= b.y - 1.0 && a.bottom() <= b.bottom() + 1.0
+    };
+    match direction {
+        Direction::Right if is_box(here) => stops().find(|n| on(&n.rect, &here.rect)).map(|n| n.id),
+        Direction::Left if !is_box(here) => stops().find(|n| is_box(n) && on(&here.rect, &n.rect)).map(|n| n.id),
+        _ => None,
     }
 }
 

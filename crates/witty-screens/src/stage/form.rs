@@ -305,7 +305,12 @@ impl<'d> Pen<'_, 'd> {
 
     /// A number with what it counts.
     fn amount(c: &Props, now: f64) -> String {
-        super::join_words(&[&crate::wire::number(now).to_string(), c.text("unit")])
+        Self::with_unit(&crate::wire::number(now).to_string(), c.text("unit"))
+    }
+
+    /// A value and its unit: "20 seconds", but "100%".
+    fn with_unit(value: &str, unit: &str) -> String {
+        if unit == "%" && !value.is_empty() { format!("{value}%") } else { super::join_words(&[value, unit]) }
     }
 
     /// A slider's line and knob, in the middle of a rect.
@@ -332,7 +337,7 @@ impl<'d> Pen<'_, 'd> {
         } else if let Some(l) = c.get("value").and_then(Value::as_array) {
             Cow::Owned(l.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(", "))
         } else {
-            Cow::Owned(super::join_words(&[&value, c.text("unit")]))
+            Cow::Owned(Self::with_unit(&value, c.text("unit")))
         };
         if shown.is_empty() { (text_of(c, "placeholder"), true) } else { (shown, false) }
     }
@@ -344,7 +349,8 @@ impl<'d> Pen<'_, 'd> {
 
     /// Whether a field beside its label shows all it holds.
     fn holds(&mut self, c: &'d Props, r: Rect) -> bool {
-        matches!(c.text("type"), "slider" | "colour") || self.wide(&Self::held(c).0, "body") <= Self::field_wide(r) - 20.0
+        matches!(c.text("type"), "slider" | "colour")
+            || self.wide(&Self::held(c).0, "body") <= Self::field_wide(r) - 20.0 - Self::arrow(c, self.style("body").size)
     }
 
     /// A field's box, with what it holds on as many lines as it has room for.
@@ -354,7 +360,18 @@ impl<'d> Pen<'_, 'd> {
         let (shown, empty) = Self::held(c);
         let ink = if empty || !on { "hintText" } else { "text" };
         let y = at.y + (at.h - self.style("body").line * lines as f32) / 2.0;
-        self.text(shown, "body", ink, Rect::new(at.x + 10.0, y, at.w - 20.0, 0.0), lines, Align::Start);
+        // A choice opens a list, and says so with an arrow at its end.
+        let arrow = Self::arrow(c, self.style("body").size);
+        self.text(shown, "body", ink, Rect::new(at.x + 10.0, y, at.w - 20.0 - arrow, 0.0), lines, Align::Start);
+        if arrow > 0.0 {
+            let size = arrow - 4.0;
+            self.icon("choose", Rect::new(at.right() - 8.0 - size, at.y + (at.h - size) / 2.0, size, size), ink);
+        }
+    }
+
+    /// The room a choice's arrow takes at the end of its box.
+    fn arrow(c: &Props, size: f32) -> f32 {
+        if c.text("type") == "select" { size * 1.2 + 4.0 } else { 0.0 }
     }
 
     /// A row's control under its label, as wide as `r`. Answers its height.
@@ -381,7 +398,7 @@ impl<'d> Pen<'_, 'd> {
                 // Browse is beside a field that is still wide, or under it.
                 let beside = r.w - bw >= r.w * 0.5;
                 let w = if beside { r.w - bw } else { r.w };
-                let lines = self.lines(&Self::held(c).0, &body, w - 20.0).max(1);
+                let lines = self.lines(&Self::held(c).0, &body, w - 20.0 - Self::arrow(c, body.size)).max(1);
                 let (box_h, bh) = (body.line * lines as f32 + ROOM, self.button_height());
                 let least = if browse.is_some() && beside { bh } else { 0.0 };
                 let mut h = box_h.max(least);

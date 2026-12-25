@@ -1824,7 +1824,7 @@
         "focusEngine": true,
         "density": "comfortable",
         "spacing": {"l": 60, "m": 40, "none": 0, "s": 20, "xl": 100, "xs": 10},
-        "text": {"badge": 23, "body": 29, "caption": 25, "display": 76, "heading": 48, "pageTitle": 57, "title": 38},
+        "text": {"badge": 29, "body": 29, "caption": 29, "display": 76, "heading": 48, "pageTitle": 57, "title": 38},
         "cards": {
           "album": {"shape": "square", "width": {"l": 374, "m": 300, "s": 240}, "aspect": "1/1", "columns": 6},
           "block": {"shape": "landscape", "width": {"l": 524, "m": 420, "s": 336}, "aspect": "16/9", "columns": 4},
@@ -1870,7 +1870,7 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-60359d99d680db3e99a6ecbe75371ab2\"",
+        "etag": "W/\"sha256-14eac4ed2a3afcf5ccc367f70611ae60\"",
         "source": "builtin",
         "ttlSeconds": 300
       }

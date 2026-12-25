@@ -2044,11 +2044,12 @@ impl<'d> Pen<'_, 'd> {
         }
         let full = Rect { x: 0.0, w: self.window.width, ..r };
         let size = n.props.object("size").map_or((16, 9), |s| (s.int("width", 16).max(1), s.int("height", 9)));
-        // On a television's Home the first row under it is to be seen as well.
+        // On a television's Home the first row under it is to be seen as well: its pictures, and where the page has the
+        // height for them also the words under its cards.
         let home = self.tv() && self.doc.page.kind == "home";
         let most = self.window.height
             * if home {
-                0.5
+                if self.window.height > 1200.0 { 0.46 } else { 0.5 }
             } else if self.compact() {
                 0.7
             } else {
@@ -2071,8 +2072,9 @@ impl<'d> Pen<'_, 'd> {
         } else {
             self.space("l")
         };
-        // A narrow one shows some of its picture over the words.
+        // A narrow one shows some of its picture over the words, and a television's menu ends in a soft edge over them.
         let clear = if some && self.window.width <= 700.0 { self.window.min_target } else { 0.0 };
+        let clear = clear + if self.tv() { self.space("l") * 1.5 } else { self.space("m") };
         // With large letters it grows, so what a slide says and its buttons never run out of it.
         let mut lines = 3;
         let words = loop {
@@ -2081,13 +2083,13 @@ impl<'d> Pen<'_, 'd> {
             };
             let words = high(self);
             // A low television's Home says less of the story, so that the first row is seen.
-            if !home || lines == 0 || words + below + under <= most {
+            if !home || lines == 0 || words + below + clear + under <= most {
                 break words;
             }
             lines -= 1;
         };
         let most = if home { most - under } else { most };
-        let h = (full.w * size.1 as f32 / size.0 as f32).min(most).max(words + below + clear + self.space("m")).round() + under;
+        let h = (full.w * size.1 as f32 / size.0 as f32).min(most).max(words + below + clear).round() + under;
         if !self.drawing() || count == 0 {
             return h;
         }
@@ -2122,11 +2124,11 @@ impl<'d> Pen<'_, 'd> {
             );
         } else {
             let side = (r.x + w + self.space("l")).min(box_.w);
-            self.put(Rect { w: side, ..box_ }, When::Always, Paint::Fade { from: faint(0xe6), to: faint(0x66), down: false, corner: 0.0 });
+            self.put(Rect { w: side, ..box_ }, When::Always, Paint::Fade { from: faint(0xe6), to: faint(0xb3), down: false, corner: 0.0 });
             self.put(
                 Rect { x: side, w: box_.w - side, ..box_ },
                 When::Always,
-                Paint::Fade { from: faint(0x66), to: faint(0), down: false, corner: 0.0 },
+                Paint::Fade { from: faint(0xb3), to: faint(0), down: false, corner: 0.0 },
             );
             self.put(
                 Rect { y: r.y + h * 0.5, h: h * 0.5, ..box_ },

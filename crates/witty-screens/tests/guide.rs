@@ -340,7 +340,7 @@ fn a_televisions_keys_stand_on_the_pages_own_ground_with_no_bar() {
                     }
                     Paint::Text { style, colour, .. } => {
                         let middle = at.y + p.rect.y + style.line / 2.0;
-                        assert!((middle - (w.height * 0.95 - 22.0)).abs() <= 1.0, "{name}: the keys are at {middle}");
+                        assert!((middle - (w.height * 0.95 - 25.5)).abs() <= 1.0, "{name}: the keys are at {middle}");
                         assert!(colour.contrast(ground) >= 4.5, "{name}: {colour} on {ground}");
                     }
                     _ => {}

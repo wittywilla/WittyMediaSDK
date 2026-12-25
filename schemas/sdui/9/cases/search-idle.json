@@ -2087,7 +2087,7 @@
         "focusEngine": true,
         "density": "comfortable",
         "spacing": {"l": 60, "m": 40, "none": 0, "s": 20, "xl": 100, "xs": 10},
-        "text": {"badge": 23, "body": 29, "caption": 25, "display": 76, "heading": 48, "pageTitle": 57, "title": 38},
+        "text": {"badge": 29, "body": 29, "caption": 29, "display": 76, "heading": 48, "pageTitle": 57, "title": 38},
         "cards": {
           "album": {"shape": "square", "width": {"l": 374, "m": 300, "s": 240}, "aspect": "1/1", "columns": 6},
           "block": {"shape": "landscape", "width": {"l": 524, "m": 420, "s": 336}, "aspect": "16/9", "columns": 4},
@@ -2126,7 +2126,7 @@
         "sections": [{"id": "q", "title": "Search box"}, {"id": "recent", "title": "Recent searches", "empty": true}, {"id": "idle", "title": "Text"}],
         "url": "/api/v2/screens/search/personal"
       },
-      "meta": {"generatedAt": "2026-11-11T19:30:00Z", "etag": "W/\"sha256-4aa42796e18d743846dd8c4da267681a\"", "source": "builtin"}
+      "meta": {"generatedAt": "2026-11-11T19:30:00Z", "etag": "W/\"sha256-ea5884697d5a6e0ee30df84ba2687f7c\"", "source": "builtin"}
     },
     "layout": {
       "page": {"title": "Search", "formFactor": "tv", "breakpoint": "large", "density": "comfortable", "contentWidth": 1740, "sectionGap": 60},
@@ -2150,7 +2150,7 @@
           "text": {
             "text": "Type at least two letters to search every library you can open. A letter or two wrong still finds it; year:1999 narrows it to a year."
           },
-          "textSize": 25
+          "textSize": 29
         },
         {"id": "dock", "type": "Dock", "depth": 1, "role": "toolbar", "label": "Options", "text": {"placement": "bottom"}, "cards": 1, "cardHeight": 112},
         {"id": "dock:keys", "type": "KeyLegend", "depth": 2, "role": "none", "label": "", "text": {"keys": "Select · Back · Options"}, "textSize": 25}

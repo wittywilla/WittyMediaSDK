@@ -13,6 +13,11 @@ What changed in WittyMediaSDK (WittyModule before), newest first. What changed b
 - **An upright or square picture in a wide card is shown whole**, on the card's own ground. It is no longer cut.
 - **A phone's tabs are never cut:** they are written smaller together, and "Notifications" is "Alerts" where even that is too long.
 - **A phone's list row** has a second line for a long title.
+- **A television's smallest words are 24 pixels high** on a full HD panel: captions, badges and what is under a card.
+- **The spotlight's words stay readable over a bright picture:** the ground behind them is darker to their end.
+- **A choice has an arrow** at the end of its box, unlike a field to type in.
+- **The button that clears a search** is reached with a remote's arrows.
+- **A book that can't be opened** says the module's own reason, such as a password, in place of a number.
 - **One table for how things move**, written from the server's design tokens by `scripts/motion.py`.
 - **Your devices and Video quality** are settings of adults only.
 - **A television's Home shows its first row:** the spotlight is lower there, and the greeting shares its line with the button after it.
