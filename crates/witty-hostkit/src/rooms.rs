@@ -3,8 +3,9 @@
 
 //! Rooms: a module's own program, started by the host in a sandbox that is closed all round. The
 //! program reads the files the start names, may write one folder of the module's data, and has one
-//! two-way channel to the module, which is its standard input and output. It has no network, no
-//! sound, no input devices and no token of the host's.
+//! two-way channel to the module, which is its standard input and output. It has no network, no local
+//! sockets, no sound, no input devices and no token of the host's, and it can't start or become any
+//! other program.
 //!
 //! A host has one [`Rooms`]. It answers `getRoomSupport` with [`Rooms::support`], `startRoom` with
 //! [`Rooms::start`] and `stopRoom` with [`Rooms::stop`]; it calls [`Rooms::end`] when a module stops,
@@ -159,7 +160,7 @@ fn broke(why: impl fmt::Display) -> Problem {
 
 /// The sandbox of every room, before it is given anything.
 fn closed(name: &str) -> Sandbox {
-    Sandbox::new(name).programs(false).makes_code(false)
+    Sandbox::new(name).alone(true).makes_code(false)
 }
 
 impl Rooms {

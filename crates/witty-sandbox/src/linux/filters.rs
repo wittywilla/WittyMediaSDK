@@ -84,16 +84,21 @@ fn refusals(s: &Sandbox, named: bool) -> Result<Refusals, seccompiler::Error> {
 
     // Sockets: local ones, the internet's, and the one that lists addresses.
     let internet = named || s.network == Network::Open || s.port.is_some();
-    let mut families = vec![libc::AF_UNIX];
-    if internet {
+    // One that is alone has none: every call is refused.
+    let mut families = if s.alone { vec![] } else { vec![libc::AF_UNIX] };
+    if s.alone {
+        refuse(libc::SYS_socket, &[(0, MaskedEq(0), 0)])?;
+    } else if internet {
         families.extend([libc::AF_INET, libc::AF_INET6]);
     }
-    if named || s.network == Network::Open {
+    if !s.alone && (named || s.network == Network::Open) {
         families.push(libc::AF_NETLINK);
         refuse(libc::SYS_socket, &[(0, Eq, n(libc::AF_NETLINK)), (2, Ne, n(libc::NETLINK_ROUTE))])?;
     }
     let others: Vec<_> = families.iter().map(|f| (0, Ne, n(*f))).collect();
-    refuse(libc::SYS_socket, &others)?;
+    if !s.alone {
+        refuse(libc::SYS_socket, &others)?;
+    }
     if !named && s.network == Network::None && s.port.is_some() {
         // Landlock holds only plain TCP to a port, so there is nothing else, and no data is sent
         // before a connection is made.

@@ -75,6 +75,34 @@ fn may_ask(pid: i32, name: &CStr) -> bool {
     unsafe { sandbox_check(pid, c"mach-lookup".as_ptr(), GLOBAL_NAME | NO_REPORT, name.as_ptr()) == 0 }
 }
 
+/// The walls of one that is [`alone`](Sandbox::alone) that the system says aren't there. It is asked
+/// of the running program itself, so it doesn't rest on what its profile was meant to say. Only a
+/// plain "no, it may not" counts as a wall. Each place asked about is there on every Mac: of one that
+/// isn't, the system says no to every program.
+fn open_walls(pid: i32) -> Vec<&'static str> {
+    const NO_REPORT: c_int = 0x4000_0000;
+    const NOTHING: c_int = 0;
+    const PATH: c_int = 1;
+    const GLOBAL_NAME: c_int = 2;
+    const WALLS: [(&CStr, c_int, &CStr, &str); 9] = [
+        (c"network-outbound", NOTHING, c"", "it can reach out"),
+        (c"network-inbound", NOTHING, c"", "it can be reached"),
+        (c"network-bind", NOTHING, c"", "it can open a port or a socket"),
+        (c"process-fork", NOTHING, c"", "it can start a process"),
+        (c"process-exec*", PATH, c"/bin/sh", "it can become another program"),
+        (c"file-read-data", PATH, c"/private/etc/passwd", "it can read what it wasn't given"),
+        (c"file-write-data", PATH, c"/private/tmp", "it can write where it wasn't let"),
+        (c"mach-lookup", GLOBAL_NAME, c"witty.room.none", "it can ask any service"),
+        (c"process-info-pidinfo", NOTHING, c"", "it can look at other programs"),
+    ];
+    let shut = |op: &CStr, kind: c_int, of: &CStr| {
+        // SAFETY: it only looks. The strings end in NUL, and the last is what the kind takes; without
+        // one it isn't read.
+        unsafe { sandbox_check(pid, op.as_ptr(), kind | NO_REPORT, of.as_ptr()) == 1 }
+    };
+    WALLS.iter().filter(|(op, kind, of, _)| !shut(op, *kind, of)).map(|w| w.3).collect()
+}
+
 impl Place {
     pub(crate) fn new(s: &Sandbox) -> io::Result<Self> {
         let mut h = RandomState::new().build_hasher();
@@ -263,18 +291,23 @@ fn profile(s: &Start<'_>) -> io::Result<String> {
     let mut p = USUAL.to_owned();
     let mut say = |line: std::fmt::Arguments<'_>| p.write_fmt(line).map_err(io::Error::other);
     let g = &s.granted;
+    // One that is alone is only the program it was started as, whatever else it may read.
+    let run = if s.sandbox.alone { "" } else { "process-exec*" };
     // Of rules that both fit, the last holds. So the folders come first, those it may only read
     // before those it may write; one it may only read inside one it may write is taken out again.
     for r in &g.read {
-        say(format_args!("(allow file-read* file-map-executable process-exec* {})\n", at(r)?))?;
+        say(format_args!("(allow file-read* file-map-executable {run} {})\n", at(r)?))?;
     }
     for w in g.write.iter().map(PathBuf::as_path).chain([s.own]) {
         let at = at(w)?;
         say(format_args!("(allow file-read* file-write* {at})\n(deny file-map-executable process-exec* {at})\n"))?;
         for r in g.read.iter().filter(|r| r.starts_with(w) && *r != w) {
             let r = self::at(r)?;
-            say(format_args!("(deny file-write* {r})\n(allow file-map-executable process-exec* {r})\n"))?;
+            say(format_args!("(deny file-write* {r})\n(allow file-map-executable {run} {r})\n"))?;
         }
+    }
+    if s.sandbox.alone {
+        say(format_args!("(allow process-exec* (literal {}))\n", quoted(s.program)?))?;
     }
     // Links to devices and rights that count when run are nothing it makes.
     say(format_args!("(deny file-write-setugid file-mknod)\n"))?;
@@ -292,7 +325,7 @@ fn profile(s: &Start<'_>) -> io::Result<String> {
         say(format_args!("(allow file-read-metadata (literal {}))\n", quoted(w)?))?;
     }
     // Local sockets: those it makes in its own folders, and those it is given.
-    for w in g.write.iter().map(PathBuf::as_path).chain([s.own]) {
+    for w in g.write.iter().map(PathBuf::as_path).chain([s.own]).filter(|_| !s.sandbox.alone) {
         say(format_args!("(allow network-bind network-inbound network-outbound {})\n", at(w)?))?;
     }
     for f in &g.sockets {
@@ -362,7 +395,16 @@ pub(crate) fn start(mut s: Start<'_>) -> io::Result<i32> {
         if runs(pid).is_some_and(|p| p != Path::new(LAUNCHER)) {
             // SAFETY: it only looks, and the operation is null.
             if unsafe { sandbox_check(pid, std::ptr::null(), 0) } == 1 {
-                return Ok(pid);
+                let open = if s.sandbox.alone { open_walls(pid) } else { Vec::new() };
+                // One that has ended by itself has no walls to ask for: the next turn sees it.
+                if open.is_empty() {
+                    return Ok(pid);
+                }
+                if runs(pid).is_some() {
+                    end(pid);
+                    let e = format!("the program was ended, as its sandbox isn't whole: {}", open.join(", "));
+                    return Err(io::Error::other(e));
+                }
             }
             // It may have ended just now, which the next turn sees.
             if runs(pid).is_some() {
@@ -396,4 +438,16 @@ fn runs(pid: i32) -> Option<PathBuf> {
     let n = unsafe { libc::proc_pidpath(pid, b.as_mut_ptr().cast(), b.len() as u32) };
     let s = CStr::from_bytes_until_nul(&b).ok().filter(|_| n > 0)?;
     Some(s.to_str().ok()?.into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The question tells a wall from none: this program has no sandbox, so each wall is open here.
+    #[test]
+    fn a_program_without_a_sandbox_has_no_walls() {
+        let open = open_walls(std::process::id() as i32);
+        assert_eq!(open.len(), 9, "{open:?}");
+    }
 }

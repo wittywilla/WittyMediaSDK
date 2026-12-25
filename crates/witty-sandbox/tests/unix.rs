@@ -93,7 +93,7 @@ fn refused(s: &Sandbox, args: &[&str]) {
     let as_expected: &[i32] = match how {
         _ if cfg!(target_os = "macos") => &[libc::EPERM],
         // Not there, not writable, or not allowed.
-        "read" | "write" | "rights" | "socket" | "run" | "load" => &[libc::ENOENT, libc::EROFS, libc::EACCES, libc::EPERM],
+        "read" | "write" | "rights" | "socket" | "serve" | "run" | "load" => &[libc::ENOENT, libc::EROFS, libc::EACCES, libc::EPERM],
         // Its own network has no way there, or nobody at that port; or it may have no such socket.
         "connect" | "abstract" | "ask" => &[libc::ENETUNREACH, libc::ECONNREFUSED, libc::EACCES, libc::EPERM],
         "signal" | "look" => &[libc::ESRCH, libc::ENOENT, libc::EACCES, libc::EPERM],
@@ -323,6 +323,52 @@ fn no_programs_of_its_own() {
         stopped(&sandbox("programs"), &["system", call]);
     }
     works(&sandbox("programs").programs(true), &["spawn"]);
+}
+
+/// Each of these it may do until it is shut in alone, whatever else it was given: so it is that wall which
+/// stops it, and no other.
+#[test]
+fn one_that_is_alone_has_no_socket_and_is_no_other_program() {
+    let (mine, hosts) = (folder(), folder());
+    let host = hosts.path().join("host.sock");
+    let _l = UnixListener::bind(&host).unwrap();
+    let twin = mine.path().join("twin");
+    std::fs::copy(probe(), &twin).unwrap();
+    let c = sandbox("alone").read(&twin).write(hosts.path()).socket(&host).programs(true);
+    let alone = c.clone().alone(true);
+    for way in [&["socket", s(&host)][..], &["run", s(&twin)], &["spawn"]] {
+        works(&c, way);
+        refused(&alone, way);
+    }
+    // One it makes in a folder it may write: nothing opens it, so what is looked at is whether it is there.
+    let (open, shut) = (hosts.path().join("open.sock"), hosts.path().join("shut.sock"));
+    let room = c.room(1).unwrap();
+    let p = start(&room, &["serve", s(&open)], Stdio::default());
+    let until = std::time::Instant::now() + Duration::from_secs(20);
+    while !open.exists() && std::time::Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(open.exists(), "one that isn't alone makes it");
+    p.kill().unwrap();
+    refused(&alone, &["serve", s(&shut)]);
+    assert!(!shut.exists());
+    // It still is the program it was started as, and what it was given to read and write is there.
+    works(&alone, &["read", s(&twin)]);
+    works(&alone, &["write", s(&hosts.path().join("note"))]);
+}
+
+/// What it asked for besides opens nothing again.
+#[test]
+fn one_that_is_alone_has_no_network_though_it_asked() {
+    let l = TcpListener::bind("127.0.0.1:0").unwrap();
+    let at = l.local_addr().unwrap();
+    let c = sandbox("alone-net").alone(true).network(Network::Open).port(at.port());
+    assert!(c.layers().network, "there is none to hold back");
+    refused(&c, &["connect", &at.to_string()]);
+    let u = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+    u.set_read_timeout(Some(Duration::from_millis(500))).unwrap();
+    run(&c, &["datagram", &u.local_addr().unwrap().to_string()]);
+    assert!(u.recv(&mut [0; 8]).is_err(), "its packet arrived");
 }
 
 /// The programs it may start are in the same sandbox: none of the ways out is open to them.

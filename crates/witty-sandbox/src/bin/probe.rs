@@ -113,6 +113,9 @@ fn main() -> ExitCode {
                                 .map(drop),
                             "alloc" => alloc(arg.parse::<usize>().unwrap_or(1) << 20).map_err(std::io::Error::other),
                             "code" => code(),
+                            #[cfg(any(target_os = "linux", target_os = "macos"))]
+                            _ => unix::tries(what, arg).unwrap_or(Err(std::io::ErrorKind::Unsupported.into())),
+                            #[cfg(windows)]
                             _ => Err(std::io::ErrorKind::Unsupported.into()),
                         });
                         tried.map_or_else(|e| format!("no: {e}"), |()| "out".into())
