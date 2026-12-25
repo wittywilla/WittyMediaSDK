@@ -20,6 +20,8 @@ What changed in WittyMediaSDK (WittyModule before), newest first. What changed b
 - **A phone's list row** has a second line for a long title.
 - **A television's smallest words are 24 pixels high** on a full HD panel: captions, badges and what is under a card.
 - **The spotlight's words stay readable over a bright picture:** the ground behind them is darker to their end.
+- **A screen reader is told the title of every page and the slide a spotlight shows:** they had the same name as the part around them, and only one of the two was told. A check looks at every page for it.
+- **A module's own pages in an app have a television's layout** where the app says that it is on one (`Look::tv`).
 - **A choice has an arrow** at the end of its box, unlike a field to type in.
 - **The button that clears a search** is reached with a remote's arrows.
 - **A book that can't be opened** says the module's own reason, such as a password, in place of a number.

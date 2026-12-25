@@ -713,8 +713,7 @@ impl<'d> Frame<'d> {
         };
         let clock = placed("clock");
         // A games world covers a handheld's own status bar in all but name: its row at the top has the time.
-        let handheld_games =
-            matches!(ff, "phone" | "tablet") && shell.world.as_ref().is_some_and(|world| world.id == "games");
+        let handheld_games = matches!(ff, "phone" | "tablet") && shell.world.as_ref().is_some_and(|world| world.id == "games");
         let clock_at = if handheld_games {
             "top"
         } else if shows(&clock) && matches!(ff, "tv" | "headset") {

@@ -992,7 +992,7 @@ impl<'d> Pen<'_, 'd> {
         let buttons = self.actions(&root.props, false);
         if buttons.is_empty() && (self.doc.page.kind == "home" || self.guide_leads()) {
             // The menu says where one is. A screen reader still hears it.
-            self.say("", "heading 1", &self.doc.page.title, Rect::new(x, y, w, 1.0), None, None);
+            self.say("heading", "heading 1", &self.doc.page.title, Rect::new(x, y, w, 1.0), None, None);
             return 0.0;
         }
         if buttons.is_empty() {
@@ -1022,7 +1022,7 @@ impl<'d> Pen<'_, 'd> {
         let (title, style, lines) = self.fitted(title, "pageTitle", r.w, self.title_lines());
         let h = style.line * lines as f32;
         self.styled(title, style, "text", r, lines, Align::Start);
-        self.say("", "heading 1", &self.doc.page.title, Rect { h, ..r }, None, None);
+        self.say("heading", "heading 1", &self.doc.page.title, Rect { h, ..r }, None, None);
         h
     }
 
@@ -1226,7 +1226,7 @@ impl<'d> Pen<'_, 'd> {
         let named = Rect { y: r.y + down + low, w, ..r };
         let mut h = self.styled(words, style, "text", named, lines, Align::Start);
         if !title.is_empty() {
-            self.say("", "heading 2", title, Rect { h, ..named }, None, None);
+            self.say("heading", "heading 2", title, Rect { h, ..named }, None, None);
         }
         h += down + low;
         let (help, small) = (p.text("subtitle"), self.style("caption"));
@@ -2163,7 +2163,7 @@ impl<'d> Pen<'_, 'd> {
         let (slide, box_) = (&n.children[now], Rect { h, ..full });
         let before = (self.node, self.inside);
         let label = Normaliser { l: self.l, page: "", lang: &self.doc.meta.language }.name(slide, Some(n)).label;
-        self.inside = self.say("", "group", &label, box_, Some([now + 1, count]), None).or(self.inside);
+        self.inside = self.say("slide", "group", &label, box_, Some([now + 1, count]), None).or(self.inside);
         let p = &slide.props;
         if !self.picture(p, "image", box_, 0.0, true) {
             let ground = self.role("surface");
@@ -2333,7 +2333,7 @@ impl<'d> Pen<'_, 'd> {
                 (title, style, lines) = self.fitted(text_of(p, "title"), "pageTitle", words.w, self.title_lines());
             }
             let h = self.styled(title, style, "text", Rect { y, ..words }, lines, Align::Start);
-            self.say("", "heading 1", p.text("title"), Rect { y, h, ..words }, None, None);
+            self.say("heading", "heading 1", p.text("title"), Rect { y, h, ..words }, None, None);
             y += h;
         }
         let prose = Rect { w: words.w.min(self.style("body").size * 38.0), ..words };

@@ -35,6 +35,9 @@ pub struct Look {
     pub dark: bool,
     /// It is touched, not pointed at.
     pub touch: bool,
+    /// It is seen from across a room and steered with a remote or a controller: pages have a television's layout. It is
+    /// then as large as a television's pages are laid out, whatever the panel has.
+    pub tv: bool,
     /// The language, as BCP 47 names it, such as en-GB.
     pub locale: String,
     /// The time zone, by name.
@@ -153,9 +156,13 @@ impl Look {
         Theme::named(if self.dark { "default" } else { "light" }).unwrap_or_else(Theme::sample)
     }
 
-    /// The kind of device a window this wide is laid out as.
+    /// The kind of device a window is laid out as: a television's, or by how wide it is.
     pub fn form(&self) -> &'static str {
-        if self.width < 600.0 { "phone" } else { "desktop" }
+        match self.width {
+            _ if self.tv => "tv",
+            ..600.0 => "phone",
+            _ => "desktop",
+        }
     }
 }
 

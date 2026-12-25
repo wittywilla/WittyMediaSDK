@@ -484,10 +484,10 @@ impl<'d> Pen<'_, 'd> {
             let line = self.style("heading").line;
             if d.leads {
                 // The menu says where one is, and the guide has the room. A screen reader still hears it.
-                self.say("", "heading 2", title, Rect { h: 1.0, ..r }, None, None);
+                self.say("heading", "heading 2", title, Rect { h: 1.0, ..r }, None, None);
             } else {
                 self.set(Cow::Borrowed(title), Set::new("heading", Family::Display, t.text), r, 1);
-                self.say("", "heading 2", title, Rect { h: line, ..r }, None, None);
+                self.say("heading", "heading 2", title, Rect { h: line, ..r }, None, None);
                 y += line + gap;
             }
         }
