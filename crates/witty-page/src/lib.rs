@@ -1206,6 +1206,7 @@ fn append(scene: &mut Scene, from: &screens::Scene, how: &How<'_>) {
                 screens::Paint::Picture { tint, .. } => tint.map(rgba),
                 _ => None,
             },
+            whole: matches!(&piece.paint, screens::Paint::Picture { whole: true, .. }),
             shadow: raised.get(&at).copied(),
             pulses: pulses.contains(&at),
             turn: turned.get(&at).map(|(which, _)| *which),

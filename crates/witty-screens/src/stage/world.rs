@@ -64,7 +64,11 @@ impl Pen<'_, '_> {
             ("picture", [veil, ..]) if !self.window.high_contrast => {
                 let r = Rect::new(0.0, 0.0, w, h.min(all.h));
                 let ground = self.theme.colour("bg");
-                self.put(r, When::Always, Paint::Picture { url: &b.url, fill: true, corner: 0.0, before: ground, tint: None });
+                self.put(
+                    r,
+                    When::Always,
+                    Paint::Picture { url: &b.url, fill: true, corner: 0.0, before: ground, tint: None, whole: false },
+                );
                 self.put(r, When::Always, Paint::Box { fill: *veil, line: Colour::default(), thick: 0.0, corner: 0.0 });
                 let foot = Rect { y: r.h * (1.0 - FADES), h: r.h * FADES, ..r };
                 self.put(foot, When::Always, Paint::Fade { from: Colour(ground.0 & !255), to: ground, down: true, corner: 0.0 });

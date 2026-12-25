@@ -534,6 +534,10 @@ pub enum Paint<'d> {
         /// on any ground.
         #[serde(skip_serializing_if = "Option::is_none")]
         tint: Option<Colour>,
+        /// Though it fills its box, one that isn't wide itself (its width under 1.2 times its height) is
+        /// fitted inside, on the colour of `before`: an upright cover in a wide card is never cut.
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        whole: bool,
     },
     /// One of the catalogue's icons.
     Icon {

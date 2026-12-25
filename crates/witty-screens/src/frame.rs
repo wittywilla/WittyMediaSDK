@@ -495,6 +495,10 @@ pub struct Frame<'d> {
     row_gap: f32,
     /// A television's buttons at the end of its bar are icons alone: the bar is too short for their names.
     bare_cluster: bool,
+    /// Search at the end of a bar is a button, not a field: there is no room for one.
+    bare_search: bool,
+    /// A phone's tab for the notifications says "Alerts": its own name is too long for it.
+    alerts: bool,
     search: (Spot, Option<usize>),
     profile: (Spot, Option<usize>),
     legend: bool,
@@ -846,6 +850,8 @@ impl<'d> Frame<'d> {
             ring: theme.focus_ring(tv, window),
             row_gap: xs,
             bare_cluster: false,
+            bare_search: false,
+            alerts: false,
             search,
             profile,
             legend: tv && shows(&placed("legend")),
@@ -877,10 +883,54 @@ impl<'d> Frame<'d> {
         f.widths = widths;
         let plan = Plan { brand_at, clock_at, group_w, more_label, overflow_scroll: menu.overflow == "scroll" };
         f.geoms = [f.geom(false, &plan), f.geom(true, &plan)];
+        f.fit_tabs(measure);
         let more_w = f.geoms.iter().flat_map(|g| &g.more).map(|i| f.widths[*i]).fold(more_label, f32::max);
         f.more_w = (more_w + f.bh * 2.0).min(f.window.width - 2.0 * f.gap);
         f
     }
+}
+
+impl Frame<'_> {
+    /// No name in a phone's tabs is cut: where the longest doesn't fit, all are written one step smaller, and where that
+    /// isn't enough "Notifications" is "Alerts".
+    fn fit_tabs(&mut self, measure: &mut dyn TextMeasure) {
+        if self.kind != Kind::Tabs {
+            return;
+        }
+        let slots = &self.geoms[0].slots;
+        let tabs = || slots.iter().filter(|s| !s.bare && matches!(s.what, What::Entry(_) | What::More));
+        let room = tabs().map(|s| s.rect.w).fold(f32::MAX, f32::min) - 4.0;
+        let names: Vec<(bool, &str)> = tabs()
+            .map(|s| match s.what {
+                What::Entry(i) => {
+                    let e = &self.menu.items[i];
+                    let name = if self.shout[i].is_empty() { &e.label } else { &self.shout[i] };
+                    (is_alerts(e), name.as_str())
+                }
+                _ => (false, self.word("more")),
+            })
+            .collect();
+        let mut longest = |style: &TextStyle, but_alerts: bool| {
+            names.iter().filter(|(a, _)| !(but_alerts && *a)).map(|(_, n)| wide(measure, n, style)).fold(0.0, f32::max)
+        };
+        if longest(&self.ty.tab, false) <= room {
+            return;
+        }
+        let small = TextStyle { size: self.ty.tab.size * 0.86, ..self.ty.tab.clone() };
+        let alerts = longest(&small, false) > room;
+        self.ty.tab = small;
+        self.alerts = alerts;
+    }
+}
+
+/// How wide words are on one line.
+fn wide(measure: &mut dyn TextMeasure, text: &str, style: &TextStyle) -> f32 {
+    measure.measure(text, style, f32::INFINITY, 1).width.ceil()
+}
+
+/// Whether an entry is the page of what the server has to say.
+fn is_alerts(e: &MenuEntry) -> bool {
+    e.id == "notifications" || e.page == "notifications"
 }
 
 /// What the layout is worked out from.
@@ -908,6 +958,10 @@ impl<'d> Frame<'d> {
 
     fn is_search(&self, i: usize) -> bool {
         self.search.1 == Some(i)
+    }
+
+    fn kept(&self, i: usize) -> bool {
+        self.is_search(i) || self.menu.items[i].id == "home"
     }
 
     fn is_profile(&self, i: usize) -> bool {
@@ -953,7 +1007,7 @@ impl<'d> Frame<'d> {
         for (i, e) in self.menu.items.iter().enumerate().filter(|(i, _)| self.in_nav(*i)) {
             let library = e.params.contains_key("library") || e.id == "collections";
             match e.placement.as_str() {
-                "more" if self.kind == Kind::Column && library => main.push(i),
+                "more" if self.kind == Kind::Column && library || self.kept(i) => main.push(i),
                 "more" => more.push(i),
                 "end" if self.kind != Kind::Tabs => end.push(i),
                 _ => main.push(i),
@@ -1105,7 +1159,11 @@ impl<'d> Frame<'d> {
                 let beside: usize = end.len() + tops.iter().filter(|i| !end.contains(i)).count();
                 let clock = if p.clock_at == "top" { self.clock_w + self.gap } else { 0.0 };
                 let room = w - ss - se - 5.0 * self.gap - beside as f32 * (self.bh + self.pad) - clock - self.tab_w(p.more_label, true);
-                let short = w < 600.0 && self.brand_w() > w * 0.3 || self.fit_name(room - self.brand_extra(), self.bh).2;
+                // Home and Search are never under More: at the least each is its icon.
+                let icon_w = self.bh.max(self.window.min_target);
+                let keeps: Vec<usize> = main.iter().copied().filter(|i| self.kept(*i)).collect();
+                let kept_least = keeps.len() as f32 * (icon_w + self.pad);
+                let short = w < 600.0 && self.brand_w() > w * 0.3 || self.fit_name(room - kept_least - self.brand_extra(), self.bh).2;
                 let strip = !brand.is_empty() && (brand != "start" || self.edge == Edge::Bottom || short);
                 let mut y = top;
                 if strip {
@@ -1149,26 +1207,43 @@ impl<'d> Frame<'d> {
                     }
                 }
                 cluster.sort_by_key(|i| (self.is_profile(*i), *i));
-                let more_tab = self.tab_w(p.more_label, true);
+                let mut more_tab = self.tab_w(p.more_label, true);
                 // What the tabs need at the least: one of them and More.
-                let first_tab = main.first().map_or(0.0, |i| self.tab_w(self.widths[*i], true));
+                let named: f32 = keeps.iter().map(|i| self.tab_w(self.widths[*i], true) + self.pad).sum();
+                let first_tab = main.first().map_or(0.0, |i| self.tab_w(self.widths[*i], true)).max(named);
                 let least_tabs = first_tab + more_tab + 2.0 * self.pad + self.gap;
                 let has_brand = !strip && !brand.is_empty();
                 let brand_least = if has_brand { self.brand_w() + self.gap } else { 0.0 };
                 let clock_w = if p.clock_at == "top" { self.clock_w + self.gap } else { 0.0 };
-                // The server's name is whole before anything else is beside it but More: what stands at the end goes
-                // under More too, You and search last. A menu that scrolls takes them in.
+                // The server's name is whole before anything else is beside it but Home, Search and More: what else stands
+                // at the end goes under More too, You last. A menu that scrolls takes them in.
                 self.bare_cluster = self.tv;
+                self.bare_search = false;
                 let first = if has_brand { self.brand_w() + self.gap } else { 0.0 };
-                while !cluster.is_empty() {
+                let mut bare_more = false;
+                loop {
                     let ends: f32 = cluster.iter().map(|i| self.cluster_w(*i) + self.pad).sum();
-                    if first + more_tab + self.gap <= ex - x - clock_w - ends {
+                    if first + kept_least + more_tab + self.gap <= ex - x - clock_w - ends {
                         break;
                     }
-                    let least = |i: &usize| (self.is_search(*i), self.is_profile(*i));
-                    let k = (0..cluster.len()).rev().min_by_key(|k| least(&cluster[*k])).unwrap_or(0);
-                    let i = cluster.remove(k);
-                    if p.overflow_scroll { main.push(i) } else { more.push(i) }
+                    if !self.bare_search && !self.tv && cluster.iter().any(|i| self.is_search(*i)) {
+                        self.bare_search = true;
+                        continue;
+                    }
+                    let last = (0..cluster.len()).rev().filter(|k| !self.is_search(cluster[*k]));
+                    if let Some(k) = last.min_by_key(|k| self.is_profile(cluster[*k])) {
+                        let i = cluster.remove(k);
+                        if p.overflow_scroll {
+                            main.push(i)
+                        } else {
+                            more.push(i)
+                        }
+                        continue;
+                    }
+                    // Then More is its icon, and the name is written smaller or in two lines.
+                    bare_more = true;
+                    more_tab = icon_w;
+                    break;
                 }
                 more.sort_unstable();
                 // Judged with their names, whatever the layout before this one found.
@@ -1202,14 +1277,11 @@ impl<'d> Frame<'d> {
                     ex -= self.pad;
                 }
                 if has_brand {
-                    // The name comes before the tabs: it has all the room but a tab's and More's, and
-                    // at least three tenths of the bar.
+                    // The name comes before the tabs: it has all the room but a tab's and More's. Where it can't be
+                    // whole beside those, they are icons.
                     let whole = self.brand_w();
-                    let beside = |tabs: f32| whole.min((ex - x - tabs).max(bar.w * 0.3));
-                    // Where it can't be whole beside a tab and More, More alone stands beside it.
-                    let bw = if beside(least_tabs) < whole { beside(more_tab + self.gap) } else { whole };
-                    // More is never run into by what stands after it.
-                    let bw = bw.min((ex - x - more_tab - 2.0 * self.gap).max(0.0));
+                    let free = ex - x - self.gap;
+                    let bw = if whole <= free - least_tabs { whole } else { whole.min(free - kept_least - more_tab) }.max(0.0);
                     g.slots.push(Slot {
                         what: What::Brand,
                         rect: Rect::new(x, ty, bw, self.bh),
@@ -1223,29 +1295,46 @@ impl<'d> Frame<'d> {
                 // The tabs: as many as fit, the rest under More; or all of them, scrolling.
                 let room = (ex - x).max(0.0);
                 let tabs = self.collapse(&main);
-                let tab_w = |t: &What| match *t {
+                // Which of the tabs that always stay are icons alone: none, Search, or Home too.
+                let is_bare =
+                    |t: &What, bare: usize| matches!(*t, What::Entry(i) if self.kept(i) && (bare > 1 || bare > 0 && self.is_search(i)));
+                let mut bare = 0;
+                let tab_w = |t: &What, bare: usize| match *t {
+                    What::Entry(_) if is_bare(t, bare) => icon_w,
                     What::Entry(i) => self.tab_w(self.widths[i], true),
                     What::Group(i) => self.tab_w(p.group_w[i], false),
                     _ => 0.0,
                 };
-                let all: f32 = tabs.iter().map(|t| tab_w(t) + self.pad).sum::<f32>() - self.pad;
+                let all: f32 = tabs.iter().map(|t| tab_w(t, 0) + self.pad).sum::<f32>() - self.pad;
                 let mut shown = tabs.clone();
                 let mut scroll = false;
                 if p.overflow_scroll && all > room {
                     scroll = true;
                 } else if all > room || !more.is_empty() {
-                    let mut used = 0.0;
-                    let mut n = 0;
-                    for t in &tabs {
-                        let tw = tab_w(t) + self.pad;
-                        if used + tw + more_tab > room {
-                            break;
-                        }
-                        used += tw;
-                        n += 1;
+                    let stays = |t: &What| matches!(*t, What::Entry(i) if self.kept(i));
+                    let least = |bare: usize| tabs.iter().filter(|t| stays(t)).map(|t| tab_w(t, bare) + self.pad).sum::<f32>();
+                    while bare < 2 && least(bare) + more_tab > room {
+                        bare += 1;
                     }
-                    if n < tabs.len() {
-                        for t in &tabs[n..] {
+                    // Their room is kept whatever stands before them.
+                    let mut used = least(bare);
+                    let mut full = false;
+                    let mut left = Vec::new();
+                    shown.clear();
+                    for t in &tabs {
+                        let tw = tab_w(t, bare) + self.pad;
+                        if stays(t) {
+                            shown.push(*t);
+                        } else if full || used + tw + more_tab > room {
+                            full = true;
+                            left.push(*t);
+                        } else {
+                            used += tw;
+                            shown.push(*t);
+                        }
+                    }
+                    if !left.is_empty() {
+                        for t in &left {
                             match *t {
                                 What::Entry(i) => more.push(i),
                                 What::Group(first) => {
@@ -1260,11 +1349,10 @@ impl<'d> Frame<'d> {
                             }
                         }
                         more.sort_by_key(|i| *i);
-                        shown.truncate(n);
                     }
                 }
                 let total: f32 =
-                    shown.iter().map(|t| tab_w(t) + self.pad).sum::<f32>() + if more.is_empty() { 0.0 } else { more_tab + self.pad };
+                    shown.iter().map(|t| tab_w(t, bare) + self.pad).sum::<f32>() + if more.is_empty() { 0.0 } else { more_tab + self.pad };
                 // A cross bar's words are in the middle of the screen, under the name, while they are clear of the ends.
                 let across = total - self.pad;
                 let middle = (w - across) / 2.0;
@@ -1275,8 +1363,9 @@ impl<'d> Frame<'d> {
                 };
                 let start_x = tx;
                 for (k, t) in shown.iter().enumerate() {
-                    let tw = tab_w(t);
-                    g.slots.push(Slot { what: *t, rect: Rect::new(tx, ty, tw, self.bh), column: false, scrolls: scroll, k, bare: false });
+                    let tw = tab_w(t, bare);
+                    let bare = is_bare(t, bare);
+                    g.slots.push(Slot { what: *t, rect: Rect::new(tx, ty, tw, self.bh), column: false, scrolls: scroll, k, bare });
                     tx += tw + self.pad;
                 }
                 if scroll {
@@ -1289,7 +1378,7 @@ impl<'d> Frame<'d> {
                         column: false,
                         scrolls: false,
                         k: shown.len(),
-                        bare: false,
+                        bare: bare_more,
                     });
                 }
                 if self.edge == Edge::Bottom {
@@ -1373,8 +1462,21 @@ impl<'d> Frame<'d> {
                     let fit = ((bw / min_tab) as usize).max(2);
                     let mut shown = tabs.clone();
                     if shown.len() + fixed + usize::from(!more.is_empty()) > fit {
-                        let keep = fit.saturating_sub(fixed + 1).min(shown.len());
-                        let rest: Vec<usize> = shown.split_off(keep);
+                        // Home and Search first, then the others in their order.
+                        let must = |i: &usize| self.kept(*i);
+                        let musts = shown.iter().filter(|i| must(i)).count();
+                        let mut others = fit.saturating_sub(fixed + 1 + musts);
+                        let mut rest = Vec::new();
+                        shown.retain(|i| {
+                            let stays = must(i) || others > 0;
+                            if !must(i) {
+                                others = others.saturating_sub(1);
+                            }
+                            if !stays {
+                                rest.push(*i);
+                            }
+                            stays
+                        });
                         more.splice(0..0, rest);
                     }
                     let n = shown.len() + fixed + usize::from(!more.is_empty());
@@ -1409,20 +1511,30 @@ impl<'d> Frame<'d> {
                         whats.iter().map(|t| if let What::Entry(i) = t { self.tab_w(self.widths[*i], true) } else { 0.0 }).collect();
                     let room = w - ss - se - 4.0 * self.gap;
                     let more_tab = self.tab_w(p.more_label, true);
-                    let mut used = 0.0;
-                    let mut n = 0;
-                    for tw in &widths {
-                        if used + tw + self.pad + if more.is_empty() { 0.0 } else { more_tab } > room {
-                            break;
+                    // Home and Search keep their place; of the others as many as fit beside them.
+                    let must = |t: &What| matches!(*t, What::Entry(i) if self.kept(i));
+                    let all: f32 = widths.iter().map(|w| w + self.pad).sum();
+                    let mut used = all;
+                    if all + if more.is_empty() { 0.0 } else { more_tab } > room {
+                        used = whats.iter().zip(&widths).filter(|(t, _)| must(t)).map(|(_, w)| w + self.pad).sum();
+                        let mut full = false;
+                        let mut rest = Vec::new();
+                        let mut stay = Vec::new();
+                        for (t, tw) in whats.iter().zip(&widths) {
+                            if must(t) {
+                                stay.push(*t);
+                            } else if full || used + tw + self.pad + more_tab > room {
+                                full = true;
+                                if let What::Entry(i) = *t {
+                                    rest.push(i);
+                                }
+                            } else {
+                                used += tw + self.pad;
+                                stay.push(*t);
+                            }
                         }
-                        used += tw + self.pad;
-                        n += 1;
-                    }
-                    if n < whats.len() {
-                        let rest: Vec<usize> =
-                            whats.split_off(n).into_iter().filter_map(|t| if let What::Entry(i) = t { Some(i) } else { None }).collect();
+                        whats = stay;
                         more.splice(0..0, rest);
-                        used = widths[..n].iter().map(|w| w + self.pad).sum();
                     }
                     if !more.is_empty() {
                         whats.push(What::More);
@@ -1542,7 +1654,7 @@ impl<'d> Frame<'d> {
             return self.tab_w(self.widths[i], true);
         }
         if self.is_search(i) && self.search.0 == Spot::Top && !matches!(self.kind, Kind::Tabs | Kind::Ornament) {
-            return (self.window.width * 0.22).clamp(self.bh * 3.0, 320.0);
+            return if self.bare_search { self.bh } else { (self.window.width * 0.22).clamp(self.bh * 3.0, 320.0) };
         }
         self.bh
     }
@@ -2288,8 +2400,11 @@ impl<'d> Frame<'d> {
                 let open = drawer && e.params.get("library").and_then(|l| l.parse().ok()) == state.drawer && state.drawer.is_some();
                 b.say(&e.id, "", "link", &e.label, r, current, drawer.then_some(open));
                 let label: &'s str = if self.shout[i].is_empty() { &e.label } else { &self.shout[i] };
-                let field =
-                    self.is_search(i) && self.search.0 == Spot::Top && !self.tv && !matches!(self.kind, Kind::Tabs | Kind::Ornament);
+                let field = r.w > r.h * 1.5
+                    && self.is_search(i)
+                    && self.search.0 == Spot::Top
+                    && !self.tv
+                    && !matches!(self.kind, Kind::Tabs | Kind::Ornament);
                 if self.is_profile(i) && (s.bare || self.kind == Kind::Bar && !self.tv) {
                     let d = r.h.min(r.w);
                     let c = Rect::new(r.x + (r.w - d) / 2.0, r.y + (r.h - d) / 2.0, d, d);
@@ -2332,6 +2447,7 @@ impl<'d> Frame<'d> {
                 } else if s.bare {
                     self.round(b, &e.id, &e.icon, r, current, bevel);
                 } else if self.kind == Kind::Tabs {
+                    let label = if self.alerts && is_alerts(e) { self.word("alerts") } else { label };
                     self.stacked(b, &e.id, &e.icon, label, r, current);
                 } else {
                     self.tab(b, &e.id, "", &e.icon, label, r, current, s.k, named, bevel);
@@ -2347,10 +2463,20 @@ impl<'d> Frame<'d> {
                 // Where the page that is open is one of these, its name is said too.
                 let open = more.iter().map(|i| &self.menu.items[*i]).find(|e| e.id == state.current);
                 let label = open.map_or_else(|| self.word("more").to_owned(), |e| format!("{}: {}", self.word("more"), e.label));
+                // In a bar the open page is seen too, though it is under More: by its icon, and its name where More holds
+                // it. More never grows for it: what is chosen moves nothing.
+                let bar = self.kind == Kind::Bar && !s.bare;
+                let names = open.filter(|_| bar).zip(more.iter().copied().find(|i| self.menu.items[*i].id == state.current));
                 b.say("frame.more", "more", "button", &label, r, here, Some(state.more));
                 // The ground is the open page's alone: what is under More says itself that it is open.
                 if self.kind == Kind::Tabs {
                     self.stacked(b, "frame.more", "more", self.word("more"), r, here);
+                } else if s.bare {
+                    self.round(b, "frame.more", open.map_or("more", |e| &e.icon), r, here, bevel);
+                } else if let Some((e, i)) = names {
+                    let whole = self.tab_w(self.widths[i], true) <= r.w;
+                    let name: &'s str = if self.shout[i].is_empty() { &e.label } else { &self.shout[i] };
+                    self.tab(b, "frame.more", "more", &e.icon, if whole { name } else { &self.more }, r, here, s.k, named, bevel);
                 } else {
                     self.tab(b, "frame.more", "more", "more", &self.more, r, here, s.k, named, bevel);
                 }

@@ -7,6 +7,13 @@ What changed in WittyMediaSDK (WittyModule before), newest first. What changed b
 
 - **A room with the graphics card has no way to the network on macOS either**, so the server starts it. It draws there with
   OpenGL and Metal. Encoding video stays with the server.
+- **Home and Search are never under More**, in any look, window, text size or language. Where room is short they are icons, and
+  what folds goes from the right. More has the icon of the page that is open under it.
+- **An upright or square picture in a wide card is shown whole**, on the card's own ground. It is no longer cut.
+- **A phone's tabs are never cut:** they are written smaller together, and "Notifications" is "Alerts" where even that is too long.
+- **A phone's list row** has a second line for a long title.
+- **One table for how things move**, written from the server's design tokens by `scripts/motion.py`.
+- **Your devices and Video quality** are settings of adults only.
 - **A television's Home shows its first row:** the spotlight is lower there, and the greeting shares its line with the button after it.
 - **A title's trailers and extras:** `detail.extras` lists them with their kind, length and youngest age. Each is an item of its own, so a playout plays it as any other. The test host has them with `Options::extra`.
 - **A world of its own:** a module's pages can be a full screen with their own menu, looks and background, and one way back to the server: `worlds` and `page.world`. See [WittyScreens](docs/screens/README.md#a-world-of-its-own).

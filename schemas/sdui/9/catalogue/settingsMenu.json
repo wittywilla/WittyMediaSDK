@@ -71,7 +71,7 @@
         {
           "id": "twoStep",
           "key": "rowTwoStep",
-          "title": "Two-factor sign-in",
+          "title": "Two-step sign-in",
           "icon": {
             "android": "shield_lock",
             "apple": "lock.shield",
@@ -98,6 +98,9 @@
           "tint": "#7f46b8",
           "native": "devices",
           "path": "/settings/security",
+          "when": [
+            "adult"
+          ],
           "value": "devices"
         }
       ]
@@ -181,7 +184,10 @@
             "web": "Tune"
           },
           "tint": "#3e5bd0",
-          "path": "/settings/quality"
+          "path": "/settings/quality",
+          "when": [
+            "adult"
+          ]
         },
         {
           "id": "shareLinks",

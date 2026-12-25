@@ -116,7 +116,7 @@ impl<'d> Pen<'_, 'd> {
         ([error, p.text("subtitle"), p.text("credit")].into_iter().find(|s| !s.is_empty()).unwrap_or(""), !error.is_empty())
     }
 
-    fn row_actions(p: &'d Props) -> Vec<Press<'d>> {
+    pub(super) fn row_actions(p: &'d Props) -> Vec<Press<'d>> {
         let press = |a: &'d Props| Press {
             part: a.text("label"),
             label: text_of(a, "label"),
