@@ -96,7 +96,7 @@ impl<'d> Pen<'_, 'd> {
             if !name.is_empty() {
                 let (words, style, lines) = self.fitted(name.into(), "title", r.w, 2);
                 let h = self.styled(words, style, "text", Rect { y, ..r }, lines, Align::Start);
-                self.say("", "heading 3", name, Rect { y, h, ..r }, None, None);
+                self.say(name, "heading 3", name, Rect { y, h, ..r }, None, None);
                 y += h + self.space("s");
             }
             let at = Rect { y, ..r };

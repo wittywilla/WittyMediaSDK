@@ -553,7 +553,7 @@ impl Page {
                     swatch: Some((*hex).to_owned()),
                 }));
                 items.push(Item::Field { label: "Another, as #rrggbb".into(), value: text.clone(), secret: false });
-                items.push(Item::main("Use this colour"));
+                items.push(Item::main("Use this color"));
                 Card::new(title, items)
             }
             Purpose::Lines { node, lines } => {
@@ -1286,7 +1286,7 @@ impl Page {
                         let whole = if text.starts_with('#') { text.to_owned() } else { format!("#{text}") };
                         if picker::hex(&whole).is_none() {
                             return vec![Outcome::Say(
-                                "A colour is # and six letters or numbers, such as #1e88e5.".into(),
+                                "A color is # and six letters or numbers, such as #1e88e5.".into(),
                             )];
                         }
                         whole.to_lowercase()

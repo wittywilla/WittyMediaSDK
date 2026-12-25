@@ -942,7 +942,7 @@ impl Page {
             button.focus = Some(Focus { order: stop.focus.map_or(u32::MAX, |focus| focus.order), group: None });
             button.action = Some(Action::Control { node: stop.node.into(), part: controls::CLEAR.into() });
         }
-        let heroes = from.access.iter().filter(|entry| entry.role == "group" && entry.part.is_empty());
+        let heroes = from.access.iter().filter(|entry| entry.role == "group" && entry.part == "slide");
         for (entry, [_, count]) in heroes.filter_map(|entry| Some((entry, entry.place?))) {
             let hero = controls::find(&self.document().root, entry.node).filter(|node| node.component == "Hero");
             let Some(hero) = hero.filter(|_| count > 1) else { continue };
@@ -1746,7 +1746,8 @@ fn like_all(root: &mut Node) {
     fn hearts(node: &Node, all: &mut Vec<String>, unliked: &mut Vec<String>) {
         for button in node.props.array("actions").iter().filter(|button| button["id"] == "like") {
             let does = &button["action"];
-            let (Some(op @ ("song.like" | "song.unlike")), Some(item)) = (does["op"].as_str(), does["item"].as_str()) else {
+            let (Some(op @ ("song.like" | "song.unlike")), Some(item)) = (does["op"].as_str(), does["item"].as_str())
+            else {
                 continue;
             };
             if !all.iter().any(|each| each == item) {
@@ -1772,11 +1773,12 @@ fn like_all(root: &mut Node) {
     buttons.retain(|button| button["id"] != "likeAll");
     if !all.is_empty() {
         let on = !unliked.is_empty();
-        let does = witty_screens::Action::command(LIKE_ALL, item)
-            .with("items", if on { unliked } else { all })
-            .with("on", on);
+        let does =
+            witty_screens::Action::command(LIKE_ALL, item).with("items", if on { unliked } else { all }).with("on", on);
         let label = if on { "Like all" } else { "Liked" };
-        buttons.push(serde_json::json!({"id": "likeAll", "label": label, "icon": "heart", "pressed": !on, "action": does}));
+        buttons.push(
+            serde_json::json!({"id": "likeAll", "label": label, "icon": "heart", "pressed": !on, "action": does}),
+        );
     }
     if !buttons.is_empty() {
         header.props.insert("actions".into(), buttons.into());

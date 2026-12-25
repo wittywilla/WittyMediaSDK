@@ -175,7 +175,7 @@ fn headings<'d>(
     let said: Vec<(&str, screens::Rect)> = scene
         .access
         .iter()
-        .filter(|said| said.role == "heading 2" && said.part.is_empty())
+        .filter(|said| said.role == "heading 2")
         .filter(|said| controls::find(&document.root, said.node).is_some_and(|node| node.component != "Credits"))
         .map(|said| (said.node, said.rect))
         .collect();

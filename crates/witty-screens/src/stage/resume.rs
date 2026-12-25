@@ -61,7 +61,7 @@ impl<'d> Pen<'_, 'd> {
     fn resume_ground(&mut self, n: &'d Node, c: &'d Node, r: Rect, draw: impl FnOnce(&mut Self)) {
         let before = self.inside;
         let label = Normaliser { l: self.l, page: "", lang: &self.doc.meta.language }.name(c, Some(n)).label;
-        self.inside = self.say("", "group", &label, r, None, None).or(before);
+        self.inside = self.say("slide", "group", &label, r, None, None).or(before);
         let (fill, line) = (self.role("surface"), self.role("border"));
         let corner = self.theme.corner("card") * 1.8;
         self.put(r, When::Always, Paint::Box { fill, line, thick: 1.0, corner });

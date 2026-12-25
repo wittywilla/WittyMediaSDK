@@ -276,6 +276,25 @@ fn one(id: &str) -> (Document, Window) {
 }
 
 /// A reader can go heading by heading, and says which card of how many it is on.
+/// An app tells a screen reader of only the first of two parts with one name: the other would be silent.
+#[test]
+fn no_two_parts_share_a_name() {
+    let theme = Theme::sample();
+    let mut twice = BTreeSet::new();
+    for (id, doc, window) in documents() {
+        let stage = Stage::new(&doc, &window, &theme, &mut RoughMeasure);
+        everywhere(&stage, &window, |s, _| {
+            let mut seen = BTreeSet::new();
+            for a in s.access.iter().filter(|a| a.part != "control") {
+                if !seen.insert((a.node, a.part)) {
+                    twice.insert(format!("{id}: {} {:?} ({})", a.node, a.part, a.role));
+                }
+            }
+        });
+    }
+    assert!(twice.is_empty(), "{} parts are silent: {twice:#?}", twice.len());
+}
+
 #[test]
 fn rows_have_headings_and_cards_are_items_of_a_list() {
     let (doc, window) = one("home-desktop");
