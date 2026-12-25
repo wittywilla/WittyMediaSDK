@@ -170,8 +170,8 @@ const ABOUT_ITSELF: &[libc::c_int] = &[
     libc::PR_GET_TID_ADDRESS,
     libc::PR_SET_THP_DISABLE,
     libc::PR_GET_THP_DISABLE,
-    libc::PR_GET_SPECULATION_CTRL,
-    libc::PR_SET_SPECULATION_CTRL,
+    52,          // PR_GET_SPECULATION_CTRL, which libc doesn't name for musl
+    53,          // PR_SET_SPECULATION_CTRL
     50,          // PR_SVE_SET_VL
     51,          // PR_SVE_GET_VL
     54,          // PR_PAC_RESET_KEYS
