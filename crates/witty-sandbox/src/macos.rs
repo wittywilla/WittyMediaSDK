@@ -16,7 +16,8 @@
 
 use crate::{
     Layers, Network, Sandbox,
-    unix::{FILES, Start, close_rest, invalid, limit, saying, usual_signals},
+    unix::{FILES, Start, close_rest, invalid, limit, limit_time, saying, usual_signals},
+    uses::Used,
 };
 use std::{
     ffi::{CStr, CString, c_char, c_int, c_void},
@@ -56,6 +57,28 @@ pub(crate) fn memory(pid: u32) -> (u64, u64) {
     // SAFETY: u is what RUSAGE_INFO_V4 says it is.
     let r = unsafe { libc::proc_pid_rusage(pid as c_int, libc::RUSAGE_INFO_V4, (&raw mut u).cast()) };
     if r == 0 { (u.ri_phys_footprint, u.ri_lifetime_max_phys_footprint) } else { (0, 0) }
+}
+
+/// What a process uses now. `None` when it has ended.
+#[allow(deprecated, reason = "the crate that is to take its place has no more than this call")]
+pub(crate) fn used(pid: u32) -> Option<Used> {
+    // SAFETY: an all-zero proc_taskinfo is valid, for the call to fill in.
+    let mut t: libc::proc_taskinfo = unsafe { std::mem::zeroed() };
+    let size = size_of_val(&t) as c_int;
+    // SAFETY: t has the size said.
+    let n = unsafe { libc::proc_pidinfo(pid as c_int, libc::PROC_PIDTASKINFO, 0, (&raw mut t).cast(), size) };
+    if n != size {
+        return None;
+    }
+    // It is counted in the ticks of the system's clock.
+    let mut tick = libc::mach_timebase_info { numer: 0, denom: 0 };
+    // SAFETY: tick is ours to write.
+    unsafe {
+        libc::mach_timebase_info(&mut tick);
+    }
+    let ticks = u128::from(t.pti_total_user) + u128::from(t.pti_total_system);
+    let ns = ticks * u128::from(tick.numer.max(1)) / u128::from(tick.denom.max(1));
+    Some(Used { processor: Duration::from_nanos(ns as u64), threads: t.pti_threadnum.max(0) as u32 })
 }
 
 /// What a room has besides its folder: a mark on its programs. A program can leave its group and its
@@ -361,7 +384,8 @@ pub(crate) fn start(mut s: Start<'_>) -> io::Result<i32> {
     let mut command = Command::new(LAUNCHER);
     command.arg("-p").arg(profile(&s)?).arg(s.program).args(s.args).current_dir(s.dir);
     s.dress(&mut command);
-    let enter = || {
+    let time = s.sandbox.processor_time.map(|t| t.as_secs().max(1));
+    let enter = move || {
         close_rest();
         usual_signals();
         // SAFETY: it takes no pointers.
@@ -369,6 +393,9 @@ pub(crate) fn start(mut s: Start<'_>) -> io::Result<i32> {
             return Err(io::Error::last_os_error());
         }
         limit(libc::RLIMIT_CORE, 0)?;
+        if let Some(t) = time {
+            limit_time(t)?;
+        }
         limit(libc::RLIMIT_NOFILE, FILES)
     };
     // SAFETY: `enter` makes only system calls, and takes no memory and no lock.

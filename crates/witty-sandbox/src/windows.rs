@@ -16,7 +16,10 @@
 
 mod desk;
 
-use crate::{Launch, Network, Sandbox};
+use crate::{
+    Launch, Network, Sandbox,
+    uses::{Most, Over, Used, Watch},
+};
 use std::{
     ffi::{OsStr, c_void},
     io,
@@ -27,8 +30,8 @@ use std::{
     },
     path::Path,
     ptr::{null, null_mut},
-    sync::{Arc, Mutex, MutexGuard, PoisonError},
-    time::Duration,
+    sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak},
+    time::{Duration, Instant},
 };
 use windows_sys::Win32::{
     Foundation::{
@@ -54,14 +57,15 @@ use windows_sys::Win32::{
         GetFileInformationByHandle, READ_CONTROL, WRITE_DAC,
     },
     System::{
+        Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS},
         JobObjects::{
             CreateJobObjectW, JOB_OBJECT_LIMIT_ACTIVE_PROCESS, JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION, JOB_OBJECT_LIMIT_JOB_MEMORY,
-            JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, JOB_OBJECT_UILIMIT_DESKTOP, JOB_OBJECT_UILIMIT_DISPLAYSETTINGS,
+            JOB_OBJECT_LIMIT_JOB_TIME, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, JOB_OBJECT_UILIMIT_DESKTOP, JOB_OBJECT_UILIMIT_DISPLAYSETTINGS,
             JOB_OBJECT_UILIMIT_EXITWINDOWS, JOB_OBJECT_UILIMIT_GLOBALATOMS, JOB_OBJECT_UILIMIT_HANDLES, JOB_OBJECT_UILIMIT_READCLIPBOARD,
-            JOB_OBJECT_UILIMIT_SYSTEMPARAMETERS, JOB_OBJECT_UILIMIT_WRITECLIPBOARD, JOBOBJECT_BASIC_PROCESS_ID_LIST,
-            JOBOBJECT_BASIC_UI_RESTRICTIONS, JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectBasicProcessIdList,
-            JobObjectBasicUIRestrictions, JobObjectExtendedLimitInformation, QueryInformationJobObject, SetInformationJobObject,
-            TerminateJobObject,
+            JOB_OBJECT_UILIMIT_SYSTEMPARAMETERS, JOB_OBJECT_UILIMIT_WRITECLIPBOARD, JOBOBJECT_BASIC_ACCOUNTING_INFORMATION,
+            JOBOBJECT_BASIC_PROCESS_ID_LIST, JOBOBJECT_BASIC_UI_RESTRICTIONS, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
+            JobObjectBasicAccountingInformation, JobObjectBasicProcessIdList, JobObjectBasicUIRestrictions,
+            JobObjectExtendedLimitInformation, QueryInformationJobObject, SetInformationJobObject, TerminateJobObject,
         },
         RemoteDesktop::ProcessIdToSessionId,
         Threading::{
@@ -146,7 +150,13 @@ impl Sandbox {
     pub fn room(&self, most: u32) -> io::Result<Room> {
         let desk = desk::Desk::needed(&Sid::derive(&self.name)?)?.map(Arc::new);
         let sandbox = self.settled();
-        Ok(Room { job: Arc::new(sandbox.job(most)?), sandbox, desk })
+        let job = Arc::new(sandbox.job(most)?);
+        let over = Arc::new(OnceLock::new());
+        let watching = match Most::of(&sandbox) {
+            Some(m) => Some(watch(&job, &over, m)?),
+            None => None,
+        };
+        Ok(Room { job, sandbox, desk, over, watching })
     }
 
     /// The addresses of a pipe called `name` that a program in this sandbox makes for the host to
@@ -192,6 +202,11 @@ impl Sandbox {
             b.LimitFlags |= JOB_OBJECT_LIMIT_ACTIVE_PROCESS;
             b.ActiveProcessLimit = most;
         }
+        if let Some(t) = self.processor_time {
+            // In tenths of a microsecond. The job ends once its programs have had that much together.
+            b.LimitFlags |= JOB_OBJECT_LIMIT_JOB_TIME;
+            b.PerJobUserTimeLimit = i64::try_from(t.as_nanos() / 100).unwrap_or(i64::MAX);
+        }
         if let Some(m) = self.memory {
             b.LimitFlags |= JOB_OBJECT_LIMIT_JOB_MEMORY;
             info.JobMemoryLimit = usize::try_from(m).unwrap_or(usize::MAX);
@@ -229,6 +244,102 @@ pub struct Room {
     sandbox: Sandbox,
     /// Its desktop, where the host has none that shows.
     desk: Option<Arc<desk::Desk>>,
+    /// What it was ended for by the one who watches it.
+    over: Arc<OnceLock<Over>>,
+    /// The thread that watches it, which goes with the job.
+    watching: Option<Arc<Watching>>,
+}
+
+/// Kept by a room and its programs: with the last of them the watch is over.
+#[derive(Debug)]
+struct Watching(#[expect(dead_code, reason = "it only has to go with this")] std::sync::mpsc::Sender<()>);
+
+/// How often a job is looked at. To count its threads the system lists every process there is, so
+/// this is less often than elsewhere.
+const LOOK: Duration = Duration::from_millis(400);
+
+/// Watches what a job uses, from a thread of its own that holds nothing of it between two looks, and
+/// ends it when that is too much.
+fn watch(job: &Arc<OwnedHandle>, over: &Arc<OnceLock<Over>>, most: Most) -> io::Result<Arc<Watching>> {
+    let (keep, gone) = std::sync::mpsc::channel::<()>();
+    let (job, over): (Weak<OwnedHandle>, _) = (Arc::downgrade(job), over.clone());
+    let look = move || {
+        let (mut watch, mut unseen) = (Watch::new(most, Instant::now()), 0);
+        // The other end is never sent to: it only goes, and that ends the wait at once.
+        while gone.recv_timeout(LOOK) == Err(std::sync::mpsc::RecvTimeoutError::Timeout) {
+            let Some(job) = job.upgrade() else { return };
+            let end = match used(&job) {
+                Ok(u) => {
+                    unseen = 0;
+                    let found = watch.look(Instant::now(), &[(0, u)]);
+                    if let Some(o) = found {
+                        let _ = over.set(o);
+                    }
+                    found.is_some()
+                }
+                // One that can't be measured can't be held to anything either.
+                Err(_) => {
+                    unseen += 1;
+                    unseen > 8
+                }
+            };
+            if end {
+                // SAFETY: the job handle is open while it is held here.
+                unsafe { TerminateJobObject(job.as_raw_handle(), 1) };
+                return;
+            }
+        }
+    };
+    std::thread::Builder::new().name("witty-sandbox".into()).stack_size(256 << 10).spawn(look)?;
+    Ok(Arc::new(Watching(keep)))
+}
+
+/// What all the processes of a job use together, also those that have ended.
+fn used(job: &OwnedHandle) -> io::Result<Used> {
+    // SAFETY: all-zero is valid for the query to fill in.
+    let mut a: JOBOBJECT_BASIC_ACCOUNTING_INFORMATION = unsafe { std::mem::zeroed() };
+    // SAFETY: the job handle is open; a is the size given.
+    let ok = unsafe {
+        QueryInformationJobObject(
+            job.as_raw_handle(),
+            JobObjectBasicAccountingInformation,
+            (&raw mut a).cast(),
+            size_of_val(&a) as u32,
+            null_mut(),
+        )
+    };
+    if ok == 0 {
+        return Err(last("reading what its job used"));
+    }
+    let tenths = u64::try_from(a.TotalUserTime).unwrap_or(0) + u64::try_from(a.TotalKernelTime).unwrap_or(0);
+    let mut used = Used { processor: Duration::from_nanos(tenths.saturating_mul(100)), threads: 0 };
+    let members = members(job)?;
+    if members.is_empty() {
+        return Ok(used);
+    }
+    // SAFETY: it takes no pointers.
+    let h = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) };
+    if h == INVALID_HANDLE_VALUE {
+        return Err(last("listing the processes"));
+    }
+    // SAFETY: h is a new handle, ours.
+    let list = unsafe { OwnedHandle::from_raw_handle(h) };
+    // SAFETY: all-zero is valid but for its size, which is set next.
+    let mut e: PROCESSENTRY32W = unsafe { std::mem::zeroed() };
+    e.dwSize = size_of_val(&e) as u32;
+    // SAFETY: the list is open, and e says its own size.
+    let mut more = unsafe { Process32FirstW(list.as_raw_handle(), &mut e) } != 0;
+    if !more {
+        return Err(last("reading the list of processes"));
+    }
+    while more {
+        if members.contains(&e.th32ProcessID) {
+            used.threads += e.cntThreads;
+        }
+        // SAFETY: as above.
+        more = unsafe { Process32NextW(list.as_raw_handle(), &mut e) } != 0;
+    }
+    Ok(used)
 }
 
 /// Holds back every other start of a sandboxed program until it is dropped. While one starts, its
@@ -339,7 +450,14 @@ impl Room {
         // SAFETY: CreateProcessW succeeded, so both handles are new and ours.
         let (process, _thread) = unsafe { (OwnedHandle::from_raw_handle(pi.hProcess), OwnedHandle::from_raw_handle(pi.hThread)) };
         drop(stdio); // the program has its own copies
-        Ok(Sandboxed { told: None, process, job: self.job.clone(), _desk: self.desk.clone(), pid: pi.dwProcessId })
+        Ok(Sandboxed {
+            told: None,
+            process,
+            job: self.job.clone(),
+            _desk: self.desk.clone(),
+            _watching: self.watching.clone(),
+            pid: pi.dwProcessId,
+        })
     }
 
     /// Whether it ran out of the memory it may have, as far as that can be seen: the system refuses what goes
@@ -347,6 +465,14 @@ impl Room {
     pub fn over_memory(&self) -> bool {
         let Some(most) = self.sandbox.memory else { return false };
         peak(&self.job).is_ok_and(|p| p >= most - most / 16)
+    }
+
+    /// Which limit it was ended for, as far as that can be seen.
+    pub fn over(&self) -> Option<Over> {
+        self.over.get().copied().or_else(|| self.over_memory().then_some(Over::Memory)).or_else(|| {
+            let most = self.sandbox.processor_time?;
+            used(&self.job).is_ok_and(|u| u.processor >= most).then_some(Over::Processor)
+        })
     }
 
     /// Ends everything in it now.
@@ -360,35 +486,40 @@ impl Room {
 
     /// The processes in it now: those the host started, and what they started.
     pub fn members(&self) -> io::Result<Vec<u32>> {
-        let mut most = 32;
-        loop {
-            // The list's two counts take one usize-aligned place, then one usize for each process.
-            let mut buf = vec![0_usize; most + size_of::<JOBOBJECT_BASIC_PROCESS_ID_LIST>() / size_of::<usize>()];
-            // SAFETY: the job handle is ours; buf is aligned for the list and has the size given.
-            let ok = unsafe {
-                QueryInformationJobObject(
-                    self.job.as_raw_handle(),
-                    JobObjectBasicProcessIdList,
-                    buf.as_mut_ptr().cast(),
-                    size_of_val(buf.as_slice()) as u32,
-                    null_mut(),
-                )
-            };
-            if ok == 0 {
-                let e = io::Error::last_os_error(); // before anything else can change it
-                if e.raw_os_error() != Some(ERROR_MORE_DATA as i32) || most > 1 << 16 {
-                    return Err(saying("listing its job", &e));
-                }
-                most *= 4;
-                continue;
+        members(&self.job)
+    }
+}
+
+/// The processes in a job now.
+fn members(job: &OwnedHandle) -> io::Result<Vec<u32>> {
+    let mut most = 32;
+    loop {
+        // The list's two counts take one usize-aligned place, then one usize for each process.
+        let mut buf = vec![0_usize; most + size_of::<JOBOBJECT_BASIC_PROCESS_ID_LIST>() / size_of::<usize>()];
+        // SAFETY: the job handle is ours; buf is aligned for the list and has the size given.
+        let ok = unsafe {
+            QueryInformationJobObject(
+                job.as_raw_handle(),
+                JobObjectBasicProcessIdList,
+                buf.as_mut_ptr().cast(),
+                size_of_val(buf.as_slice()) as u32,
+                null_mut(),
+            )
+        };
+        if ok == 0 {
+            let e = io::Error::last_os_error(); // before anything else can change it
+            if e.raw_os_error() != Some(ERROR_MORE_DATA as i32) || most > 1 << 16 {
+                return Err(saying("listing its job", &e));
             }
-            let list: *const JOBOBJECT_BASIC_PROCESS_ID_LIST = buf.as_ptr().cast();
-            // SAFETY: the call filled in the list, whose counts say how many numbers follow, all in buf.
-            let ids = unsafe {
-                std::slice::from_raw_parts((&raw const (*list).ProcessIdList).cast::<usize>(), (*list).NumberOfProcessIdsInList as usize)
-            };
-            return Ok(ids.iter().filter_map(|p| u32::try_from(*p).ok()).collect());
+            most *= 4;
+            continue;
         }
+        let list: *const JOBOBJECT_BASIC_PROCESS_ID_LIST = buf.as_ptr().cast();
+        // SAFETY: the call filled in the list, whose counts say how many numbers follow, all in buf.
+        let ids = unsafe {
+            std::slice::from_raw_parts((&raw const (*list).ProcessIdList).cast::<usize>(), (*list).NumberOfProcessIdsInList as usize)
+        };
+        return Ok(ids.iter().filter_map(|p| u32::try_from(*p).ok()).collect());
     }
 }
 
@@ -465,6 +596,7 @@ pub struct Sandboxed {
     process: OwnedHandle,
     job: Arc<OwnedHandle>,
     _desk: Option<Arc<desk::Desk>>,
+    _watching: Option<Arc<Watching>>,
     pid: u32,
 }
 

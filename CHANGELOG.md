@@ -5,6 +5,9 @@ What changed in WittyMediaSDK (WittyModule before), newest first. What changed b
 
 ## 0.10.0-alpha (not released)
 
+- **A room is held to its processor time and its threads on every system.** `cpu` and `threads` of a room in `witty.json` say
+  the most, and a start may ask for less. The host looks several times a second and ends a room that is over: `room.ended` says
+  `processor` or `threads`. Without a word a room has 512 threads and 8 cores, and never all of the computer's.
 - **A single small controller plays on an iPhone, an iPad and a Vision Pro**, as it did on an Apple TV, with all its
   buttons.
 - **A program a room runs can open shared libraries on Linux** (`"loadsLibraries": true` in its build entry). `witty pack` built

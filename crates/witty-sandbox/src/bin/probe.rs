@@ -16,6 +16,8 @@
 //! - `again ...`: starts itself with the rest, and ends as that did.
 //! - `env NAME`: says the variable's value.
 //! - `take PID`: opens that process to write to its memory and run code in it.
+//! - `spin THREADS`: so many threads that do nothing but compute, for ever.
+//! - `threads`: starts threads without end.
 //! - `sleep SECONDS`: waits, to be ended from outside.
 //!
 //! And on Linux and macOS, where `serve` takes the path of a local socket:
@@ -41,6 +43,25 @@ use std::{
     process::ExitCode,
     time::Duration,
 };
+
+fn spin(threads: usize) -> ! {
+    for _ in 1..threads {
+        std::thread::spawn(|| spin(1));
+    }
+    loop {
+        std::hint::black_box(0);
+    }
+}
+
+/// Starts one after another, none of which ever ends, and goes on when the system gives no more.
+fn threads() -> ! {
+    loop {
+        let one = std::thread::Builder::new().stack_size(64 << 10);
+        if one.spawn(|| std::thread::sleep(Duration::from_secs(3600))).is_err() {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+}
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -79,6 +100,8 @@ fn main() -> ExitCode {
             let _ = writeln!(std::io::stderr(), "{}", std::env::var(&arg).unwrap_or_default());
             Ok(())
         }
+        Some("spin") => spin(arg.parse().unwrap_or(1)),
+        Some("threads") => threads(),
         Some("sleep") => {
             std::thread::sleep(Duration::from_secs(arg.parse().unwrap_or(60)));
             Ok(())
@@ -99,6 +122,8 @@ fn main() -> ExitCode {
                     "say" => arg.to_owned(),
                     "env" => std::env::var(arg).unwrap_or_default(),
                     "crash" => std::process::abort(),
+                    "spin" => spin(arg.parse().unwrap_or(1)),
+                    "threads" => threads(),
                     "exit" => return ExitCode::from(arg.parse::<u8>().unwrap_or(1)),
                     "text" => std::fs::read_to_string(arg).unwrap_or_else(|e| format!("no: {e}")),
                     _ => {

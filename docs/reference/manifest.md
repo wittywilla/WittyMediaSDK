@@ -516,6 +516,8 @@ A bundled native part. witty check says what is missing (WM1036 to WM1038), so t
 | `atOnce` | integer | no | How many of these rooms may run at once. Without it, one. |
 | `memoryMb` | integer | yes | The most memory a start may ask for, in MB (1048576 bytes), for all the room's programs together. It also counts against the module's own. |
 | `seconds` | integer | yes | The longest a start may ask for. The host ends the room then. |
+| `cpu` | number | no | The cores it may keep busy for a minute, 0.05 to 64. The host ends one that had more. Without it, 8, and never all of the computer's. |
+| `threads` | integer | no | The most threads all its programs may have together. The host ends one that has more. Without it, 512. |
 | `gpu` | boolean | no | A start may ask for the graphics card. |
 | `jit` | boolean | no | A start may ask to write code and run it, as an emulator that translates does. |
 | `sharedMemory` | boolean | no | A start may ask for named shared memory, private to the room and counted as its memory. |

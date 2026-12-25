@@ -100,7 +100,11 @@ fn host() -> Option<Host> {
     };
     let owner = Owner {
         module: "a.module".into(),
-        rooms: BTreeMap::from([("game".into(), room(256, 60, true)), ("short".into(), room(64, 2, false))]),
+        rooms: BTreeMap::from([
+            ("game".into(), room(256, 60, true)),
+            ("short".into(), room(64, 2, false)),
+            ("small".into(), Room { cpu: Some(0.05), threads: Some(24), ..room(64, 60, false) }),
+        ]),
         package: root.join("package"),
         data: root.join("data"),
         sandbox: None,
@@ -141,7 +145,7 @@ impl Host {
     }
 
     async fn end(&mut self, id: &str) -> RoomEnded {
-        let (m, e) = tokio::time::timeout(Duration::from_secs(20), self.ended.recv()).await.expect("it ends").unwrap();
+        let (m, e) = tokio::time::timeout(Duration::from_secs(60), self.ended.recv()).await.expect("it ends").unwrap();
         assert_eq!((m.as_str(), e.id.as_str()), ("a.module", id));
         e
     }
@@ -245,6 +249,18 @@ async fn a_start_that_reaches_out_is_refused() {
     assert_eq!(h.start(talk("none")).await.unwrap_err().code, "WM4068");
     assert_eq!(h.start(RoomStart { jit: Some(true), ..talk("short") }).await.unwrap_err().code, "WM4068");
     assert!(h.rooms.list().is_empty(), "none of them keeps a place");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn one_that_uses_too_much_ends_and_says_so() {
+    let Some(mut h) = host() else { return };
+    for (what, why) in [("spin 2\n", RoomEndedWhy::Processor), ("threads\n", RoomEndedWhy::Threads)] {
+        let (r, mut c) = h.open(talk("small")).await;
+        c.0.write_all(what.as_bytes()).await.unwrap();
+        assert_eq!(h.end(&r.id).await.why, why, "{what}");
+    }
+    let e = h.start(RoomStart { cpu: Some(1.0), ..talk("small") }).await.unwrap_err();
+    assert_eq!(e.code, "WM4068", "more than the manifest says");
 }
 
 #[tokio::test(flavor = "multi_thread")]

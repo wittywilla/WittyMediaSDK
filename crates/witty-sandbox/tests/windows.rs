@@ -12,7 +12,7 @@ use std::{
     time::Duration,
 };
 use tempfile::TempDir;
-use witty_sandbox::{Launch, Network, Room, Sandbox, Sandboxed, Stdio, bridge_port, layers, remove, starting, withdraw};
+use witty_sandbox::{Launch, Network, Over, Room, Sandbox, Sandboxed, Stdio, bridge_port, layers, remove, starting, withdraw};
 
 const GOT_OUT: u32 = 0;
 const STOPPED: u32 = 3;
@@ -87,6 +87,23 @@ fn bare(args: &[&str]) -> u32 {
 
 fn s(p: &Path) -> &str {
     p.to_str().unwrap()
+}
+
+#[test]
+fn one_that_uses_too_much_is_ended() {
+    let mut c = Case::new("uses", &[], &[], None);
+    let all = c.sandbox.clone();
+    for (sandbox, what, over) in [
+        (all.clone().processor(0.05, Duration::from_secs(10)), &["spin", "1"][..], Over::Processor),
+        (all.clone().processor_time(Duration::from_secs(1)), &["spin", "1"], Over::Processor),
+        (all.clone().threads(40), &["threads"], Over::Threads),
+    ] {
+        c.sandbox = sandbox;
+        let room = c.sandbox.room(1).unwrap();
+        let (code, said) = c.run_in(&room, what);
+        assert_ne!(code, GOT_OUT, "{what:?}: {said}");
+        assert_eq!(room.over(), Some(over), "{what:?}");
+    }
 }
 
 #[test]
