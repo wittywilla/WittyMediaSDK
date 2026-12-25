@@ -44,7 +44,7 @@ fn drawn(look: &str, wide: usize, style: &str) -> String {
     let document = serde_json::to_value(render(&page, &ctx).unwrap()).unwrap();
     fn card(v: &Value) -> Option<&str> {
         match v {
-            Value::Object(o) if o.contains_key("card") => o["card"]["style"].as_str(),
+            Value::Object(o) if o.contains_key("cardStyle") => o["cardStyle"].as_str(),
             Value::Object(o) => o.values().find_map(card),
             Value::Array(a) => a.iter().find_map(card),
             _ => None,
