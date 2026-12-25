@@ -1895,6 +1895,10 @@
               "type": "string",
               "maxLength": 200
             },
+            "loadsLibraries": {
+              "description": "The program opens shared libraries while it runs, as a game runner opens a core. On Linux it is then linked with the system's C library, which can; a program that is one static file can't. For a command, WITTY_TARGET says it.",
+              "type": "boolean"
+            },
             "command": {
               "description": "command: run in the module's folder with WITTY_OS, WITTY_ARCH and WITTY_OUT set. It leaves the program at WITTY_OUT.",
               "type": "array",

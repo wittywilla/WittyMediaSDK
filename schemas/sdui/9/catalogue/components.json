@@ -3822,7 +3822,7 @@
       {
         "name": "colors",
         "type": "object",
-        "label": "Colours",
+        "label": "Colors",
         "help": "Any of background, programmes, onNow, highlight, accent, text and panel (behind what lies over a picture), each as #rrggbb, over the look's own. Everything else is worked out from them, and words are moved until they can be read.",
         "shape": "GuideColors"
       },
@@ -4522,7 +4522,7 @@
           },
           {
             "value": "favourite",
-            "label": "Favourite"
+            "label": "Favorite"
           }
         ]
       },

@@ -559,7 +559,7 @@
           "type": "TimeSlot",
           "depth": 3,
           "role": "gridcell",
-          "label": "Seven Lanterns Live, 20:30 to 22:30, Live, Favourite",
+          "label": "Seven Lanterns Live, 20:30 to 22:30, Live, Favorite",
           "text": {"details": "2019, Drama", "title": "Seven Lanterns Live"},
           "lines": {"title": 1},
           "action": "command madeuptv:watch"

@@ -87,7 +87,7 @@ fn within_limits(m: &Module, budget: Budget) -> Result<(), String> {
             _ => colour(&r.binding),
         });
     if !one_colour {
-        return Err("This shader writes something other than one colour.".into());
+        return Err("This shader writes something other than one color.".into());
     }
     let bodies = m.functions.iter().map(|(_, f)| &f.body).chain([&entry.function.body]);
     if !bodies.into_iter().all(loops_end) {

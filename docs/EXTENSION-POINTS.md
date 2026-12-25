@@ -992,7 +992,9 @@ entry and no `Cargo.toml` is the program the module already has at
 `bundled/<os>-<arch>/<name>`. The host starts a helper like any process (on demand or always,
 with the same memory cap and sandbox), and the module reaches it only over a socket between its
 processes (`x-witty-process` with `x-witty-socket`, opened with `GET /v1/sockets/{operationId}`).
-The module's other programs never load native code.
+The module's other programs never load native code, but for one: a program a room runs (`rooms`), such as a game
+runner that opens a core, says `"loadsLibraries": true` in its build entry. It is then linked with the system's C
+library too, and stays in `bin/`.
 
 ```json
 "processes": {

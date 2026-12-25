@@ -28,7 +28,7 @@ pub struct Platform {
 }
 
 /// Every platform WittyMediaServer runs on. Linux programs carry their own C library, so one
-/// works on every distribution. A helper (`helper: true`) is the exception: see
+/// works on every distribution. A helper (`helper: true`) and a program with `loadsLibraries` are the exception: see
 /// [`Platform::helper_target`].
 pub const PLATFORMS: [Platform; 9] = [
     Platform { os: "linux", arch: "x64", target: "x86_64-unknown-linux-musl" },
@@ -180,9 +180,14 @@ fn run(mut c: Command, say: &mut dyn FnMut(&str), mut line: impl FnMut(&str)) ->
     Ok(ok)
 }
 
+/// Whether a program is linked with the system's C library on Linux: a helper, and one whose build entry says that it
+/// opens shared libraries.
+fn loads(p: &Project, name: &str) -> bool {
+    p.manifest.processes.get(name).is_some_and(|p| p.helper) || p.manifest.build.get(name).is_some_and(|b| b.loads_libraries)
+}
+
 fn cargo(p: &Project, name: &str, bin: &str, to: Platform, release: bool, say: &mut dyn FnMut(&str)) -> Result<Built, Diagnostic> {
-    let helper = p.manifest.processes.get(name).is_some_and(|p| p.helper);
-    let target = if helper { to.helper_target() } else { to.target };
+    let target = if loads(p, name) { to.helper_target() } else { to.target };
     let here = to == Platform::here();
     // Linux programs for another processor, or from another system, need a linker and a C
     // compiler for it. cargo-zigbuild brings both, so it is used when it is installed.
@@ -281,7 +286,10 @@ fn command(p: &Project, name: &str, command: &[String], to: Platform, say: &mut 
     c.args(args).current_dir(&p.dir).env("WITTY_OS", to.os).env("WITTY_ARCH", to.arch).env("WITTY_OUT", &out);
     // A helper is linked with the system's C library, and may load shared libraries.
     if p.manifest.processes.get(name).is_some_and(|p| p.helper) {
-        c.env("WITTY_HELPER", "1").env("WITTY_TARGET", to.helper_target());
+        c.env("WITTY_HELPER", "1");
+    }
+    if loads(p, name) {
+        c.env("WITTY_TARGET", to.helper_target());
     }
     say(&format!("Building {name} for {to}"));
     let mut printed = Vec::new();

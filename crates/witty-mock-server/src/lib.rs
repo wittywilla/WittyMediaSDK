@@ -299,7 +299,7 @@ fn detail(home: &Value, item: &str) -> Option<Value> {
             "action": {"type": "native", "to": "download", "params": {"item": item}}}]}});
     let mut meta = home["meta"].clone();
     if item == CHANGING {
-        meta["refreshSec"] = json!(1);
+        meta["ttlSeconds"] = json!(1);
     }
     Some(json!({"version": home["version"], "layout": home["layout"], "meta": meta,
         "page": {"id": "detail", "kind": "detail", "title": name, "icon": "info", "route": format!("/item/{item}"),

@@ -754,7 +754,7 @@ impl Stage {
         let Some(name) = self.session.effects().iter().find(|e| e.id == id).map(|e| e.name.clone()) else { return };
         let had = self.session.settings().favourites.contains(&id);
         if !had && self.session.settings().favourites.len() >= MAX_FAVOURITES {
-            self.say(Words::new("There can be {count} favourites at most").with("count", MAX_FAVOURITES));
+            self.say(Words::new("There can be {count} favorites at most").with("count", MAX_FAVOURITES));
             return;
         }
         self.change(|s| {

@@ -620,7 +620,7 @@ impl Builder<'_, '_> {
         }
         if has[heart] {
             let r = button(side);
-            self.push(toggle(r, "favourite", icons::HEART, "Favourite".into(), favourite, Command::Favourite { id: None }));
+            self.push(toggle(r, "favourite", icons::HEART, "Favorite".into(), favourite, Command::Favourite { id: None }));
         }
         if has[gear] {
             let r = button(side);
@@ -917,11 +917,11 @@ impl Builder<'_, '_> {
     fn favourites_only(&mut self, y: f32, w: f32) -> f32 {
         let count = self.stage.session().settings().favourites.len();
         let note = match count {
-            0 => "Mark favourites with the heart first.".into(),
+            0 => "Mark favorites with the heart first.".into(),
             1 => "1 favourite".into(),
             n => Words::new("{count} favourites").with("count", n.min(MAX_FAVOURITES)),
         };
-        let n = self.switch("favouritesOnly", y, w, "Only my favourites".into(), Some(note), Setting::FavouritesOnly);
+        let n = self.switch("favouritesOnly", y, w, "Only my favorites".into(), Some(note), Setting::FavouritesOnly);
         let y = y + n.rect.h;
         self.push(n);
         y
@@ -989,7 +989,7 @@ impl Builder<'_, '_> {
         y = self.slider("speed", y, w, "How fast it moves", Setting::Speed);
         y = self.slider("sensitivity", y, w, "How easily it hears the music", Setting::Sensitivity);
         let colours = [("The effect's own".into(), 0.0), ("The theme's accent".into(), 1.0)];
-        y = self.choice("colour", y, w, "Colour", Setting::Colour, &colours);
+        y = self.choice("colour", y, w, "Color", Setting::Colour, &colours);
         let calm = [("As the device says".into(), -1.0), ("On".into(), 1.0), ("Off".into(), 0.0)];
         y = self.choice("calm", y, w, "Calm mode", Setting::Calm, &calm);
         let scales: Vec<(Words, f64)> = SCALE_CHOICES
@@ -1010,7 +1010,7 @@ impl Builder<'_, '_> {
         if self.stage.can().keys {
             y += 0.5 * u;
             let words = Words::new(
-                "Keys: ← → or P N change the effect, R random order, S favourite, F full screen, + − how strongly it reacts, V off, Esc back.",
+                "Keys: ← → or P N change the effect, R random order, S favorite, F full screen, + − how strongly it reacts, V off, Esc back.",
             );
             let lines = self.lines(&words, 0.875 * u, w - 2.5 * u, 6);
             let r = Rect::new(1.25 * u, y, w - 2.5 * u, lines as f32 * 0.875 * u * 1.35);
@@ -1104,7 +1104,7 @@ impl Builder<'_, '_> {
 
         let at = Rect::new(r.x + r.w - side, r.y, side, side);
         let mut heart =
-            node(format!("favourite/{}", e.id), Area::Body, at, Role::Button, Words::new("Favourite: {name}").with("name", &e.name))
+            node(format!("favourite/{}", e.id), Area::Body, at, Role::Button, Words::new("Favorite: {name}").with("name", &e.name))
                 .round(side / 2.0)
                 .on(liked);
         if liked {

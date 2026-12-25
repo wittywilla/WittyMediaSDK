@@ -230,7 +230,7 @@ object! {
     /// What the module may write into a library's folder.
     LibraryFiles { max_bytes: Option<u64>, }
     /// How one process is made.
-    Build { kind: String, main: String, command: Vec<String>, }
+    Build { kind: String, main: String, command: Vec<String>, loads_libraries: bool, }
 }
 
 /// An event wanted. In `witty.json` it may be just the type.

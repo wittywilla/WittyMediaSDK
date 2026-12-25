@@ -406,7 +406,7 @@ fn about(core: &Core, part: &str) -> Vec<Item> {
                 ..Control::default()
             };
             let mut out = vec![
-                Item { control: Some(c), icon: "sparkles".into(), ..row("look", "Colours", "") },
+                Item { control: Some(c), icon: "sparkles".into(), ..row("look", "Colors", "") },
                 Item {
                     icon: "info".into(),
                     action: Some(Action::navigate("/page/wittyapp-about")),
@@ -424,7 +424,7 @@ fn about(core: &Core, part: &str) -> Vec<Item> {
             let mut out = vec![
                 row("version", "Version", ""),
                 row("publisher", "Made by", ""),
-                row("licence", "Licence", ""),
+                row("licence", "License", ""),
                 row("data", "The app's own files", &core.setup.data.display().to_string()),
             ];
             for (r, t) in out.iter_mut().zip([&m.version, &m.publisher, &m.license]) {
