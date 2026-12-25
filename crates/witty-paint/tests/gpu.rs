@@ -8,8 +8,8 @@ use wgpu::{
 };
 use witty_page::{Space, parse, still};
 use witty_paint::{
-    Fit, Gpu, Hdr, Marks, Matrix, Overlay, Pictures, Pixels, Pixmap, Placement, Planes, Primaries, Text, Transfer,
-    Video, View, Views, render,
+    Fit, Gpu, Hdr, Marks, Matrix, Overlay, Pictures, Pixels, Pixmap, Placement, Planes, Primaries, Screen, Text,
+    Transfer, Video, View, Views, render,
 };
 use witty_scene::{Paint, Rect, Scene, Theme as Colours};
 use witty_screens::scene::Theme;
@@ -716,5 +716,179 @@ fn a_picture_the_graphics_card_has_looks_the_same_as_its_copy() {
             let got = draw(Pixels::Held(held)).unwrap();
             assert!(got.data() == want.data(), "ten bits {ten}, {hdr:?}, refused {}", held.refuses);
         }
+    }
+}
+
+/// The film alone, `size` large, on a window in `Rgba16Float`: what is written there, colour by colour.
+fn on_a_screen(gpu: &mut Gpu, video: Video<'_>, screen: Screen) -> Vec<[f32; 4]> {
+    let (device, queue) = self::gpu().unwrap();
+    let (width, height) = (video.width, video.height);
+    let mut scene = Scene::new("Film", (width as f32, height as f32), &Colours::default());
+    scene.push("video", Rect::new(0.0, 0.0, width as f32, height as f32), None, Paint::Video);
+    let size = Extent3d { width, height, depth_or_array_layers: 1 };
+    let format = TextureFormat::Rgba16Float;
+    gpu.retarget(device, queue, format, (width, height), screen);
+    let target = device.create_texture(&TextureDescriptor {
+        label: None,
+        size,
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: TextureDimension::D2,
+        format,
+        usage: TextureUsages::RENDER_ATTACHMENT | TextureUsages::COPY_SRC,
+        view_formats: &[],
+    });
+    let view = target.create_view(&wgpu::TextureViewDescriptor::default());
+    let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+    let (mut text, mut pictures) = (Text::default(), Pictures::default());
+    let views = Views::default();
+    let marks = marks(&scene);
+    gpu.render(
+        &scene,
+        1.0,
+        marks,
+        &mut text,
+        &mut pictures,
+        device,
+        queue,
+        &mut encoder,
+        &view,
+        Some(video),
+        &views,
+        1.0,
+    )
+    .unwrap();
+    let across = (width * 8).next_multiple_of(256);
+    let copy = device.create_buffer(&BufferDescriptor {
+        label: None,
+        size: u64::from(across * height),
+        usage: BufferUsages::COPY_DST | BufferUsages::MAP_READ,
+        mapped_at_creation: false,
+    });
+    let rows = TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(across), rows_per_image: None };
+    encoder.copy_texture_to_buffer(target.as_image_copy(), TexelCopyBufferInfo { buffer: &copy, layout: rows }, size);
+    queue.submit([encoder.finish()]);
+    copy.slice(..).map_async(wgpu::MapMode::Read, |done| done.unwrap());
+    device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+    let bytes = copy.slice(..).get_mapped_range().unwrap().to_vec();
+    let half = |two: &[u8]| {
+        let bits = u16::from_le_bytes([two[0], two[1]]);
+        let (sign, exponent, rest) = (bits >> 15, i32::from(bits >> 10 & 31), f32::from(bits & 1023));
+        let size =
+            if exponent == 0 { rest * 2_f32.powi(-24) } else { (1.0 + rest / 1024.0) * 2_f32.powi(exponent - 15) };
+        if sign == 1 { -size } else { size }
+    };
+    let rows = bytes.chunks(across as usize).flat_map(|row| row[..width as usize * 8].chunks(8));
+    rows.map(|p| [half(&p[..2]), half(&p[2..4]), half(&p[4..6]), half(&p[6..])]).collect()
+}
+
+/// Greys of ten bits, one code to a pair of columns.
+fn greys(codes: &[u16], height: usize) -> (Vec<u8>, Vec<u8>) {
+    let row: Vec<u8> = codes.iter().flat_map(|code| [code << 6, code << 6]).flat_map(u16::to_le_bytes).collect();
+    let grey: Vec<u8> = (0..codes.len() * 2).flat_map(|_| (512_u16 << 6).to_le_bytes()).collect();
+    (row.repeat(height), grey.repeat(height / 2))
+}
+
+fn ten_bits<'a>(luma: &'a [u8], chroma: &'a [u8], width: usize, height: usize, hdr: Option<Hdr>) -> Video<'a> {
+    let planes = Planes { y: luma, y_stride: width * 2, uv: chroma, uv_stride: width * 2 };
+    Video {
+        width: width as u32,
+        height: height as u32,
+        pixels: Pixels::P010(planes),
+        hdr,
+        full_range: false,
+        matrix: if hdr.is_some() { Matrix::Bt2020 } else { Matrix::Bt709 },
+        serial: 1,
+        placement: Placement::default(),
+        subtitles: &[],
+    }
+}
+
+fn plain_gpu() -> Option<Gpu> {
+    let Some((device, queue)) = gpu() else {
+        assert!(std::env::var_os("WITTY_NEEDS_GPU").is_none(), "no GPU here");
+        return None;
+    };
+    Some(Gpu::new(device, queue, TextureFormat::Rgba8Unorm, 64, 64))
+}
+
+/// Was: the film went through a texture of eight bits, so four codes in a row became one.
+#[test]
+fn ten_bits_stay_ten_bits() {
+    let Some(mut gpu) = plain_gpu() else { return };
+    let codes: Vec<u16> = (400..528).collect();
+    let (luma, chroma) = greys(&codes, 4);
+    let drawn = on_a_screen(&mut gpu, ten_bits(&luma, &chroma, 256, 4, None), Screen::Deep);
+    for (at, code) in codes.iter().enumerate() {
+        let want = f32::from(code - 64) / 876.0;
+        assert!((drawn[at * 2][1] - want).abs() < 0.0006, "{code}: {} is not {want}", drawn[at * 2][1]);
+    }
+    let greens: std::collections::BTreeSet<u32> = drawn[..256].iter().map(|c| c[1].to_bits()).collect();
+    assert_eq!(greens.len(), codes.len(), "each code is a grey of its own");
+}
+
+/// The light a value of extended sRGB stands for, in nits.
+fn nits(value: f32) -> f32 {
+    203.0 * if value <= 0.04045 { value / 12.92 } else { ((value + 0.055) / 1.055).powf(2.4) }
+}
+
+/// The ten-bit PQ code of a brightness (SMPTE ST 2084).
+fn pq_code(nits: f32) -> u16 {
+    let p = (f64::from(nits) / 10_000.0).powf(2610.0 / 16384.0);
+    let v = ((3424.0 / 4096.0 + 2413.0 / 128.0 * p) / (1.0 + 2392.0 / 128.0 * p)).powf(2523.0 / 32.0);
+    (64.0 + v * 876.0).round() as u16
+}
+
+#[test]
+fn a_bright_screen_shows_the_light_the_film_has() {
+    let Some(mut gpu) = plain_gpu() else { return };
+    let light = [0.0, 1.0, 10.0, 50.0, 100.0, 203.0, 400.0, 600.0, 800.0, 1000.0, 2000.0, 4000.0];
+    let codes: Vec<u16> = light.iter().map(|&nits| pq_code(nits)).collect();
+    let (luma, chroma) = greys(&codes, 4);
+    let film = |peak| {
+        let hdr = Hdr { transfer: Transfer::Pq, primaries: Primaries::Bt2020, peak_nits: Some(peak) };
+        ten_bits(&luma, &chroma, light.len() * 2, 4, Some(hdr))
+    };
+    let mut shown = |peak, headroom| -> Vec<f32> {
+        // The same picture again: only the screen changes.
+        let drawn = on_a_screen(&mut gpu, film(peak), Screen::Bright { headroom });
+        (0..light.len()).map(|at| nits(drawn[at * 2][1])).collect()
+    };
+    // A screen that gets brighter than the film changes nothing. A code of ten bits is about 1% apart from the next.
+    let same = shown(1000.0, 8.0);
+    for (at, want) in light.iter().enumerate().take(10) {
+        assert!((same[at] - want).abs() <= want * 0.02 + 0.05, "{want} nits became {}", same[at]);
+    }
+    // One that doesn't: dark and middle light stays, the brightest light is the screen's, and all stays in order.
+    for headroom in [1.0, 2.0, 4.0] {
+        let top = 203.0 * headroom;
+        let bent = shown(4000.0, headroom);
+        assert!((bent[11] - top).abs() < top * 0.02, "{headroom}: the brightest is {}", bent[11]);
+        assert!(bent.iter().all(|nits| *nits <= top * 1.01), "{headroom}: {bent:?}");
+        assert!(bent.windows(2).all(|two| two[0] < two[1]), "{headroom}: {bent:?}");
+        assert!((bent[2] - 10.0).abs() < 0.3, "{headroom}: 10 nits became {}", bent[2]);
+    }
+}
+
+#[test]
+fn hlg_is_as_bright_as_it_is_meant() {
+    let Some(mut gpu) = plain_gpu() else { return };
+    // BT.2408: HLG's reference white, a signal of 75%, is 203 nits on a screen of 1000, and a full signal is 1000.
+    let (luma, chroma) = greys(&[64, 721, 940], 4);
+    let hdr = Hdr { transfer: Transfer::Hlg, primaries: Primaries::Bt2020, peak_nits: None };
+    let drawn = on_a_screen(&mut gpu, ten_bits(&luma, &chroma, 6, 4, Some(hdr)), Screen::Bright { headroom: 8.0 });
+    let got = [0, 2, 4].map(|at| nits(drawn[at][1]));
+    assert!(got[0] < 0.1 && (got[1] - 203.0).abs() < 6.0 && (got[2] - 1000.0).abs() < 20.0, "{got:?}");
+}
+
+/// What has eight bits, as everything else in the window has, is written as before.
+#[test]
+fn ordinary_colours_are_the_same_on_a_bright_screen() {
+    let Some(mut painter) = plain_gpu() else { return };
+    let rgba: Vec<u8> = (0..64 * 64_u32).flat_map(|at| [(at % 64 * 4) as u8, (at / 64 * 4) as u8, 90, 255]).collect();
+    let video = Video { width: 64, height: 64, pixels: Pixels::Rgba(&rgba), ..ten_bits(&[], &[], 64, 64, None) };
+    let drawn = on_a_screen(&mut painter, video, Screen::Bright { headroom: 4.0 });
+    for (got, want) in drawn.iter().zip(rgba.chunks(4)) {
+        assert!((0..4).all(|c| (got[c] - f32::from(want[c]) / 255.0).abs() < 0.002), "{got:?} is not {want:?}");
     }
 }

@@ -8,7 +8,7 @@ pub struct Video<'a> {
     pub width: u32,
     pub height: u32,
     pub pixels: Pixels<'a>,
-    /// `None` is SDR, as before. With HDR the GPU tone-maps the frame to an ordinary screen.
+    /// `None` is SDR, as before. With HDR the GPU tone-maps the frame to what the screen can show.
     pub hdr: Option<Hdr>,
     /// Y'CbCr that uses all the codes rather than 16 to 235 (64 to 940 in 10 bits). Only for the planes.
     pub full_range: bool,
@@ -21,6 +21,18 @@ pub struct Video<'a> {
     pub placement: Placement,
     /// Subtitles that are pictures (PGS, DVB, DVD), drawn over the frame where they say, placed with it.
     pub subtitles: &'a [Overlay],
+}
+
+/// What a screen can show of a film, for [`crate::Gpu::retarget`]. Everything else in the window looks the same on each.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Screen {
+    /// Eight bits, and nothing brighter than white.
+    #[default]
+    Plain,
+    /// Nothing brighter than white, in more than eight bits: a film of ten keeps them.
+    Deep,
+    /// `headroom` times as bright as white, now. It changes with the screen's brightness and the light around it.
+    Bright { headroom: f32 },
 }
 
 /// The Y'CbCr of a film's planes.

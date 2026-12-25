@@ -21,7 +21,8 @@ use witty_screens::scene::{self as screens, Pose};
 pub use gpu::{Gpu, Handles};
 pub use vello_cpu::Pixmap;
 pub use video::{
-    Effects, Eyes, Fit, Hdr, Held, Matrix, Overlay, Pixels, Placement, Planes, Primaries, Transfer, Under, Video,
+    Effects, Eyes, Fit, Hdr, Held, Matrix, Overlay, Pixels, Placement, Planes, Primaries, Screen, Transfer, Under,
+    Video,
 };
 pub use wgpu::TextureView;
 pub use witty_text::{Face, Text, Typefaces, flow};

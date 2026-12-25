@@ -11,10 +11,18 @@ use wgpu::{
     TextureViewDimension, VertexState,
 };
 
-use crate::video::{Eyes, Hdr, Pixels, Transfer, Video};
+use crate::video::{Eyes, Hdr, Pixels, Screen, Transfer, Video};
 
 /// The film's texture, which this draws into and the scene then draws like a picture.
 pub const FILM: TextureFormat = TextureFormat::Rgba8Unorm;
+/// The same where the window is drawn in more than eight bits: colour as sRGB writes it, going on past 1 for what is
+/// brighter than white and below 0 for colours past sRGB's.
+pub const DEEP: TextureFormat = TextureFormat::Rgba16Float;
+
+/// The light a screen's white stands for in a film, in nits (ITU-R BT.2408's reference white).
+const WHITE: f32 = 203.0;
+/// How bright a film gets that doesn't say.
+const USUAL_PEAK: f32 = 1000.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Layout {
@@ -68,6 +76,7 @@ pub struct Converter {
     pipeline: RenderPipeline,
     layout: BindGroupLayout,
     uniforms: Buffer,
+    film: TextureFormat,
 }
 
 /// A frame's planes on the GPU.
@@ -81,7 +90,8 @@ pub struct Source {
 }
 
 impl Converter {
-    pub fn new(device: &Device) -> Self {
+    /// `film` is the format of the textures it draws into: [`FILM`] or [`DEEP`].
+    pub fn new(device: &Device, film: TextureFormat) -> Self {
         let module = device.create_shader_module(ShaderModuleDescriptor {
             label: Some("video"),
             source: ShaderSource::Wgsl(include_str!("video.wgsl").into()),
@@ -131,7 +141,7 @@ impl Converter {
                 module: &module,
                 entry_point: Some("fs_main"),
                 compilation_options: Default::default(),
-                targets: &[Some(ColorTargetState { format: FILM, blend: None, write_mask: ColorWrites::ALL })],
+                targets: &[Some(ColorTargetState { format: film, blend: None, write_mask: ColorWrites::ALL })],
             }),
             primitive: PrimitiveState::default(),
             depth_stencil: None,
@@ -141,11 +151,15 @@ impl Converter {
         });
         let uniforms = device.create_buffer(&BufferDescriptor {
             label: None,
-            size: 144,
+            size: 160,
             usage: BufferUsages::UNIFORM | BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        Self { pipeline, layout, uniforms }
+        Self { pipeline, layout, uniforms, film }
+    }
+
+    pub fn film(&self) -> TextureFormat {
+        self.film
     }
 
     /// Textures for frames of this layout and size.
@@ -191,6 +205,7 @@ impl Converter {
         &self,
         source: &Source,
         video: &Video,
+        screen: Screen,
         queue: &Queue,
         encoder: &mut CommandEncoder,
         film: &TextureView,
@@ -228,7 +243,7 @@ impl Converter {
             Layout::P010 => 2.0,
         };
         let matrix = video.coefficients();
-        let mut block = [0.0_f32; 36];
+        let mut block = [0.0_f32; 40];
         for (column, out) in block[..16].chunks_mut(4).enumerate() {
             for (row, out) in out.iter_mut().enumerate() {
                 *out = matrix[row][column];
@@ -241,7 +256,7 @@ impl Converter {
         };
         block[16..20].copy_from_slice(&[layout, hdr, peak, eyes]);
         if let Some(e) = video.placement.effects {
-            block[20..].copy_from_slice(&[
+            block[20..36].copy_from_slice(&[
                 e.out[0] as f32,
                 e.out[1] as f32,
                 e.crop[0],
@@ -259,6 +274,11 @@ impl Converter {
                 e.saturation,
                 e.gamma,
             ]);
+        }
+        if let (Some(hdr), Screen::Bright { headroom }, true) = (video.hdr, screen, self.film == DEEP) {
+            let peak = hdr.peak_nits.filter(|peak| *peak > 0.0).unwrap_or(USUAL_PEAK).clamp(WHITE, 10_000.0);
+            let headroom = if headroom.is_finite() { headroom.max(1.0) } else { 1.0 };
+            block[36..].copy_from_slice(&[WHITE, headroom * WHITE, peak, 0.0]);
         }
         queue.write_buffer(&self.uniforms, 0, &block.iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<u8>>());
         let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {

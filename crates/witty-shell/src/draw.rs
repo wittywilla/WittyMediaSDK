@@ -44,6 +44,19 @@ pub struct WithGpu {
     queue: wgpu::Queue,
     config: wgpu::SurfaceConfiguration,
     painter: Gpu,
+    #[cfg(target_vendor = "apple")]
+    bright: Bright,
+}
+
+/// What a film with more in it than eight bits is drawn with.
+#[cfg(target_vendor = "apple")]
+struct Bright {
+    adapter: wgpu::Adapter,
+    /// Whether the window can be deep, and also bright.
+    can: (bool, bool),
+    /// The window's own format, for everything else.
+    plain: TextureFormat,
+    screen: witty_paint::Screen,
 }
 
 impl Drawing {
@@ -175,7 +188,42 @@ impl WithGpu {
         };
         surface.configure(&device, &config);
         let painter = Gpu::new(&device, &queue, format, config.width, config.height);
-        Ok(Self { surface, device, queue, config, painter })
+        #[cfg(target_vendor = "apple")]
+        let bright =
+            Bright { can: crate::bright::abilities(&can), adapter, plain: format, screen: witty_paint::Screen::Plain };
+        Ok(Self {
+            surface,
+            device,
+            queue,
+            config,
+            painter,
+            #[cfg(target_vendor = "apple")]
+            bright,
+        })
+    }
+
+    /// Makes the window as deep and as bright as its film, and as it was once that is gone.
+    #[cfg(target_vendor = "apple")]
+    fn suit(&mut self, window: &Shared, video: Option<&Video<'_>>) {
+        use witty_paint::Screen;
+
+        let Bright { adapter, can, plain, screen: was } = &mut self.bright;
+        let headroom = || crate::bright::headroom(&self.surface, adapter, &**window);
+        let screen = crate::bright::screen_for(video, *can, headroom);
+        if screen == *was {
+            return;
+        }
+        // More or less light needs no other window.
+        if std::mem::discriminant(&screen) != std::mem::discriminant(was) {
+            self.config.format = if screen == Screen::Plain { *plain } else { crate::bright::DEEP };
+            self.config.color_space = crate::bright::space(screen);
+            self.surface.configure(&self.device, &self.config);
+            crate::bright::tell(&self.surface, screen);
+            log::info!("The window is drawn in {:?} for a film: {screen:?}", self.config.format);
+        }
+        let size = (self.config.width, self.config.height);
+        self.painter.retarget(&self.device, &self.queue, self.config.format, size, screen);
+        *was = screen;
     }
 
     #[expect(clippy::too_many_arguments, reason = "each is owned by a different part of the window")]
@@ -196,6 +244,8 @@ impl WithGpu {
             (self.config.width, self.config.height) = (width, height);
             self.surface.configure(&self.device, &self.config);
         }
+        #[cfg(target_vendor = "apple")]
+        self.suit(window, video.as_ref());
         let frame = match self.surface.get_current_texture() {
             CurrentSurfaceTexture::Success(frame) => frame,
             CurrentSurfaceTexture::Suboptimal(frame) => {
