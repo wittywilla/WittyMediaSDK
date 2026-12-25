@@ -103,6 +103,11 @@ pub fn tree(scene: &Scene, scale: f32, focused: Option<NodeId>) -> TreeUpdate {
         if access.hidden {
             continue;
         }
+        // A tree with one name twice ends the app, so only the first is told.
+        if places.contains_key(&node.id) {
+            log::warn!("Two parts of the screen share a name; only the first is told: {}", access.label);
+            continue;
+        }
         let mut spoken = Node::new(says(access.role));
         if access.selected {
             spoken.set_selected(true);
@@ -492,6 +497,18 @@ mod tests {
         assert_eq!(spoken.bounds(), Some(Rect { x0: 20.0, y0: 20.0, x1: 60.0, y1: 40.0 }));
         assert!(spoken.supports_action(Asked::Click));
         assert_eq!(tree(&scene, 2.0, Some(NodeId::of("gone"))).focus, Id(NodeId::ROOT.0));
+    }
+
+    #[test]
+    fn a_name_used_twice_is_told_once() {
+        let mut scene = Scene::new("Home", (100.0, 50.0), &Theme::default());
+        for label in ["First", "Second"] {
+            let node = scene.push("twice", witty_scene::Rect::default(), None, Paint::None);
+            node.access = Some(Access::new(Role::Button, label));
+        }
+        let update = tree(&scene, 1.0, None);
+        assert_eq!(update.nodes.len(), 2);
+        assert_eq!(update.nodes[0].1.label(), Some("First"));
     }
 
     /// What the node of a scene that says `access` is, to a screen reader.
