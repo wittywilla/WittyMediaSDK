@@ -12,7 +12,10 @@ var st={level:1,charging:true,chargingTime:0,dischargingTime:Infinity},pads=[],b
 ['level','charging','chargingTime','dischargingTime'].forEach(function(k){Object.defineProperty(bm,k,{get:function(){return st[k]}})});
 navigator.getBattery=function(){return Promise.resolve(bm)};
 window.__wittyBattery=function(d,p){if(d){st.level=d.level;st.charging=d.charging}pads=p||[];
-['levelchange','chargingchange'].forEach(function(e){bm.dispatchEvent(new Event(e))})};
+['levelchange','chargingchange'].forEach(function(e){bm.dispatchEvent(new Event(e))});
+Array.prototype.forEach.call(document.querySelectorAll('iframe'),function(f){f.contentWindow&&f.contentWindow.postMessage({wittyBattery:[d,p]},'*')})};
+addEventListener('message',function(e){var b=e.source===parent&&parent!==window&&e.data&&e.data.wittyBattery;
+if(b)window.__wittyBattery(b[0],b[1])});
 var get=navigator.getGamepads&&navigator.getGamepads.bind(navigator);
 if(get)navigator.getGamepads=function(){var n=0;return Array.prototype.map.call(get(),function(g){
 if(!g||g.connected===false)return g;var b=pads[n++];if(!b)return g;

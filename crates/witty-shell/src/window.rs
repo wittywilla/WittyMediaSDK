@@ -2624,6 +2624,8 @@ impl ApplicationHandler for Shell {
                 self.play(Input::Power(full, charging), event_loop);
             }
         }
+        #[cfg(any(target_os = "ios", target_os = "tvos", target_os = "visionos"))]
+        self.apple_pads.game(self.app.game_pads());
         // The system's controllers are looked at as often as a screen is drawn, and only while a game is played.
         #[cfg(any(target_os = "ios", target_os = "tvos", target_os = "visionos"))]
         let held = if self.app.plays() {
