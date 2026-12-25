@@ -334,10 +334,18 @@ fn paint<C: Canvas>(
         .filter(|node| scene.lift > 1.0 && node.rect.w < scene.size.0 * 0.6 && node.rect.h < scene.size.1 * 0.8);
     let lifts = |node: &witty_scene::Node| {
         lifted.is_some_and(|lifted| {
-            let (on, under) = (&node.rect, &lifted.rect);
+            // Letters that stand along a spine are seen where their box is once turned a quarter round its middle.
+            let upright = node
+                .look
+                .turn
+                .and_then(|turn| scene.turns.get(turn))
+                .is_some_and(|turn| turn.flow.is_none() && (turn.tilt.abs() - 90.0).abs() < 0.5);
+            let r = node.rect;
+            let on = if upright { Rect::new(r.x + (r.w - r.h) / 2.0, r.y + (r.h - r.w) / 2.0, r.h, r.w) } else { r };
+            let under = &lifted.rect;
             node.scroller == lifted.scroller
                 // A cover of a flow lies over its neighbours, and a leaning one over nothing that has focus.
-                && (node.look.turn.is_none() || node.look.turn == lifted.look.turn)
+                && (upright || node.look.turn.is_none() || node.look.turn == lifted.look.turn)
                 && on.x >= under.x - 1.0
                 && on.y >= under.y - 1.0
                 && on.right() <= under.right() + 1.0

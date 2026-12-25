@@ -200,6 +200,7 @@
                   "title": "Skyward Run",
                   "itemId": "401",
                   "kind": "game",
+                  "badges": ["Co-op"],
                   "image": {"url": "/api/items/401/poster?w=120", "width": 120, "height": 667, "aspect": "9/50", "kind": "poster"},
                   "console": "Console A"
                 },
@@ -260,6 +261,7 @@
                   "title": "Pebble Harbour",
                   "itemId": "405",
                   "kind": "game",
+                  "badges": ["Co-op"],
                   "image": {"url": "/api/items/405/poster?w=120", "width": 120, "height": 667, "aspect": "9/50", "kind": "poster"},
                   "console": "Console B"
                 },
@@ -413,7 +415,7 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-ff27ea243b070c8aadb81c291dcd9631\"",
+        "etag": "W/\"sha256-c81878b673949b1c965e0d366ca6ae03\"",
         "source": "builtin",
         "ttlSeconds": 300
       }
@@ -444,11 +446,31 @@
           "cardHeight": 244,
           "columns": 23
         },
-        {"id": "all:401", "type": "Card", "depth": 2, "role": "button", "label": "Skyward Run", "image": "poster 120", "action": "navigate /item/401"},
+        {
+          "id": "all:401",
+          "type": "Card",
+          "depth": 2,
+          "role": "button",
+          "label": "Skyward Run, Co-op",
+          "text": {"badges": "Co-op"},
+          "image": "poster 120",
+          "shows": ["badges"],
+          "action": "navigate /item/401"
+        },
         {"id": "all:402", "type": "Card", "depth": 2, "role": "button", "label": "Tin Garden", "image": "poster 120", "action": "navigate /item/402"},
         {"id": "all:403", "type": "Card", "depth": 2, "role": "button", "label": "Lantern Hollow", "image": "poster 120", "action": "navigate /item/403"},
         {"id": "all:404", "type": "Card", "depth": 2, "role": "button", "label": "Mossback", "image": "poster 120", "action": "navigate /item/404"},
-        {"id": "all:405", "type": "Card", "depth": 2, "role": "button", "label": "Pebble Harbour", "image": "poster 120", "action": "navigate /item/405"},
+        {
+          "id": "all:405",
+          "type": "Card",
+          "depth": 2,
+          "role": "button",
+          "label": "Pebble Harbour, Co-op",
+          "text": {"badges": "Co-op"},
+          "image": "poster 120",
+          "shows": ["badges"],
+          "action": "navigate /item/405"
+        },
         {"id": "all:406", "type": "Card", "depth": 2, "role": "button", "label": "Night Orchard", "image": "poster 120", "action": "navigate /item/406"},
         {"id": "all:407", "type": "Card", "depth": 2, "role": "button", "label": "Copper Tide", "image": "poster 120", "action": "navigate /item/407"},
         {"id": "all:408", "type": "Card", "depth": 2, "role": "button", "label": "Quiet Engine", "image": "poster 120", "action": "navigate /item/408"},

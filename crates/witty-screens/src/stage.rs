@@ -33,6 +33,7 @@ mod form;
 mod guide;
 mod parts;
 mod resume;
+mod shelf;
 mod world;
 
 /// The name of the weight each type role is set in, read from the catalogue once.
@@ -1396,13 +1397,20 @@ impl<'d> Pen<'_, 'd> {
             // Over the words of a tile, when it has them.
             let free = if over_picture(style) && titles { pic.h - self.tile_foot(p).min(pic.h * 0.6) } else { pic.h };
             let side = (pic.h * 0.4).min(pic.w * 0.4).min(free * 0.7);
-            self.icon(
-                p.text_or("icon", kind_icon(p.text("kind"))),
-                Rect::new(pic.x + (pic.w - side) / 2.0, pic.y + (free - side) / 2.0 + (pic.h - free) * 0.1, side, side),
-                "hintText",
-            );
+            // A spine has its name where another card has an icon.
+            if style != "spine" {
+                self.icon(
+                    p.text_or("icon", kind_icon(p.text("kind"))),
+                    Rect::new(pic.x + (pic.w - side) / 2.0, pic.y + (free - side) / 2.0 + (pic.h - free) * 0.1, side, side),
+                    "hintText",
+                );
+            }
         }
-        self.marks(p, formed.unwrap_or(pic), corner);
+        if style == "spine" {
+            self.spine(n, pic, pictured, corner);
+        } else {
+            self.marks(p, formed.unwrap_or(pic), corner);
+        }
         let over = over_picture(style);
         let pad = self.space("s");
         if over && titles {
@@ -1622,8 +1630,9 @@ impl<'d> Pen<'_, 'd> {
         let offset = self.view.rows.get(&n.id).copied().unwrap_or(0.0);
         let all = n.props.object("seeAll").filter(|_| n.props.flag("seeAllCard", false));
         let count = cards.len() + usize::from(all.is_some());
+        let panel = if n.props.flag("detail", false) { self.detail_high(cards, r.w) } else { 0.0 };
         if !self.drawing() || count == 0 {
-            return h;
+            return h + panel;
         }
         let seen = Rect::new(0.0, r.y, self.window.width, h);
         let spare = seen.w / 2.0;
@@ -1644,7 +1653,10 @@ impl<'d> Pen<'_, 'd> {
                 pen.want(&n.props);
             }
         });
-        h
+        if panel > 0.0 {
+            self.detail(cards, Rect::new(r.x, r.y + h, r.w, panel));
+        }
+        h + panel
     }
 
     fn see_all(&mut self, all: &'d Props, r: Rect) {

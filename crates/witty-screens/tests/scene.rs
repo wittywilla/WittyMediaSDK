@@ -78,10 +78,12 @@ fn every_case_is_laid_out_whole() {
         let mut stops = BTreeSet::new();
         everywhere(&stage, &window, |s, _| {
             stops.extend(s.stops.iter().map(|s| s.node));
-            for p in &s.pieces {
+            for (i, p) in s.pieces.iter().enumerate() {
                 let r = p.rect;
+                // Letters along a spine are laid out lying, then turned: their box is not where they are seen.
+                let turned = s.turns.iter().any(|t| t.flow.is_none() && t.tilt < 0.0 && (t.pieces[0]..t.pieces[1]).contains(&i));
                 assert!([r.x, r.y, r.w, r.h].iter().all(|v| v.is_finite()) && r.w >= 0.0 && r.h >= 0.0, "{id}: {p:?}");
-                if p.scroller.is_none() && p.when == When::Always {
+                if p.scroller.is_none() && p.when == When::Always && !turned {
                     assert!(r.x >= -0.5 && r.x + r.w <= window.width + 0.5, "{id}: sticks out of the window: {p:?}");
                 }
                 assert!(
@@ -762,4 +764,57 @@ fn a_person_card_shows_presence_as_a_dot() {
     let mine = || s.pieces.iter().filter(|p| p.node == id);
     assert!(mine().any(|p| matches!(&p.paint, Paint::Box { fill, .. } if *fill == theme.colour("warn"))), "there is a dot");
     assert!(!mine().any(|p| matches!(&p.paint, Paint::Text { text, .. } if text == "Away")), "the word isn't on the picture");
+}
+
+#[test]
+fn a_spine_has_its_name_up_it_its_console_and_a_star() {
+    fn card<'n>(n: &'n mut Node, id: &str) -> Option<&'n mut Node> {
+        if n.id == id {
+            return Some(n);
+        }
+        n.children.iter_mut().find_map(|c| card(c, id))
+    }
+    let (mut doc, window) = one("library-games-as-spines");
+    card(&mut doc.root, "all:401").expect("the first game").props.insert("badges".into(), serde_json::json!(["★"]));
+    let theme = Theme::sample();
+    let s = Stage::new(&doc, &window, &theme, &mut RoughMeasure).scene(&View::default(), &mut RoughMeasure);
+    let turned = |words: &str| {
+        let at = s.pieces.iter().position(|p| p.node == "all:401" && matches!(&p.paint, Paint::Text { text, .. } if text == words));
+        at.is_some_and(|at| s.turns.iter().any(|t| (t.pieces[0]..t.pieces[1]).contains(&at) && (t.tilt + 90.0).abs() < 0.5))
+    };
+    assert!(turned("Skyward Run"), "the name runs up the spine");
+    assert!(turned("Console A"), "and so does the console's, at its foot");
+    let mine = || s.pieces.iter().filter(|p| p.node == "all:401");
+    assert!(mine().any(|p| matches!(p.paint, Paint::Icon { name: "star", .. })), "a favourite has a star");
+    assert!(!mine().any(|p| matches!(&p.paint, Paint::Text { text, .. } if text == "★")), "and no badge besides");
+}
+
+/// The panel under a row with `detail` follows focus on a television, and the page stays put.
+#[test]
+fn a_television_shows_what_has_focus_under_the_row() {
+    let (doc, window) = one("wittyplay-online-focus-tv");
+    let theme = Theme::sample();
+    let stage = Stage::new(&doc, &window, &theme, &mut RoughMeasure);
+    let panel = |view: &View| {
+        let s = stage.scene(view, &mut RoughMeasure);
+        let words: Vec<String> = s
+            .pieces
+            .iter()
+            .filter(|p| p.node == "recent")
+            .filter_map(|p| match &p.paint {
+                Paint::Text { text, .. } => Some(text.to_string()),
+                _ => None,
+            })
+            .collect();
+        let buttons: Vec<String> = s.stops.iter().filter(|t| t.node == "recent").map(|t| t.part.to_owned()).collect();
+        (words, buttons)
+    };
+    let (words, buttons) = panel(&View::default());
+    assert!(words.iter().any(|w| w == "Star Tide"), "the first card until focus moves: {words:?}");
+    assert!(["play", "online", "options"].iter().all(|b| buttons.iter().any(|x| x == b)), "{buttons:?}");
+    let mut view = View::default();
+    view.remembered.insert("recent".into(), "recent:7102".into());
+    let (words, _) = panel(&view);
+    assert!(words.iter().any(|w| w == "Pixel Orchard"), "then the one with focus: {words:?}");
+    assert!(!words.iter().any(|w| w == "Star Tide"), "{words:?}");
 }

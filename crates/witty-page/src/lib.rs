@@ -613,18 +613,21 @@ impl Page {
         }
     }
 
-    /// Notes that focus is on a node, so coming into its row again goes back to it.
-    pub fn focused(&mut self, scene: &Scene, id: NodeId) {
+    /// Notes that focus is on a node, so coming into its row again goes back to it. Answers whether the page is to be
+    /// drawn again: the panel under a row with `detail` shows what focus is on.
+    pub fn focused(&mut self, scene: &Scene, id: NodeId) -> bool {
         self.note_focus(id);
         if self.is_asking() {
-            return;
+            return false;
         }
         let mut view = self.view_of(scene);
         let laid = &self.sheet.borrow_dependent().scene;
         if let Some(stop) = laid.stops.iter().position(|stop| part_id("", stop.node, stop.part) == id) {
             view.focused(laid, stop);
         }
+        let moved = view.remembered != self.view.remembered;
         self.view = view;
+        moved && has_detail(&self.document().root)
     }
 
     /// Scrolls a scene of this page so a node is in sight. Rows go as far as they need; the page goes where the page's
@@ -1490,6 +1493,11 @@ pub fn app_theme(theme: &screens::Theme) -> Theme {
         focus: color("focus"),
         button: theme.shape.get("button").copied().unwrap_or(10.0),
     }
+}
+
+/// Whether a row anywhere in a page has a panel that follows focus.
+fn has_detail(node: &Node) -> bool {
+    node.props.flag("detail", false) || node.children.iter().any(has_detail)
 }
 
 fn part_id(prefix: &str, node: &str, part: &str) -> NodeId {

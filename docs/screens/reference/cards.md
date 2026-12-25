@@ -16,7 +16,7 @@
 | `game` | poster | 3/4 | title, subtitle, badges | A game in the form it came on, when the module says which, else its box art; the name and console under it. |
 | `case` | poster | 7/10 | title, subtitle, badges | A game in the form it came on (a cartridge, a disc case, a tape), when the module says which, else as a boxed case; the name and console under it. |
 | `cart` | landscape | 11/10 | title, subtitle, badges | A game as a cartridge, a little wider than tall; the name and console under it. |
-| `spine` | poster | 9/50 |  | A game as the spine of its case on a shelf: tall and thin; its name is only read out. |
+| `spine` | poster | 9/50 | badges | A game as the spine of its case on a shelf: tall and thin; its name running up it, the console at its foot and a star for a favourite. |
 | `photo` | square | 1/1 |  | The picture alone, cropped square; its name is only read out. |
 | `channel` | landscape | 16/9 | number, title, now, next, progress | A channel's logo on a plain tile (or, with no logo, a frame of what is on now), its number and name, what is on now with how far through it is, and what is next. |
 | `tile` | landscape | 16/9 | title, count | A wide tile with its name over the picture, or over a plain tile with an icon: a library, a collection. |
