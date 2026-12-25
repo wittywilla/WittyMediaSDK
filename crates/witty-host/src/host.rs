@@ -53,7 +53,7 @@ pub struct State {
     /// The collections a test made, with whose each is ([`Options::collection`]).
     #[serde(skip)]
     collections: Vec<crate::Collection>,
-    /// The extras a test gave titles ([`Options::extra`]).
+    /// The extras of titles, the made-up ones and those a test gave ([`Options::extra`]).
     #[serde(skip)]
     extras: Vec<(String, String, ItemExtraKind)>,
     #[serde(skip)]
@@ -700,17 +700,20 @@ impl State {
         to.extend(found.map(|c| ItemCollection { id: c.id.clone(), name: c.name.clone() }));
     }
 
-    /// The extras a test gave a title that a person may see. Each is for the higher of the title's age and its own.
+    /// The extras of a title that a person may see, trailers first. Each is for the higher of the title's age and its own.
     fn extras_of(&self, item: &Item, person: Option<&Person>) -> Vec<ItemExtra> {
         let of = self.extras.iter().filter(|(title, ..)| *title == item.id);
         let seen = of.filter_map(|(_, id, kind)| Some((self.item_for(person, id).ok()?, *kind)));
         let title_age = self.detail(item).min_age;
-        seen.map(|(extra, kind)| {
+        let one = |(extra, kind): (&Item, ItemExtraKind)| {
             let d = self.detail(extra);
             let min_age = title_age.max(d.min_age);
             ItemExtra { id: extra.id.clone(), kind, title: extra.title.clone(), runtime: d.runtime, min_age }
-        })
-        .collect()
+        };
+        let mut all: Vec<ItemExtra> = seen.map(one).collect();
+        all.sort_by_key(|e| e.kind != ItemExtraKind::Trailer);
+        all.truncate(64);
+        all
     }
 
     /// Whether a person may play something of a kind (game, video, music or read) now.

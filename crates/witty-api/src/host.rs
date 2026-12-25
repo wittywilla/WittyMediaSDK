@@ -1462,14 +1462,14 @@ pub struct ItemCollection {
 pub struct ItemExtra {
     /// The extra's own item: getItem reads it, and a playout entry or a transcode plays it, as any other.
     pub id: String,
-    /// What it is. other is one the server has no word for.
+    /// What it is. These are all there are in API 7: the server gives other for anything else.
     pub kind: ItemExtraKind,
     /// title
     pub title: String,
     /// Seconds. Left out when the server doesn't know it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub runtime: Option<f64>,
-    /// The youngest age that may see it: the higher of the title's and its own.
+    /// The youngest age that may see it: the higher of the title's and its own. Left out only when neither has one.
     #[serde(rename = "minAge", default, skip_serializing_if = "Option::is_none")]
     pub min_age: Option<i64>,
 }
@@ -1573,7 +1573,7 @@ pub struct ItemDetail {
     /// The last episode number a double episode covers, when it covers more than episode.
     #[serde(rename = "episodeEnd", default, skip_serializing_if = "Option::is_none")]
     pub episode_end: Option<i64>,
-    /// The trailers and other extras of a film, a video or a show, in the order the server lists them. Only those the person the call acts for may see, and none whose file is missing. Whoever may not see the title may not see its extras.
+    /// The trailers of a film, a video or a show, then its other extras in the order the server lists them; none whose file is missing. Left out when there are none. A call that acts for a person gets those they may see. One that acts for nobody gets every one, as with items: whoever shows it to a person holds its minAge against their limit. Playing one, in a playout or a transcode, is refused to a person who may not see its title.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub extras: Vec<ItemExtra>,
     /// What the item is on disk: a file, a disc image or a disc folder.

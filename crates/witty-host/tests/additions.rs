@@ -287,16 +287,17 @@ async fn a_private_collection_is_told_to_nobody_but_its_person() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_title_says_which_extras_it_has() {
-    let (_d, h) = start(json!({}), |o| o.extra("1", "2", ItemExtraKind::Trailer).extra("1", "gone", ItemExtraKind::Interview));
+    let (_d, h) = start(json!({}), |o| o.extra("1", "gone", ItemExtraKind::Interview).extra("4", "5", ItemExtraKind::Other));
     let detail = Some(true);
     let c = h.client(None);
-    let extras = c.get_item("1", &GetItemParams { detail, ..Default::default() }).await.unwrap().detail.unwrap().extras;
-    assert_eq!(extras.iter().map(|e| (e.id.as_str(), e.kind)).collect::<Vec<_>>(), [("2", ItemExtraKind::Trailer)]);
-    let age = |id: &'static str| {
+    let of = |id: &'static str| {
         let c = h.client(None);
-        async move { c.get_item(id, &GetItemParams { detail, ..Default::default() }).await.unwrap().detail.unwrap().min_age }
+        async move { c.get_item(id, &GetItemParams { detail, ..Default::default() }).await.unwrap().detail.unwrap().extras }
     };
-    assert_eq!(extras[0].min_age, age("1").await.max(age("2").await));
+    let extras = of("1").await;
+    let told: Vec<_> = extras.iter().map(|e| (e.id.as_str(), e.kind, e.min_age)).collect();
+    assert_eq!(told, [("8", ItemExtraKind::Trailer, Some(0)), ("2", ItemExtraKind::Featurette, Some(12))]);
+    assert_eq!((of("3").await.len(), of("4").await.len()), (0, 1));
     let page = c.list_items(&ListItemsParams { ids: Some("1".into()), detail, ..Default::default() }).await.unwrap();
     assert_eq!(page.items[0].detail.as_ref().unwrap().extras, extras, "one item and a page say the same");
 }

@@ -487,7 +487,7 @@ pub struct Options {
     pub folders: Vec<FolderLibrary>,
     /// Collections of items and shows, made by [`collection`](Self::collection).
     pub collections: Vec<Collection>,
-    /// The extras a test gives titles: the title's id, the extra's own and what it is ([`Options::extra`]).
+    /// The extras of titles: the title's id, the extra's own and what it is. Film one has two; [`Options::extra`] adds.
     pub extras: Vec<(String, String, witty_api::host::ItemExtraKind)>,
     /// The host refuses what not every host can do with a picture, made by [`plain_pictures`](Self::plain_pictures).
     pub plain_pictures: bool,
@@ -661,7 +661,7 @@ impl Options {
             people: vec![],
             folders: vec![],
             collections: vec![],
-            extras: vec![],
+            extras: made::extras(),
             container_engine: None,
             plain_pictures: false,
             app: false,

@@ -6,8 +6,8 @@
 use jiff::Timestamp;
 use std::collections::BTreeMap;
 use witty_api::host::{
-    DiscTitle, Item, ItemCollection, ItemDetail, ItemDetailSource, ItemDisc, ItemDiscFormat, ItemFile, ItemMarkers, ItemShow, ItemWatched,
-    Library, MarkerFrom, MarkerSpan,
+    DiscTitle, Item, ItemCollection, ItemDetail, ItemDetailSource, ItemDisc, ItemDiscFormat, ItemExtraKind, ItemFile, ItemMarkers,
+    ItemShow, ItemWatched, Library, MarkerFrom, MarkerSpan,
 };
 use witty_api::module::{Person, PersonKindsOff};
 
@@ -139,6 +139,12 @@ pub fn kinds_off(person: &str) -> Vec<PersonKindsOff> {
 /// Whether a kind of play (game, video, music or read) is turned off for a person's profile.
 pub fn kind_off(person: &Person, kind: &str) -> bool {
     person.kinds_off.iter().any(|k| format!("{k:?}").eq_ignore_ascii_case(kind))
+}
+
+/// The extras of the made-up items: film one has a trailer (item 8) and a featurette for an older age than its own
+/// (item 2). No other title has any.
+pub fn extras() -> Vec<(String, String, ItemExtraKind)> {
+    [("8", ItemExtraKind::Trailer), ("2", ItemExtraKind::Featurette)].map(|(id, kind)| ("1".into(), id.into(), kind)).into()
 }
 
 /// What is known about a made-up item: the youngest age is raised for item 2 and item 3.

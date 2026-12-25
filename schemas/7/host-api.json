@@ -6777,7 +6777,7 @@
               "short",
               "other"
             ],
-            "description": "What it is. other is one the server has no word for."
+            "description": "What it is. These are all there are in API 7: the server gives other for anything else."
           },
           "title": {
             "type": "string"
@@ -6789,7 +6789,7 @@
           "minAge": {
             "type": "integer",
             "format": "int64",
-            "description": "The youngest age that may see it: the higher of the title's and its own."
+            "description": "The youngest age that may see it: the higher of the title's and its own. Left out only when neither has one."
           }
         },
         "additionalProperties": false,
@@ -6958,7 +6958,8 @@
             "items": {
               "$ref": "#/components/schemas/ItemExtra"
             },
-            "description": "The trailers and other extras of a film, a video or a show, in the order the server lists them. Only those the person the call acts for may see, and none whose file is missing. Whoever may not see the title may not see its extras."
+            "maxItems": 64,
+            "description": "The trailers of a film, a video or a show, then its other extras in the order the server lists them; none whose file is missing. Left out when there are none. A call that acts for a person gets those they may see. One that acts for nobody gets every one, as with items: whoever shows it to a person holds its minAge against their limit. Playing one, in a playout or a transcode, is refused to a person who may not see its title."
           },
           "source": {
             "enum": [
