@@ -1529,7 +1529,13 @@ impl<'d> Pen<'_, 'd> {
         let mut x = pic.x + pad;
         let count = p.num("unwatched").map(|c| c.to_string());
         let rank = p.num("rank").map(|c| c.to_string());
-        let words = p.array("badges").iter().filter_map(|b| b.as_str()).map(Cow::Borrowed);
+        // A badge the card style has a tone for says whether someone is there: a dot on the picture, not words.
+        let badges = p.array("badges");
+        let presence = badges.first().and_then(Value::as_str).and_then(|badge| {
+            let tones = &card_style(p.text("style"))?.badge_tones;
+            tones.iter().find(|(word, _)| word.eq_ignore_ascii_case(badge.trim())).map(|(_, tone)| tone.as_str())
+        });
+        let words = badges.iter().filter(|_| presence.is_none()).filter_map(|b| b.as_str()).map(Cow::Borrowed);
         let number = Some(p.text("number")).filter(|s| !s.is_empty()).map(Cow::Borrowed);
         for word in rank.map(Cow::Owned).into_iter().chain(number).chain(words) {
             let w = self.wide(&word, "badge") + 12.0;
@@ -1552,6 +1558,18 @@ impl<'d> Pen<'_, 'd> {
             let at = Rect::new(right - w, pic.y + pad, w, small);
             self.fill(at, ground, round);
             self.text(count, "badge", "badgeText", Rect { y: at.y + 2.0, ..at }, 1, Align::Centre);
+        }
+        if let Some(tone) = presence {
+            let dot = match tone {
+                "ok" | "warn" => self.theme.colour(tone),
+                _ => self.role("hintText"),
+            };
+            // At the foot of the portrait, with a ring of the page's colour that parts it from the face.
+            let (side, ring) = (pic.w * 0.22, (pic.w * 0.03).max(2.0));
+            let at = Rect::new(pic.x + pic.w * 0.96 - side, pic.y + pic.h - pic.w * 0.04 - side, side, side);
+            let ground = self.theme.colour("bg");
+            self.fill(at.inset(-ring), ground, side / 2.0 + ring);
+            self.fill(at, dot, side / 2.0);
         }
         if let Some(f) = p.num("progress") {
             let inset = corner.min(pad * 2.0);

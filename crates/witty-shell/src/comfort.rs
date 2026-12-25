@@ -260,7 +260,9 @@ fn kde(globals: &str, fonts: &str) -> Comfort {
 
 #[cfg(target_os = "macos")]
 mod system {
+    use objc2::{msg_send, sel};
     use objc2_app_kit::NSWorkspace;
+    use objc2_foundation::NSProcessInfo;
     use winit::event_loop::ActiveEventLoop;
 
     use super::Comfort;
@@ -271,9 +273,18 @@ mod system {
         super::media::read(Comfort {
             reduce_motion: workspace.accessibilityDisplayShouldReduceMotion(),
             high_contrast: workspace.accessibilityDisplayShouldIncreaseContrast(),
-            reduce_transparency: workspace.accessibilityDisplayShouldReduceTransparency(),
+            // Low Power Mode asks for the lighter screen too.
+            reduce_transparency: workspace.accessibilityDisplayShouldReduceTransparency() || low_power(),
             ..Comfort::default()
         })
+    }
+
+    /// Low Power Mode. A Mac older than 12 has none.
+    fn low_power() -> bool {
+        let info = NSProcessInfo::processInfo();
+        // SAFETY: every object answers this.
+        let answers: bool = unsafe { msg_send![&*info, respondsToSelector: sel!(isLowPowerModeEnabled)] };
+        answers && info.isLowPowerModeEnabled()
     }
 }
 
@@ -353,6 +364,22 @@ mod system {
         })
     }
 
+    /// Whether the battery is being saved, or the device is one with little memory: both ask for the lighter screen.
+    fn sparing(env: &mut Env, activity: &JObject) -> Jni<bool> {
+        let mut asked = |service: &str, question: &jni::strings::JNIStr| -> Jni<bool> {
+            let service = env.new_string(service)?;
+            let sig = jni_sig!(jni = jni, "(Ljava/lang/String;)Ljava/lang/Object;");
+            let manager =
+                env.call_method(activity, jni_str!(jni = jni, "getSystemService"), sig, &[(&service).into()])?.l()?;
+            if manager.is_null() {
+                return Ok(false);
+            }
+            env.call_method(&manager, question, jni_sig!(jni = jni, "()Z"), &[])?.z()
+        };
+        Ok(asked("power", jni_str!(jni = jni, "isPowerSaveMode"))?
+            || asked("activity", jni_str!(jni = jni, "isLowRamDevice"))?)
+    }
+
     pub fn read(event_loop: &dyn ActiveEventLoop) -> Comfort {
         let light = event_loop.android_app().config().ui_mode_night() == UiModeNight::No;
         let read = with_java(event_loop.android_app(), |env, activity| {
@@ -370,7 +397,9 @@ mod system {
             let [behind, ..] = argb("accessibility_captioning_background_color")?;
             // Android's 1 is an outline and 2 a drop shadow.
             let edge = if captioned { int(env, &resolver, &secure, "accessibility_captioning_edge_type")? } else { 0 };
+            let sparing = sparing(env, activity);
             Ok(Comfort {
+                reduce_transparency: said(env, sparing, false),
                 caption_color: (ink_alpha > 0).then_some([r, g, b]),
                 caption_edge: match edge {
                     _ if behind > 0 => Some(3),
@@ -418,6 +447,30 @@ mod system {
     const HCF_HIGHCONTRASTON: u32 = 1;
     const HKEY_CURRENT_USER: isize = 0x8000_0001_u32 as i32 as isize;
     const RRF_RT_REG_DWORD: u32 = 0x10;
+
+    #[repr(C)]
+    #[derive(Default)]
+    #[allow(dead_code)] // the system's own shape; only `saver` is read
+    struct PowerStatus {
+        line: u8,
+        battery: u8,
+        percent: u8,
+        /// 1 while battery saver is on.
+        saver: u8,
+        life: u32,
+        full_life: u32,
+    }
+
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetSystemPowerStatus(status: *mut PowerStatus) -> i32;
+    }
+
+    fn battery_saver() -> bool {
+        let mut status = PowerStatus::default();
+        // SAFETY: the structure is the one this fills.
+        (unsafe { GetSystemPowerStatus(&mut status) }) != 0 && status.saver == 1
+    }
 
     #[link(name = "user32")]
     unsafe extern "system" {
@@ -499,7 +552,8 @@ mod system {
             reduce_transparency: registry(
                 "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
                 "EnableTransparency",
-            ) == Some(0),
+            ) == Some(0)
+                || battery_saver(),
             forced: (high != 0 && contrast.flags & HCF_HIGHCONTRASTON != 0).then(colours),
             caption_color: captioning("CaptionColor").and_then(|at| {
                 // White, black, red, green, blue, yellow, magenta, cyan; 0 is "as the app has it".

@@ -305,6 +305,7 @@ impl Page {
     ) -> Self {
         let name = NodeId::of(&format!("page/{}/{}", document.page.id, document.page.route));
         let mut document = document;
+        like_all(&mut document.root);
         split::apply(&mut document, &space);
         let sheet = Sheet::new(document, |document| lay_out(document, &space, theme, text));
         let (view, hand) = (screens::View::default(), controls::Hand::default());
@@ -425,6 +426,7 @@ impl Page {
     }
 
     fn lay_again(&mut self, mut document: Document, text: &mut dyn witty_scene::TextMeasure) {
+        like_all(&mut document.root);
         split::apply(&mut document, &self.space);
         self.sheet = Sheet::new(document, |document| lay_out(document, &self.space, &self.theme, text));
     }
@@ -1714,6 +1716,52 @@ fn sections_of(document: &Document) -> HashMap<String, String> {
 /// The op of a list that is played in another order, which the app does itself.
 pub const SHUFFLED: &str = "app:shuffled";
 
+/// The op of liking (or, with `on` false, no longer liking) all of an album's `items`, which the app does itself.
+pub const LIKE_ALL: &str = "app:likeAll";
+
+/// Gives an album's header "Like all", for the songs whose rows offer a heart. It says "Liked" once all of them are, and
+/// pressed again takes the hearts back.
+fn like_all(root: &mut Node) {
+    fn hearts(node: &Node, all: &mut Vec<String>, unliked: &mut Vec<String>) {
+        for button in node.props.array("actions").iter().filter(|button| button["id"] == "like") {
+            let does = &button["action"];
+            let (Some(op @ ("song.like" | "song.unlike")), Some(item)) = (does["op"].as_str(), does["item"].as_str()) else {
+                continue;
+            };
+            if !all.iter().any(|each| each == item) {
+                all.push(item.to_owned());
+                if op == "song.like" {
+                    unliked.push(item.to_owned());
+                }
+            }
+        }
+        node.children.iter().for_each(|child| hearts(child, all, unliked));
+    }
+    fn album(node: &mut Node) -> Option<&mut Node> {
+        if node.component == "DetailHeader" && node.props.text("kind") == "album" {
+            return Some(node);
+        }
+        node.children.iter_mut().find_map(album)
+    }
+    let (mut all, mut unliked) = (Vec::new(), Vec::new());
+    hearts(root, &mut all, &mut unliked);
+    let Some(header) = album(root) else { return };
+    let item = header.props.id("itemId");
+    let mut buttons = header.props.array("actions").to_vec();
+    buttons.retain(|button| button["id"] != "likeAll");
+    if !all.is_empty() {
+        let on = !unliked.is_empty();
+        let does = witty_screens::Action::command(LIKE_ALL, item)
+            .with("items", if on { unliked } else { all })
+            .with("on", on);
+        let label = if on { "Like all" } else { "Liked" };
+        buttons.push(serde_json::json!({"id": "likeAll", "label": label, "icon": "heart", "pressed": !on, "action": does}));
+    }
+    if !buttons.is_empty() {
+        header.props.insert("actions".into(), buttons.into());
+    }
+}
+
 /// The [`Action::App`] of a world's way back: the app goes to the place in the server the person came from
 /// ([`witty_screens::way_back`]), or to its Home.
 pub const LEAVE_WORLD: &str = "app:leaveWorld";
@@ -1797,6 +1845,33 @@ mod tests {
                 lines: 1,
             }
         }
+    }
+
+    #[test]
+    fn an_albums_header_likes_all_of_its_songs() {
+        let row = |item: &str, op: &str| {
+            serde_json::json!({"type": "ListItem", "id": item, "props": {"actions": [
+                {"id": "like", "label": "Like", "action": {"type": "command", "op": op, "item": item}}]}})
+        };
+        let page = |first: &str| -> Node {
+            serde_json::from_value(serde_json::json!({"type": "Page", "id": "p", "children": [
+                {"type": "DetailHeader", "id": "h", "props": {"kind": "album", "itemId": "9"}},
+                {"type": "List", "id": "l", "children": [row("1", first), row("2", "song.unlike")]}]}))
+            .expect("a page")
+        };
+        let button = |root: &mut Node| {
+            like_all(root);
+            like_all(root);
+            let buttons = root.children[0].props.array("actions").to_vec();
+            assert_eq!(buttons.len(), 1);
+            buttons[0].clone()
+        };
+        let some = button(&mut page("song.like"));
+        assert_eq!(some["label"], "Like all");
+        assert_eq!(some["action"]["params"], serde_json::json!({"items": ["1"], "on": true}));
+        let every = button(&mut page("song.unlike"));
+        assert_eq!(every["label"], "Liked");
+        assert_eq!(every["action"]["params"], serde_json::json!({"items": ["1", "2"], "on": false}));
     }
 
     #[test]
