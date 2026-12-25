@@ -121,8 +121,6 @@ impl<'d> Stage<'d> {
         let mut blocks = Vec::with_capacity(doc.root.children.len());
         // Whether a section came before, and where its foot is: the greeting never stands on it.
         let (mut above, mut foot) = (false, 0.0);
-        // The greeting, while nothing has come after it: which block it is, and how wide its words are.
-        let mut greeted: Option<(usize, f32)> = None;
         // The spotlight right before a greeting that isn't shown: which block it is, and the room for buttons in it.
         let mut lit: Option<(usize, f32)> = None;
         // A title's facts, where they stand beside its header: which section they are, and where.
@@ -152,42 +150,26 @@ impl<'d> Stage<'d> {
                 continue;
             }
             let h = if n.component == "Dock" { 0.0 } else { pen.node(n, None, Rect::new(x, y, w, 0.0)) };
-            if pen.greets(n) && h > 0.0 {
+            let line = pen.greeting_line(n);
+            if line && h > 0.0 && !pen.unsaid() {
                 // It stands in the space over the first row, and takes more only when it is higher than that.
                 let step = pen.space(if pen.tv() { "xs" } else { "s" });
                 let at = if above { (y - step - h).max(foot) } else { y };
-                greeted = Some((blocks.len(), pen.greeting_width(n)));
                 blocks.push(Block { x: 0.0, y: at, h, cut: 0.0 });
-                y = y.max(at + h + step);
+                (foot, above, lit) = (at + h, true, None);
+                y = y.max(foot + step);
                 continue;
             }
-            // Where the greeting isn't shown its button is at the end of the spotlight's own.
-            if let Some((i, room)) = lit.take_if(|_| h > 0.0 && n.component == "Button") {
+            // Where the greeting isn't shown its buttons are at the end of the spotlight's own.
+            if let Some((i, room)) = lit.take_if(|_| h > 0.0 && line) {
                 let (hero, wide): (&Block, f32) = (&blocks[i], pen.hero_buttons(&doc.root.children[i]));
-                let b = pen.lone_button(n);
                 // What the app draws stands in from the spotlight's edges by the page's margin.
-                let (own, margin) = (pen.button_width(&b), pen.l.safe_area.left as f32);
+                let (own, margin) = (pen.greeting_buttons(n), pen.l.safe_area.left as f32);
                 let line = hero.y + hero.h - pen.space("s") - h;
                 // Where the line has no room for it, it is at the end of the one over it, beside the words.
                 let (x, y) =
                     if margin + wide + own <= room { (margin + wide, line) } else { (w - margin - own, line - h - pen.space("s")) };
                 blocks.push(Block { x, y, h, cut: 0.0 });
-                continue;
-            }
-            // A button right after it stands beside it where there is room: a line of its own would push the first row
-            // off a television.
-            if let Some((i, wide)) = greeted.take_if(|_| h > 0.0)
-                && n.component == "Button"
-                && window.width > 700.0
-                && wide + pen.space("l") <= w * 0.6
-            {
-                let hello: &mut Block = &mut blocks[i];
-                let top = hello.y;
-                hello.y += ((h - hello.h) / 2.0).max(0.0);
-                let line = hello.h.max(h);
-                blocks.push(Block { x: wide + pen.space("l"), y: top + (line - h) / 2.0, h, cut: 0.0 });
-                (foot, above) = (top + line, true);
-                y = foot + if pen.tv() { pen.space("s") } else { pen.section_gap() };
                 continue;
             }
             if n.component == "Hero" && n.props.text("style") != "continue" && pen.unsaid() {
@@ -323,6 +305,11 @@ fn nowhere(from: &f32) -> bool {
 /// How wide a dock at the side is: three times a bar's height, so its buttons have room for words.
 pub fn side_dock_width(l: &Layout) -> f32 {
     (l.dock.height as f32 * 3.0).round()
+}
+
+/// Whether a node puts what is in it side by side.
+fn across(n: &Node) -> bool {
+    n.component == "Stack" && n.props.text("direction") == "row"
 }
 
 /// The most lines of words that are never cut: what a form says, and its buttons.
@@ -572,10 +559,24 @@ impl<'d> Pen<'_, 'd> {
 
     /// Whether this is Home's greeting: one soft line over the first row, not a title that takes room of its own.
     fn greets(&self, n: &Node) -> bool {
+        let own = |c: &Node| std::ptr::eq(c, n);
         self.doc.page.kind == "home"
             && n.component == "Text"
             && n.props.text("role") == "pageTitle"
-            && self.doc.root.children.iter().any(|c| std::ptr::eq(c, n))
+            && self.doc.root.children.iter().any(|c| own(c) || (across(c) && c.children.iter().any(own)))
+    }
+
+    /// Whether this section is Home's greeting, alone or in one line with buttons.
+    fn greeting_line(&self, n: &Node) -> bool {
+        self.greets(n) || (across(n) && n.children.iter().any(|c| self.greets(c)))
+    }
+
+    /// How wide the buttons in the greeting's line are together.
+    fn greeting_buttons(&mut self, n: &'d Node) -> f32 {
+        let gap = self.space(n.props.text_or("gap", "m"));
+        let buttons = n.children.iter().filter(|c| !c.hidden && !self.greets(c)).collect::<Vec<_>>();
+        let wide = buttons.iter().map(|c| self.natural(c, f32::INFINITY) + gap).sum::<f32>();
+        (wide - gap).max(0.0)
     }
 
     /// The section with a title's facts and how wide they are, where a page this wide has them beside its header.
@@ -2216,7 +2217,13 @@ impl<'d> Pen<'_, 'd> {
         let most = self.window.height
             * if self.unsaid() {
                 // As high as its words need, and never a strip.
-                if self.low() { 0.3 } else { 0.43 }
+                if self.low() {
+                    0.3
+                } else if self.large_home() {
+                    0.38
+                } else {
+                    0.43
+                }
             } else if home {
                 0.5
             } else if self.compact() {
@@ -2570,8 +2577,27 @@ impl<'d> Pen<'_, 'd> {
         let tab = n.component == "Tab";
         let gap = if tab { self.section_gap() } else { self.space(p.text_or("gap", "m")) };
         if p.text("direction") == "row" {
-            let shown: Vec<&'d Node> = n.children.iter().filter(|c| !c.hidden).collect();
+            // A greeting that isn't shown leaves no gap before what stands beside it.
+            let said = |c: &&Node| !c.hidden && !(self.unsaid() && self.greets(c));
+            let shown: Vec<&'d Node> = n.children.iter().filter(said).collect();
             let widths: Vec<f32> = shown.iter().map(|c| self.natural(c, r.w)).collect();
+            // What fits in one line is level by its middle where the page asks for it.
+            let one = widths.iter().sum::<f32>() + gap * widths.len().saturating_sub(1) as f32 <= r.w;
+            if one && p.text("align") == "center" {
+                let out = self.out.take();
+                let mut highs = Vec::with_capacity(shown.len());
+                for (c, w) in shown.iter().zip(&widths) {
+                    highs.push(self.node(c, Some(n), Rect::new(r.x, r.y, *w, 0.0)));
+                }
+                self.out = out;
+                let tall = highs.iter().copied().fold(0.0, f32::max);
+                let mut x = r.x;
+                for ((c, w), h) in shown.into_iter().zip(widths).zip(highs) {
+                    self.node(c, Some(n), Rect::new(x, r.y + (tall - h) / 2.0, w, 0.0));
+                    x += w + gap;
+                }
+                return tall;
+            }
             let (mut x, mut y, mut tall) = (r.x, r.y, 0.0f32);
             for (c, w) in shown.into_iter().zip(widths) {
                 if x > r.x && x + w > r.x + r.w {
@@ -2598,6 +2624,7 @@ impl<'d> Pen<'_, 'd> {
                 let b = self.lone_button(n);
                 self.button_width(&b)
             }
+            "Text" if self.greets(n) => self.greeting_width(n),
             "Text" => {
                 let role = n.props.text_or("role", "body");
                 self.wide(n.props.text("text"), role)

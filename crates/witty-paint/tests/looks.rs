@@ -111,17 +111,19 @@ fn document(case: &str, look: &str, form: &str, size: (f32, f32)) -> Option<witt
     request.form_factor = form.to_owned();
     request.viewport = format!("{}x{}", size.0 as u32, size.1 as u32);
     request.device_class = if form == "tv" { "hd".into() } else { String::new() };
-    // A server greets on Home, and puts the way to something to watch together there.
+    // A server greets on Home, with the way to something to watch together in the greeting's line, as here.
     if id.starts_with("exp-") {
-        let hello = serde_json::json!({"id": "greeting", "component": "Text",
-            "props": {"text": "{greeting}, {user}", "role": "pageTitle"}});
-        let button = serde_json::json!({"id": "what-to-watch", "component": "Button",
-            "props": {"label": "What shall we watch?", "icon": "users", "to": "/page/pick"}});
+        let line = serde_json::json!({"id": "greeting", "component": "Stack",
+        "props": {"direction": "row", "gap": "l", "align": "center", "wrap": true},
+        "children": [
+            {"id": "greeting-text", "component": "Text",
+                "props": {"text": "{greeting}, {user}", "role": "pageTitle"}},
+            {"id": "what-to-watch", "component": "Button", "props": {"label": "What shall we watch?",
+                "icon": "users", "variant": "secondary", "to": "/page/pick"}},
+        ]});
         let sections = &mut case.input.page.sections;
-        for (after, own) in [("libraries", button), ("hero", hello)] {
-            let at = sections.iter().position(|section| section.id == after).map_or(sections.len(), |at| at + 1);
-            sections.insert(at, serde_json::from_value(own).ok()?);
-        }
+        let at = sections.iter().position(|section| section.id == "hero").map_or(0, |at| at + 1);
+        sections.insert(at, serde_json::from_value(line).ok()?);
     }
     let document = serde_json::to_vec(&case.input.run().ok()?.document?).ok()?;
     // The page as the server sent it, for whoever wonders why it is drawn as it is.
