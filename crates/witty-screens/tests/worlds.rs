@@ -520,3 +520,19 @@ fn the_parts_of_the_servers_name_stand_as_one_line() {
     let widths = ["River", "Riverside "].map(|before| (before.chars().count() as f32 * 10.3).ceil());
     assert_eq!([of("side") - start, of("Home") - start].map(f32::round), widths);
 }
+
+#[test]
+fn a_games_world_has_the_time_on_a_phone() {
+    let has_clock = |world: &str| {
+        let ui = module(serde_json::from_str(&example().to_string().replace("\"play\"", &format!("\"{world}\""))).unwrap());
+        let doc = open(&ui, "wittyplay", "phone", "adult", &person(Value::Null));
+        frame(&doc, &Window::new(390.0, 844.0), |frame, _| {
+            let parts = frame.parts(Some(&doc));
+            let at = |id: &str| parts.iter().find(|(part, _)| *part == id).map(|(_, rect)| *rect);
+            at("clock").map(|clock| apart(clock, at("back").expect("a way back")))
+        })
+    };
+    // There, and not over the way back.
+    assert_eq!(has_clock("games"), Some(true));
+    assert_eq!(has_clock("play"), None);
+}

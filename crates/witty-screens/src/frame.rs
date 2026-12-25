@@ -712,8 +712,16 @@ impl<'d> Frame<'d> {
             p => p,
         };
         let clock = placed("clock");
-        let clock_at =
-            if shows(&clock) && matches!(ff, "tv" | "headset") { if clock.position == "dock" { "dock" } else { "top" } } else { "" };
+        // A games world covers a handheld's own status bar in all but name: its row at the top has the time.
+        let handheld_games =
+            matches!(ff, "phone" | "tablet") && shell.world.as_ref().is_some_and(|world| world.id == "games");
+        let clock_at = if handheld_games {
+            "top"
+        } else if shows(&clock) && matches!(ff, "tv" | "headset") {
+            if clock.position == "dock" { "dock" } else { "top" }
+        } else {
+            ""
+        };
         let dock = placed("dock");
         let dock_at = match dock.position.as_str() {
             _ if !shows(&dock) => None,
@@ -827,7 +835,14 @@ impl<'d> Frame<'d> {
             .collect();
         // The widest a time gets, in digits and in halves of the day, and a little over: a clock that is cut
         // off says nothing.
-        let clock_w = ["00:00 PM", "00:00 AM", "04:44 AM"].iter().map(|s| wide(measure, s, &ty.label)).fold(0.0, f32::max).ceil() + 2.0;
+        // A handheld's may have how full it is after it.
+        let after = if handheld_games { " · 100%" } else { "" };
+        let clock_w = ["00:00 PM", "00:00 AM", "04:44 AM"]
+            .iter()
+            .map(|s| wide(measure, &format!("{s}{after}"), &ty.label))
+            .fold(0.0, f32::max)
+            .ceil()
+            + 2.0;
         let mut f = Self {
             menu,
             more,

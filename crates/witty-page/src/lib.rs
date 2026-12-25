@@ -1660,7 +1660,7 @@ fn refine(access: &mut Access, entry: &screens::Access, node: &Node) {
             access.label = p.text("label").to_owned();
             access.selected = p.flag("selected", false);
         }
-        ("SearchBox", "") => access.value = Some(p.text("query").to_owned()),
+        ("SearchBox", "") | ("Credits", "find") => access.value = Some(p.text("query").to_owned()),
         // The seasons of a show are buttons, of which the one that is shown is chosen.
         ("SeasonList", url) if !url.is_empty() => {
             access.selected =

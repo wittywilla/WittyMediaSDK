@@ -360,6 +360,29 @@ fn action_in<'d>(p: &'d Props, key: &str) -> Option<Cow<'d, Action>> {
 }
 
 /// Whether these are the last of a section's items, after which more are asked for.
+/// Cast and crew with more people than this have a box to find one of them.
+const FIND_FROM: i64 = 24;
+const FIND_PEOPLE: &str = "Find in the cast and crew";
+const FIND_CLEAR: &str = "find.clear";
+
+/// Whether a person's name, or their part or job, holds every word typed, in any order and either case.
+fn person_found(name: &str, part: &str, query: &str) -> bool {
+    let hay = format!("{name} {part}").to_lowercase();
+    query.to_lowercase().split_whitespace().all(|word| hay.contains(word))
+}
+
+#[cfg(test)]
+mod find_tests {
+    use super::person_found;
+
+    #[test]
+    fn a_person_is_found_by_their_name_or_part_in_any_order() {
+        assert!(person_found("Sam Rivers", "The Keeper", ""));
+        assert!(person_found("Sam Rivers", "The Keeper", "keeper sam"));
+        assert!(!person_found("Sam Rivers", "The Keeper", "sam director"));
+    }
+}
+
 fn last_of(n: &Node, some: &[Node]) -> bool {
     some.is_empty() || n.children.last().zip(some.last()).is_some_and(|(a, b)| std::ptr::eq(a, b))
 }
@@ -1295,7 +1318,7 @@ impl<'d> Pen<'_, 'd> {
 
     /// The lines of words under the cards of a section: of what the style shows, as many as its cards have. The first
     /// page of `most` cards decides, so what comes later moves nothing. With no cards yet it is all the style shows.
-    fn room(&mut self, style: &str, cards: &'d [Node], w: f32, titles: bool, most: usize) -> Room {
+    fn room(&mut self, style: &str, cards: impl Iterator<Item = &'d Node> + Clone, w: f32, titles: bool, most: usize) -> Room {
         let Some(s) = card_style(style).filter(|s| titles && s.shape != "chip" && !over_picture(style)) else { return Room::default() };
         let shows = |f: &str| s.shows.iter().any(|x| x == f);
         let lines = |f: &str, most: i64| if shows(f) { most.max(1) as u32 } else { 0 };
@@ -1307,17 +1330,17 @@ impl<'d> Pen<'_, 'd> {
             next: lines("next", 1),
             remaining: lines("remaining", 1),
         };
-        let first = &cards[..cards.len().min(most.max(1))];
-        if first.is_empty() {
+        let first = cards.take(most.max(1));
+        if first.clone().next().is_none() {
             return whole;
         }
         Room {
-            title: self.most_lines(first.iter().map(|c| c.props.text("title")), "title", w, whole.title),
-            subtitle: self.most_lines(first.iter().map(|c| c.props.text("subtitle")), "caption", w, whole.subtitle),
-            synopsis: self.most_lines(first.iter().map(|c| c.props.text("synopsis")), "caption", w, whole.synopsis),
-            now: whole.now.min(first.iter().any(|c| c.props.contains_key("now")).into()),
-            next: whole.next.min(first.iter().any(|c| c.props.contains_key("next")).into()),
-            remaining: whole.remaining.min(first.iter().any(|c| !c.props.text("remaining").is_empty()).into()),
+            title: self.most_lines(first.clone().map(|c| c.props.text("title")), "title", w, whole.title),
+            subtitle: self.most_lines(first.clone().map(|c| c.props.text("subtitle")), "caption", w, whole.subtitle),
+            synopsis: self.most_lines(first.clone().map(|c| c.props.text("synopsis")), "caption", w, whole.synopsis),
+            now: whole.now.min(first.clone().any(|c| c.props.contains_key("now")).into()),
+            next: whole.next.min(first.clone().any(|c| c.props.contains_key("next")).into()),
+            remaining: whole.remaining.min(first.clone().any(|c| !c.props.text("remaining").is_empty()).into()),
         }
     }
 
@@ -1602,7 +1625,7 @@ impl<'d> Pen<'_, 'd> {
             "empty" | "error" => self.message(p, at, n.state == "error"),
             "deferred" => {
                 self.want(p);
-                let room = self.room(style, &[], width, titles, 1);
+                let room = self.room(style, std::iter::empty(), width, titles, 1);
                 let (h, ground, corner) = (self.card_height(style, width, room), self.role("surface"), self.theme.corner("card"));
                 let pic = card_style(style).map_or(h, |s| aspect(width, &s.aspect));
                 for i in 0..self.l.placeholders(width as i64) {
@@ -1625,7 +1648,7 @@ impl<'d> Pen<'_, 'd> {
 
     /// Cards beside each other in a row that scrolls. Only those near its window are drawn.
     fn shelf(&mut self, n: &'d Node, cards: &'d [Node], style: &str, w: f32, titles: bool, r: Rect) -> f32 {
-        let room = self.room(style, cards, w, titles, self.l.budget.shelf_items);
+        let room = self.room(style, cards.iter(), w, titles, self.l.budget.shelf_items);
         let (h, step) = (self.card_height(style, w, room), w + self.gap());
         let offset = self.view.rows.get(&n.id).copied().unwrap_or(0.0);
         let all = n.props.object("seeAll").filter(|_| n.props.flag("seeAllCard", false));
@@ -1717,12 +1740,18 @@ impl<'d> Pen<'_, 'd> {
 
     /// Cards in as many columns as fit, stretched to fill each row.
     fn grid(&mut self, n: &'d Node, cards: &'d [Node], style: &str, w: f32, titles: bool, r: Rect) -> f32 {
+        let cards: Vec<&'d Node> = cards.iter().collect();
+        self.grid_of(n, &cards, style, w, titles, r)
+    }
+
+    /// [`Self::grid`] of cards picked out of a list, such as the people a search found.
+    fn grid_of(&mut self, n: &'d Node, cards: &[&'d Node], style: &str, w: f32, titles: bool, r: Rect) -> f32 {
         let gap = self.gap();
         let fit = ((r.w + gap) / (w + gap)).floor() as usize;
         let columns = if self.tv() { n.props.int("columns", fit as i64) as usize } else { fit.max(if w < 130.0 { 3 } else { 2 }) }.max(1);
         let w = ((r.w + gap) / columns as f32 - gap).floor().max(1.0);
-        let whole = self.room(style, &[], w, titles, 1);
-        let room = self.room(style, cards, w, titles, self.l.budget.grid_items);
+        let whole = self.room(style, std::iter::empty(), w, titles, 1);
+        let room = self.room(style, cards.iter().copied(), w, titles, self.l.budget.grid_items);
         let h = self.card_height(style, w, room);
         // The words of one row are nearer to their own pictures than to the next row's.
         let under = if room == Room::default() { gap } else { gap.max(self.space(if self.tv() { "m" } else { "l" })) };
@@ -1737,12 +1766,13 @@ impl<'d> Pen<'_, 'd> {
                 if !self.near(y, h) {
                     continue;
                 }
-                for (i, c) in cards.iter().enumerate().skip(row * columns).take(columns) {
+                for (i, &c) in cards.iter().enumerate().skip(row * columns).take(columns) {
                     let x = r.x + (i - row * columns) as f32 * (w + gap);
                     self.one_card(c, n, Rect::new(x, y, w, h), titles, room, [i + 1, total]);
                 }
             }
-            if last_of(n, cards) && self.near(r.y + rows as f32 * step, 1.0) {
+            let last = cards.is_empty() || n.children.last().zip(cards.last()).is_some_and(|(a, b)| std::ptr::eq(a, *b));
+            if last && self.near(r.y + rows as f32 * step, 1.0) {
                 self.want(&n.props);
             }
         }
@@ -2613,16 +2643,36 @@ impl<'d> Pen<'_, 'd> {
         if matches!(n.state.as_str(), "empty" | "error") {
             return y - r.y + self.message(p, Rect { y, ..r }, n.state == "error");
         }
+        // A long list of people has a box to find one of them by name, part or job.
+        let findable = p.int("total", 0).max(n.children.len() as i64) > FIND_FROM;
+        let query = if findable { p.text("query") } else { "" };
+        let finding = !query.trim().is_empty();
+        if findable {
+            y += self.find_field("find", query, FIND_PEOPLE, Rect { y, ..r }) + self.space("s");
+        }
         let w = p.object("card").map_or(120, |c| c.int("width", 120)) as f32;
         let mut rest = &n.children[..];
+        let mut found = 0;
         for g in objects(p, "groups") {
             let (here, after) = rest.split_at((g.int("shown", 0).max(0) as usize).min(rest.len()));
             rest = after;
+            let here: Vec<&'d Node> =
+                here.iter().filter(|c| person_found(c.props.text("title"), c.props.text("subtitle"), query)).collect();
+            if here.is_empty() && finding {
+                continue;
+            }
+            found += here.len();
             let (label, style, lines) = self.fitted(text_of(g, "label"), "title", r.w, 2);
             y += self.styled(label, style, "secondaryText", Rect { y, ..r }, lines, Align::Start) + self.space("s");
-            y += self.grid(n, here, "person", w, true, Rect { y, ..r }) + self.space("m");
+            y += self.grid_of(n, &here, "person", w, true, Rect { y, ..r }) + self.space("m");
         }
-        if let Some(m) = p.object("more") {
+        if finding {
+            let words = match found {
+                0 => "No one in the cast and crew matches.".to_owned(),
+                found => format!("Matches: {found}"),
+            };
+            y += self.text(words, "caption", "secondaryText", Rect { y, ..r }, 2, Align::Start) + self.space("m");
+        } else if let Some(m) = p.object("more") {
             let b = Press {
                 part: "more",
                 label: m.text_or("label", self.word("showAll")).into(),
@@ -2764,20 +2814,36 @@ impl<'d> Pen<'_, 'd> {
     }
 
     fn search(&mut self, p: &'d Props, r: Rect) -> f32 {
+        let placeholder = p.text("placeholder");
+        let placeholder = if placeholder.is_empty() { self.word("search") } else { placeholder };
+        self.find_field("", p.text("query"), placeholder, r)
+    }
+
+    /// A box to type a search in. `part` names its stop: empty is a SearchBox, which is its own node and has its clear
+    /// button from the app; a box inside another section says so here.
+    fn find_field(&mut self, part: &'static str, typed: &'d str, placeholder: &'d str, r: Rect) -> f32 {
         let (h, line) = (self.button_height().max(44.0), self.style("body").line);
         let box_ = Rect { w: if self.touch() { r.w } else { r.w.min(560.0) }, h, ..r };
         let (ground, edge, corner) = (self.role("surface"), self.role("fieldOutline"), self.theme.corner("field"));
         self.put(box_, When::Always, Paint::Box { fill: ground, line: edge, thick: 1.0, corner });
         let y = r.y + (h - line) / 2.0;
         self.icon("search", Rect::new(r.x + 12.0, y, line, line), "icon");
-        let typed = p.text("query");
-        let (text, ink) = if typed.is_empty() { (p.text_or("placeholder", self.word("search")), "hintText") } else { (typed, "text") };
+        let (text, ink) = if typed.is_empty() { (placeholder, "hintText") } else { (typed, "text") };
         // While it holds a search, a clear button at the far end takes it away.
         let clear = if typed.is_empty() { 0.0 } else { line + 12.0 };
         self.text(text, "body", ink, Rect::new(r.x + 20.0 + line, y, box_.w - 32.0 - line - clear, 0.0), 1, Align::Start);
-        self.stop("", box_, corner, None);
+        if !part.is_empty() {
+            self.say(part, "searchbox", placeholder, box_, None, None);
+        }
+        let field = Rect { w: box_.w - if part.is_empty() { 0.0 } else { clear }, ..box_ };
+        self.stop(part, field, corner, None);
         if !typed.is_empty() {
             self.icon("close", Rect::new(r.x + box_.w - 12.0 - line, y, line, line), "icon");
+            if !part.is_empty() {
+                let at = Rect::new(r.x + box_.w - h, r.y, h, h);
+                self.say(FIND_CLEAR, "button", "Clear the search", at, None, None);
+                self.stop(FIND_CLEAR, at, corner, None);
+            }
         }
         h
     }
