@@ -11,6 +11,7 @@
 //! ten does.
 
 use crate::catalogue::{self, card_style};
+use crate::guide::{legible, mix};
 use crate::live::OPEN;
 use crate::normalise::{Normaliser, clock, objects, plain_text, tick_label};
 use crate::scene::{
@@ -32,6 +33,7 @@ mod casing;
 mod form;
 mod guide;
 mod parts;
+pub use parts::letter_of;
 mod resume;
 mod shelf;
 mod world;
@@ -1494,8 +1496,13 @@ impl<'d> Pen<'_, 'd> {
         // A game has the form it came on, when the module says which: as high as the card's picture.
         let cased = if style == "game" { Rect { w: (pic.h * 0.7).round(), ..pic } } else { pic };
         let formed = if matches!(style, "case" | "game") { self.in_form(p, cased) } else { None };
-        // A book without a cover of its own gets one drawn, with its title.
-        let bare = style == "book" && p.object("image").is_none_or(|m| m.text("url").is_empty()) && !p.text("title").is_empty();
+        // A book without a cover of its own gets one drawn, with its title, and so does a game on an upright card.
+        let covered = style == "book" || (p.text("kind") == "game" && s.shape != "circle" && pic.h >= pic.w && !over_picture(style));
+        let bare = covered
+            && formed.is_none()
+            && style != "spine"
+            && p.object("image").is_none_or(|m| m.text("url").is_empty())
+            && !p.text("title").is_empty();
         let logo = style == "logo";
         // A logo is shown whole, on a plain tile.
         let inside = if logo { pic.inset(self.space("s")) } else { pic };
@@ -1595,11 +1602,19 @@ impl<'d> Pen<'_, 'd> {
     }
 
     /// The cover of a book that has none: its title and author in the look's own letters and colours. Which of
-    /// three designs it has goes by its title, so a shelf of them isn't all alike and each stays as it is.
+    /// three designs it has goes by its title, so a shelf of them isn't all alike and each stays as it is. A game's has
+    /// its console's colour in it.
     fn cover(&mut self, p: &'d Props, r: Rect, corner: f32) {
         let (title, author) = (text_of(p, "title"), text_of(p, "subtitle"));
         let design = title.bytes().fold(0u32, |h, b| h.wrapping_mul(31).wrapping_add(u32::from(b))) % 3;
-        let (ground, line, mark) = (self.role("surface"), self.role("border"), self.role("progress"));
+        let (mut ground, line, mut mark) = (self.role("surface"), self.role("border"), self.role("progress"));
+        if let Some(own) = Colour::parse(p.text("formColour")) {
+            // Its words are the theme's, so there is only as much of the colour as they still read on.
+            let words = [self.role("text"), self.role("secondaryText")];
+            let tinted = [0.4, 0.3, 0.2, 0.1].map(|share| mix(ground, own, share));
+            ground = tinted.into_iter().find(|t| words.iter().all(|w| w.contrast(*t) >= 4.5)).unwrap_or(ground);
+            mark = legible(own, &[ground], 3.0);
+        }
         self.fill(r, ground, corner);
         let unit = r.w / 24.0;
         let mut words = r.inset(unit * 2.5);
@@ -1744,6 +1759,7 @@ impl<'d> Pen<'_, 'd> {
                 h
             }
             _ if n.component == "Grid" && p.flag("groups", false) => self.grouped(n, style, width, titles, at),
+            _ if self.lettered(n, width) => self.letters(n, style, width, titles, at),
             _ if n.component == "Grid" && p.text("view") == "list" => self.rows(n, &n.children, at, self.row_height(false)),
             _ if n.component == "Grid" => self.grid(n, &n.children, style, width, titles, at),
             _ if n.component == "Carousel" && style != "chip" => self.carousel(n, style, width, titles, at),
@@ -1867,7 +1883,8 @@ impl<'d> Pen<'_, 'd> {
         let rows = cards.len().div_ceil(columns);
         if self.drawing() {
             // In a group, a card's place is its place there.
-            let total = if n.props.flag("groups", false) { 0 } else { n.props.int("total", 0) }.max(cards.len() as i64) as usize;
+            let part = n.props.flag("groups", false) || (n.component == "Grid" && cards.len() < n.children.len());
+            let total = if part { 0 } else { n.props.int("total", 0) }.max(cards.len() as i64) as usize;
             for row in 0..rows {
                 let y = r.y + row as f32 * step;
                 if !self.near(y, h) {

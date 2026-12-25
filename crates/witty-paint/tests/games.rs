@@ -60,7 +60,21 @@ fn game(at: usize) -> Item {
 impl Resolver for Games {
     fn items(&self, asked: &SourceRequest) -> Result<SourceResult, SourceError> {
         let mut items: Vec<Item> = (0..GAMES.len()).map(game).collect();
-        if asked.source.get("type") == Some(&"random".into()) {
+        if asked.source.get("type") == Some(&"browse".into()) {
+            // A long library in the order of its titles, with no pictures and on nothing it came on.
+            let one = |at: usize| {
+                let letter = char::from(b'A' + u8::try_from(at / 10).unwrap());
+                Item {
+                    title: format!("{letter}lder Road {}", at % 10 + 1),
+                    form: String::new(),
+                    images: [].into(),
+                    ..game(at)
+                }
+            };
+            let total = 260;
+            items = (asked.offset..total.min(asked.offset + asked.limit)).map(one).collect();
+            return Ok(SourceResult { total, items, ..SourceResult::default() });
+        } else if asked.source.get("type") == Some(&"random".into()) {
             items.truncate(2);
             (items[0].form, items[1].form_colour) = ("spaceship".into(), "blue".into());
         } else if asked.limit == 1 {
@@ -276,6 +290,42 @@ fn covers_are_drawn_in_their_forms_and_a_plain_picture_can_be_chosen() {
     }
 }
 
+/// A long grid in the order of its titles has a heading for each letter, but for a television's; in another order, or
+/// with few games, it has none. A game with no picture has its title on its cover.
+#[test]
+fn a_long_library_has_its_letters() {
+    for (screen, form, size, scale) in SCREENS {
+        for theme in ["glow", "paper"] {
+            let page = |sort: &str, source: &str| {
+                let props = json!({"cardStyle": "game", "title": "All games"});
+                let bar = json!({"target": "all", "fields": [], "sorts": [sort, "year"]});
+                let source = json!({"type": source, "filterable": true});
+                Shown::new(
+                    form,
+                    size,
+                    theme,
+                    json!([
+                        {"id": "bar", "component": "FilterBar", "props": bar},
+                        {"id": "all", "component": "Grid", "props": props, "source": source},
+                    ]),
+                    |_| (),
+                )
+            };
+            let heads = |shown: &Shown| -> Vec<String> {
+                let own = shown.scene.nodes.iter().filter_map(|n| n.access.as_ref()).map(|a| a.label.clone());
+                own.filter(|l| l.chars().count() == 1).collect()
+            };
+            let mut long = page("title", "browse");
+            long.save(&format!("letters-{screen}-{theme}"), scale, None);
+            // In a very wide window a letter's cards don't fill a row.
+            let has = !["tv", "ultrawide"].contains(&screen);
+            assert_eq!(heads(&long).first().map(String::as_str), has.then_some("A"), "{screen}");
+            assert!(heads(&page("added", "browse")).is_empty(), "{screen}: in another order");
+            assert!(heads(&page("title", "recommended")).is_empty(), "{screen}: a short one");
+        }
+    }
+}
+
 fn goes_on(source: &str) -> Value {
     let props = json!({"style": "continue", "title": "Go on where you stopped"});
     json!({"id": "again", "component": "Hero", "props": props, "source": {"type": source}})
@@ -372,7 +422,8 @@ fn a_form_is_one_of_the_list_and_is_never_mirrored() {
     odd["source"]["type"] = "random".into();
     let document = document("desktop", json!([odd]));
     let cards = &document.root.children[0].children;
-    assert!(!cards[0].props.contains_key("form") && !cards[0].props.contains_key("formColour"), "no such form");
+    assert!(!cards[0].props.contains_key("form"), "no such form");
+    assert!(cards[0].props.contains_key("formColour"), "its cover has the colour, if it has to be drawn");
     assert_eq!((cards[1].props.get("form"), cards[1].props.get("formColour")), (Some(&"disc".into()), None));
 
     // Every outline, and how far into its box each is, is the same whichever way the language is read.

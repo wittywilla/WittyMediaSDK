@@ -38,6 +38,36 @@ fn share(want: &[f32], least: &[f32], room: f32) -> Vec<f32> {
     want.iter().zip(least).map(|(w, l)| l + (w - l) * k).collect()
 }
 
+/// The letter a title goes under: its first one, without its article, or `#`.
+pub fn letter_of(title: &str) -> char {
+    first_of(title).map(|c| c.to_ascii_uppercase()).filter(char::is_ascii_uppercase).unwrap_or('#')
+}
+
+fn first_of(title: &str) -> Option<char> {
+    let title = title.trim();
+    let article = ["the ", "a ", "an "].iter().find(|a| title.get(..a.len()).is_some_and(|t| t.eq_ignore_ascii_case(a)));
+    title[article.map_or(0, |a| a.len())..].trim_start().chars().next()
+}
+
+/// How many cards after one another go under each letter. `None` when a letter comes twice: they are in another order. A
+/// letter with an accent is among those before it, as servers sort it.
+fn runs(cards: &[Node]) -> Option<Vec<(char, usize)>> {
+    let mut out: Vec<(char, usize)> = Vec::new();
+    for card in cards {
+        let title = card.props.text("title");
+        let accented = first_of(title).is_some_and(|c| c.is_alphabetic() && !c.is_ascii());
+        let letter = letter_of(title);
+        if let Some((_, count)) = out.last_mut().filter(|(last, _)| accented || *last == letter) {
+            *count += 1;
+        } else if out.iter().any(|(l, _)| *l == letter) {
+            return None;
+        } else {
+            out.push((letter, 1));
+        }
+    }
+    Some(out)
+}
+
 impl<'d> Pen<'_, 'd> {
     /// Notes that a live section is near the window.
     pub(super) fn refreshes(&mut self, n: &'d Node) {
@@ -99,6 +129,43 @@ impl<'d> Pen<'_, 'd> {
                 self.say(name, "heading 3", name, Rect { y, h, ..r }, None, None);
                 y += h + self.space("s");
             }
+            let at = Rect { y, ..r };
+            y += if n.props.text("view") == "list" {
+                self.rows(n, run, at, self.row_height(false))
+            } else {
+                self.grid(n, run, style, w, titles, at)
+            };
+        }
+        y - r.y
+    }
+
+    /// Whether a grid has a heading for each letter: a long one that a filter bar has in the order of its titles. How
+    /// long goes by how many there are in all, so that nothing moves as more of them come.
+    pub(super) fn lettered(&self, n: &'d Node, w: f32) -> bool {
+        fn by_title(n: &Node, grid: &str) -> bool {
+            let own = n.component == "FilterBar" && n.props.text("target") == grid;
+            (own && n.props.object("sort").is_some_and(|s| s.text("value") == "title")) || n.children.iter().any(|c| by_title(c, grid))
+        }
+        let across = if n.props.text("view") == "list" { 1.0 } else { (self.window.width / w.max(1.0)).floor().max(2.0) };
+        n.component == "Grid"
+            && !self.tv()
+            && n.props.int("total", 0) as f32 >= 26.0 * across
+            && by_title(&self.doc.root, &n.id)
+            && runs(&n.children).is_some()
+    }
+
+    /// The cards of a grid under the letters their titles start with.
+    pub(super) fn letters(&mut self, n: &'d Node, style: &str, w: f32, titles: bool, r: Rect) -> f32 {
+        let (mut y, mut from) = (r.y, 0);
+        for (letter, count) in runs(&n.children).unwrap_or_default() {
+            let run = &n.children[from..from + count];
+            from += count;
+            y += if y > r.y { self.space("m") } else { 0.0 };
+            let name = letter.to_string();
+            let style_of = self.style("title");
+            let h = self.styled(name.clone().into(), style_of, "secondaryText", Rect { y, ..r }, 1, Align::Start);
+            self.say("letter", "heading 3", &name, Rect { y, h, ..r }, None, None);
+            y += h + self.space("s");
             let at = Rect { y, ..r };
             y += if n.props.text("view") == "list" {
                 self.rows(n, run, at, self.row_height(false))
@@ -582,5 +649,28 @@ fn side_of(c: &Props) -> Align {
         "end" => Align::End,
         "center" => Align::Centre,
         _ => Align::Start,
+    }
+}
+
+#[cfg(test)]
+mod letter_tests {
+    use super::{letter_of, runs};
+    use crate::Node;
+
+    #[test]
+    fn cards_go_under_the_letters_of_their_titles() {
+        let cards = |titles: &[&str]| -> Vec<Node> {
+            let card = |t: &&str| {
+                let mut n = Node { component: "Card".into(), ..Node::default() };
+                n.props.insert("title".into(), (*t).into());
+                n
+            };
+            titles.iter().map(card).collect()
+        };
+        assert_eq!((letter_of("The Made-up"), letter_of("an Example"), letter_of("9 Things"), letter_of("")), ('M', 'E', '#', '#'));
+        let sorted = cards(&["9 Things", "An Apple", "Boat", "The Bridge", "\u{c9}lan", "Zoo"]);
+        assert_eq!(runs(&sorted), Some(vec![('#', 1), ('A', 1), ('B', 3), ('Z', 1)]));
+        assert_eq!(runs(&cards(&["Zoo", "Boat", "4"])), Some(vec![('Z', 1), ('B', 1), ('#', 1)]), "the other way round too");
+        assert_eq!(runs(&cards(&["Boat", "Zoo", "Bridge"])), None, "in another order there are no headings");
     }
 }

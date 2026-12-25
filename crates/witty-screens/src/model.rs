@@ -886,7 +886,7 @@ wire! {
         /// Hero that goes on: `cartridge`, `cartridge-wide`, `cartridge-notched`, `card`, `disc`, `box`, `tape`,
         /// `marquee` or `floppy`. Any other, or none, is drawn as a plain picture.
         form: String,
-        /// The colour of that form, `#rrggbb`.
+        /// The colour of that form, `#rrggbb`: its console's. A game with no form and no picture has it in its cover.
         form_colour: String,
         /// A game's other names.
         titles: Option<Titles>,

@@ -7,7 +7,8 @@ use std::time::{Duration, Instant};
 use serde_json::{Map, Value};
 use witty_scene::{Direction, NodeId, Scene};
 use witty_screens::{
-    Action, Document, GuideGo, GuideMove, Node, Props, PropsExt, SectionItems, enabled, form_values, shown, value_of,
+    Action, Document, GuideGo, GuideMove, Node, Props, PropsExt, SectionItems, enabled, form_values, letter_of, shown,
+    value_of,
 };
 
 use crate::picker::{self, Card, Item, OUTSIDE, PICKER, SWATCHES, item_id};
@@ -355,14 +356,6 @@ fn lay(control: &mut Props, key: &str, value: &Value) {
         _ => value.clone(),
     };
     control.insert("value".into(), now);
-}
-
-fn letter_of(title: &str) -> char {
-    let title = title.trim();
-    let lower = title.to_lowercase();
-    let bare =
-        ["the ", "a ", "an "].iter().find(|word| lower.starts_with(**word)).map_or(title, |word| &title[word.len()..]);
-    bare.trim_start().chars().next().map(|c| c.to_ascii_uppercase()).filter(char::is_ascii_uppercase).unwrap_or('#')
 }
 
 /// Whether an action has something to be asked before it is carried out.

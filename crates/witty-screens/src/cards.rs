@@ -247,13 +247,14 @@ fn is_colour(s: &str) -> bool {
     s.len() == 7 && s.starts_with('#') && s[1..].bytes().all(|b| b.is_ascii_hexdigit())
 }
 
-/// The form an item's cover is drawn in, and its colour, when there is such a form.
+/// The form an item's cover is drawn in when there is such a form, and its colour: a cover drawn for want of a picture
+/// has it too.
 pub(crate) fn form(it: &Item, mut set: impl FnMut(&str, Value)) {
     if FORMS.contains(&it.form.as_str()) {
         set("form", it.form.clone().into());
-        if is_colour(&it.form_colour) {
-            set("formColour", it.form_colour.clone().into());
-        }
+    }
+    if is_colour(&it.form_colour) {
+        set("formColour", it.form_colour.clone().into());
     }
 }
 

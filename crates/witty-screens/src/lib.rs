@@ -92,7 +92,7 @@ pub use rules::*;
 pub use settings::*;
 pub use settings_menu::*;
 #[cfg(feature = "scene")]
-pub use stage::{DockScene, Stage, side_dock_width};
+pub use stage::{DockScene, Stage, letter_of, side_dock_width};
 pub use summary::*;
 pub use topshelf::*;
 pub use tvlevels::*;
