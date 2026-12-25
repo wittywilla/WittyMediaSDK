@@ -58,7 +58,7 @@ pub struct Stage<'d> {
     /// The themes the page's scopes make, kept so each is made once.
     scopes: Scopes,
     /// Each section's top and height.
-    blocks: Vec<(f32, f32)>,
+    blocks: Vec<Block>,
     /// The whole page's height.
     pub height: f32,
     /// Where the page's first line of stops is, whatever part of the page a scene covers.
@@ -86,6 +86,14 @@ pub struct DockScene<'d> {
     pub scene: Scene<'d>,
 }
 
+/// Where a section stands: how far from the page's own edge, how far down, and how high it is.
+#[derive(Clone, Copy)]
+struct Block {
+    x: f32,
+    y: f32,
+    h: f32,
+}
+
 impl<'d> Stage<'d> {
     /// Measures a page for a window.
     pub fn new(doc: &'d Document, window: &Window, theme: &Theme, measure: &mut dyn TextMeasure) -> Self {
@@ -109,17 +117,36 @@ impl<'d> Stage<'d> {
         let mut blocks = Vec::with_capacity(doc.root.children.len());
         // How far the section before may be stood over: a hero's foot is the page's own ground.
         let (mut above, mut foot) = (None, 0.0);
+        // The greeting, while nothing has come after it: which block it is, and how wide its words are.
+        let mut greeted: Option<(usize, f32)> = None;
         for n in &doc.root.children {
             let h = if n.component == "Dock" { 0.0 } else { pen.node(n, None, Rect::new(x, y, w, 0.0)) };
             if pen.greets(n) && h > 0.0 {
                 // It stands in the space over the first row, and takes more only when it is higher than that.
                 let step = pen.space(if pen.tv() { "xs" } else { "s" });
                 let at = above.map_or(y, |over: f32| (y - step - h).max(foot - over));
-                blocks.push((at, h));
+                greeted = Some((blocks.len(), pen.greeting_width(n)));
+                blocks.push(Block { x: 0.0, y: at, h });
                 y = y.max(at + h + step);
                 continue;
             }
-            blocks.push((y, h));
+            // A button right after it stands beside it where there is room: a line of its own would push the first row
+            // off a television.
+            if let Some((i, wide)) = greeted.take_if(|_| h > 0.0)
+                && n.component == "Button"
+                && window.width > 700.0
+                && wide + pen.space("l") <= w * 0.6
+            {
+                let hello: &mut Block = &mut blocks[i];
+                let top = hello.y;
+                hello.y += ((h - hello.h) / 2.0).max(0.0);
+                let line = hello.h.max(h);
+                blocks.push(Block { x: wide + pen.space("l"), y: top + (line - h) / 2.0, h });
+                (foot, above) = (top + line, Some(0.0));
+                y = foot + pen.section_gap();
+                continue;
+            }
+            blocks.push(Block { x: 0.0, y, h });
             if h > 0.0 {
                 foot = y + h;
                 above = Some(if n.component == "Hero" && pen.bleeds(n) { pen.space("s") } else { 0.0 });
@@ -149,13 +176,13 @@ impl<'d> Stage<'d> {
 
     /// The page's sections: what each is called, how far down it starts and how high it is.
     pub fn sections(&self) -> impl Iterator<Item = (String, f32, f32)> + '_ {
-        self.doc.root.children.iter().zip(&self.blocks).map(|(n, (y, h))| (n.id.clone(), *y, *h))
+        self.doc.root.children.iter().zip(&self.blocks).map(|(n, b)| (n.id.clone(), b.y, b.h))
     }
 
     /// The top of the first stops, found by drawing sections from the top until one has some:
     /// usually the first or second.
     fn first_line(&self, measure: &mut dyn TextMeasure) -> f32 {
-        for (n, (y, h)) in self.doc.root.children.iter().zip(&self.blocks) {
+        for (n, Block { x: aside, y, h }) in self.doc.root.children.iter().zip(&self.blocks) {
             if *h <= 0.0 {
                 continue;
             }
@@ -163,7 +190,7 @@ impl<'d> Stage<'d> {
             let mut out = Scene::default();
             let mut pen = self.pen(&view, measure, Some(&mut out));
             let (x, w) = pen.content();
-            pen.node(n, Some(&self.doc.root), Rect::new(x, *y, w, 0.0));
+            pen.node(n, Some(&self.doc.root), Rect::new(x + aside, *y, w - aside, 0.0));
             if let Some(top) = out.stops.iter().map(|s| s.rect.y).reduce(f32::min) {
                 return top;
             }
@@ -204,9 +231,9 @@ impl<'d> Stage<'d> {
         let mut pen = self.pen(view, measure, Some(&mut out));
         let (x, w) = pen.content();
         pen.page(Rect::new(0.0, 0.0, self.window.width, self.height), x, w);
-        for (n, (y, h)) in self.doc.root.children.iter().zip(&self.blocks) {
+        for (n, Block { x: aside, y, h }) in self.doc.root.children.iter().zip(&self.blocks) {
             if *h > 0.0 && pen.near(*y, *h) {
-                pen.node(n, Some(&self.doc.root), Rect::new(x, *y, w, 0.0));
+                pen.node(n, Some(&self.doc.root), Rect::new(x + aside, *y, w - aside, 0.0));
             } else if *h <= 0.0 && pen.near(*y, 0.0) {
                 // One with nothing in it now is still asked for again: something may come.
                 pen.refreshes(n);
@@ -451,6 +478,17 @@ impl<'d> Pen<'_, 'd> {
     /// The look puts the dock at the side.
     fn dock_side(&self) -> bool {
         self.l.shell.as_ref().and_then(|s| s.placements.get("dock")).is_some_and(|p| p.position == "side")
+    }
+
+    /// A greeting is as large as the names of the rows under it.
+    fn greeting_style(&self) -> TextStyle {
+        self.style_at("heading", self.style("title").size)
+    }
+
+    /// How wide a greeting's words are on one line.
+    fn greeting_width(&mut self, n: &Node) -> f32 {
+        let style = self.greeting_style();
+        self.measure.measure(&text_of(&n.props, "text"), &style, f32::INFINITY, 1).width.ceil()
     }
 
     /// Whether this is Home's greeting: one soft line over the first row, not a title that takes room of its own.
@@ -1041,8 +1079,7 @@ impl<'d> Pen<'_, 'd> {
             "Credits" => self.credits(n, r),
             "Banner" => self.banner(n, r),
             "Text" if self.greets(n) => {
-                // As large as the names of the rows under it.
-                let style = self.style_at("heading", self.style("title").size);
+                let style = self.greeting_style();
                 self.styled(text_of(p, "text"), style, "secondaryText", r, 1, Align::Start)
             }
             "Text" => self.prose(p, r),
@@ -1956,7 +1993,16 @@ impl<'d> Pen<'_, 'd> {
         }
         let full = Rect { x: 0.0, w: self.window.width, ..r };
         let size = n.props.object("size").map_or((16, 9), |s| (s.int("width", 16).max(1), s.int("height", 9)));
-        let most = self.window.height * if self.compact() { 0.7 } else { 0.8 };
+        // On a television's Home the first row under it is to be seen as well.
+        let home = self.tv() && self.doc.page.kind == "home";
+        let most = self.window.height
+            * if home {
+                0.5
+            } else if self.compact() {
+                0.7
+            } else {
+                0.8
+            };
         // At the top of the page it runs up under a bar of the app's frame, and is that much taller.
         let under = if r.y <= 0.0 { (self.window.insets[0] - self.l.safe_area.top as f32).max(0.0) } else { 0.0 };
         let count = n.children.len();
