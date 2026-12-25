@@ -10,7 +10,7 @@ use std::{collections::BTreeMap, path::Path, time::Duration};
 use witty::{
     Cx, Failure, Module, Problem,
     host::{
-        ContainerEngine, ContainerEngineEngine, GetItemParams, HistoryPut, HostClient, ItemPatch, LibraryEntry, LibraryNew,
+        ContainerEngine, ContainerEngineEngine, GetItemParams, HistoryPut, HostClient, ItemExtraKind, ItemPatch, LibraryEntry, LibraryNew,
         ListFacetsParams, ListItemsParams, PlayChange, PutLibraryFileParams, RatingValue, SettingsPut, TranscodeRequest,
     },
     module::{BackupPrepared, CommandRequest, JobRunWhy, Person, PersonChannelsOff, PlayOpen, PlayRef, Playing, PlayingKind},
@@ -283,6 +283,22 @@ async fn a_private_collection_is_told_to_nobody_but_its_person() {
     assert_eq!(names(h.client(Some(&robin))).await, ["c1"]);
     assert_eq!(names(h.client(Some(&alex))).await, ["c1"], "not to an administrator either");
     assert_eq!(names(h.client(None)).await, ["c1"], "nor to a call for nobody");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_title_says_which_extras_it_has() {
+    let (_d, h) = start(json!({}), |o| o.extra("1", "2", ItemExtraKind::Trailer).extra("1", "gone", ItemExtraKind::Interview));
+    let detail = Some(true);
+    let c = h.client(None);
+    let extras = c.get_item("1", &GetItemParams { detail, ..Default::default() }).await.unwrap().detail.unwrap().extras;
+    assert_eq!(extras.iter().map(|e| (e.id.as_str(), e.kind)).collect::<Vec<_>>(), [("2", ItemExtraKind::Trailer)]);
+    let age = |id: &'static str| {
+        let c = h.client(None);
+        async move { c.get_item(id, &GetItemParams { detail, ..Default::default() }).await.unwrap().detail.unwrap().min_age }
+    };
+    assert_eq!(extras[0].min_age, age("1").await.max(age("2").await));
+    let page = c.list_items(&ListItemsParams { ids: Some("1".into()), detail, ..Default::default() }).await.unwrap();
+    assert_eq!(page.items[0].detail.as_ref().unwrap().extras, extras, "one item and a page say the same");
 }
 
 #[tokio::test(flavor = "multi_thread")]

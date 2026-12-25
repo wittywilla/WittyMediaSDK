@@ -7,6 +7,7 @@ What changed in WittyMediaSDK (WittyModule before), newest first. What changed b
 
 - **A room with the graphics card has no way to the network on macOS either**, so the server starts it. It draws there with
   OpenGL and Metal. Encoding video stays with the server.
+- **A title's trailers and extras:** `detail.extras` lists them with their kind, length and youngest age. Each is an item of its own, so a playout plays it as any other. The test host has them with `Options::extra`.
 - **A world of its own:** a module's pages can be a full screen with their own menu, looks and background, and one way back to the server: `worlds` and `page.world`. See [WittyScreens](docs/screens/README.md#a-world-of-its-own).
 - **A page's own keys:** `keys` on a page work wherever focus is, also a controller's X, Y, shoulders, Start and Select.
 - **A world's `values`** reach the module's views: `theme.values`, `--v-<name>`.

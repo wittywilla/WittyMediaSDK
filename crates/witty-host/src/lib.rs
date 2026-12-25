@@ -487,6 +487,8 @@ pub struct Options {
     pub folders: Vec<FolderLibrary>,
     /// Collections of items and shows, made by [`collection`](Self::collection).
     pub collections: Vec<Collection>,
+    /// The extras a test gives titles: the title's id, the extra's own and what it is ([`Options::extra`]).
+    pub extras: Vec<(String, String, witty_api::host::ItemExtraKind)>,
     /// The host refuses what not every host can do with a picture, made by [`plain_pictures`](Self::plain_pictures).
     pub plain_pictures: bool,
     /// What `getContainerEngine` answers, made by [`container_engine`](Self::container_engine).
@@ -659,6 +661,7 @@ impl Options {
             people: vec![],
             folders: vec![],
             collections: vec![],
+            extras: vec![],
             container_engine: None,
             plain_pictures: false,
             app: false,
@@ -674,6 +677,14 @@ impl Options {
     pub fn collection(mut self, id: &str, name: &str, person: Option<&str>, members: &[&str]) -> Self {
         let members = members.iter().map(|m| (*m).to_owned()).collect();
         self.collections.push(Collection { id: id.into(), name: name.into(), person: person.map(str::to_owned), members });
+        self
+    }
+
+    /// Makes the item `extra` a trailer or another extra of the item `title`: the title's `detail.extras` then lists it,
+    /// to whom may see both.
+    #[must_use]
+    pub fn extra(mut self, title: &str, extra: &str, kind: witty_api::host::ItemExtraKind) -> Self {
+        self.extras.push((title.into(), extra.into(), kind));
         self
     }
 

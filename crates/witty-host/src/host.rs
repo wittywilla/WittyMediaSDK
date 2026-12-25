@@ -53,6 +53,9 @@ pub struct State {
     /// The collections a test made, with whose each is ([`Options::collection`]).
     #[serde(skip)]
     collections: Vec<crate::Collection>,
+    /// The extras a test gave titles ([`Options::extra`]).
+    #[serde(skip)]
+    extras: Vec<(String, String, ItemExtraKind)>,
     #[serde(skip)]
     pub people: Vec<Person>,
     #[serde(skip)]
@@ -551,6 +554,7 @@ impl State {
         };
         (s.file, s.people) = (file, module_people(&o.manifest, &o.people));
         (s.module, s.collections, s.plain) = (o.manifest.id.clone(), o.collections.clone(), o.plain_pictures);
+        s.extras.clone_from(&o.extras);
         // A topic a newer version no longer declares isn't on.
         s.log_topics.retain(|t| o.manifest.declares.log_topics.iter().any(|d| d.id == *t));
         // A host with folder libraries has those, and none of the made-up ones.
@@ -694,6 +698,19 @@ impl State {
         let theirs = |c: &&crate::Collection| c.person.as_deref().is_none_or(|owner| person == Some(owner));
         let found = self.collections.iter().filter(theirs).filter(|c| c.members.iter().any(|m| m == id));
         to.extend(found.map(|c| ItemCollection { id: c.id.clone(), name: c.name.clone() }));
+    }
+
+    /// The extras a test gave a title that a person may see. Each is for the higher of the title's age and its own.
+    fn extras_of(&self, item: &Item, person: Option<&Person>) -> Vec<ItemExtra> {
+        let of = self.extras.iter().filter(|(title, ..)| *title == item.id);
+        let seen = of.filter_map(|(_, id, kind)| Some((self.item_for(person, id).ok()?, *kind)));
+        let title_age = self.detail(item).min_age;
+        seen.map(|(extra, kind)| {
+            let d = self.detail(extra);
+            let min_age = title_age.max(d.min_age);
+            ItemExtra { id: extra.id.clone(), kind, title: extra.title.clone(), runtime: d.runtime, min_age }
+        })
+        .collect()
     }
 
     /// Whether a person may play something of a kind (game, video, music or read) now.
@@ -1420,6 +1437,11 @@ impl State {
             self.add_collections(&item.id, person, &mut d.collections);
             if let Some(show) = &mut d.show {
                 self.add_collections(&show.id, person, &mut show.collections);
+            }
+            let who = person.and_then(|p| self.people.iter().find(|k| k.id == p));
+            // Someone the host doesn't know is told of none.
+            if person.is_none() || who.is_some() {
+                d.extras = self.extras_of(item, who);
             }
             i.detail = Some(d);
         }

@@ -6760,6 +6760,46 @@
         ],
         "description": "A collection an item is in."
       },
+      "ItemExtra": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The extra's own item: getItem reads it, and a playout entry or a transcode plays it, as any other."
+          },
+          "kind": {
+            "enum": [
+              "trailer",
+              "featurette",
+              "behind-the-scenes",
+              "deleted-scene",
+              "interview",
+              "short",
+              "other"
+            ],
+            "description": "What it is. other is one the server has no word for."
+          },
+          "title": {
+            "type": "string"
+          },
+          "runtime": {
+            "type": "number",
+            "description": "Seconds. Left out when the server doesn't know it."
+          },
+          "minAge": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The youngest age that may see it: the higher of the title's and its own."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "kind",
+          "title"
+        ],
+        "description": "A trailer or another extra of a title."
+      },
       "ItemShow": {
         "type": "object",
         "properties": {
@@ -6912,6 +6952,13 @@
             "type": "integer",
             "format": "int64",
             "description": "The last episode number a double episode covers, when it covers more than episode."
+          },
+          "extras": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemExtra"
+            },
+            "description": "The trailers and other extras of a film, a video or a show, in the order the server lists them. Only those the person the call acts for may see, and none whose file is missing. Whoever may not see the title may not see its extras."
           },
           "source": {
             "enum": [

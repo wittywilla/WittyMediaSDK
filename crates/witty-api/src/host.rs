@@ -1457,6 +1457,23 @@ pub struct ItemCollection {
     pub name: String,
 }
 
+/// A trailer or another extra of a title.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ItemExtra {
+    /// The extra's own item: getItem reads it, and a playout entry or a transcode plays it, as any other.
+    pub id: String,
+    /// What it is. other is one the server has no word for.
+    pub kind: ItemExtraKind,
+    /// title
+    pub title: String,
+    /// Seconds. Left out when the server doesn't know it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub runtime: Option<f64>,
+    /// The youngest age that may see it: the higher of the title's and its own.
+    #[serde(rename = "minAge", default, skip_serializing_if = "Option::is_none")]
+    pub min_age: Option<i64>,
+}
+
 /// The show an episode belongs to.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct ItemShow {
@@ -1556,6 +1573,9 @@ pub struct ItemDetail {
     /// The last episode number a double episode covers, when it covers more than episode.
     #[serde(rename = "episodeEnd", default, skip_serializing_if = "Option::is_none")]
     pub episode_end: Option<i64>,
+    /// The trailers and other extras of a film, a video or a show, in the order the server lists them. Only those the person the call acts for may see, and none whose file is missing. Whoever may not see the title may not see its extras.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub extras: Vec<ItemExtra>,
     /// What the item is on disk: a file, a disc image or a disc folder.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<ItemDetailSource>,
@@ -2566,6 +2586,33 @@ pub enum ItemDiscFormat {
     /// `cd`
     #[serde(rename = "cd")]
     Cd,
+}
+
+/// One of these.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ItemExtraKind {
+    /// `trailer`
+    #[default]
+    #[serde(rename = "trailer")]
+    Trailer,
+    /// `featurette`
+    #[serde(rename = "featurette")]
+    Featurette,
+    /// `behind-the-scenes`
+    #[serde(rename = "behind-the-scenes")]
+    BehindTheScenes,
+    /// `deleted-scene`
+    #[serde(rename = "deleted-scene")]
+    DeletedScene,
+    /// `interview`
+    #[serde(rename = "interview")]
+    Interview,
+    /// `short`
+    #[serde(rename = "short")]
+    Short,
+    /// `other`
+    #[serde(rename = "other")]
+    Other,
 }
 
 /// One of these.
