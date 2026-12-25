@@ -12,8 +12,8 @@ use wgpu::{
 };
 use witty_scene::{Paint, Scene};
 
-use crate::convert::{Converter, FILM, Layout, Source};
-use crate::{Marks, Pictures, Pixels, Text, Video, View, Views, canvas, paint, pixels};
+use crate::convert::{Converter, DEEP, FILM, Layout, Source};
+use crate::{Marks, Pictures, Pixels, Screen, Text, Video, View, Views, canvas, paint, pixels};
 
 /// Pictures uploaded in one frame. More would make a frame late; the rest follow in the next ones.
 const UPLOADS_A_FRAME: usize = 4;
@@ -30,6 +30,10 @@ pub struct Gpu {
     renderer: Renderer,
     resources: Resources,
     context: Option<vello_gpu::Scene>,
+    /// What it draws onto.
+    format: TextureFormat,
+    /// What the screen behind that can show.
+    screen: Screen,
     uploaded: HashMap<String, Uploaded>,
     video: Option<Film>,
     /// The subtitles that are pictures on the screen now, by their keys: each one is sent once, and let go when it goes.
@@ -58,6 +62,8 @@ struct Film {
     /// The two eyes it mixes, if any: a change converts the frame again, even when it is paused.
     anaglyph: Option<crate::Eyes>,
     effects: Option<crate::Effects>,
+    /// What the screen could show when it was made.
+    screen: Screen,
 }
 
 /// A picture the GPU has.
@@ -69,17 +75,13 @@ pub struct Uploaded {
 
 impl Gpu {
     pub fn new(device: &Device, queue: &Queue, format: TextureFormat, width: u32, height: u32) -> Self {
-        // Only letters go in here. The default takes 64 MB at once; this takes 4 MB, and more only if it fills up.
-        let glyphs = AtlasConfig { atlas_size: (1024, 1024), ..AtlasConfig::default() };
-        let memory = MemorySettings { glyph_atlas_config: glyphs, ..MemorySettings::default() };
-        let settings = RenderSettings::default().with_memory_settings(memory);
-        let side = |length: u32| u16::try_from(length).unwrap_or(u16::MAX);
-        let target = RenderTargetConfig { format, width: side(width), height: side(height) };
-        let (renderer, resources) = Renderer::new_with(device, queue, &target, settings);
+        let (renderer, resources) = Self::renderer(device, queue, format, width, height);
         Self {
             renderer,
             resources,
             context: None,
+            format,
+            screen: Screen::Plain,
             uploaded: HashMap::new(),
             video: None,
             overlays: HashMap::new(),
@@ -88,6 +90,40 @@ impl Gpu {
             bindings: TextureBindings::new(),
             next: 0,
         }
+    }
+
+    /// Draws onto textures of another format from now on, for a screen that can show this. A screen that shows more
+    /// than [`Screen::Plain`] needs `Rgba16Float`, in which colours are as sRGB writes them and white is 1. The
+    /// pictures it has stay.
+    pub fn retarget(
+        &mut self,
+        device: &Device,
+        queue: &Queue,
+        format: TextureFormat,
+        (width, height): (u32, u32),
+        screen: Screen,
+    ) {
+        self.screen = if format == DEEP { screen } else { Screen::Plain };
+        if self.format != format {
+            (self.renderer, self.resources) = Self::renderer(device, queue, format, width, height);
+            (self.context, self.format) = (None, format);
+        }
+    }
+
+    fn renderer(
+        device: &Device,
+        queue: &Queue,
+        format: TextureFormat,
+        width: u32,
+        height: u32,
+    ) -> (Renderer, Resources) {
+        // Only letters go in here. The default takes 64 MB at once; this takes 4 MB, and more only if it fills up.
+        let glyphs = AtlasConfig { atlas_size: (1024, 1024), ..AtlasConfig::default() };
+        let memory = MemorySettings { glyph_atlas_config: glyphs, ..MemorySettings::default() };
+        let settings = RenderSettings::default().with_memory_settings(memory);
+        let side = |length: u32| u16::try_from(length).unwrap_or(u16::MAX);
+        let target = RenderTargetConfig { format, width: side(width), height: side(height) };
+        Renderer::new_with(device, queue, &target, settings)
     }
 
     /// Draws a scene, with this much seen of what pulses ([`witty_scene::Pulse::seen`]). Returns whether it has to be drawn again, because pictures are still on their way to the GPU.
@@ -190,10 +226,17 @@ impl Gpu {
         });
         let convert = Layout::needs_conversion(&video);
         let layout = Layout::of(&video);
+        let screen = self.screen;
+        // A film of plain RGBA has eight bits, and is copied as it is.
+        let format = if convert && screen != Screen::Plain { DEEP } else { FILM };
+        if self.converter.as_ref().is_some_and(|converter| converter.film() != format) {
+            self.converter = None;
+        }
         let same = |film: &Film| {
             (film.width, film.height) == (width, height)
                 && film.frame == (video.width, video.height)
                 && film.layout == convert.then_some(layout)
+                && film.texture.format() == format
                 && film.anaglyph == video.placement.anaglyph
         };
         if self.video.as_ref().is_none_or(|film| !same(film)) {
@@ -202,7 +245,7 @@ impl Gpu {
             }
             self.next += 1;
             let id = TextureId(self.next);
-            let texture = create(device, width, height, convert);
+            let texture = create(device, width, height, format, convert);
             self.bindings.insert(id, texture.create_view(&TextureViewDescriptor::default()));
             self.video = Some(Film {
                 id,
@@ -215,17 +258,22 @@ impl Gpu {
                 source: None,
                 anaglyph: video.placement.anaglyph,
                 effects,
+                screen,
             });
         }
         // Effects that were changed are drawn again, also while the game stands still.
         if let Some(film) = self.video.as_mut().filter(|film| film.effects != effects) {
             (film.effects, film.serial) = (effects, 0);
         }
+        // So is one on a screen that got brighter or darker, also while it is paused.
+        if let Some(film) = self.video.as_mut().filter(|film| !alike(film.screen, screen)) {
+            (film.screen, film.serial) = (screen, 0);
+        }
         // The same serial but another colour description (HDR on or off) is a different picture, so the app changes it
         // with the serial. A frame is only written when the serial moves.
         if let Some(film) = self.video.as_mut().filter(|film| film.serial != video.serial) {
             if convert {
-                let converter = self.converter.get_or_insert_with(|| Converter::new(device));
+                let converter = self.converter.get_or_insert_with(|| Converter::new(device, format));
                 let lent = match video.pixels {
                     Pixels::Held(held) => held.textures(device).map(|planes| converter.lent(device, layout, planes)),
                     _ => None,
@@ -234,7 +282,7 @@ impl Gpu {
                 if let Some(lent) = lent {
                     // Let go of here, the decoder gets it back once the graphics card has drawn from it.
                     film.source = None;
-                    converter.convert(&lent, &video, queue, encoder, &view);
+                    converter.convert(&lent, &video, screen, queue, encoder, &view);
                 } else {
                     let video = video.in_memory();
                     if !video.is_whole() {
@@ -242,7 +290,7 @@ impl Gpu {
                     }
                     let source =
                         film.source.get_or_insert_with(|| converter.source(device, layout, video.width, video.height));
-                    converter.convert(source, &video, queue, encoder, &view);
+                    converter.convert(source, &video, screen, queue, encoder, &view);
                 }
             } else if let Pixels::Rgba(pixels) = video.pixels {
                 write(queue, &film.texture, video.width, video.height, pixels);
@@ -272,7 +320,7 @@ impl Gpu {
             let (Ok(width), Ok(height)) = (u16::try_from(overlay.width), u16::try_from(overlay.height)) else {
                 continue;
             };
-            let texture = create(device, overlay.width, overlay.height, false);
+            let texture = create(device, overlay.width, overlay.height, FILM, false);
             write(queue, &texture, overlay.width, overlay.height, &overlay.premultiplied());
             self.next += 1;
             let id = TextureId(self.next);
@@ -319,19 +367,27 @@ impl Gpu {
 
 fn texture(picture: &Pixmap, device: &Device, queue: &Queue) -> TextureView {
     let (width, height) = (picture.width().into(), picture.height().into());
-    let texture = create(device, width, height, false);
+    let texture = create(device, width, height, FILM, false);
     write(queue, &texture, width, height, picture.data_as_u8_slice());
     texture.create_view(&TextureViewDescriptor::default())
 }
 
-fn create(device: &Device, width: u32, height: u32, render: bool) -> Texture {
+/// Whether a film looks the same on both, as far as anyone sees.
+fn alike(one: Screen, other: Screen) -> bool {
+    match (one, other) {
+        (Screen::Bright { headroom: one }, Screen::Bright { headroom: other }) => (one - other).abs() <= one * 0.02,
+        _ => one == other,
+    }
+}
+
+fn create(device: &Device, width: u32, height: u32, format: TextureFormat, render: bool) -> Texture {
     device.create_texture(&TextureDescriptor {
         label: None,
         size: Extent3d { width, height, depth_or_array_layers: 1 },
         mip_level_count: 1,
         sample_count: 1,
         dimension: TextureDimension::D2,
-        format: FILM,
+        format,
         usage: if render {
             TextureUsages::TEXTURE_BINDING | TextureUsages::COPY_DST | TextureUsages::RENDER_ATTACHMENT
         } else {

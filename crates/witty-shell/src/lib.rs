@@ -12,6 +12,8 @@ mod android_pads;
 #[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos", target_os = "visionos"))]
 #[cfg_attr(target_os = "macos", allow(dead_code))]
 mod apple_pads;
+#[cfg(target_vendor = "apple")]
+mod bright;
 mod clock;
 mod comfort;
 mod draw;
