@@ -99,6 +99,8 @@ public final class Typing extends View {
             here.on = false;
             here.show = false;
             here.system().hideSoftInputFromWindow(here.getWindowToken(), 0);
+            // With the field gone the keyboard is let go of too, or it keeps what a keyboard on the desk types next.
+            here.system().restartInput(here);
             here.setFocusable(false);
         });
     }
