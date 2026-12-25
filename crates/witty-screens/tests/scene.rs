@@ -740,3 +740,26 @@ fn everything_pressed_has_the_least_size_an_app_asks_for() {
     let told: Vec<_> = wrong.iter().take(60).cloned().collect();
     assert!(wrong.is_empty(), "{} are wrong:\n{}", wrong.len(), told.join("\n"));
 }
+
+/// A person who is there has a dot on their portrait, in the tone the card style gives the badge's
+/// word, and the word isn't written on it.
+#[test]
+fn a_person_card_shows_presence_as_a_dot() {
+    fn first_card(n: &mut Node) -> Option<&mut Node> {
+        // A hero's slides are drawn by the hero, not as cards.
+        if n.component == "Card" && !n.id.starts_with("hero") {
+            return Some(n);
+        }
+        n.children.iter_mut().find_map(first_card)
+    }
+    let (mut doc, window) = one("home-desktop");
+    let card = first_card(&mut doc.root).expect("home has cards");
+    card.props.insert("style".into(), "person".into());
+    card.props.insert("badges".into(), serde_json::json!(["Away"]));
+    let id = card.id.clone();
+    let theme = Theme::sample();
+    let s = Stage::new(&doc, &window, &theme, &mut RoughMeasure).scene(&View::default(), &mut RoughMeasure);
+    let mine = || s.pieces.iter().filter(|p| p.node == id);
+    assert!(mine().any(|p| matches!(&p.paint, Paint::Box { fill, .. } if *fill == theme.colour("warn"))), "there is a dot");
+    assert!(!mine().any(|p| matches!(&p.paint, Paint::Text { text, .. } if text == "Away")), "the word isn't on the picture");
+}
