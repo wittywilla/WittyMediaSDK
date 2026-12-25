@@ -860,6 +860,8 @@ wire! {
         /// Its pictures on this server by kind: poster, backdrop, square, logo, and screen: what was on the screen when
         /// the person left it, for a Hero that goes on.
         images: BTreeMap<String, String>,
+        /// The server painted the title into the poster, so a card that shows the poster doesn't write it again.
+        poster_titled: bool,
         /// Its place in the app.
         route: String,
         /// What to play, when it can be played from a card.

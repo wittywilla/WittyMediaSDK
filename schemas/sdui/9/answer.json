@@ -570,6 +570,10 @@
           "description": "poster, landscape, square, circle or chip: what a renderer that doesn't know the style draws."
         },
         "title": {"type": "string", "description": "Always sent, and always in the label, even where the style doesn't draw it."},
+        "titled": {
+          "type": "string",
+          "description": "The picture is a poster with the title painted in: once the picture shows, the title isn't drawn again. The card keeps its height and its label."
+        },
         "subtitle": {"type": "string", "description": "Subtitle"},
         "synopsis": {"type": "string", "description": "Episode cards and hero slides."},
         "remaining": {"type": "string", "description": "Progress cards: \"42 min left\"."},

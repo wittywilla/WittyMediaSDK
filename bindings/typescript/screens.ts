@@ -628,6 +628,8 @@ export interface CardProps {
   shape?: string;
   /** Always sent, and always in the label, even where the style doesn't draw it. */
   title?: string;
+  /** The picture is a poster with the title painted in: once the picture shows, the title isn't drawn again. The card keeps its height and its label. */
+  titled?: string;
   /** Subtitle */
   subtitle?: string;
   /** Episode cards and hero slides. */

@@ -883,6 +883,7 @@ fn card(lang: &str, e: &mut Draft, n: &Node, parent: Option<&Node>) {
     for s in shows {
         let (text, lines) = match s.as_str() {
             "title" | "subtitle" if !titles => continue,
+            "title" if p.flag("titled", false) => continue,
             "title" => (p.text(s).to_owned(), title_lines),
             "subtitle" => (p.text(s).to_owned(), subtitle_lines),
             "synopsis" => (p.text(s).to_owned(), 2),

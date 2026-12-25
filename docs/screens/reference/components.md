@@ -194,6 +194,7 @@ One item in a Shelf, Grid, Hero or SeasonList. Made by the server from the sourc
 | `style` | string | The card style. |
 | `shape` | string | poster, landscape, square, circle or chip: what a renderer that doesn't know the style draws. |
 | `title` | string | Always sent, and always in the label, even where the style doesn't draw it. |
+| `titled` | boolean | The picture is a poster with the title painted in: once the picture shows, the title isn't drawn again. The card keeps its height and its label. |
 | `subtitle` | string | Subtitle |
 | `synopsis` | string | Episode cards and hero slides. |
 | `remaining` | string | Progress cards: "42 min left". |

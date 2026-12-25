@@ -144,6 +144,8 @@ mod tests {
         assert_eq!(page("/page/my%20page?item=12&tab=a").as_deref(), Some("my page"));
         assert_eq!(page("/activity").as_deref(), Some("activity"));
         assert_eq!(page("/page"), None);
+        let native = |path: &str| find(routes, path).map(|found| found.native);
+        assert_eq!(native("/play/disc/discs/7?mode=title&chapter=2").as_deref(), Some("player"), "a module's own player");
         assert_eq!(find(routes, "/page/sample?item=12").unwrap().params["item"], "12");
     }
 }

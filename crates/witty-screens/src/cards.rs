@@ -349,6 +349,9 @@ impl Renderer<'_> {
             Some((kind, src)) if !spec.aspect.is_empty() => {
                 let width = self.l.cards.get(&spec.style).and_then(|m| m.width.get(size)).copied().unwrap_or(0);
                 set("image", self.picture(src, width, &spec.aspect, kind));
+                if it.poster_titled && kind == "poster" && title == it.title {
+                    set("titled", true.into());
+                }
             }
             _ if !it.icon.is_empty() => set("icon", it.icon.clone().into()),
             _ => {}

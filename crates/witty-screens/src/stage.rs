@@ -1507,6 +1507,8 @@ impl<'d> Pen<'_, 'd> {
             || !bare && if logo { self.picture(p, "image", inside, 0.0, false) } else { self.card_picture(p, inside, corner) };
         // One with no logo is its name, in the middle of the tile.
         let named = logo && !pictured;
+        // One whose poster has the title painted in doesn't have it a second time.
+        let titled = pictured && p.flag("titled", false);
         if bare {
             self.cover(p, pic, corner);
         } else if named {
@@ -1547,14 +1549,14 @@ impl<'d> Pen<'_, 'd> {
                 self.put(foot, When::Always, Paint::Fade { from: Colour::default(), to: shade, down: true, corner });
             }
             let at = Rect::new(pic.x + pad, foot.y + pad, pic.w - 2.0 * pad, 0.0);
-            let used = self.title(text_of(p, "title"), "title", title, at, 1, Align::Start);
+            let used = if titled { 0.0 } else { self.title(text_of(p, "title"), "title", title, at, 1, Align::Start) };
             self.title(text_of(p, "subtitle"), "caption", small, Rect { y: at.y + used, ..at }, 1, Align::Start);
         } else if titles {
             let mut at = Rect { y: pic.y + pic.h + pad, h: 0.0, ..r };
             let align = if s.shape == "circle" { Align::Centre } else { Align::Start };
             for show in &s.shows {
                 let (text, role, colour, lines): (Cow<'d, str>, _, _, _) = match show.as_str() {
-                    "title" if named => continue,
+                    "title" if named || titled => continue,
                     "title" => (text_of(p, "title"), "title", "text", room.title),
                     "subtitle" => (text_of(p, "subtitle"), "caption", "secondaryText", room.subtitle),
                     "synopsis" => (text_of(p, "synopsis"), "caption", "secondaryText", room.synopsis),

@@ -6,7 +6,7 @@
 use std::collections::BTreeSet;
 use witty_screens::canned::Case;
 use witty_screens::scene::{Paint, RoughMeasure, Scene, Theme, Towards, View, When, Window};
-use witty_screens::{Document, Node, Stage, render};
+use witty_screens::{Document, Node, PropsExt, Stage, render};
 
 fn documents() -> Vec<(String, Document, Window)> {
     let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../schemas/sdui/9/cases");
@@ -787,6 +787,31 @@ fn a_person_card_shows_presence_as_a_dot() {
     let mine = || s.pieces.iter().filter(|p| p.node == id);
     assert!(mine().any(|p| matches!(&p.paint, Paint::Box { fill, .. } if *fill == theme.colour("warn"))), "there is a dot");
     assert!(!mine().any(|p| matches!(&p.paint, Paint::Text { text, .. } if text == "Away")), "the word isn't on the picture");
+}
+
+/// A poster with its title painted in: the title isn't written a second time, the label has it, and nothing moves.
+#[test]
+fn a_titled_poster_has_no_title_under_it() {
+    fn poster(n: &mut Node) -> Option<&mut Node> {
+        if n.component == "Card" && n.props.text("style") == "poster" && !n.props.text("title").is_empty() {
+            return Some(n);
+        }
+        n.children.iter_mut().find_map(poster)
+    }
+    let (mut doc, window) = one("home-desktop");
+    let theme = Theme::sample();
+    let card = poster(&mut doc.root).expect("home has posters");
+    let (id, title) = (card.id.clone(), card.props.text("title").to_owned());
+    let mut drawn = |titled: bool| {
+        poster(&mut doc.root).unwrap().props.insert("titled".into(), titled.into());
+        let s = Stage::new(&doc, &window, &theme, &mut RoughMeasure).scene(&View::default(), &mut RoughMeasure);
+        let written = s.pieces.iter().any(|p| p.node == id && matches!(&p.paint, Paint::Text { text, .. } if *text == title));
+        let said = s.access.iter().any(|a| a.node == id && a.label.contains(title.as_str()));
+        (written, said, s.height)
+    };
+    let (before, after) = (drawn(false), drawn(true));
+    assert_eq!((before.0, before.1), (true, true));
+    assert_eq!((after.0, after.1, after.2), (false, true, before.2));
 }
 
 #[test]

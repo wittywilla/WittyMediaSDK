@@ -291,6 +291,10 @@
     "native": "player"
   },
   {
+    "pattern": "/play/{kind}/{module}/{item}",
+    "native": "player"
+  },
+  {
     "pattern": "/read/{item}",
     "native": "reader"
   },
