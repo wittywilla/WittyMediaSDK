@@ -360,7 +360,7 @@ fn read(motion: bool) -> Vec<Held> {
             });
         }
         // An Apple TV's own remote, after the controllers so that it takes no player's place from one. Its surface is a
-        // D-pad by where the finger is, its click is A and Play/Pause is X.
+        // D-pad by where the finger is, its click is A and Play/Pause is B.
         #[cfg(target_os = "tvos")]
         for controller in GCController::controllers().iter() {
             if controller.extendedGamepad().is_some() {
@@ -372,7 +372,7 @@ fn read(motion: bool) -> Vec<Held> {
             let at = stick(&dpad);
             let mut buttons = [0.0; 17];
             buttons[0] = pressed(&pad.buttonA());
-            buttons[2] = pressed(&pad.buttonX());
+            buttons[1] = pressed(&pad.buttonX());
             buttons[9] = pressed(&pad.buttonMenu());
             for (place, value) in [(12, -at[1]), (13, at[1]), (14, -at[0]), (15, at[0])] {
                 buttons[place] = if value > 0.5 { 1.0 } else { 0.0 };
