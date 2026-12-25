@@ -128,6 +128,11 @@ touches nothing else. A workflow that is there and differs from the standard is 
 unless you run `witty workflows --force`; a `.gitignore` is never changed, so add `/target`, `/.witty`, `/dist` and
 `*.key` to yours. The same command in a module that is up to date writes nothing.
 
+**Checks of a module's own before a release** go into `.github/workflows/gate.yml`, a reusable workflow (`on: workflow_call`)
+that reads the code and nothing more. Run `witty workflows` once it is there: `release.yml` and `build.yml` then call it
+first, and make no package unless it passes. The file is the module's own and is never written over. A job put into one
+of the standard files instead is never lost either: `witty workflows --force` stops, writes nothing and names the job.
+
 ## Withdrawing a version
 
 A version that turns out broken or unsafe is withdrawn: hosts stop offering it, and (for `security`) stop it where

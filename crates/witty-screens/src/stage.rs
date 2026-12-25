@@ -590,10 +590,9 @@ impl<'d> Pen<'_, 'd> {
         Some((sections.iter().position(facts)?, side))
     }
 
-    /// Whether Home does without its greeting: on a low television, and on any with large letters, the first row needs
-    /// the line.
+    /// Whether Home does without its greeting and its story: on a television, where the first row needs the room.
     fn unsaid(&self) -> bool {
-        self.tv() && self.window.width > 700.0 && self.doc.page.kind == "home" && (self.low() || self.window.text_scale > 1.3)
+        self.tv() && self.window.width > 700.0 && self.doc.page.kind == "home"
     }
 
     /// Whether Home on a television has large letters: then its cards say their titles alone.
@@ -2217,9 +2216,9 @@ impl<'d> Pen<'_, 'd> {
         let most = self.window.height
             * if self.unsaid() {
                 // As high as its words need, and never a strip.
-                if self.low() { 0.3 } else { 0.4 }
+                if self.low() { 0.3 } else { 0.43 }
             } else if home {
-                if self.window.height > 1200.0 { 0.46 } else { 0.5 }
+                0.5
             } else if self.compact() {
                 0.7
             } else {

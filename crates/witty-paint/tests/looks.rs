@@ -557,6 +557,9 @@ fn a_televisions_home_shows_the_titles_of_its_first_row() {
                         |node: &&witty_scene::Node| matches!(&node.paint, Paint::Text { text, .. } if text == words);
                     drawn.scene.nodes.iter().find(is).map(|node| node.rect)
                 };
+                if said("Good evening, Sam").is_some() {
+                    wrong.push(format!("{what}: the greeting takes the row's room"));
+                }
                 let (Some(title), Some(keys)) = (said("Movie 3"), said("Select")) else { continue };
                 if title.y + title.h > keys.y {
                     wrong.push(format!("{what}: a title at {title:?}, the keys at {keys:?}"));

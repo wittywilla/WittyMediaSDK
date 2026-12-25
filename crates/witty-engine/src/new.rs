@@ -169,11 +169,47 @@ fn with_section(readme: String) -> String {
     }
 }
 
+/// The module's own checks before any package of it is made: a reusable workflow it writes itself. Where the file is,
+/// a release and a build wait for it to pass.
+pub const GATE: &str = ".github/workflows/gate.yml";
+
+/// A workflow whose jobs wait for the module's own gate.
+fn gated(text: &str) -> String {
+    let calls = "  gate:\n    permissions:\n      contents: read\n    uses: ./.github/workflows/gate.yml\n\n";
+    let Some((head, jobs)) = text.split_once("\njobs:\n") else { return text.to_owned() };
+    let mut out = format!("{head}\njobs:\n  # This module's own checks: nothing is made unless they pass.\n{calls}");
+    for line in jobs.split_inclusive('\n') {
+        out.push_str(line);
+        if line.starts_with("  ") && !line[2..].starts_with([' ', '#']) && line.trim_end().ends_with(':') {
+            out.push_str("    needs: gate\n");
+        }
+    }
+    out
+}
+
+/// The names of a workflow's jobs, as far as its lines tell: what is written another way than a job a line counts as one.
+fn jobs(text: &str) -> Vec<String> {
+    let mut lines = text.lines().skip_while(|l| !l.starts_with("jobs:") && !l.starts_with("\"jobs\"") && !l.starts_with("'jobs'"));
+    let Some(first) = lines.next() else { return Vec::new() };
+    let rest = first.split_once(':').map_or("", |(_, rest)| rest).trim();
+    if !rest.is_empty() && !rest.starts_with('#') {
+        return vec![rest.to_owned()];
+    }
+    let deep = |l: &str| l.len() - l.trim_start().len();
+    let mut inside = lines.filter(|l| !l.trim().is_empty() && !l.trim_start().starts_with('#')).take_while(|l| deep(l) > 0).peekable();
+    let step = inside.peek().map_or(0, |l| deep(l));
+    inside
+        .filter(|l| deep(l) <= step)
+        .map(|l| l.trim().split(':').next().unwrap_or_default().trim_matches(['"', '\'']).to_owned())
+        .collect()
+}
+
 /// Writes the CI and release workflows into a module that is there already, with a section of its
 /// README about releases, and Dependabot's settings and a `.gitignore` if it has none. A view's
 /// copy of the view bridge is brought up to date. Nothing else is touched. A workflow that is there
 /// and differs is left alone, and refused, unless `force` says to replace it; nothing is written
-/// when any is refused. `tool` is the version of WittyMediaSDK the workflows call, such as
+/// when any is refused. A job the standard doesn't have is never written over, `force` or not: a module's own checks go
+/// into [`GATE`], which is left as it is and which the others wait for. `tool` is the version of WittyMediaSDK the workflows call, such as
 /// `v0.10.0`. Gives the files written: not those that were already as they should be.
 pub fn workflows(dir: &Path, force: bool, tool: Option<&str>) -> Result<Vec<String>, Diagnostic> {
     let io = |e: std::io::Error, p: &Path| Diagnostic::new(&WM6008, format!("{}: {e}", p.display()));
@@ -185,16 +221,24 @@ pub fn workflows(dir: &Path, force: bool, tool: Option<&str>) -> Result<Vec<Stri
     let gitignore = TEMPLATES[0].files.iter().find(|(f, _)| *f == "gitignore").map_or("", |(_, t)| t);
     let mut todo: Vec<(String, String)> = Vec::new();
     let mut differs = Vec::new();
+    let mut theirs = Vec::new();
+    let gate = dir.join(GATE).try_exists().map_err(|e| io(e, &dir.join(GATE)))?;
     for (file, text) in WORKFLOWS.into_iter().chain([(".gitignore", gitignore), DEPENDABOT]) {
         let own = [".gitignore", DEPENDABOT.0].contains(&file);
         let text = if own { text.to_owned() } else { here(text).replace(TOOL, &call) };
+        let waits = [".github/workflows/release.yml", ".github/workflows/build.yml"].contains(&file);
+        let text = if gate && waits { gated(&text) } else { text };
         let path = dir.join(file);
         match std::fs::read_to_string(&path) {
             Ok(have) if have == text => {}
             // A module's own .gitignore and Dependabot settings are its own.
             Ok(_) if own => {}
             Ok(_) if !force => differs.push(file),
-            Ok(_) => todo.push((file.into(), text)),
+            Ok(have) => {
+                let known = jobs(&text);
+                theirs.extend(jobs(&have).into_iter().filter(|j| !known.contains(j)).map(|j| format!("{j:?} in {file}")));
+                todo.push((file.into(), text));
+            }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => todo.push((file.into(), text)),
             Err(e) => return Err(io(e, &path)),
         }
@@ -209,6 +253,12 @@ pub fn workflows(dir: &Path, force: bool, tool: Option<&str>) -> Result<Vec<Stri
             ),
         )
         .fix("Look at the difference, then run witty workflows --force to replace them."));
+    }
+    if !theirs.is_empty() {
+        let message = format!("a job of the module's own would be lost, so nothing was written: {}", theirs.join(", "));
+        let fix =
+            format!("Move it to {GATE}, with on: workflow_call, and releases and builds wait for it. Or remove it, then run this again.");
+        return Err(Diagnostic::new(&WM6004, message).fix(&fix));
     }
     let readme = std::fs::read_to_string(dir.join("README.md")).unwrap_or_else(|_| "# Module\n".into());
     let with = with_section(readme.clone());
@@ -307,6 +357,46 @@ mod tests {
         // The withdraw workflow is as it should be, so it isn't written.
         assert_eq!(wrote, [".github/workflows/ci.yml", ".github/workflows/release.yml", ".gitignore"]);
         assert_eq!(std::fs::read_to_string(&ci).unwrap(), here(WORKFLOWS[0].1));
+    }
+
+    /// A check a module makes before its packages stays, whatever is written over: in its own file, which releases and
+    /// builds wait for, and never lost with a file it was put into.
+    #[test]
+    fn a_modules_own_checks_survive_force() {
+        let d = tempfile::tempdir().unwrap();
+        let m = d.path().join("old");
+        std::fs::create_dir_all(m.join(".github/workflows")).unwrap();
+        std::fs::write(m.join("witty.json"), "{}").unwrap();
+        workflows(&m, false, None).unwrap();
+        let at = |name: &str| m.join(".github/workflows").join(name);
+        let standard = std::fs::read_to_string(at("release.yml")).unwrap();
+        // A job put into the file itself is named and kept, however it is written.
+        for (own, name) in [
+            (standard.replace("jobs:\n", "jobs:\n  own-gate:\n    runs-on: x\n"), "own-gate"),
+            (standard.replace("jobs:\n", "jobs: # all\n\n  \"own-gate\":\n    runs-on: x\n"), "own-gate"),
+            ("on: push\njobs:\n    first:\n        runs-on: x\n".to_owned(), "first"),
+            ("on: push\njobs: {odd: {runs-on: x}}\n".to_owned(), "odd"),
+        ] {
+            std::fs::write(at("release.yml"), &own).unwrap();
+            std::fs::write(at("ci.yml"), "mine\n").unwrap();
+            let e = workflows(&m, true, None).unwrap_err();
+            assert!(e.code == "WM6004" && e.message.contains(name) && e.message.contains("release.yml"), "{e:?}");
+            assert_eq!(std::fs::read_to_string(at("release.yml")).unwrap(), own);
+            assert_eq!(std::fs::read_to_string(at("ci.yml")).unwrap(), "mine\n", "nothing is written at all");
+        }
+        // In the file for it, it is left alone, and nothing is made before it has passed.
+        std::fs::write(at("gate.yml"), "on: workflow_call\njobs: {}\n").unwrap();
+        std::fs::write(at("release.yml"), standard.replace("jobs:\n", "jobs:\n  gate:\n    runs-on: x\n")).unwrap();
+        workflows(&m, true, None).unwrap();
+        assert_eq!(std::fs::read_to_string(at("gate.yml")).unwrap(), "on: workflow_call\njobs: {}\n");
+        for (file, job) in [("release.yml", "release"), ("build.yml", "build")] {
+            let text = std::fs::read_to_string(at(file)).unwrap();
+            assert_eq!(jobs(&text), ["gate", job]);
+            assert!(text.contains("    uses: ./.github/workflows/gate.yml\n"), "{text}");
+            assert!(text.contains(&format!("\n  {job}:\n    needs: gate\n")), "{text}");
+        }
+        assert!(!std::fs::read_to_string(at("ci.yml")).unwrap().contains("gate"));
+        assert!(workflows(&m, false, None).unwrap().is_empty(), "and it is safe to run again");
     }
 
     #[test]
