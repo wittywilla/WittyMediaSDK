@@ -17,7 +17,7 @@ use std::{
     time::Duration,
 };
 use tempfile::TempDir;
-use witty_sandbox::{Launch, Layers, Network, Room, Sandbox, Sandboxed, Stdio, bridge_port, starting};
+use witty_sandbox::{Launch, Layers, Network, Over, Room, Sandbox, Sandboxed, Stdio, bridge_port, starting};
 
 const GOT_OUT: u32 = 0;
 const STOPPED: u32 = 3;
@@ -461,6 +461,39 @@ fn memory_is_held_for_all_its_programs_together() {
     let end = p.wait(Some(Duration::from_secs(20))).unwrap();
     assert!(end.is_some_and(|c| c != GOT_OUT), "four programs held 800 MB of a 256 MB limit");
     println!("{:?}: it held {} MB of 256 at most", witty_sandbox::memory_held(), p.peak_memory().unwrap() >> 20);
+}
+
+#[test]
+fn one_that_spins_is_ended() {
+    let s = agreed(sandbox("spins")).programs(true).processor(0.05, Duration::from_secs(10));
+    // Also when it is a program it started that does.
+    for what in [&["spin", "1"][..], &["again", "spin", "2"]] {
+        let room = s.room(1).unwrap();
+        let p = start(&room, what, Stdio::default());
+        assert!(p.wait(Some(Duration::from_secs(20))).unwrap().is_some(), "{what:?} still runs");
+        assert_eq!(room.over(), Some(Over::Processor), "{what:?}");
+        assert!(room.members().unwrap().is_empty(), "{what:?}: something is left of it");
+    }
+    let room = s.room(1).unwrap();
+    let p = start(&room, &["sleep", "6"], Stdio::default());
+    assert_eq!(p.wait(Some(Duration::from_secs(20))).unwrap(), Some(0), "one that waits is left alone");
+    assert_eq!(room.over(), None);
+}
+
+#[test]
+fn the_system_ends_one_that_nobody_watches() {
+    let room = agreed(sandbox("time")).processor_time(Duration::from_secs(1)).room(1).unwrap();
+    let p = start(&room, &["spin", "1"], Stdio::default());
+    assert!(p.wait(Some(Duration::from_secs(20))).unwrap().is_some(), "it still runs");
+    assert_eq!(room.over(), Some(Over::Processor));
+}
+
+#[test]
+fn one_that_starts_threads_without_end_is_ended() {
+    let room = agreed(sandbox("threads")).threads(40).room(1).unwrap();
+    let p = start(&room, &["threads"], Stdio::default());
+    assert!(p.wait(Some(Duration::from_secs(20))).unwrap().is_some(), "it still runs");
+    assert_eq!(room.over(), Some(Over::Threads));
 }
 
 #[test]

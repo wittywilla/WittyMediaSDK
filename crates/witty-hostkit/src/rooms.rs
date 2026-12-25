@@ -39,12 +39,19 @@ use witty_api::{
     host::{RoomEnded, RoomEndedWhy, RoomRead, RoomStart, RoomStarted, RoomSupport, RoomSupportMemory},
 };
 use witty_manifest::Room as Allowed;
-use witty_sandbox::{MemoryHeld, Room, Sandbox, memory_held};
+use witty_sandbox::{MemoryHeld, Over, Room, Sandbox, memory_held};
 
 /// How long the module has to open the channel.
 const OPEN_WITHIN: Duration = Duration::from_secs(10);
 /// How long a program has to end by itself once it is asked to.
 const END_WITHIN: Duration = Duration::from_secs(5);
+/// The threads and the cores of a room whose manifest says nothing of them.
+const THREADS: u32 = 512;
+const CORES: f64 = 8.0;
+/// For how long it may keep its cores busy: a minute, so that no burst ends a room.
+const BUSY: Duration = Duration::from_secs(60);
+/// The share of this computer that even a room that may have all of it leaves for the rest.
+const SHARE: f64 = 0.9;
 /// How much of its error stream is kept.
 const LOG: usize = 64 << 10;
 const MOST_READ: usize = 64;
@@ -219,6 +226,7 @@ impl Rooms {
             Problem::new(404, "WM4068", "More than the manifest says", format!("rooms of witty.json has no {:?}", start.room))
         })?;
         let (memory, seconds) = within(allowed, &start)?;
+        let uses = uses(allowed, &start)?;
         let support = self.support();
         if !support.available {
             return Err(cannot(support.missing.join(" ")));
@@ -269,6 +277,8 @@ impl Rooms {
             write: start.write.as_ref().map(|w| w.data.clone()),
             home: start.home == Some(true),
             memory,
+            uses,
+            seconds,
             gpu: start.gpu == Some(true),
             jit: start.jit == Some(true),
             stage: self.0.dir.join(format!("s-{}", place.id)),
@@ -373,6 +383,25 @@ fn within(a: &Allowed, s: &RoomStart) -> Result<(u64, u64), Problem> {
     Ok((memory, seconds))
 }
 
+/// How many cores a start may keep busy, and how many threads it may have.
+fn uses(a: &Allowed, s: &RoomStart) -> Result<(f64, u32), Problem> {
+    let (most, threads) = (a.cpu.unwrap_or(CORES), a.threads.unwrap_or(THREADS));
+    let cpu = match s.cpu {
+        Some(n) if !(n > 0.0 && n <= most) => return Err(beyond(400, format!("cpu is {n}, and may be up to {most}"))),
+        n => n.unwrap_or(most),
+    };
+    let threads = match s.threads {
+        None => threads,
+        Some(n) => u32::try_from(n)
+            .ok()
+            .filter(|n| (1..=threads).contains(n))
+            .ok_or_else(|| beyond(400, format!("threads is {n}, and may be 1 to {threads}")))?,
+    };
+    // Never all of the computer: one that spins on every core is over on any.
+    let has = std::thread::available_parallelism().map_or(1, usize::from) as f64;
+    Ok((cpu.min(has * SHARE), threads))
+}
+
 /// Something a room reads, before it is opened.
 enum Source {
     /// What it was called, and its path.
@@ -407,6 +436,9 @@ struct Plan {
     write: Option<String>,
     home: bool,
     memory: u64,
+    /// Its cores and its threads.
+    uses: (f64, u32),
+    seconds: u64,
     gpu: bool,
     jit: bool,
     stage: PathBuf,
@@ -461,7 +493,16 @@ impl Plan {
         let mut undo = Undo { name: self.name.clone(), given: Vec::new(), stage: self.stage.clone() };
         // Held open until the room has what it was given.
         let mut held: Vec<Opened> = Vec::new();
-        let mut sandbox = closed(&self.name).memory(self.memory).draws(self.gpu).makes_code(self.jit);
+        let (cores, threads) = self.uses;
+        // What it could have at most in all its time, for when nobody watches it any more.
+        let in_all = Duration::from_secs_f64(cores * (self.seconds as f64 + BUSY.as_secs_f64())).max(Duration::from_secs(1));
+        let mut sandbox = closed(&self.name)
+            .memory(self.memory)
+            .threads(threads)
+            .processor(cores, BUSY)
+            .processor_time(in_all)
+            .draws(self.gpu)
+            .makes_code(self.jit);
 
         let here = platform();
         let program = match &self.program {
@@ -827,7 +868,7 @@ async fn run(
     }
     let code = process.wait(Some(Duration::ZERO)).ok().flatten();
     let why = *lock(&asked.why);
-    let ended = RoomEnded { id: place.id.clone(), why: how(why, code, made.room.over_memory()), code: None, log };
+    let ended = RoomEnded { id: place.id.clone(), why: how(why, code, made.room.over()), code: None, log };
     let ended = RoomEnded { code: (ended.why == RoomEndedWhy::Ended).then_some(code).flatten().map(i64::from), ..ended };
     let (module, tell) =
         (lock(&place.rooms.0.live).get(&place.id).map(|l| l.is.module.clone()).unwrap_or_default(), place.rooms.0.ended.clone());
@@ -838,7 +879,7 @@ async fn run(
 }
 
 /// Why a room ended: what was asked of it, or what its exit code says.
-fn how(asked: Option<RoomEndedWhy>, code: Option<u32>, over: bool) -> RoomEndedWhy {
+fn how(asked: Option<RoomEndedWhy>, code: Option<u32>, over: Option<Over>) -> RoomEndedWhy {
     let fault = match code {
         None => true,
         Some(c) if cfg!(windows) => c >= 0xC000_0000,
@@ -846,7 +887,11 @@ fn how(asked: Option<RoomEndedWhy>, code: Option<u32>, over: bool) -> RoomEndedW
     };
     match asked {
         Some(why) => why,
-        None if over && code != Some(0) => RoomEndedWhy::Memory,
+        None if over.is_some() && code != Some(0) => match over {
+            Some(Over::Threads) => RoomEndedWhy::Threads,
+            Some(Over::Processor) => RoomEndedWhy::Processor,
+            _ => RoomEndedWhy::Memory,
+        },
         None if fault => RoomEndedWhy::Crashed,
         None => RoomEndedWhy::Ended,
     }
@@ -885,6 +930,19 @@ mod tests {
     }
 
     #[test]
+    fn it_uses_what_the_manifest_says_and_never_the_whole_computer() {
+        let has = std::thread::available_parallelism().map_or(1, usize::from) as f64;
+        let start = |cpu, threads| RoomStart { cpu, threads, ..RoomStart::default() };
+        assert_eq!(uses(&allowed(), &start(None, None)).unwrap(), (CORES.min(has * SHARE), THREADS));
+        let a = Allowed { cpu: Some(0.5), threads: Some(20), ..allowed() };
+        assert_eq!(uses(&a, &start(None, None)).unwrap(), (0.5, 20));
+        assert_eq!(uses(&a, &start(Some(0.2), Some(7))).unwrap(), (0.2, 7));
+        for (cpu, threads) in [(Some(0.6), None), (Some(0.0), None), (Some(f64::NAN), None), (None, Some(21)), (None, Some(0))] {
+            assert_eq!(uses(&a, &start(cpu, threads)).unwrap_err().code, "WM4068", "{cpu:?} {threads:?}");
+        }
+    }
+
+    #[test]
     fn a_path_stays_in_its_folder() {
         let d = tempfile::tempdir().unwrap();
         let root = plain(d.path().canonicalize().unwrap());
@@ -911,10 +969,12 @@ mod tests {
     fn why_it_ended_is_said() {
         use RoomEndedWhy::*;
         let fault = if cfg!(windows) { 0xC000_0005 } else { 139 };
-        assert_eq!(how(Some(Stopped), Some(0), false), Stopped);
-        assert_eq!(how(None, Some(3), false), Ended);
-        assert_eq!(how(None, Some(fault), false), Crashed);
-        assert_eq!(how(None, Some(fault), true), Memory);
-        assert_eq!(how(None, Some(0), true), Ended);
+        assert_eq!(how(Some(Stopped), Some(0), None), Stopped);
+        assert_eq!(how(None, Some(3), None), Ended);
+        assert_eq!(how(None, Some(fault), None), Crashed);
+        assert_eq!(how(None, Some(fault), Some(Over::Memory)), Memory);
+        assert_eq!(how(None, Some(fault), Some(Over::Processor)), Processor);
+        assert_eq!(how(None, Some(1), Some(Over::Threads)), Threads);
+        assert_eq!(how(None, Some(0), Some(Over::Memory)), Ended);
     }
 }

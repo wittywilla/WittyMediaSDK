@@ -7958,6 +7958,19 @@
             "maximum": 604800,
             "description": "How long it may run. Without it the longest the manifest says."
           },
+          "cpu": {
+            "type": "number",
+            "minimum": 0.05,
+            "maximum": 64,
+            "description": "The cores it may keep busy for a minute. Without it the most the manifest says."
+          },
+          "threads": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "maximum": 1000,
+            "description": "The threads of all its programs together. Without it the most the manifest says."
+          },
           "gpu": {
             "type": "boolean",
             "description": "It gets the graphics card. Only when the manifest says so, as the next two."
@@ -8064,10 +8077,12 @@
               "stopped",
               "memory",
               "time",
+              "processor",
+              "threads",
               "crashed",
               "module"
             ],
-            "description": "ended: the program ended by itself, and code says how. stopped: stopRoom, or nobody opened the channel. memory, time: it went over its limit. crashed: the system ended it for a fault. module: the module ended or was no longer allowed rooms."
+            "description": "ended: the program ended by itself, and code says how. stopped: stopRoom, or nobody opened the channel. memory, time, threads: it went over its limit. processor: it kept more cores busy for a minute than it may. crashed: the system ended it for a fault. module: the module ended or was no longer allowed rooms."
           },
           "code": {
             "type": "integer",

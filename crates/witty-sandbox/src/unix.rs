@@ -10,7 +10,10 @@
 
 #![allow(unsafe_code)]
 
-use crate::{Launch, Sandbox, system};
+use crate::{
+    Launch, Sandbox, system,
+    uses::{LOOK, Most, Over, Watch},
+};
 use std::{
     ffi::{OsStr, OsString},
     hash::{BuildHasher, Hasher, RandomState},
@@ -22,8 +25,8 @@ use std::{
     path::{Path, PathBuf},
     process::Command,
     sync::{
-        Arc, Condvar, Mutex, MutexGuard, PoisonError, Weak,
-        atomic::{AtomicU64, Ordering},
+        Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError, Weak,
+        atomic::{AtomicU32, AtomicU64, Ordering},
         mpsc,
     },
     time::{Duration, Instant},
@@ -96,7 +99,18 @@ impl Sandbox {
         let own = Own::new()?;
         let sandbox = self.settled();
         let place = system::Place::new(&sandbox)?;
-        let held = Held { sandbox, most, programs: Mutex::default(), seen: AtomicU64::new(0), place, own };
+        let watch = Most::of(&sandbox).map(|m| Mutex::new(Watch::new(m, Instant::now())));
+        let held = Held {
+            sandbox,
+            most,
+            programs: Mutex::default(),
+            seen: AtomicU64::new(0),
+            over: OnceLock::new(),
+            watch,
+            unseen: AtomicU32::new(0),
+            place,
+            own,
+        };
         Ok(Room(Arc::new(held)))
     }
 }
@@ -217,6 +231,12 @@ struct Held {
     programs: Mutex<Vec<Arc<Program>>>,
     /// The most its programs were seen to hold together.
     seen: AtomicU64,
+    /// What it was ended for by the one who watches it.
+    over: OnceLock<Over>,
+    /// `None` when nothing it uses is limited but its memory.
+    watch: Option<Mutex<Watch>>,
+    /// How many looks in a row the system didn't say what a program of it uses.
+    unseen: AtomicU32,
     place: system::Place,
     own: Own,
 }
@@ -314,6 +334,15 @@ impl Room {
         self.0.place.over() || self.0.seen.load(Ordering::Relaxed) > most
     }
 
+    /// Which limit it was ended for, as far as that can be seen.
+    pub fn over(&self) -> Option<Over> {
+        self.0.over.get().copied().or_else(|| self.over_memory().then_some(Over::Memory)).or_else(|| {
+            // The system ended a program for all the time it had.
+            let spent = |p: &Arc<Program>| lock(&p.end).status == Some(128 + libc::SIGXCPU as u32);
+            (self.0.sandbox.processor_time.is_some() && lock(&self.0.programs).iter().any(spent)).then_some(Over::Processor)
+        })
+    }
+
     /// Ends everything in it now.
     pub fn kill(&self) -> io::Result<()> {
         self.0.kill();
@@ -338,6 +367,28 @@ impl Held {
 
     fn members(&self) -> io::Result<Vec<u32>> {
         self.place.members(&self.running())
+    }
+
+    /// Looks at what it uses, and ends it when that is too much. It is done by the thread of one of its
+    /// programs, and by no other at that moment.
+    fn look(&self) {
+        let Some(mut watch) = self.watch.as_ref().and_then(|w| w.try_lock().ok()) else { return };
+        // One that ends just now is no longer there to ask.
+        let Ok(all) = self.members() else { return };
+        let used: Vec<_> = all.into_iter().filter_map(|p| Some((p, system::used(p)?))).collect();
+        // One that can't be measured can't be held to anything either, so it isn't left to run. One that
+        // ends at this moment is measured no more and isn't meant.
+        let seen = self.running().iter().all(|p| used.iter().any(|(q, _)| *q == *p as u32));
+        if seen {
+            self.unseen.store(0, Ordering::Relaxed);
+        } else if self.unseen.fetch_add(1, Ordering::Relaxed) >= 8 {
+            return self.kill();
+        }
+        if let Some(over) = watch.look(Instant::now(), &used) {
+            let _ = self.over.set(over);
+            drop(watch);
+            self.kill();
+        }
     }
 
     fn kill(&self) {
@@ -390,7 +441,10 @@ impl Program {
     /// Waits until it has ended, and tells who asked. Its number stays its own until then: it is
     /// given back with `end` held, and nothing is sent to it without looking there first.
     fn outlive(&self, room: &Weak<Held>) {
-        let watched = room.upgrade().is_some_and(|h| h.sandbox.memory.is_some() && h.place.watches());
+        let (memory, uses) =
+            room.upgrade().map_or((false, false), |h| (h.sandbox.memory.is_some() && h.place.watches(), h.watch.is_some()));
+        let watched = memory || uses;
+        let mut looked = Instant::now();
         loop {
             // SAFETY: an all-zero siginfo_t is valid, for waitid to fill in.
             let mut info: libc::siginfo_t = unsafe { std::mem::zeroed() };
@@ -404,7 +458,15 @@ impl Program {
             if !watched || r == -1 || unsafe { info.si_pid() } != 0 {
                 break;
             }
-            if let Some(h) = room.upgrade()
+            if uses
+                && looked.elapsed() >= LOOK
+                && let Some(h) = room.upgrade()
+            {
+                looked = Instant::now();
+                h.look();
+            }
+            if memory
+                && let Some(h) = room.upgrade()
                 && let (Some(most), Ok(all)) = (h.sandbox.memory, h.members())
             {
                 let now = all.iter().map(|p| system::memory(*p).0).sum::<u64>();
@@ -413,7 +475,7 @@ impl Program {
                     h.kill();
                 }
             }
-            std::thread::sleep(MEASURE);
+            std::thread::sleep(if memory { MEASURE } else { LOOK });
         }
         let mut end = lock(&self.end);
         // What it left running goes with it, while the number of its group is still its own.
@@ -561,6 +623,20 @@ pub(crate) fn limit(what: Resource, most: u64) -> io::Result<()> {
     let new = libc::rlimit { rlim_cur: most, rlim_max: most };
     // SAFETY: new is a valid limit.
     if unsafe { libc::setrlimit(what, &new) } == -1 { Err(io::Error::last_os_error()) } else { Ok(()) }
+}
+
+/// Sets how many seconds of the processor's time it may have. At the end it gets a signal that says so,
+/// and is ended a little later if it didn't heed that. For between fork and exec.
+pub(crate) fn limit_time(seconds: u64) -> io::Result<()> {
+    limit(libc::RLIMIT_CPU, seconds + 5)?;
+    let mut now = libc::rlimit { rlim_cur: 0, rlim_max: 0 };
+    // SAFETY: now is ours to write.
+    if unsafe { libc::getrlimit(libc::RLIMIT_CPU, &mut now) } == -1 {
+        return Err(io::Error::last_os_error());
+    }
+    now.rlim_cur = now.rlim_max.min(seconds as libc::rlim_t);
+    // SAFETY: now is a valid limit.
+    if unsafe { libc::setrlimit(libc::RLIMIT_CPU, &now) } == -1 { Err(io::Error::last_os_error()) } else { Ok(()) }
 }
 
 #[cfg(all(target_os = "linux", target_env = "gnu"))]

@@ -32,6 +32,7 @@ use std::{
     fs::File,
     path::{Path, PathBuf},
     sync::Arc,
+    time::Duration,
 };
 
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
@@ -44,12 +45,16 @@ mod system;
 mod system;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 mod unix;
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+mod uses;
 #[cfg(windows)]
 mod windows;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 pub use bridge::{bridge, bridge_port};
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 pub use unix::{Room, Sandboxed, Stdio, remove, starting, withdraw, withdraw_exactly};
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+pub use uses::Over;
 #[cfg(windows)]
 pub use windows::{Pipe, PipeSecurity, Room, Sandboxed, Stdio, remove, starting, withdraw, withdraw_exactly};
 
@@ -181,6 +186,10 @@ pub struct Sandbox {
     read: Vec<PathBuf>,
     write: Vec<PathBuf>,
     memory: Option<u64>,
+    threads: Option<u32>,
+    /// So many cores, kept busy for so long.
+    processor: Option<(f64, Duration)>,
+    processor_time: Option<Duration>,
     network: Network,
     programs: bool,
     sockets: Vec<PathBuf>,
@@ -207,6 +216,9 @@ impl Sandbox {
             read: Vec::new(),
             write: Vec::new(),
             memory: None,
+            threads: None,
+            processor: None,
+            processor_time: None,
             network: Network::None,
             programs: false,
             sockets: Vec::new(),
@@ -298,6 +310,29 @@ impl Sandbox {
     /// to it alone; macOS ends it soon after it goes over.
     pub fn memory(mut self, bytes: u64) -> Self {
         self.memory = Some(bytes);
+        self
+    }
+
+    /// The most threads all its programs may have together. The host looks four times a second and ends
+    /// the room when it has more, on every system.
+    pub fn threads(mut self, most: u32) -> Self {
+        self.threads = Some(most);
+        self
+    }
+
+    /// How many cores all its programs together may keep busy for as long as `span`. The host looks
+    /// four times a second and ends the room once it has had more processor time than that in any such
+    /// span: sooner the more it takes, and never for a short burst.
+    pub fn processor(mut self, cores: f64, span: Duration) -> Self {
+        self.processor = Some((cores, span));
+        self
+    }
+
+    /// The most processor time it may have in all its life, which the system itself holds: each program
+    /// to it alone on Linux and macOS, and all of them together on Windows. It is there for when
+    /// nobody watches [`processor`](Self::processor) any more.
+    pub fn processor_time(mut self, most: Duration) -> Self {
+        self.processor_time = Some(most);
         self
     }
 

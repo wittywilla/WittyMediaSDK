@@ -2025,6 +2025,18 @@
           "minimum": 1,
           "maximum": 604800
         },
+        "cpu": {
+          "description": "The cores it may keep busy for a minute, 0.05 to 64. The host ends one that had more. Without it, 8, and never all of the computer's.",
+          "type": "number",
+          "minimum": 0.05,
+          "maximum": 64
+        },
+        "threads": {
+          "description": "The most threads all its programs may have together. The host ends one that has more. Without it, 512.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
         "gpu": {
           "description": "A start may ask for the graphics card.",
           "type": "boolean"

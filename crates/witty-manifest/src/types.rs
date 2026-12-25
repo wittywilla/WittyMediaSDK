@@ -122,6 +122,8 @@ object! {
         at_once: Option<u32>,
         memory_mb: u64,
         seconds: u64,
+        cpu: Option<f64>,
+        threads: Option<u32>,
         gpu: bool,
         jit: bool,
         shared_memory: bool,

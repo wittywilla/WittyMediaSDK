@@ -26,7 +26,8 @@ mod filters;
 
 use crate::{
     Layers, Network, Sandbox,
-    unix::{FILES, Granted, Resource, Start, close_rest, invalid, limit, saying, usual_signals},
+    unix::{FILES, Granted, Resource, Start, close_rest, invalid, limit, limit_time, saying, usual_signals},
+    uses::Used,
 };
 use landlock::{
     ABI, Access, AccessFs, AccessNet, BitFlags, CompatLevel, Compatible, NetPort, PathBeneath, PathFd, Ruleset, RulesetAttr,
@@ -45,6 +46,7 @@ use std::{
     process::Command,
     ptr::{null, null_mut},
     sync::{Mutex, OnceLock, PoisonError},
+    time::Duration,
 };
 
 /// The most tasks (programs and their threads) of a room.
@@ -135,6 +137,18 @@ pub(crate) fn memory(pid: u32) -> (u64, u64) {
     // Its own and what it shares, but not the files it reads by mapping them.
     let now = ["RssAnon:", "RssShmem:", "VmSwap:"].iter().filter_map(|n| of(n)).sum();
     (now, of("VmHWM:").unwrap_or(0).max(now))
+}
+
+/// What a process uses now. `None` when it has ended.
+pub(crate) fn used(pid: u32) -> Option<Used> {
+    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    // After the name, which may hold brackets: its state, and what follows it.
+    let all: Vec<&str> = stat.rsplit_once(')')?.1.split_whitespace().collect();
+    let number = |i: usize| all.get(i)?.parse::<u64>().ok();
+    // SAFETY: it takes no pointers.
+    let second = u64::try_from(unsafe { libc::sysconf(libc::_SC_CLK_TCK) }).ok().filter(|n| *n > 0).unwrap_or(100);
+    let ticks = number(11)? + number(12)?;
+    Some(Used { processor: Duration::from_millis(ticks * 1000 / second), threads: number(17)? as u32 })
 }
 
 /// What a room has besides its folder.
@@ -683,6 +697,8 @@ struct Plan {
     names: Option<Fresh>,
     dir: CString,
     limits: Vec<(Resource, u64)>,
+    /// The seconds of the processor's time it may have.
+    time: Option<u64>,
     landlock: Option<OwnedFd>,
     filters: Vec<BpfProgram>,
     /// Where it says its number, and what went wrong.
@@ -779,6 +795,9 @@ impl Plan {
         *at = 6;
         for (what, most) in &self.limits {
             limit(*what, *most)?;
+        }
+        if let Some(t) = self.time {
+            limit_time(t)?;
         }
         *at = 7;
         drop_rights()?;
@@ -966,6 +985,7 @@ pub(crate) fn start(mut s: Start<'_>) -> io::Result<i32> {
         names,
         dir: c(s.dir)?,
         limits,
+        time: s.sandbox.processor_time.map(|t| t.as_secs().max(1)),
         landlock,
         filters: if a.seccomp { filters::of(s.sandbox, named(), s.place.cgroup.is_some()).map_err(io::Error::other)? } else { Vec::new() },
         tell: tell.into(),

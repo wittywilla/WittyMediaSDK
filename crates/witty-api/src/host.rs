@@ -2080,6 +2080,12 @@ pub struct RoomStart {
     /// How long it may run. Without it the longest the manifest says.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seconds: Option<i64>,
+    /// The cores it may keep busy for a minute. Without it the most the manifest says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cpu: Option<f64>,
+    /// The threads of all its programs together. Without it the most the manifest says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub threads: Option<i64>,
     /// It gets the graphics card. Only when the manifest says so, as the next two.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gpu: Option<bool>,
@@ -2137,7 +2143,7 @@ pub struct RoomStarted {
 pub struct RoomEnded {
     /// The room's id.
     pub id: String,
-    /// ended: the program ended by itself, and code says how. stopped: stopRoom, or nobody opened the channel. memory, time: it went over its limit. crashed: the system ended it for a fault. module: the module ended or was no longer allowed rooms.
+    /// ended: the program ended by itself, and code says how. stopped: stopRoom, or nobody opened the channel. memory, time, threads: it went over its limit. processor: it kept more cores busy for a minute than it may. crashed: the system ended it for a fault. module: the module ended or was no longer allowed rooms.
     pub why: RoomEndedWhy,
     /// The program's exit code, when it ended by itself.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2757,6 +2763,12 @@ pub enum RoomEndedWhy {
     /// `time`
     #[serde(rename = "time")]
     Time,
+    /// `processor`
+    #[serde(rename = "processor")]
+    Processor,
+    /// `threads`
+    #[serde(rename = "threads")]
+    Threads,
     /// `crashed`
     #[serde(rename = "crashed")]
     Crashed,
