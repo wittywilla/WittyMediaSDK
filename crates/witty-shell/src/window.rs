@@ -19,7 +19,7 @@ use winit::window::{Window, WindowAttributes, WindowId};
 use witty_paint::{Marks, Text, Views};
 use witty_scene::{Action, Axis, Direction, Insets, Node, NodeId, Paint, Rect, Role, Scene, When};
 
-use crate::access::{Adapter, Request, Requests, announcer, said, tree};
+use crate::access::{Adapter, Request, Requests, announcer, arrival, said, tree};
 use crate::comfort::Comfort;
 use crate::draw::{Drawing, Drawn};
 use crate::drops::Drag;
@@ -202,6 +202,7 @@ pub fn run(
         asked: None,
         comfort: Comfort::default(),
         voice: String::new(),
+        titled: String::new(),
         to_say: None,
         windowed: None,
         closed: false,
@@ -354,6 +355,8 @@ struct Shell {
     comfort: Comfort,
     /// What the screen reader's announcer holds, and what it's to be told next.
     voice: String,
+    /// The name of the screen last drawn, so that arriving at another is told.
+    titled: String,
     to_say: Option<String>,
     /// The window's place when it wasn't fullscreen.
     windowed: Option<Geometry>,
@@ -2153,7 +2156,20 @@ impl Shell {
             None => log::debug!("Frame {}", self.frames),
         }
         let focused = self.focused;
-        if let Some(words) = self.to_say.take() {
+        let mut to_say = self.to_say.take();
+        if self.titled != scene.title {
+            self.titled.clone_from(&scene.title);
+            // A computer's screen readers move to the new page themselves; a television's and a phone's say nothing.
+            if cfg!(any(vega, target_os = "android", target_os = "ios", target_os = "tvos")) {
+                let lead = arrival(scene);
+                to_say = Some(match to_say {
+                    Some(words) if !lead.is_empty() => format!("{lead}. {words}"),
+                    Some(words) => words,
+                    None => lead,
+                });
+            }
+        }
+        if let Some(words) = to_say.filter(|words| !words.is_empty()) {
             self.voice = said(&self.voice, &words);
         }
         let voice = &self.voice;
