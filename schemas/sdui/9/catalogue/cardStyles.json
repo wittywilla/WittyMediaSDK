@@ -618,13 +618,15 @@
   {
     "style": "spine",
     "label": "Game spine",
-    "description": "A game as the spine of its case on a shelf: tall and thin; its name is only read out.",
+    "description": "A game as the spine of its case on a shelf: tall and thin; its name running up it, the console at its foot and a star for a favourite.",
     "shape": "poster",
     "aspect": "9/50",
     "image": [
       "poster"
     ],
-    "shows": [],
+    "shows": [
+      "badges"
+    ],
     "titleLines": 0,
     "subtitleLines": 0,
     "kinds": [

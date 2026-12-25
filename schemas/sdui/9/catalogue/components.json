@@ -626,9 +626,12 @@
     },
     "tokens": {
       "colors": {
+        "accent": "accent",
+        "accentHover": "accentHover",
         "focus": "focus",
         "hover": "hover",
         "link": "accentText",
+        "onAccent": "accentFg",
         "outline": "borderStrong",
         "pressed": "pressed",
         "secondaryText": "fg2",

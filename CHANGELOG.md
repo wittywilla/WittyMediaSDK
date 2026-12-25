@@ -5,6 +5,9 @@ What changed in WittyMediaSDK (WittyModule before), newest first. What changed b
 
 ## 0.10.0-alpha (not released)
 
+- **The spine of a game's case is lettered:** its name runs up it, the console is at its foot and a favourite has a star.
+- **A row with `detail` shows its panel:** the focused card's title, subtitle and actions under the row. `Page::focused`
+  now answers whether the page is to be drawn again for it.
 - **A PlayStation controller's touchpad is read on Apple's systems** (`Held::touchpad`), for a game's touch screen.
 - **A room with the graphics card has no way to the network on macOS either**, so the server starts it. It draws there with
   OpenGL and Metal. Encoding video stays with the server.
