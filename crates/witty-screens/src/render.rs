@@ -2277,6 +2277,10 @@ impl<'a> Renderer<'a> {
         if in_progress(it.progress) {
             n.props.insert("progress".into(), round3(it.progress));
         }
+        // What is heard an episode at a time says which were heard; a song doesn't.
+        if it.kind != "track" && it.watched {
+            n.props.insert("note".into(), "\u{2713}".into());
+        }
         if let Some(a) = it.play_action(false) {
             n.action = Some(Box::new(a));
         }

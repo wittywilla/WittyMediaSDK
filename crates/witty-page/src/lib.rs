@@ -164,6 +164,7 @@ pub fn parse(json: &[u8]) -> Result<Document, String> {
     }
     let mut document: Document = serde_json::from_value(version).map_err(|error| error.to_string())?;
     photos(&mut document.root);
+    say_time_is_over(&mut document);
     Ok(document)
 }
 
@@ -172,6 +173,18 @@ pub fn parse_items(json: &[u8]) -> Result<SectionItems, String> {
     let mut items: SectionItems = serde_json::from_slice(json).map_err(|error| error.to_string())?;
     items.items.iter_mut().for_each(photos);
     Ok(items)
+}
+
+/// A profile whose time for playing is over is told so at the top of every page it can still look at.
+fn say_time_is_over(document: &mut Document) {
+    let Some(words) = document.screen_time.as_ref().map(|time| time.message.clone()).filter(|words| !words.is_empty())
+    else {
+        return;
+    };
+    let notice = serde_json::json!({"type": "Notice", "id": "screen-time", "props": {"tone": "info", "title": words}});
+    if let Ok(notice) = serde_json::from_value::<Node>(notice) {
+        document.root.children.insert(0, notice);
+    }
 }
 
 /// The card of a photo opens the photo itself, not a page about it.
@@ -1838,6 +1851,15 @@ pub fn still(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_page_says_that_the_time_for_playing_is_over() {
+        let page = serde_json::json!({"version": witty_screens::VERSION, "page": {"id": "home", "kind": "home", "title": "Home"},
+            "root": {"type": "Page", "id": "page"}, "screenTime": {"message": "Good night."}});
+        let document = parse(page.to_string().as_bytes()).expect("a page");
+        let first = document.root.children.first().expect("a notice");
+        assert_eq!((first.component.as_str(), first.props.text("title")), ("Notice", "Good night."));
+    }
 
     /// Measures as the app's letters do: ten wide each, and the spaces a line ends in aren't counted, but those of a
     /// line that has nothing else are.

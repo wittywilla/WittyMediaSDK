@@ -5,6 +5,7 @@ What changed in WittyMediaSDK (WittyModule before), newest first. What changed b
 
 ## 0.10.0-alpha (not released)
 
+- **A page says when a profile's time for playing is over**, in a notice at its top (`screenTime`).
 - **A games world has the time at the top on a phone and a tablet**, with room for how full the device is after it.
 - **The spine of a game's case is lettered:** its name runs up it, the console is at its foot and a favourite has a star.
 - **A row with `detail` shows its panel:** the focused card's title, subtitle and actions under the row. `Page::focused`
