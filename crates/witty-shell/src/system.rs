@@ -374,6 +374,25 @@ pub fn share_file(file: &Path) -> Result<(), String> {
     platform::share_file(file)
 }
 
+/// The phone itself shakes, as a game's controller would: for a player who has none. Only an iPhone does.
+#[cfg(any(target_os = "ios", target_os = "tvos", target_os = "visionos"))]
+pub(crate) fn haptic_bump(strength: f32) {
+    #[cfg(target_os = "ios")]
+    {
+        use objc2::MainThreadOnly;
+        use objc2_ui_kit::{UIImpactFeedbackGenerator, UIImpactFeedbackStyle};
+        let Some(main) = objc2::MainThreadMarker::new() else { return };
+        if strength <= 0.0 {
+            return;
+        }
+        let style = if strength > 0.5 { UIImpactFeedbackStyle::Heavy } else { UIImpactFeedbackStyle::Medium };
+        #[expect(deprecated, reason = "the replacement needs iOS 17.5")]
+        UIImpactFeedbackGenerator::initWithStyle(UIImpactFeedbackGenerator::alloc(main), style).impactOccurred();
+    }
+    #[cfg(not(target_os = "ios"))]
+    let _ = strength;
+}
+
 /// A short, light tap under the finger. Does nothing where there is nothing to tap with, which is all but an iPhone.
 pub(crate) fn haptic_tap() {
     #[cfg(target_os = "ios")]

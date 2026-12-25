@@ -275,6 +275,9 @@ impl WebHost {
             Some(pads) => builder.with_initialization_script_for_main_only(pads.borrow().script(), false),
             None => builder,
         };
+        // A game's view is a frame inside the page that holds it: both hear of the batteries.
+        #[cfg(target_os = "ios")]
+        let builder = builder.with_initialization_script_for_main_only(crate::battery::POLYFILL, false);
         let (web, window, closed) = build_web(builder, parent, &title, &self.wake)?;
         *late.0.borrow_mut() = Some(web.clone());
         self.shown.insert(
@@ -405,10 +408,10 @@ impl WebHost {
         all
     }
 
-    /// Tells the pages that are games how full the batteries are, once a minute.
+    /// Tells the pages and views, some of which are games, how full the batteries are, once a minute.
     #[cfg(target_os = "ios")]
     fn tell_batteries(&mut self, now: Instant) {
-        if !self.shown.values().any(|shown| matches!(shown.kind, Kind::Page(_))) {
+        if self.shown.is_empty() {
             self.batteries_due = None;
             return;
         }
@@ -419,7 +422,7 @@ impl WebHost {
         let wait = if self.batteries_due.is_none() { 3 } else { 60 };
         self.batteries_due = Some(now + Duration::from_secs(wait));
         let Some(script) = crate::battery::told() else { return };
-        for shown in self.shown.values().filter(|shown| matches!(shown.kind, Kind::Page(_))) {
+        for shown in self.shown.values() {
             if let Err(error) = shown.web.evaluate_script(&script) {
                 log::warn!("A page couldn't be given the batteries: {error}");
             }

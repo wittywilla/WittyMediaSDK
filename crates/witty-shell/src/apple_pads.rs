@@ -18,14 +18,14 @@ use objc2_core_haptics::{
 };
 #[cfg(not(target_os = "macos"))]
 use objc2_foundation::{NSArray, NSError};
-#[cfg(not(target_os = "macos"))]
-use objc2_game_controller::GCHapticsLocalityDefault;
 use objc2_game_controller::{
     GCColor, GCController, GCControllerButtonInput, GCControllerDirectionPad, GCDevice, GCDeviceBatteryState,
 };
+#[cfg(not(target_os = "macos"))]
+use objc2_game_controller::{GCControllerPlayerIndex, GCHapticsLocalityDefault, GCSystemGestureState};
 
 #[cfg(not(target_os = "macos"))]
-use crate::Rumble;
+use crate::{GamePads, Rumble};
 use crate::{Held, Sense};
 
 #[cfg(not(target_os = "macos"))]
@@ -46,6 +46,25 @@ pub(crate) struct ApplePads {
     #[cfg(not(target_os = "macos"))]
     shaking: HashMap<usize, Shaking>,
     sense: Sense,
+    /// What the game on screen wants, and the controllers that were given it.
+    #[cfg(not(target_os = "macos"))]
+    game: Option<(GamePads, Vec<usize>)>,
+}
+
+/// Each player's colour on a PlayStation controller's light bar, as a console has it: blue, red, green, pink.
+#[cfg(not(target_os = "macos"))]
+const COLOURS: [[f32; 3]; 4] = [[0.0, 0.25, 1.0], [1.0, 0.0, 0.1], [0.0, 0.9, 0.2], [1.0, 0.2, 0.7]];
+
+/// Whether the system acts on a controller's buttons itself, as it does with Home and Share.
+#[cfg(not(target_os = "macos"))]
+fn system_gestures(controller: &GCController, on: bool) {
+    let state = if on { GCSystemGestureState::Enabled } else { GCSystemGestureState::Disabled };
+    // SAFETY: the controller's own elements, set on the main thread.
+    unsafe {
+        for element in controller.physicalInputProfile().allElements().iter() {
+            element.setPreferredSystemGestureState(state);
+        }
+    }
 }
 
 /// The same for as long as the controller is connected: the system keeps one object for it.
@@ -174,6 +193,10 @@ impl ApplePads {
     #[cfg(not(target_os = "macos"))]
     /// Asks a controller to shake, when it can.
     pub(crate) fn rumble(&mut self, rumble: Rumble) {
+        if rumble.pad == 0 {
+            crate::system::haptic_bump(rumble.strong.max(rumble.weak));
+            return;
+        }
         // SAFETY: as above.
         let all = unsafe { GCController::controllers() };
         let Some(controller) = all.iter().find(|controller| id_of(controller) == rumble.pad) else {
@@ -191,6 +214,59 @@ impl ApplePads {
             log::info!("A controller doesn't shake: {error}");
             self.shaking.remove(&rumble.pad);
         }
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    /// Readies the controllers for the game on screen, those that connect later too, and gives the system its buttons
+    /// back when there is none.
+    pub(crate) fn game(&mut self, wanted: Option<GamePads>) {
+        if wanted.is_none() && self.game.is_none() {
+            return;
+        }
+        // SAFETY: as above.
+        let all = unsafe { GCController::controllers() };
+        let ids: Vec<usize> = all.iter().map(|controller| id_of(&controller)).collect();
+        let same = |had: &(GamePads, Vec<usize>)| Some(had.0) == wanted && had.1 == ids;
+        if self.game.as_ref().is_some_and(same) {
+            return;
+        }
+        let seek = wanted.is_some_and(|wanted| wanted.seek);
+        if seek != self.game.as_ref().is_some_and(|had| had.0.seek) {
+            // SAFETY: the framework's own search, started and stopped on the main thread, with nothing to call back.
+            unsafe {
+                if seek {
+                    GCController::startWirelessControllerDiscoveryWithCompletionHandler(None);
+                } else {
+                    GCController::stopWirelessControllerDiscovery();
+                }
+            }
+        }
+        for controller in all.iter() {
+            system_gestures(&controller, wanted.is_none());
+            let id = id_of(&controller);
+            let port = wanted.and_then(|wanted| wanted.players.iter().position(|player| *player == id));
+            // The system has lights for four.
+            let index = match port {
+                Some(0) => GCControllerPlayerIndex::Index1,
+                Some(1) => GCControllerPlayerIndex::Index2,
+                Some(2) => GCControllerPlayerIndex::Index3,
+                Some(3) => GCControllerPlayerIndex::Index4,
+                _ => GCControllerPlayerIndex::IndexUnset,
+            };
+            // SAFETY: as above.
+            unsafe {
+                controller.setPlayerIndex(index);
+                // A game that works the lights itself keeps them.
+                if let (Some(port), None, Some(lamp)) = (port, self.sense.light, controller.light()) {
+                    let [red, green, blue] = COLOURS[port % COLOURS.len()];
+                    lamp.setColor(&GCColor::initWithRed_green_blue(GCColor::alloc(), red, green, blue));
+                }
+            }
+        }
+        if wanted.is_none() {
+            self.sense.light = None;
+        }
+        self.game = wanted.map(|wanted| (wanted, ids));
     }
 
     pub(crate) fn sense(&mut self, sense: Sense) {

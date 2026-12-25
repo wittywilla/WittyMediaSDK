@@ -63,10 +63,20 @@ pub struct Sense {
     pub light: Option<f32>,
 }
 
+/// What a game on screen wants of the system's controllers, on an iPhone, an iPad, an Apple TV and a Vision Pro
+/// ([`crate::App::game_pads`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct GamePads {
+    /// The [`Held::id`] of each player's controller, the first player first; 0 where there is none.
+    pub players: [usize; 8],
+    /// Look for wireless controllers that are in pairing mode.
+    pub seek: bool,
+}
+
 /// Shakes a controller.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Rumble {
-    /// The controller's [`Held::id`].
+    /// The controller's [`Held::id`]. On an iPhone, 0 is the phone itself.
     pub pad: usize,
     /// The heavy motor and the light one, 0 to 1. Both 0 stops it.
     pub strong: f32,

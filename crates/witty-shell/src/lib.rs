@@ -69,7 +69,7 @@ pub use access::{announcer, said, tree, unnamed};
 pub use clock::local_time;
 pub use comfort::{Comfort, MOST_TEXT};
 pub use geometry::Geometry;
-pub use hands::{Held, Input, MOUSE, Phase, Rumble, Sense};
+pub use hands::{GamePads, Held, Input, MOUSE, Phase, Rumble, Sense};
 #[cfg(vega)]
 pub use host::Host;
 #[cfg(not(vega))]
@@ -664,6 +664,12 @@ pub trait App {
     /// Whether a game is played now, which takes keys, fingers and controllers as they are ([`App::played`]).
     fn plays(&self) -> bool {
         false
+    }
+
+    /// While a game is on screen, its menu included: what it wants of the system's controllers. Their buttons then do
+    /// nothing of the system's own.
+    fn game_pads(&self) -> Option<GamePads> {
+        None
     }
 
     /// Something the hands did, while [`App::plays`]. `true` when the app took it; otherwise it is what it is everywhere
