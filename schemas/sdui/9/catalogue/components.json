@@ -230,6 +230,8 @@
         "onImage": "onImage",
         "outline": "onImage",
         "pressed": "pressed",
+        "progress": "accent",
+        "progressTrack": "bg4",
         "scrim": "scrim",
         "secondaryText": "fg2",
         "surface": "bg3",

@@ -597,7 +597,14 @@ impl WittyHost {
         if !status.is_success() {
             return Err(match status.as_u16() {
                 404 => gone(&format!("answer of {operation}")),
-                n => broken(format!("the module answered {n}")),
+                n => {
+                    // The module's own reason, such as a book locked with a password, is what a person can act on.
+                    let said = axum::body::to_bytes(a.into_body(), 16 << 10).await.unwrap_or_default();
+                    match serde_json::from_slice::<Problem>(&said) {
+                        Ok(p) if n < 500 && p.status == n && !p.title.is_empty() => p,
+                        _ => broken(format!("the module answered {n}")),
+                    }
+                }
             });
         }
         let kind = a.headers().get("content-type").and_then(|v| v.to_str().ok()).unwrap_or("application/octet-stream").to_owned();

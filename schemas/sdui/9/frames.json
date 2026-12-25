@@ -220,7 +220,7 @@
     "digest": "e56c9404d0b5ad4d",
     "layout": {
       "insets": [166, 90, 60, 250],
-      "parts": [{"id": "nav", "rect": [0, 0, 210, 1080]}, {"id": "brand", "rect": [210, 0, 1710, 166]}, {"id": "legend", "rect": [960, 984, 870, 39]}],
+      "parts": [{"id": "nav", "rect": [0, 0, 210, 1080]}, {"id": "brand", "rect": [210, 0, 1710, 166]}, {"id": "legend", "rect": [960, 981, 870, 39]}],
       "entries": [
         {"node": "home", "group": "nav", "order": 1, "role": "link", "label": "Home", "selected": true},
         {"node": "search", "group": "nav", "order": 2, "role": "link", "label": "Search"},
@@ -424,7 +424,7 @@
     "digest": "c3c5ec3f767162ac",
     "layout": {
       "insets": [148, 90, 60, 90],
-      "parts": [{"id": "nav", "rect": [0, 0, 1920, 148]}, {"id": "legend", "rect": [960, 984, 870, 39]}],
+      "parts": [{"id": "nav", "rect": [0, 0, 1920, 148]}, {"id": "legend", "rect": [960, 981, 870, 39]}],
       "entries": [
         {"node": "you", "group": "nav", "order": 1, "role": "link", "label": "You"},
         {"node": "sign-out", "group": "nav", "order": 2, "role": "link", "label": "Sign out"},
@@ -442,7 +442,7 @@
     "digest": "809b1a6912d55a06",
     "layout": {
       "insets": [148, 90, 60, 90],
-      "parts": [{"id": "nav", "rect": [0, 0, 1920, 148]}, {"id": "legend", "rect": [90, 984, 870, 39]}],
+      "parts": [{"id": "nav", "rect": [0, 0, 1920, 148]}, {"id": "legend", "rect": [90, 981, 870, 39]}],
       "entries": [
         {"node": "you", "group": "nav", "order": 1, "role": "link", "label": "You"},
         {"node": "sign-out", "group": "nav", "order": 2, "role": "link", "label": "Sign out"},
@@ -561,10 +561,10 @@
     "insets": [166, 90, 60, 250],
     "pieces": 112,
     "stops": 14,
-    "digest": "a285590669328776",
+    "digest": "3b591f96e81a9e4c",
     "layout": {
       "insets": [166, 90, 60, 250],
-      "parts": [{"id": "nav", "rect": [0, 0, 210, 1080]}, {"id": "brand", "rect": [210, 0, 1710, 166]}, {"id": "legend", "rect": [960, 984, 870, 39]}],
+      "parts": [{"id": "nav", "rect": [0, 0, 210, 1080]}, {"id": "brand", "rect": [210, 0, 1710, 166]}, {"id": "legend", "rect": [960, 981, 870, 39]}],
       "entries": [
         {"node": "home", "group": "nav", "order": 1, "role": "link", "label": "Home"},
         {"node": "search", "group": "nav", "order": 2, "role": "link", "label": "Search"},
