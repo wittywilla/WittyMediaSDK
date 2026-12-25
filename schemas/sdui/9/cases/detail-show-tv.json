@@ -1165,8 +1165,7 @@
                   "icon": "clock",
                   "action": {"type": "command", "item": "show-1", "op": "watchLater.add"},
                   "pressed": false
-                },
-                {"id": "share", "label": "Share", "icon": "share", "action": {"type": "native", "to": "share", "params": {"item": "show-1"}}}
+                }
               ]
             },
             "focus": {"order": 1, "default": true}
@@ -2130,7 +2129,7 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-9c3f8ff39833f76a627966c03e448f85\"",
+        "etag": "W/\"sha256-2bd237da9770c0ee891f3f32ff4c389f\"",
         "source": "builtin",
         "ttlSeconds": 300
       }
@@ -2153,7 +2152,7 @@
           "lines": {"overview": 4, "title": 2},
           "textSize": 57,
           "image": "backdrop 1920, poster 320",
-          "buttons": ["*Play", "Watch later", "Share"]
+          "buttons": ["*Play", "Watch later"]
         },
         {
           "id": "episodes",

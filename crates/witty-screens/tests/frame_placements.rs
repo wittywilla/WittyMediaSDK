@@ -53,7 +53,7 @@ impl Laid {
 }
 
 fn libraries() -> Vec<CannedLibrary> {
-    [(1, "Films", "movies"), (2, "Shows", "shows"), (3, "Music", "music"), (4, "Photos", "photos"), (5, "Books", "books")]
+    [(1, "Movies", "movies"), (2, "Shows", "shows"), (3, "Music", "music"), (4, "Photos", "photos"), (5, "Books", "books")]
         .into_iter()
         .map(|(id, name, kind)| CannedLibrary { id, name: name.into(), kind: kind.into(), count: 10 })
         .collect()
@@ -474,4 +474,32 @@ fn home_and_search_never_go_under_more() {
         }
     }
     assert!(wrong.is_empty(), "{} times:\n{}", wrong.len(), wrong.join("\n"));
+}
+
+/// In a television's side menu what is under More is one press away: in a list beside the menu, whole and on the screen.
+#[test]
+fn a_televisions_side_menu_opens_more_beside_itself() {
+    let c = case("rail", "tv", &[]);
+    let (mut menu, shell, window, theme) = (c.menu(), c.shell(), c.window(), Theme::sample());
+    let like = menu.items.last().cloned().unwrap();
+    menu.items.extend(["Calendar", "Statistics"].map(|label| witty_screens::MenuEntry {
+        id: label.to_lowercase(),
+        label: label.into(),
+        placement: "more".into(),
+        ..like.clone()
+    }));
+    let frame = Frame::new(&menu, &shell, &window, &theme, &c.server, &mut RoughMeasure);
+    for open in [false, true] {
+        let find = |more: bool, node: &str| {
+            let scene = frame.scene(&FrameState { open, more, ..FrameState::default() }, None, &mut RoughMeasure);
+            scene.stops.iter().find(|s| s.node == node).map(|s| s.rect)
+        };
+        let more = find(false, "frame.more").expect("a More button");
+        for id in ["calendar", "statistics"] {
+            assert!(find(false, id).is_none(), "{id} is in the menu itself");
+            let r = find(true, id).unwrap_or_else(|| panic!("{id} isn't under More"));
+            assert!(r.x >= more.x + more.w - 0.5, "{id} at {r:?} is over the menu, whose More is at {more:?}");
+            assert!(inside(r, Rect::new(0.0, 0.0, window.width, window.height)), "{id} is off the screen: {r:?}");
+        }
+    }
 }

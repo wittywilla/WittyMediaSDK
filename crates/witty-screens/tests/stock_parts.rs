@@ -69,7 +69,7 @@ fn a_module_that_is_off_has_no_row_on_home() {
     assert!(serde_json::to_string(&document(&c)).unwrap().contains("On TV now"));
     c.input.request.modules.clear();
     let text = serde_json::to_string(&document(&c)).unwrap();
-    assert!(!text.contains("On TV now") && !text.contains("Films tonight"));
+    assert!(!text.contains("On TV now") && !text.contains("Movies tonight"));
 }
 
 /// A row behind a parental switch is there only when the host says that the switch is on.

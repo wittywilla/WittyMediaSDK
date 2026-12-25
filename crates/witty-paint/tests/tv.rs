@@ -94,7 +94,7 @@ impl Tv {
         let mut text = Text::default();
         // More libraries than a bar has room for.
         let mut menu: Value = serde_json::from_slice(&witty_mock_server::menu("tv", look).unwrap()).unwrap();
-        for (at, name) in ["Music", "Books", "Photos", "Games", "Concerts", "Radio Plays", "Lectures", "Home Films"]
+        for (at, name) in ["Music", "Books", "Photos", "Games", "Concerts", "Radio Plays", "Lectures", "Home Movies"]
             .iter()
             .enumerate()
         {

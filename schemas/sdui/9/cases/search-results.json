@@ -14,7 +14,7 @@
       "kind": "search",
       "title": "Search",
       "sections": [
-        {"id": "q", "component": "SearchBox", "props": {"autofocus": true, "placeholder": "Films, shows, music, books, games, people, channels"}},
+        {"id": "q", "component": "SearchBox", "props": {"autofocus": true, "placeholder": "Movies, shows, music, books, games, people, channels"}},
         {
           "id": "recent",
           "component": "List",
@@ -61,7 +61,7 @@
             {
               "id": "movies",
               "component": "Tab",
-              "props": {"icon": "movie", "label": "Films"},
+              "props": {"icon": "movie", "label": "Movies"},
               "children": [
                 {
                   "id": "found-movies",
@@ -198,9 +198,9 @@
             {
               "id": "101",
               "kind": "movie",
-              "title": "Film 1",
+              "title": "Movie 1",
               "subtitle": "1991",
-              "overview": "A small crew sets out to find film number 1 and learns what was at home all along.",
+              "overview": "A small crew sets out to find movie number 1 and learns what was at home all along.",
               "year": 1991,
               "rating": 6.5,
               "contentRating": "PG",
@@ -214,9 +214,9 @@
             {
               "id": "102",
               "kind": "movie",
-              "title": "Film 2",
+              "title": "Movie 2",
               "subtitle": "1992",
-              "overview": "A small crew sets out to find film number 2 and learns what was at home all along.",
+              "overview": "A small crew sets out to find movie number 2 and learns what was at home all along.",
               "year": 1992,
               "rating": 7,
               "contentRating": "PG",
@@ -230,9 +230,9 @@
             {
               "id": "103",
               "kind": "movie",
-              "title": "Film 3",
+              "title": "Movie 3",
               "subtitle": "1993",
-              "overview": "A small crew sets out to find film number 3 and learns what was at home all along.",
+              "overview": "A small crew sets out to find movie number 3 and learns what was at home all along.",
               "year": 1993,
               "rating": 7.5,
               "contentRating": "PG",
@@ -294,14 +294,14 @@
       ],
       "each": {
         "libraries": [
-          {"key": "1", "label": "Films", "kind": "movies"},
+          {"key": "1", "label": "Movies", "kind": "movies"},
           {"key": "2", "label": "Shows", "kind": "shows"},
           {"key": "3", "label": "Music", "kind": "music"},
           {"key": "4", "label": "Photos", "kind": "photos"}
         ],
         "pinnedViews": [{"key": "7", "label": "Unwatched in 4K"}],
         "searchGroups": [
-          {"key": "films", "label": "Films", "kind": "films"},
+          {"key": "films", "label": "Movies", "kind": "films"},
           {"key": "people", "label": "People", "kind": "people"},
           {"key": "albums", "label": "Albums", "kind": "albums"},
           {"key": "channels", "label": "Channels", "kind": "channels"}
@@ -322,7 +322,7 @@
             "type": "SearchBox",
             "id": "q",
             "props": {
-              "placeholder": "Films, shows, music, books, games, people, channels",
+              "placeholder": "Movies, shows, music, books, games, people, channels",
               "autofocus": true,
               "clearLabel": "Clear the search",
               "query": "exam"
@@ -344,7 +344,7 @@
                     "type": "Shelf",
                     "id": "found-films",
                     "props": {
-                      "title": "Films",
+                      "title": "Movies",
                       "cardStyle": "poster",
                       "cardSize": "m",
                       "card": {"width": 180, "shape": "poster", "height": 270, "aspect": "2/3"},
@@ -357,7 +357,7 @@
                         "props": {
                           "style": "poster",
                           "shape": "poster",
-                          "title": "Film 1",
+                          "title": "Movie 1",
                           "itemId": "101",
                           "kind": "movie",
                           "subtitle": "1991",
@@ -373,7 +373,7 @@
                         "props": {
                           "style": "poster",
                           "shape": "poster",
-                          "title": "Film 2",
+                          "title": "Movie 2",
                           "itemId": "102",
                           "kind": "movie",
                           "subtitle": "1992",
@@ -389,7 +389,7 @@
                         "props": {
                           "style": "poster",
                           "shape": "poster",
-                          "title": "Film 3",
+                          "title": "Movie 3",
                           "itemId": "103",
                           "kind": "movie",
                           "subtitle": "1993",
@@ -496,7 +496,7 @@
               {
                 "type": "Tab",
                 "id": "movies",
-                "props": {"label": "Films", "icon": "movie"},
+                "props": {"label": "Movies", "icon": "movie"},
                 "action": {"type": "command", "op": "selectTab", "params": {"tab": "movies"}},
                 "focus": {"order": 3, "group": "scope"}
               },
@@ -607,7 +607,7 @@
         "sections": [{"id": "q", "title": "Search box"}, {"id": "narrow", "title": "Filter and sort", "empty": true}, {"id": "scope", "title": "Tabs"}],
         "url": "/api/v2/screens/search/personal"
       },
-      "meta": {"generatedAt": "2026-11-11T19:30:00Z", "etag": "W/\"sha256-9dde7c1e94864f8787b66f872c9d4562\"", "source": "builtin"}
+      "meta": {"generatedAt": "2026-11-11T19:30:00Z", "etag": "W/\"sha256-aa6561eee18b1b0e82ac80d52e7bf8d4\"", "source": "builtin"}
     },
     "layout": {
       "page": {"title": "Search", "formFactor": "desktop", "breakpoint": "large", "density": "comfortable", "contentWidth": 1392, "sectionGap": 24},
@@ -619,7 +619,7 @@
           "depth": 1,
           "role": "searchbox",
           "label": "Search",
-          "text": {"placeholder": "Films, shows, music, books, games, people, channels", "query": "exam"},
+          "text": {"placeholder": "Movies, shows, music, books, games, people, channels", "query": "exam"},
           "buttons": ["Clear the search"],
           "action": "navigate /search"
         },
@@ -639,8 +639,8 @@
           "type": "Shelf",
           "depth": 3,
           "role": "list",
-          "label": "Films",
-          "text": {"title": "Films"},
+          "label": "Movies",
+          "text": {"title": "Movies"},
           "lines": {"title": 1},
           "textSize": 16,
           "cards": 3,
@@ -653,8 +653,8 @@
           "type": "Card",
           "depth": 4,
           "role": "button",
-          "label": "Film 1, 1991",
-          "text": {"subtitle": "1991", "title": "Film 1"},
+          "label": "Movie 1, 1991",
+          "text": {"subtitle": "1991", "title": "Movie 1"},
           "lines": {"subtitle": 1, "title": 2},
           "image": "poster 480",
           "shows": ["title", "subtitle"],
@@ -665,8 +665,8 @@
           "type": "Card",
           "depth": 4,
           "role": "button",
-          "label": "Film 2, 1992",
-          "text": {"subtitle": "1992", "title": "Film 2"},
+          "label": "Movie 2, 1992",
+          "text": {"subtitle": "1992", "title": "Movie 2"},
           "lines": {"subtitle": 1, "title": 2},
           "image": "poster 480",
           "shows": ["title", "subtitle"],
@@ -677,8 +677,8 @@
           "type": "Card",
           "depth": 4,
           "role": "button",
-          "label": "Film 3, 1993",
-          "text": {"subtitle": "1993", "title": "Film 3"},
+          "label": "Movie 3, 1993",
+          "text": {"subtitle": "1993", "title": "Movie 3"},
           "lines": {"subtitle": 1, "title": 2},
           "image": "poster 480",
           "shows": ["title", "subtitle"],
@@ -775,8 +775,8 @@
           "type": "Tab",
           "depth": 2,
           "role": "tab",
-          "label": "Films",
-          "text": {"title": "Films"},
+          "label": "Movies",
+          "text": {"title": "Movies"},
           "lines": {"title": 1},
           "action": "command selectTab movies"
         },

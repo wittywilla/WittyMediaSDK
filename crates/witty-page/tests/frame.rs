@@ -71,7 +71,7 @@ fn a_sidebar_takes_room_from_the_page_and_a_page_in_it_is_laid_out_there() {
     chrome.paint(&mut scene, None, &mut text);
     assert!(scene.nodes.len() > before, "the frame adds to the page");
     // The entries are there to reach, and to read.
-    for entry in ["Home", "Films", "Shows", "Search", "Settings"] {
+    for entry in ["Home", "Movies", "Shows", "Search", "Settings"] {
         let found = scene.nodes.iter().any(|node| {
             node.access.as_ref().is_some_and(|access| access.label == entry)
                 && node.focus.is_some()

@@ -1714,7 +1714,7 @@ impl Page {
         }
     }
 
-    /// The hero whose slides left or right turns from here: focus is on a button of it, the last one that way.
+    /// The hero whose slides left or right turns from here: focus is on a button of it, and nothing is further that way.
     pub fn hero_edge(&self, from: NodeId, direction: Direction) -> Option<String> {
         if self.is_asking() || !matches!(direction, Direction::Left | Direction::Right) {
             return None;
@@ -1723,7 +1723,7 @@ impl Page {
         self.heroes().iter().find(|(id, ..)| *id == node)?;
         let stops = &self.sheet.borrow_dependent().scene.stops;
         let here = stops.iter().find(|stop| stop.node == node && stop.part == part)?.rect;
-        let further = stops.iter().filter(|stop| stop.node == node && stop.part != part).any(|stop| {
+        let further = stops.iter().filter(|stop| stop.node != node || stop.part != part).any(|stop| {
             let level = stop.rect.y < here.y + here.h && here.y < stop.rect.y + stop.rect.h;
             let beyond = if direction == Direction::Right { stop.rect.x > here.x } else { stop.rect.x < here.x };
             level && beyond

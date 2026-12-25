@@ -28,7 +28,7 @@ Gives: episode.
 
 ## recommended
 
-Films and shows picked from what this profile has watched on this server. Nothing leaves the server.
+Movies and shows picked from what this profile has watched on this server. Nothing leaves the server.
 
 Gives: movie, show.
 
@@ -48,7 +48,7 @@ Gives: movie, show, episode, video.
 
 ## liked
 
-What the profile gave a thumbs up, most recently liked first: songs, films, videos, books, games.
+What the profile gave a thumbs up, most recently liked first: songs, movies, videos, books, games.
 
 Gives: movie, episode, video, disc, track, book, game.
 
@@ -107,7 +107,7 @@ Gives: movie, show, album, book, game, photo, video, podcast, audiobook.
 
 ## recentlyReleased
 
-Films and shows by release date, newest first.
+Movies and shows by release date, newest first.
 
 Gives: movie, show.
 
@@ -118,7 +118,7 @@ Gives: movie, show.
 
 ## topRated
 
-Films and shows by score, best first.
+Movies and shows by score, best first.
 
 Gives: movie, show.
 
@@ -130,7 +130,7 @@ Gives: movie, show.
 
 ## random
 
-A shuffled handful of films and shows. The shuffle changes when reshuffle says.
+A shuffled handful of movies and shows. The shuffle changes when reshuffle says.
 
 Gives: movie, show.
 
@@ -155,7 +155,7 @@ Gives: movie, show, disc.
 | `network` | string | Network |
 | `tag` | string | Tag |
 | `service` | string | A streaming service, by its key: what it streams in the server's region. Needs streaming listings on. |
-| `series` | string | Film series |
+| `series` | string | Movie series |
 | `year` | int | Year |
 | `decade` | int | The decade's first year: 1990. |
 | `content` | string | A content rating, such as PG. |
@@ -174,7 +174,7 @@ Gives: movie, show, disc.
 
 ## genre
 
-Films and shows of one genre.
+Movies and shows of one genre.
 
 Gives: movie, show.
 
@@ -187,7 +187,7 @@ Gives: movie, show.
 
 ## studio
 
-Films from one studio, or shows from one network.
+Movies from one studio, or shows from one network.
 
 Gives: movie, show.
 
@@ -231,12 +231,12 @@ Gives: collection.
 
 | Name | Type | What it does |
 |---|---|---|
-| `library` | library | Only the collections with something from this library that the person can open, and its film series. Empty: every collection they can open. |
+| `library` | library | Only the collections with something from this library that the person can open, and its movie series. Empty: every collection they can open. |
 | `limit` | int | How many items it gives in all. 0 has no limit of its own; the device still pages it. |
 
 ## featured
 
-Recent films with a backdrop: what a Spotlight is usually made of.
+Recent movies with a backdrop: what a Spotlight is usually made of.
 
 Gives: movie, video.
 
@@ -417,7 +417,7 @@ Gives: person.
 
 | Name | Type | What it does |
 |---|---|---|
-| `item` | ref | $item on a film's or an episode's page. |
+| `item` | ref | $item on a movie's or an episode's page. |
 | `show` | ref | $show on a show's page (when there is no item). |
 | `season` | ref | $season: a season's guest stars on a show's page opened with ?season=. |
 | `part` | `all`, `cast`, `guests`, `directing`, `writing`, `production`, `camera`, `lighting`, `editing`, `sound`, `art`, `costume`, `effects`, `crew` | Part Default: `"all"`. |
@@ -426,7 +426,7 @@ Gives: person.
 
 ## filmography
 
-The films and shows in this library a person is in or worked on, newest first, that the profile may see; one part of them (their acting, or one department's work), or all. Each card's subtitle is the year and the part or job; a show's says how many episodes.
+The movies and shows in this library a person is in or worked on, newest first, that the profile may see; one part of them (their acting, or one department's work), or all. Each card's subtitle is the year and the part or job; a show's says how many episodes.
 
 Gives: movie, show.
 
@@ -469,7 +469,7 @@ Gives: movie, show.
 
 | Name | Type | What it does |
 |---|---|---|
-| `item` (required) | ref | $item on a film's page, $show on a show's. |
+| `item` (required) | ref | $item on a movie's page, $show on a show's. |
 | `limit` | int | How many items it gives in all. 0 has no limit of its own; the device still pages it. |
 
 ## versions
@@ -491,7 +491,7 @@ Gives: view.
 
 | Name | Type | What it does |
 |---|---|---|
-| `item` (required) | ref | $item on a film's page, $show on a show's. |
+| `item` (required) | ref | $item on a movie's page, $show on a show's. |
 
 ## listsFor
 
@@ -610,7 +610,7 @@ Gives: view.
 
 ## scenes
 
-Stills from along a film, an episode or a video, in order: each with its time as its title, and an action that plays from there for someone who may play it.
+Stills from along a movie, an episode or a video, in order: each with its time as its title, and an action that plays from there for someone who may play it.
 
 Gives: photo.
 
@@ -631,7 +631,7 @@ Gives: view.
 
 ## canvas
 
-Whether a title (item) has a looping silent video behind its page, and for an administrator whether one is being cut from the film.
+Whether a title (item) has a looping silent video behind its page, and for an administrator whether one is being cut from the movie.
 
 Gives: view.
 
@@ -781,7 +781,7 @@ Gives: movie, show, album, book, game, channel, person.
 | `query` (required) | ref | $query on the search page. |
 | `library` | library | One library; leave empty for every library the profile can open. $library on a library page, $each in a row repeated over libraries. |
 | `in` | `library`, `channels`, `people` | Look in Default: `"library"`. |
-| `group` | string | One group of the one search: films, shows, episodes, artists, albums, songs, audiobooks, podcasts, books, comics, games, karaoke, videos, photos, radio, channels or people. $each in a section repeated over searchGroups. |
+| `group` | string | One group of the one search: movies, shows, episodes, artists, albums, songs, audiobooks, podcasts, books, comics, games, karaoke, videos, photos, radio, channels or people. $each in a section repeated over searchGroups. |
 | `filterable` | bool | The page's FilterBar (year, score) narrows what a library search finds. Default: `false`. |
 | `limit` | int | How many items it gives in all. 0 has no limit of its own; the device still pages it. |
 

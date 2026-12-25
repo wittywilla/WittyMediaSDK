@@ -192,7 +192,7 @@ fn menu(form_factor: &str, personal: serde_json::Value, many: usize) -> witty_sc
     let nav: Navigation = serde_json::from_value(nav).unwrap();
     let home: Page = serde_json::from_value(serde_json::json!({"id": "home", "kind": "home", "title": "Home", "sections": []})).unwrap();
     let libraries = [
-        MenuLibrary { id: 1, name: "Films".into(), kind: "movies".into(), count: 0 },
+        MenuLibrary { id: 1, name: "Movies".into(), kind: "movies".into(), count: 0 },
         MenuLibrary { id: 2, name: "Songs".into(), kind: "music".into(), count: 0 },
     ];
     let ctx = RenderContext {
@@ -336,7 +336,7 @@ fn folding_menu(form_factor: &str, folds: serde_json::Value, extra: serde_json::
     .unwrap();
     let home: Page = serde_json::from_value(serde_json::json!({"id": "home", "kind": "home", "title": "Home", "sections": []})).unwrap();
     let libraries = [
-        MenuLibrary { id: 1, name: "Films".into(), kind: "movies".into(), count: 0 },
+        MenuLibrary { id: 1, name: "Movies".into(), kind: "movies".into(), count: 0 },
         MenuLibrary { id: 3, name: "Cartridges".into(), kind: "games".into(), count: 0 },
     ];
     let ctx = RenderContext {

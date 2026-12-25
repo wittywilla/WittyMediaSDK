@@ -186,7 +186,7 @@
         "kind": "disc",
         "title": "Harbour Lights",
         "subtitle": "1997",
-        "overview": "A small crew sets out to find film number 7 and learns what was at home all along.",
+        "overview": "A small crew sets out to find movie number 7 and learns what was at home all along.",
         "year": 1997,
         "rating": 7.5,
         "contentRating": "PG",
@@ -434,7 +434,7 @@
               "title": "Harbour Lights",
               "itemId": "107",
               "kind": "disc",
-              "overview": "A small crew sets out to find film number 7 and learns what was at home all along.",
+              "overview": "A small crew sets out to find movie number 7 and learns what was at home all along.",
               "facts": [
                 {"id": "year", "value": "1997"},
                 {"id": "runtime", "value": "2 hr 5 min"},
@@ -455,9 +455,7 @@
                   "action": {"type": "command", "item": "107", "op": "watchLater.add"},
                   "pressed": false
                 },
-                {"id": "watched", "label": "Mark watched", "icon": "check", "action": {"type": "command", "item": "107", "op": "watched.set"}},
-                {"id": "download", "label": "Download", "icon": "download", "action": {"type": "native", "to": "download", "params": {"item": "107"}}},
-                {"id": "share", "label": "Share", "icon": "share", "action": {"type": "native", "to": "share", "params": {"item": "107"}}}
+                {"id": "watched", "label": "Mark watched", "icon": "check", "action": {"type": "command", "item": "107", "op": "watched.set"}}
               ]
             },
             "focus": {"order": 1, "default": true}
@@ -703,7 +701,7 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-06914896edc65c4bcffed86a7ef714a6\"",
+        "etag": "W/\"sha256-f21ed4c144f1a74a7cce2c830b27b3e4\"",
         "source": "builtin",
         "ttlSeconds": 300
       }
@@ -720,13 +718,13 @@
           "label": "Harbour Lights",
           "text": {
             "facts": "1997 · 2 hr 5 min · PG · 7.5 · Adventure, Family",
-            "overview": "A small crew sets out to find film number 7 and learns what was at home all along.",
+            "overview": "A small crew sets out to find movie number 7 and learns what was at home all along.",
             "title": "Harbour Lights"
           },
           "lines": {"overview": 4, "title": 2},
           "textSize": 57,
           "image": "backdrop 1920, poster 320",
-          "buttons": ["*Play", "Watch later", "Mark watched", "Download", "Share"]
+          "buttons": ["*Play", "Watch later", "Mark watched"]
         },
         {
           "id": "wittydvd-feature",

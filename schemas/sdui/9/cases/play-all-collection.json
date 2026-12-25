@@ -126,8 +126,7 @@
                   "label": "Shuffle",
                   "icon": "shuffle",
                   "action": {"type": "command", "item": "collection-13", "op": "queue.play", "params": {"shuffle": true}}
-                },
-                {"id": "share", "label": "Share", "icon": "share", "action": {"type": "native", "to": "share", "params": {"item": "collection-13"}}}
+                }
               ]
             },
             "focus": {"order": 1, "default": true}
@@ -260,7 +259,7 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-2b194378a2a57b472290da2c558ce558\"",
+        "etag": "W/\"sha256-eac51f291129325f0b2cc65368854916\"",
         "source": "builtin",
         "ttlSeconds": 300
       }
@@ -278,7 +277,7 @@
           "text": {"facts": "4 titles", "title": "Road trip"},
           "lines": {"title": 2},
           "textSize": 57,
-          "buttons": ["*Play", "Shuffle", "Share"]
+          "buttons": ["*Play", "Shuffle"]
         },
         {
           "id": "all",

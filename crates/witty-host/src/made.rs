@@ -25,7 +25,7 @@ pub fn libraries() -> Vec<Library> {
         ..Default::default()
     };
     [
-        ("101", "Films", "movies"),
+        ("101", "Movies", "movies"),
         ("102", "Songs", "music"),
         ("103", "Pictures", "photos"),
         ("104", "Shelf", "books"),

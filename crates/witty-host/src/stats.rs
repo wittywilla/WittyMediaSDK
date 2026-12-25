@@ -455,7 +455,7 @@ pub fn report(viewers: Viewers, person: Option<&Person>, libraries: &[(String, S
         });
         out.savings = Some(StatsReportSavings { items: 12, bytes: 200 * gb, estimated_saved: 70 * gb });
         out.scans =
-            vec![StatsReportScan { library: "Films".into(), state: "done".into(), files: 120, took_sec: 42, finished_at: now - 3600 }];
+            vec![StatsReportScan { library: "Movies".into(), state: "done".into(), files: 120, took_sec: 42, finished_at: now - 3600 }];
         out.database = Some(StatsReportDatabase { bytes: 90_000_000, wal_bytes: 4_000_000 });
         out.caches = vec![StatsReportCache { name: "Pictures".into(), bytes: 2 * gb, files: 5000, partial: None }];
         out.logs = (0..24)

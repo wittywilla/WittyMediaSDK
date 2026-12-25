@@ -63,7 +63,7 @@
   {
     "kind": "detail",
     "label": "A title",
-    "description": "The page of one film, show, episode, album, artist, book, game or collection, or of a person in the cast or crew.",
+    "description": "The page of one movie, show, episode, album, artist, book, game or collection, or of a person in the cast or crew.",
     "route": "/item/{item}",
     "params": [
       "item",
@@ -164,7 +164,7 @@
   {
     "kind": "custom",
     "label": "A page of your own",
-    "description": "Any other page: a family film night, a page for one collection. It may be opened about something: a title (item), a studio, network or category (name, with of), which its sources read as $item, $name and $of; a module page in a Settings slot of people.profile is opened about a profile (item), read as $item.",
+    "description": "Any other page: a family movie night, a page for one collection. It may be opened about something: a title (item), a studio, network or category (name, with of), which its sources read as $item, $name and $of; a module page in a Settings slot of people.profile is opened about a profile (item), read as $item.",
     "route": "/page/{id}",
     "params": [
       "tab",

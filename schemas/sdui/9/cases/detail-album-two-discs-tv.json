@@ -287,8 +287,7 @@
                   "action": {"type": "command", "item": "album-3-2", "op": "queue.play", "params": {"shuffle": true}}
                 },
                 {"id": "queue", "label": "Add to queue", "icon": "plus", "action": {"type": "command", "item": "6000", "op": "queue.add"}},
-                {"id": "artist", "label": "Go to artist", "icon": "artist", "action": {"type": "navigate", "to": "/artist/3?name=The+Examples"}},
-                {"id": "share", "label": "Share", "icon": "share", "action": {"type": "native", "to": "share", "params": {"item": "album-3-2"}}}
+                {"id": "artist", "label": "Go to artist", "icon": "artist", "action": {"type": "navigate", "to": "/artist/3?name=The+Examples"}}
               ]
             },
             "focus": {"order": 1, "default": true}
@@ -519,7 +518,7 @@
       "theme": {"scope": "wittymusic"},
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-0890ff446101587527169027606906bc\"",
+        "etag": "W/\"sha256-9239322c6a11d9898aad09121f3fec2d\"",
         "source": "builtin",
         "ttlSeconds": 300
       }
@@ -546,7 +545,7 @@
           "lines": {"title": 2},
           "textSize": 57,
           "image": "square 480",
-          "buttons": ["*Play", "Shuffle", "Add to queue", "Go to artist", "Share"]
+          "buttons": ["*Play", "Shuffle", "Add to queue", "Go to artist"]
         },
         {"id": "tracks", "type": "TrackList", "depth": 1, "role": "list", "label": "Tracks", "cards": 10},
         {

@@ -387,7 +387,7 @@ Added by the server:
     {
       "id": "films",
       "component": "Tab",
-      "props": {"label": "Films", "icon": "movie"},
+      "props": {"label": "Movies", "icon": "movie"},
       "children": [{"id": "films-list", "component": "List", "props": {"dense": true}, "source": {"type": "recentlyAdded", "library": "$library"}}]
     }
   ]
@@ -1248,7 +1248,7 @@ Added by the server:
 {
   "id": "q",
   "component": "SearchBox",
-  "props": {"placeholder": "Films, shows, music…", "autofocus": true}
+  "props": {"placeholder": "Movies, shows, music…", "autofocus": true}
 }
 ```
 

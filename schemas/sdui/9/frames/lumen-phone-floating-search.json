@@ -30,7 +30,7 @@
   "libraries": [
     {
       "id": 1,
-      "name": "Films",
+      "name": "Movies",
       "kind": "movies",
       "count": 240
     },

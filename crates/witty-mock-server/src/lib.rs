@@ -100,7 +100,7 @@ struct State {
     limits_stale: AtomicBool,
     /// 0: copies are ready when asked for; 1: the server is making them; 2: they wait in a line.
     making: AtomicU8,
-    /// Films come with what a title can mark: scenes, parts to skip, what to filter, and where the credits begin.
+    /// Movies come with what a title can mark: scenes, parts to skip, what to filter, and where the credits begin.
     marked: AtomicBool,
     /// Once set, the profile may not keep downloads.
     downloads_off: AtomicBool,
@@ -206,7 +206,7 @@ pub fn menu(form: &str, look: &str) -> Option<Vec<u8>> {
         "items": [
             {"id": "home", "label": "Home", "icon": "home", "kind": "page", "route": "/", "placement": "primary",
                 "page": "home"},
-            library(1, "Films", "movie"),
+            library(1, "Movies", "movie"),
             library(2, "Shows", "show"),
             {"id": "search", "label": "Search", "icon": "search", "kind": "page", "route": "/search",
                 "placement": "primary", "page": "search"},
@@ -250,13 +250,13 @@ fn page_for(screen: &str, form: &str, about: &str, own: Option<&Personal>) -> Op
     }
 }
 
-/// The numbers that stand in for titles: 101 is Film 1. Those that can be searched for have names of their own.
+/// The numbers that stand in for titles: 101 is Movie 1. Those that can be searched for have names of their own.
 fn title(item: &str) -> Option<String> {
     if let Some(name) = search::named(item) {
         return Some(name);
     }
     let number = item.parse::<u32>().ok()?;
-    Some(format!("Film {}", number % 100))
+    Some(format!("Movie {}", number % 100))
 }
 
 /// A row of Home, to borrow its looks.
@@ -285,7 +285,7 @@ fn detail(home: &Value, item: &str) -> Option<Value> {
         card["id"] = json!(format!("more:{at}"));
         card["focus"] = json!({"order": at + 2, "group": "more"});
     }
-    let header = json!({"type": "DetailHeader", "id": "header", "focus": {"order": 1, "default": true}, "props": {
+    let mut header = json!({"type": "DetailHeader", "id": "header", "focus": {"order": 1, "default": true}, "props": {
         "layout": "backdrop", "title": name, "itemId": item, "kind": "movie",
         "tagline": "Made up for tests.",
         "overview": format!("A small crew sets out to find {} and learns what was at home all along. ", name.to_lowercase())
@@ -297,6 +297,15 @@ fn detail(home: &Value, item: &str) -> Option<Value> {
             "action": {"type": "play", "item": item, "params": {"resume": true}}},
             {"id": "download", "label": "Download", "icon": "download",
             "action": {"type": "native", "to": "download", "params": {"item": item}}}]}});
+    if home["layout"]["formFactor"] == "tv" {
+        // A television keeps nothing for later.
+        header["props"]["actions"].as_array_mut()?.retain(|action| action["id"] != "download");
+    }
+    let fact = |id: &str, name: &str, value: &str| json!({"type": "TableRow", "id": format!("facts:{id}"), "props": {"title": name, "itemId": id, "cells": [name, value]}});
+    let facts = json!({"type": "Table", "id": "facts", "props": {"title": "Details", "look": "facts", "total": 4,
+        "columns": [{"key": "name", "label": "Fact"}, {"key": "value", "label": "What it is"}]}, "children": [
+            fact("released", "Released", "March 11, 1993"), fact("studio", "Studio", "Example Pictures"),
+            fact("picture", "Picture", "1080p"), fact("sound", "Sound", "English, surround")]});
     let mut meta = home["meta"].clone();
     if item == CHANGING {
         meta["ttlSeconds"] = json!(1);
@@ -304,7 +313,7 @@ fn detail(home: &Value, item: &str) -> Option<Value> {
     Some(json!({"version": home["version"], "layout": home["layout"], "meta": meta,
         "page": {"id": "detail", "kind": "detail", "title": name, "icon": "info", "route": format!("/item/{item}"),
             "params": {"item": item}},
-        "root": {"type": "Page", "id": "page", "props": {"title": name}, "children": [header, more]}}))
+        "root": {"type": "Page", "id": "page", "props": {"title": name}, "children": [header, facts, more]}}))
 }
 
 /// How many titles a made-up library holds.
@@ -313,7 +322,7 @@ const LIBRARY: usize = 24;
 /// A library's page: a grid of cards, each a title.
 fn library(home: &Value, library: &str) -> Option<Value> {
     library.parse::<u32>().ok()?;
-    let name = if library == "1" { "Films".to_owned() } else { format!("Library {library}") };
+    let name = if library == "1" { "Movies".to_owned() } else { format!("Library {library}") };
     let shelf = row(home, "foryou")?;
     let template = shelf["children"][0].clone();
     let width = if home["layout"]["formFactor"] == "tv" { 320 } else { 480 };

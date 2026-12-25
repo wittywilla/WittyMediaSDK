@@ -246,8 +246,10 @@ fn slideshow<'d>(
                         }
                         piece.rect.w = wide;
                     }
+                    // Two of these stand side by side, and rounded they would leave a notch where they meet. They are the
+                    // page's own colour, so their outer corners aren't seen.
                     if far && margin > 0.0 {
-                        *round = corner;
+                        *round = if *down { corner } else { 0.0 };
                     }
                 }
                 screens::Paint::Picture { corner: round, .. } | screens::Paint::Box { corner: round, .. }

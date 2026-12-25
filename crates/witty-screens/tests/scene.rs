@@ -164,6 +164,10 @@ fn read_from_the_right_it_is_mirrored() {
 fn larger_text_makes_room_for_itself() {
     for (id, doc, window) in documents() {
         let theme = Theme::sample();
+        // A television's Home does without some lines then, so that its first row is seen whole.
+        if doc.page.kind == "home" && window.width > 1900.0 {
+            continue;
+        }
         let large = Window { text_scale: 2.0, ..window.clone() };
         let (a, b) = (Stage::new(&doc, &window, &theme, &mut RoughMeasure), Stage::new(&doc, &large, &theme, &mut RoughMeasure));
         assert!(b.height + 0.5 >= a.height, "{id}: {} then {}", a.height, b.height);
@@ -836,4 +840,24 @@ fn a_television_shows_what_has_focus_under_the_row() {
     let (words, _) = panel(&view);
     assert!(words.iter().any(|w| w == "Pixel Orchard"), "then the one with focus: {words:?}");
     assert!(!words.iter().any(|w| w == "Star Tide"), "{words:?}");
+}
+
+#[test]
+fn a_titles_facts_are_beside_its_header_where_there_is_room() {
+    let theme = Theme::sample();
+    let mut seen = [0, 0];
+    for (id, doc, window) in documents().into_iter().filter(|d| d.0.starts_with("detail-film-facts") && !d.0.contains("not-an")) {
+        let stage = Stage::new(&doc, &window, &theme, &mut RoughMeasure);
+        let at: std::collections::HashMap<_, _> = stage.sections().map(|(id, y, h)| (id, (y, h))).collect();
+        let (Some(header), Some(facts)) = (at.get("header"), at.get("facts")) else { continue };
+        let beside = facts.0 < header.0 + header.1;
+        assert_eq!(beside, window.width >= 1200.0, "{id}: the header at {header:?}, the facts at {facts:?}");
+        seen[usize::from(beside)] += 1;
+        // Nothing that comes next is over either of them.
+        let foot = if beside { (header.0 + header.1).max(facts.0 + facts.1) } else { header.0 + header.1 };
+        for (other, (y, h)) in at.iter().filter(|(k, _)| *k != "header" && *k != "facts") {
+            assert!(*h <= 0.0 || *y >= foot - 0.5, "{id}: {other} at {y}, before {foot}");
+        }
+    }
+    assert!(seen.iter().all(|n| *n > 0), "{seen:?}");
 }

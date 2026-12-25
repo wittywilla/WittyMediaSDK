@@ -2391,7 +2391,12 @@ impl<'a> Renderer<'a> {
         }
         ambient(&mut n.props, p, &it.accent);
         let queues = catalogue::command(PLAY_ALL).is_some_and(|c| !c.pending);
-        let mut buttons = header_buttons(&self.ctx.locale, &it, &list_or_default("DetailHeader", p, "actions"), queues);
+        let mut want = list_or_default("DetailHeader", p, "actions");
+        // A television has nothing to share with, and keeps nothing for later.
+        if self.l.form_factor == "tv" {
+            want.retain(|a| a != "share" && a != "download");
+        }
+        let mut buttons = header_buttons(&self.ctx.locale, &it, &want, queues);
         // A module's button may be for some kinds of title only.
         let fits = |a: &&crate::ItemAction| a.kinds.is_empty() || a.kinds.iter().any(|k| *k == it.kind || it.kinds.contains(k));
         let own: Vec<_> = it.actions.iter().filter(fits).cloned().collect();
@@ -3007,7 +3012,7 @@ pub(crate) fn option_label(m: &Props, value: &str) -> String {
     found.map_or(value, |o| o.text("label")).into()
 }
 
-/// Takes "{count}" out of a title that has no count to show: "Films ({count})" is "Films".
+/// Takes "{count}" out of a title that has no count to show: "Movies ({count})" is "Movies".
 fn drop_count(n: &mut Node) {
     let title = n.props.text("title");
     if title.contains("{count}") {

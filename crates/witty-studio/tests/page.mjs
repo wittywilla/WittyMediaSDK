@@ -222,7 +222,7 @@ try {
     })
     assert.equal(await run('JSON.stringify(witty.params)', pick), '{"library":"12"}', 'the view is given what the page placed')
     // It closes with folders.
-    await run("witty.close({ folders: ['/media/films', 'C:\\\\Films'] }).then(() => 'closed')", pick)
+    await run("witty.close({ folders: ['/media/films', 'C:\\\\Movies'] }).then(() => 'closed')", pick)
     // The page shows the result a moment later, so wait for it rather than read at once.
     await until('the page shows what it closed with', async () => /\/media\/films/.test(await run("document.getElementById('closed-result').textContent")))
     await until('the page says it closed', async () => /pickcheck closed/.test(await text()))

@@ -9,7 +9,7 @@
       "kind": "search",
       "title": "Search",
       "sections": [
-        {"id": "q", "component": "SearchBox", "props": {"autofocus": true, "placeholder": "Films, shows, music, books, games, people, channels"}},
+        {"id": "q", "component": "SearchBox", "props": {"autofocus": true, "placeholder": "Movies, shows, music, books, games, people, channels"}},
         {
           "id": "recent",
           "component": "List",
@@ -62,7 +62,7 @@
             {
               "id": "movies",
               "component": "Tab",
-              "props": {"icon": "movie", "label": "Films"},
+              "props": {"icon": "movie", "label": "Movies"},
               "children": [
                 {
                   "id": "found-movies",
@@ -254,7 +254,7 @@
             "type": "SearchBox",
             "id": "q",
             "props": {
-              "placeholder": "Films, shows, music, books, games, people, channels",
+              "placeholder": "Movies, shows, music, books, games, people, channels",
               "autofocus": true,
               "clearLabel": "Clear the search",
               "query": "zzz"
@@ -291,7 +291,7 @@
               {
                 "type": "Tab",
                 "id": "movies",
-                "props": {"label": "Films", "icon": "movie"},
+                "props": {"label": "Movies", "icon": "movie"},
                 "action": {"type": "command", "op": "selectTab", "params": {"tab": "movies"}},
                 "focus": {"order": 3, "group": "scope"}
               },
@@ -409,7 +409,7 @@
         "sections": [{"id": "q", "title": "Search box"}, {"id": "narrow", "title": "Filter and sort", "empty": true}, {"id": "scope", "title": "Tabs"}],
         "url": "/api/v2/screens/search/personal"
       },
-      "meta": {"generatedAt": "2026-11-11T19:30:00Z", "etag": "W/\"sha256-e8f20c144238a79d25ce2ee9513010f3\"", "source": "builtin"}
+      "meta": {"generatedAt": "2026-11-11T19:30:00Z", "etag": "W/\"sha256-82e23c13468cb65984dd19e8b393d4b7\"", "source": "builtin"}
     },
     "layout": {
       "page": {"title": "Search", "formFactor": "tv", "breakpoint": "large", "density": "comfortable", "contentWidth": 1740, "sectionGap": 60},
@@ -421,7 +421,7 @@
           "depth": 1,
           "role": "searchbox",
           "label": "Search",
-          "text": {"placeholder": "Films, shows, music, books, games, people, channels", "query": "zzz"},
+          "text": {"placeholder": "Movies, shows, music, books, games, people, channels", "query": "zzz"},
           "buttons": ["Clear the search"],
           "action": "navigate /search"
         },
@@ -455,8 +455,8 @@
           "type": "Tab",
           "depth": 2,
           "role": "tab",
-          "label": "Films",
-          "text": {"title": "Films"},
+          "label": "Movies",
+          "text": {"title": "Movies"},
           "lines": {"title": 1},
           "action": "command selectTab movies"
         },

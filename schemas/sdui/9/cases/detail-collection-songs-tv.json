@@ -112,18 +112,8 @@
               "title": "Road trip",
               "itemId": "collection-13",
               "kind": "collection",
-              "facts": [{"id": "count", "value": "4 titles"}],
-              "actions": [
-                {
-                  "id": "share",
-                  "label": "Share",
-                  "icon": "share",
-                  "action": {"type": "native", "to": "share", "params": {"item": "collection-13"}},
-                  "primary": true
-                }
-              ]
-            },
-            "focus": {"order": 1, "default": true}
+              "facts": [{"id": "count", "value": "4 titles"}]
+            }
           },
           {
             "type": "Grid",
@@ -148,7 +138,7 @@
                   "subtitle": "The Examples",
                   "playId": "6000"
                 },
-                "focus": {"order": 2, "group": "all"}
+                "focus": {"order": 1, "group": "all", "default": true}
               },
               {
                 "type": "Card",
@@ -162,7 +152,7 @@
                   "subtitle": "The Examples",
                   "playId": "6001"
                 },
-                "focus": {"order": 3, "group": "all"}
+                "focus": {"order": 2, "group": "all"}
               },
               {
                 "type": "Card",
@@ -176,7 +166,7 @@
                   "subtitle": "The Examples",
                   "playId": "6002"
                 },
-                "focus": {"order": 4, "group": "all"}
+                "focus": {"order": 3, "group": "all"}
               },
               {
                 "type": "Card",
@@ -190,7 +180,7 @@
                   "subtitle": "The Examples",
                   "playId": "6003"
                 },
-                "focus": {"order": 5, "group": "all"}
+                "focus": {"order": 4, "group": "all"}
               }
             ]
           },
@@ -253,7 +243,7 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-8ac48284f1307b56c28236ae42d2c79d\"",
+        "etag": "W/\"sha256-408052f7a93f69597da852a83e94cff0\"",
         "source": "builtin",
         "ttlSeconds": 300
       }
@@ -270,8 +260,7 @@
           "label": "Road trip",
           "text": {"facts": "4 titles", "title": "Road trip"},
           "lines": {"title": 2},
-          "textSize": 57,
-          "buttons": ["*Share"]
+          "textSize": 57
         },
         {
           "id": "all",
@@ -330,8 +319,8 @@
         {"id": "dock:keys", "type": "KeyLegend", "depth": 2, "role": "none", "label": "", "text": {"keys": "Select · Back · Options"}, "textSize": 25}
       ],
       "focus": {
-        "order": ["header", "all:6000", "all:6001", "all:6002", "all:6003"],
-        "default": "header",
+        "order": ["all:6000", "all:6001", "all:6002", "all:6003"],
+        "default": "all:6000",
         "groups": {"all": ["all:6000", "all:6001", "all:6002", "all:6003"]}
       }
     }

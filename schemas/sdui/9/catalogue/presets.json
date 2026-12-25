@@ -567,7 +567,7 @@
   {
     "id": "home-music",
     "label": "Music-first Home",
-    "description": "Music on top: continue listening, recently played and new albums, artists; films and shows below.",
+    "description": "Music on top: continue listening, recently played and new albums, artists; movies and shows below.",
     "icon": "music",
     "kind": "page",
     "pageKinds": [
@@ -792,7 +792,7 @@
   {
     "id": "spotlight",
     "label": "Spotlight",
-    "description": "A rotating spotlight of recent films.",
+    "description": "A rotating spotlight of recent movies.",
     "icon": "sparkles",
     "kind": "section",
     "section": {
@@ -1040,7 +1040,7 @@
   {
     "id": "filter-grid",
     "label": "Filters over a grid",
-    "description": "The body of a film or show library: a filter bar and the grid it filters. Add both sections.",
+    "description": "The body of a movie or show library: a filter bar and the grid it filters. Add both sections.",
     "icon": "filter",
     "kind": "section",
     "pageKinds": [

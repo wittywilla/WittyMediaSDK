@@ -18,7 +18,7 @@
           },
           {
             "value": "watch",
-            "label": "Films and episodes"
+            "label": "Movies and episodes"
           },
           {
             "value": "read",
@@ -97,7 +97,7 @@
   {
     "type": "recommended",
     "label": "Recommended for you",
-    "description": "Films and shows picked from what this profile has watched on this server. Nothing leaves the server.",
+    "description": "Movies and shows picked from what this profile has watched on this server. Nothing leaves the server.",
     "icon": "sparkles",
     "category": "personal",
     "params": [
@@ -155,7 +155,7 @@
   {
     "type": "liked",
     "label": "Liked",
-    "description": "What the profile gave a thumbs up, most recently liked first: songs, films, videos, books, games.",
+    "description": "What the profile gave a thumbs up, most recently liked first: songs, movies, videos, books, games.",
     "icon": "heart",
     "category": "personal",
     "params": [
@@ -177,7 +177,7 @@
           },
           {
             "value": "watch",
-            "label": "Films and episodes"
+            "label": "Movies and episodes"
           },
           {
             "value": "read",
@@ -502,7 +502,7 @@
   {
     "type": "recentlyReleased",
     "label": "Recently released",
-    "description": "Films and shows by release date, newest first.",
+    "description": "Movies and shows by release date, newest first.",
     "icon": "calendar",
     "category": "library",
     "params": [
@@ -536,7 +536,7 @@
   {
     "type": "topRated",
     "label": "Top rated",
-    "description": "Films and shows by score, best first.",
+    "description": "Movies and shows by score, best first.",
     "icon": "star",
     "category": "discover",
     "params": [
@@ -580,7 +580,7 @@
   {
     "type": "random",
     "label": "Random picks",
-    "description": "A shuffled handful of films and shows. The shuffle changes when reshuffle says.",
+    "description": "A shuffled handful of movies and shows. The shuffle changes when reshuffle says.",
     "icon": "shuffle",
     "category": "discover",
     "params": [
@@ -694,7 +694,7 @@
       {
         "name": "series",
         "type": "string",
-        "label": "Film series",
+        "label": "Movie series",
         "maxLength": 120
       },
       {
@@ -800,7 +800,7 @@
         "options": [
           {
             "value": "video",
-            "label": "Films"
+            "label": "Movies"
           },
           {
             "value": "show",
@@ -891,7 +891,7 @@
   {
     "type": "genre",
     "label": "A genre",
-    "description": "Films and shows of one genre.",
+    "description": "Movies and shows of one genre.",
     "icon": "filter",
     "category": "discover",
     "params": [
@@ -968,7 +968,7 @@
   {
     "type": "studio",
     "label": "A studio or network",
-    "description": "Films from one studio, or shows from one network.",
+    "description": "Movies from one studio, or shows from one network.",
     "icon": "globe",
     "category": "discover",
     "params": [
@@ -1171,7 +1171,7 @@
         "name": "library",
         "type": "library",
         "label": "Library",
-        "help": "Only the collections with something from this library that the person can open, and its film series. Empty: every collection they can open."
+        "help": "Only the collections with something from this library that the person can open, and its movie series. Empty: every collection they can open."
       },
       {
         "name": "limit",
@@ -1196,7 +1196,7 @@
   {
     "type": "featured",
     "label": "Featured",
-    "description": "Recent films with a backdrop: what a Spotlight is usually made of.",
+    "description": "Recent movies with a backdrop: what a Spotlight is usually made of.",
     "icon": "sparkles",
     "category": "discover",
     "params": [
@@ -2131,7 +2131,7 @@
         "name": "item",
         "type": "ref",
         "label": "Title",
-        "help": "$item on a film's or an episode's page."
+        "help": "$item on a movie's or an episode's page."
       },
       {
         "name": "show",
@@ -2242,7 +2242,7 @@
   {
     "type": "filmography",
     "label": "A person's titles",
-    "description": "The films and shows in this library a person is in or worked on, newest first, that the profile may see; one part of them (their acting, or one department's work), or all. Each card's subtitle is the year and the part or job; a show's says how many episodes.",
+    "description": "The movies and shows in this library a person is in or worked on, newest first, that the profile may see; one part of them (their acting, or one department's work), or all. Each card's subtitle is the year and the part or job; a show's says how many episodes.",
     "icon": "user",
     "category": "context",
     "params": [
@@ -2392,7 +2392,7 @@
         "name": "item",
         "type": "ref",
         "label": "Title",
-        "help": "$item on a film's page, $show on a show's.",
+        "help": "$item on a movie's page, $show on a show's.",
         "required": true
       },
       {
@@ -2468,7 +2468,7 @@
         "name": "item",
         "type": "ref",
         "label": "Title",
-        "help": "$item on a film's page, $show on a show's.",
+        "help": "$item on a movie's page, $show on a show's.",
         "required": true
       }
     ],
@@ -2889,7 +2889,7 @@
   {
     "type": "scenes",
     "label": "Pictures from a title",
-    "description": "Stills from along a film, an episode or a video, in order: each with its time as its title, and an action that plays from there for someone who may play it.",
+    "description": "Stills from along a movie, an episode or a video, in order: each with its time as its title, and an action that plays from there for someone who may play it.",
     "icon": "photo",
     "category": "context",
     "params": [
@@ -2957,7 +2957,7 @@
   {
     "type": "canvas",
     "label": "Canvas video",
-    "description": "Whether a title (item) has a looping silent video behind its page, and for an administrator whether one is being cut from the film.",
+    "description": "Whether a title (item) has a looping silent video behind its page, and for an administrator whether one is being cut from the movie.",
     "icon": "video",
     "category": "context",
     "params": [
@@ -3494,7 +3494,7 @@
         "name": "group",
         "type": "string",
         "label": "Group",
-        "help": "One group of the one search: films, shows, episodes, artists, albums, songs, audiobooks, podcasts, books, comics, games, karaoke, videos, photos, radio, channels or people. $each in a section repeated over searchGroups.",
+        "help": "One group of the one search: movies, shows, episodes, artists, albums, songs, audiobooks, podcasts, books, comics, games, karaoke, videos, photos, radio, channels or people. $each in a section repeated over searchGroups.",
         "maxLength": 20
       },
       {

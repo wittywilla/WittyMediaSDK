@@ -227,7 +227,7 @@ async fn a_folder_library_is_added_and_removed_while_the_host_runs() {
     assert_eq!((l.name.as_str(), l.kind.as_str(), l.item_count), ("Games", "games", 3));
     assert_eq!(h.add_folder_library("Again", "games", folder.path()).await.unwrap_err().status, 409, "a folder is one library");
     // The kind is one the module scans, and the folder is one.
-    assert_eq!(h.add_folder_library("Films", "movies", folder.path()).await.unwrap_err().status, 400);
+    assert_eq!(h.add_folder_library("Movies", "movies", folder.path()).await.unwrap_err().status, 400);
     assert_eq!(h.add_folder_library("None", "games", &folder.path().join("nope")).await.unwrap_err().status, 400);
     assert_eq!(h.add_folder_library("A file", "games", &folder.path().join("a.rom")).await.unwrap_err().status, 400);
 

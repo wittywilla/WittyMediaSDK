@@ -822,7 +822,7 @@
     "nav": {
       "desktop": "topTabs",
       "headset": "ornamentTabs",
-      "phone": "topTabs",
+      "phone": "bottomTabs",
       "tablet": "topTabs",
       "tv": "tvTopMenu",
       "web": "topTabs"
@@ -873,11 +873,11 @@
         "finish": "flat"
       },
       "phone": {
-        "nav": "top",
-        "style": "under",
+        "nav": "bottom",
+        "style": "pill",
         "home": "banner",
         "cards": "poster",
-        "brand": "left",
+        "brand": "top",
         "finish": "flat"
       },
       "tablet": {

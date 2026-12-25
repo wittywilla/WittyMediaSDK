@@ -107,7 +107,7 @@ pub fn draw(f: &File, page: &Page, on: Frame, o: &Options, mock: Option<&Data>) 
     let vars = [
         ("library", "1"),
         ("libraryKind", "movies"),
-        ("libraryName", "Films"),
+        ("libraryName", "Movies"),
         ("item", "1"),
         ("show", "1"),
         ("query", "river"),
@@ -170,7 +170,7 @@ const TITLES: [&str; 12] = [
 ];
 const PEOPLE: [&str; 6] = ["Ada Field", "Ben Okoro", "Chloe Marsh", "Dev Patil", "Elin Strand", "Farah Nasser"];
 const LIBRARIES: [(&str, &str); 6] =
-    [("Films", "movies"), ("Shows", "shows"), ("Music", "music"), ("Photos", "photos"), ("Books", "books"), ("Games", "games")];
+    [("Movies", "movies"), ("Shows", "shows"), ("Music", "music"), ("Photos", "photos"), ("Books", "books"), ("Games", "games")];
 
 impl Sample<'_> {
     fn item(&self, kind: &str, i: usize, from: &str) -> Item {

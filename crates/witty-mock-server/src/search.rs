@@ -13,7 +13,7 @@ use super::{State, body, refuse, reply, say};
 
 /// The libraries: the id, the name and what it holds.
 const LIBRARIES: [(&str, &str, &str); 11] = [
-    ("1", "Films", "movies"),
+    ("1", "Movies", "movies"),
     ("2", "Shows", "shows"),
     ("3", "Songs", "music"),
     ("4", "Read aloud", "audiobooks"),

@@ -1078,7 +1078,11 @@ impl<'d> Frame<'d> {
                     rows.push((What::Entry(i), y));
                     y += self.bh + self.row_gap;
                 }
-                if !more.is_empty() {
+                if self.tv && !more.is_empty() {
+                    // A remote goes through few of them: the rest is one press away, in a list beside the menu.
+                    rows.push((What::More, y));
+                    y += self.bh + self.row_gap;
+                } else if !more.is_empty() {
                     rows.push((What::Heading(Head::More), y));
                     y += heading_h;
                     for &i in &more {
@@ -1172,9 +1176,12 @@ impl<'d> Frame<'d> {
                 // phone when it needs more than its three tenths.
                 let beside: usize = end.len() + tops.iter().filter(|i| !end.contains(i)).count();
                 let clock = if p.clock_at == "top" { self.clock_w + self.gap } else { 0.0 };
-                let room = w - ss - se - 5.0 * self.gap - beside as f32 * (self.bh + self.pad) - clock - self.tab_w(p.more_label, true);
                 // Home and Search are never under More: at the least each is its icon.
                 let icon_w = self.bh.max(self.window.min_target);
+                // A television's name goes on a line of its own last: before that You alone stands at the end, and More is
+                // its icon.
+                let (beside, more_w) = if self.tv { (beside.min(1), icon_w) } else { (beside, self.tab_w(p.more_label, true)) };
+                let room = w - ss - se - 5.0 * self.gap - beside as f32 * (self.bh + self.pad) - clock - more_w;
                 let keeps: Vec<usize> = main.iter().copied().filter(|i| self.kept(*i)).collect();
                 let kept_least = keeps.len() as f32 * (icon_w + self.pad);
                 let short = w < 600.0 && self.brand_w() > w * 0.3 || self.fit_name(room - kept_least - self.brand_extra(), self.bh).2;
@@ -1246,6 +1253,11 @@ impl<'d> Frame<'d> {
                     }
                     let last = (0..cluster.len()).rev().filter(|k| !self.is_search(cluster[*k]));
                     if let Some(k) = last.min_by_key(|k| self.is_profile(cluster[*k])) {
+                        if self.tv && !bare_more && self.is_profile(cluster[k]) {
+                            bare_more = true;
+                            more_tab = icon_w;
+                            continue;
+                        }
                         let i = cluster.remove(k);
                         if p.overflow_scroll {
                             main.push(i)
@@ -2348,7 +2360,13 @@ impl<'d> Frame<'d> {
             self.drawer(&mut b, g, lib, state, opened, root);
         }
         if state.more && !g.more.is_empty() {
-            let anchor = g.slots.iter().find(|s| s.what == What::More).map_or(nav, |s| s.rect);
+            let mut anchor = g.slots.iter().find(|s| s.what == What::More).map_or(nav, |s| s.rect);
+            if opened && self.kind == Kind::Column {
+                // Beside the menu as wide as it is now.
+                let wide = self.open_w - 2.0 * self.pad;
+                anchor.x = if self.edge == Edge::End { anchor.x + anchor.w - wide } else { anchor.x };
+                anchor.w = wide;
+            }
             self.list(&mut b, g, anchor, &g.more, MORE, state, root);
         } else if !state.group.is_empty() {
             let members: Vec<usize> =
@@ -3080,7 +3098,9 @@ impl<'d> Frame<'d> {
         // One column where it has room; a longer list stands in as few columns as show all of it, as wide as the
         // window lets it. Only what is still too long then scrolls.
         // Beside a menu down a side such a list has the whole height, not only what is over or under its button.
-        let aside = matches!(self.edge, Edge::Start | Edge::End) && !sheet && steps.iter().sum::<f32>() + 2.0 * self.pad > room;
+        let aside = matches!(self.edge, Edge::Start | Edge::End)
+            && !sheet
+            && (self.kind == Kind::Column || steps.iter().sum::<f32>() + 2.0 * self.pad > room);
         let (room, wide) = if aside {
             let free = if self.edge == Edge::Start { w - anchor.x - anchor.w } else { anchor.x };
             (h - g.insets[0] - g.insets[2].max(self.safe()[2]) - 2.0 * self.pad, free - self.pad - self.gap)

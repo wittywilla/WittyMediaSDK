@@ -1,7 +1,7 @@
 //! The made-up server's play queue, as the real one keeps it: one per sign-in, changed at a version, with the shuffled
 //! order kept here, and at most 1000 entries and 100 played ones.
 //!
-//! Made-up titles: a number is a film (101 is Film 1), `song-A-B` a song, `ep-N` an episode of a made-up show, and
+//! Made-up titles: a number is a film (101 is Movie 1), `song-A-B` a song, `ep-N` an episode of a made-up show, and
 //! `album-N` stands for the songs `song-N-1` to `song-N-3`.
 
 use std::collections::HashMap;
@@ -55,7 +55,7 @@ pub fn title(id: &str) -> Option<Title> {
         return Some(made(format!("Episode {number}"), Some(format!("Made-up Show · E{number}")), "episode", true));
     }
     let number = id.parse::<u32>().ok()?;
-    Some(made(format!("Film {}", number % 100), None, "movie", true))
+    Some(made(format!("Movie {}", number % 100), None, "movie", true))
 }
 
 /// What a title stands for: an album is its songs.

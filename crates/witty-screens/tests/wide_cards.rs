@@ -7,10 +7,10 @@ use serde_json::{Value, json};
 use witty_screens::catalogue::experience;
 use witty_screens::{Each, Facet, Item, Page, RenderContext, Resolver, SourceError, SourceRequest, SourceResult, profile_for, render};
 
-/// Films, of which only the first `0` have a wide picture.
-struct Films(usize);
+/// Movies, of which only the first `0` have a wide picture.
+struct Movies(usize);
 
-impl Resolver for Films {
+impl Resolver for Movies {
     fn items(&self, _: &SourceRequest) -> Result<SourceResult, SourceError> {
         let film = |n: usize| -> Item {
             let mut images = json!({"poster": "/api/v2/a"});
@@ -40,7 +40,7 @@ fn drawn(look: &str, wide: usize, style: &str) -> String {
     let row =
         json!({"id": "new", "component": "Shelf", "props": {"title": "New", "cardStyle": style}, "source": {"type": "recentlyAdded"}});
     let page: Page = serde_json::from_value(json!({"id": "home", "kind": "home", "title": "Home", "sections": [row]})).unwrap();
-    let films = Films(wide);
+    let films = Movies(wide);
     let ctx =
         RenderContext { profile: profile_for("tv", ""), experience: experience(look), resolver: Some(&films), ..RenderContext::default() };
     let document = serde_json::to_value(render(&page, &ctx).unwrap()).unwrap();

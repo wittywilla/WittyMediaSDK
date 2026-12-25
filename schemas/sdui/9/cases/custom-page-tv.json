@@ -48,7 +48,7 @@
                   "component": "Image",
                   "props": {"alt": "A sofa and a bowl of popcorn", "aspect": "4/3", "src": "/api/collections/12/cover"}
                 },
-                {"id": "note", "component": "Notice", "props": {"text": "Films over two hours start at six.", "title": "Bedtime", "tone": "warning"}}
+                {"id": "note", "component": "Notice", "props": {"text": "Movies over two hours start at six.", "title": "Bedtime", "tone": "warning"}}
               ]
             }
           ]
@@ -62,7 +62,7 @@
             {
               "id": "all-films",
               "component": "ListItem",
-              "props": {"icon": "movie", "subtitle": "Everything in the Films library", "title": "All films", "to": "/library/1"}
+              "props": {"icon": "movie", "subtitle": "Everything in the Movies library", "title": "All films", "to": "/library/1"}
             },
             {"id": "rules", "component": "ListItem", "props": {"title": "House rules", "trailing": "3"}}
           ]
@@ -91,9 +91,9 @@
             {
               "id": "101",
               "kind": "movie",
-              "title": "Film 1",
+              "title": "Movie 1",
               "subtitle": "1991",
-              "overview": "A small crew sets out to find film number 1 and learns what was at home all along.",
+              "overview": "A small crew sets out to find movie number 1 and learns what was at home all along.",
               "year": 1991,
               "rating": 6.5,
               "contentRating": "PG",
@@ -107,9 +107,9 @@
             {
               "id": "102",
               "kind": "movie",
-              "title": "Film 2",
+              "title": "Movie 2",
               "subtitle": "1992",
-              "overview": "A small crew sets out to find film number 2 and learns what was at home all along.",
+              "overview": "A small crew sets out to find movie number 2 and learns what was at home all along.",
               "year": 1992,
               "rating": 7,
               "contentRating": "PG",
@@ -123,9 +123,9 @@
             {
               "id": "103",
               "kind": "movie",
-              "title": "Film 3",
+              "title": "Movie 3",
               "subtitle": "1993",
-              "overview": "A small crew sets out to find film number 3 and learns what was at home all along.",
+              "overview": "A small crew sets out to find movie number 3 and learns what was at home all along.",
               "year": 1993,
               "rating": 7.5,
               "contentRating": "PG",
@@ -139,9 +139,9 @@
             {
               "id": "104",
               "kind": "movie",
-              "title": "Film 4",
+              "title": "Movie 4",
               "subtitle": "1994",
-              "overview": "A small crew sets out to find film number 4 and learns what was at home all along.",
+              "overview": "A small crew sets out to find movie number 4 and learns what was at home all along.",
               "year": 1994,
               "rating": 6,
               "contentRating": "PG",
@@ -208,7 +208,7 @@
                     "props": {
                       "style": "poster",
                       "shape": "poster",
-                      "title": "Film 1",
+                      "title": "Movie 1",
                       "itemId": "101",
                       "kind": "movie",
                       "subtitle": "1991",
@@ -224,7 +224,7 @@
                     "props": {
                       "style": "poster",
                       "shape": "poster",
-                      "title": "Film 2",
+                      "title": "Movie 2",
                       "itemId": "102",
                       "kind": "movie",
                       "subtitle": "1992",
@@ -240,7 +240,7 @@
                     "props": {
                       "style": "poster",
                       "shape": "poster",
-                      "title": "Film 3",
+                      "title": "Movie 3",
                       "itemId": "103",
                       "kind": "movie",
                       "subtitle": "1993",
@@ -256,7 +256,7 @@
                     "props": {
                       "style": "poster",
                       "shape": "poster",
-                      "title": "Film 4",
+                      "title": "Movie 4",
                       "itemId": "104",
                       "kind": "movie",
                       "subtitle": "1994",
@@ -281,7 +281,7 @@
                       "image": {"url": "/api/collections/12/cover?w=960", "width": 960, "height": 720, "aspect": "4/3", "kind": "image"}
                     }
                   },
-                  {"type": "Notice", "id": "note", "props": {"tone": "warning", "text": "Films over two hours start at six.", "title": "Bedtime"}}
+                  {"type": "Notice", "id": "note", "props": {"tone": "warning", "text": "Movies over two hours start at six.", "title": "Bedtime"}}
                 ]
               }
             ]
@@ -295,7 +295,7 @@
               {
                 "type": "ListItem",
                 "id": "all-films",
-                "props": {"title": "All films", "subtitle": "Everything in the Films library", "icon": "movie"},
+                "props": {"title": "All films", "subtitle": "Everything in the Movies library", "icon": "movie"},
                 "action": {"type": "navigate", "to": "/library/1"},
                 "focus": {"order": 6, "group": "more"}
               },
@@ -375,7 +375,7 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-bd54492364112c5f65789fc2841b55c0\"",
+        "etag": "W/\"sha256-e0ae266af16b8d7a1546132964772c75\"",
         "source": "builtin",
         "ttlSeconds": 300
       }
@@ -434,8 +434,8 @@
           "type": "Card",
           "depth": 3,
           "role": "button",
-          "label": "Film 1, 1991",
-          "text": {"subtitle": "1991", "title": "Film 1"},
+          "label": "Movie 1, 1991",
+          "text": {"subtitle": "1991", "title": "Movie 1"},
           "lines": {"subtitle": 1, "title": 2},
           "image": "poster 320",
           "shows": ["title", "subtitle"],
@@ -446,8 +446,8 @@
           "type": "Card",
           "depth": 3,
           "role": "button",
-          "label": "Film 2, 1992",
-          "text": {"subtitle": "1992", "title": "Film 2"},
+          "label": "Movie 2, 1992",
+          "text": {"subtitle": "1992", "title": "Movie 2"},
           "lines": {"subtitle": 1, "title": 2},
           "image": "poster 320",
           "shows": ["title", "subtitle"],
@@ -458,8 +458,8 @@
           "type": "Card",
           "depth": 3,
           "role": "button",
-          "label": "Film 3, 1993",
-          "text": {"subtitle": "1993", "title": "Film 3"},
+          "label": "Movie 3, 1993",
+          "text": {"subtitle": "1993", "title": "Movie 3"},
           "lines": {"subtitle": 1, "title": 2},
           "image": "poster 320",
           "shows": ["title", "subtitle"],
@@ -470,8 +470,8 @@
           "type": "Card",
           "depth": 3,
           "role": "button",
-          "label": "Film 4, 1994",
-          "text": {"subtitle": "1994", "title": "Film 4"},
+          "label": "Movie 4, 1994",
+          "text": {"subtitle": "1994", "title": "Movie 4"},
           "lines": {"subtitle": 1, "title": 2},
           "image": "poster 320",
           "shows": ["title", "subtitle"],
@@ -484,8 +484,8 @@
           "type": "Notice",
           "depth": 3,
           "role": "alert",
-          "label": "Bedtime. Films over two hours start at six.",
-          "text": {"text": "Films over two hours start at six.", "title": "Bedtime"}
+          "label": "Bedtime. Movies over two hours start at six.",
+          "text": {"text": "Movies over two hours start at six.", "title": "Bedtime"}
         },
         {"id": "gap", "type": "Spacer", "depth": 1, "role": "none", "label": ""},
         {"id": "more", "type": "List", "depth": 1, "role": "list", "label": "Elsewhere", "text": {"title": "Elsewhere"}, "cards": 2},
@@ -494,8 +494,8 @@
           "type": "ListItem",
           "depth": 2,
           "role": "button",
-          "label": "All films, Everything in the Films library",
-          "text": {"subtitle": "Everything in the Films library", "title": "All films"},
+          "label": "All films, Everything in the Movies library",
+          "text": {"subtitle": "Everything in the Movies library", "title": "All films"},
           "lines": {"subtitle": 1, "title": 1},
           "action": "navigate /library/1"
         },

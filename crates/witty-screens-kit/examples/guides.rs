@@ -165,7 +165,7 @@ fn picture(name: &str, page: &Page, items: &[Value], app: &str, theme: &str, s: 
     let case: FrameCase = serde_json::from_value(json!({
         "id": "guide", "title": "guide", "look": app, "formFactor": s.form, "width": s.size.0, "height": s.size.1, "insets": s.insets,
         "textScale": s.scale, "rightToLeft": s.rtl, "server": {"name": "Riverside Home", "parts": [{"text": "River"}, {"text": "side", "accent": true}]},
-        "libraries": [{"id": 1, "name": "Films", "kind": "movies", "count": 40}, {"id": 2, "name": "Shows", "kind": "shows", "count": 77}],
+        "libraries": [{"id": 1, "name": "Movies", "kind": "movies", "count": 40}, {"id": 2, "name": "Shows", "kind": "shows", "count": 77}],
         "state": {"current": "live-tv", "clock": "19:44"}, "page": "",
     }))
     .expect("a frame");

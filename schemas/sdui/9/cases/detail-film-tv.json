@@ -27,7 +27,7 @@
       "locale": "en-GB",
       "libraryKinds": ["movies", "shows", "music", "photos"],
       "features": ["live-tv", "recommendations", "music"],
-      "vars": {"item": "103", "title": "Film 3"}
+      "vars": {"item": "103", "title": "Movie 3"}
     },
     "data": {
       "sources": [
@@ -37,9 +37,9 @@
             {
               "id": "104",
               "kind": "movie",
-              "title": "Film 4",
+              "title": "Movie 4",
               "subtitle": "1994",
-              "overview": "A small crew sets out to find film number 4 and learns what was at home all along.",
+              "overview": "A small crew sets out to find movie number 4 and learns what was at home all along.",
               "year": 1994,
               "rating": 6,
               "contentRating": "PG",
@@ -53,9 +53,9 @@
             {
               "id": "105",
               "kind": "movie",
-              "title": "Film 5",
+              "title": "Movie 5",
               "subtitle": "1995",
-              "overview": "A small crew sets out to find film number 5 and learns what was at home all along.",
+              "overview": "A small crew sets out to find movie number 5 and learns what was at home all along.",
               "year": 1995,
               "rating": 6.5,
               "contentRating": "PG",
@@ -69,9 +69,9 @@
             {
               "id": "106",
               "kind": "movie",
-              "title": "Film 6",
+              "title": "Movie 6",
               "subtitle": "1996",
-              "overview": "A small crew sets out to find film number 6 and learns what was at home all along.",
+              "overview": "A small crew sets out to find movie number 6 and learns what was at home all along.",
               "year": 1996,
               "rating": 7,
               "contentRating": "PG",
@@ -85,9 +85,9 @@
             {
               "id": "107",
               "kind": "movie",
-              "title": "Film 7",
+              "title": "Movie 7",
               "subtitle": "1997",
-              "overview": "A small crew sets out to find film number 7 and learns what was at home all along.",
+              "overview": "A small crew sets out to find movie number 7 and learns what was at home all along.",
               "year": 1997,
               "rating": 7.5,
               "contentRating": "PG",
@@ -101,9 +101,9 @@
             {
               "id": "108",
               "kind": "movie",
-              "title": "Film 8",
+              "title": "Movie 8",
               "subtitle": "1998",
-              "overview": "A small crew sets out to find film number 8 and learns what was at home all along.",
+              "overview": "A small crew sets out to find movie number 8 and learns what was at home all along.",
               "year": 1998,
               "rating": 6,
               "contentRating": "PG",
@@ -117,9 +117,9 @@
             {
               "id": "109",
               "kind": "movie",
-              "title": "Film 9",
+              "title": "Movie 9",
               "subtitle": "1999",
-              "overview": "A small crew sets out to find film number 9 and learns what was at home all along.",
+              "overview": "A small crew sets out to find movie number 9 and learns what was at home all along.",
               "year": 1999,
               "rating": 6.5,
               "contentRating": "PG",
@@ -236,9 +236,9 @@
       "subject": {
         "id": "103",
         "kind": "movie",
-        "title": "Film 3",
+        "title": "Movie 3",
         "subtitle": "1993",
-        "overview": "A small crew sets out to find film number 3 and learns what was at home all along.",
+        "overview": "A small crew sets out to find movie number 3 and learns what was at home all along.",
         "tagline": "Home was the adventure.",
         "year": 1993,
         "rating": 7.5,
@@ -258,22 +258,22 @@
   "expected": {
     "document": {
       "version": 9,
-      "page": {"id": "detail", "kind": "detail", "title": "Film 3", "icon": "info", "route": "/item/103", "params": {"item": "103"}},
+      "page": {"id": "detail", "kind": "detail", "title": "Movie 3", "icon": "info", "route": "/item/103", "params": {"item": "103"}},
       "root": {
         "type": "Page",
         "id": "page",
-        "props": {"title": "Film 3"},
+        "props": {"title": "Movie 3"},
         "children": [
           {
             "type": "DetailHeader",
             "id": "header",
             "props": {
               "layout": "backdrop",
-              "title": "Film 3",
+              "title": "Movie 3",
               "itemId": "103",
               "kind": "movie",
               "tagline": "Home was the adventure.",
-              "overview": "A small crew sets out to find film number 3 and learns what was at home all along.",
+              "overview": "A small crew sets out to find movie number 3 and learns what was at home all along.",
               "facts": [
                 {"id": "year", "value": "1993"},
                 {"id": "runtime", "value": "1 hr 45 min"},
@@ -296,9 +296,7 @@
                   "action": {"type": "command", "item": "103", "op": "watchLater.add"},
                   "pressed": false
                 },
-                {"id": "watched", "label": "Mark watched", "icon": "check", "action": {"type": "command", "item": "103", "op": "watched.set"}},
-                {"id": "download", "label": "Download", "icon": "download", "action": {"type": "native", "to": "download", "params": {"item": "103"}}},
-                {"id": "share", "label": "Share", "icon": "share", "action": {"type": "native", "to": "share", "params": {"item": "103"}}}
+                {"id": "watched", "label": "Mark watched", "icon": "check", "action": {"type": "command", "item": "103", "op": "watched.set"}}
               ]
             },
             "focus": {"order": 1, "default": true}
@@ -545,7 +543,7 @@
                 "props": {
                   "style": "poster",
                   "shape": "poster",
-                  "title": "Film 4",
+                  "title": "Movie 4",
                   "itemId": "104",
                   "kind": "movie",
                   "subtitle": "1994",
@@ -561,7 +559,7 @@
                 "props": {
                   "style": "poster",
                   "shape": "poster",
-                  "title": "Film 5",
+                  "title": "Movie 5",
                   "itemId": "105",
                   "kind": "movie",
                   "subtitle": "1995",
@@ -577,7 +575,7 @@
                 "props": {
                   "style": "poster",
                   "shape": "poster",
-                  "title": "Film 6",
+                  "title": "Movie 6",
                   "itemId": "106",
                   "kind": "movie",
                   "subtitle": "1996",
@@ -593,7 +591,7 @@
                 "props": {
                   "style": "poster",
                   "shape": "poster",
-                  "title": "Film 7",
+                  "title": "Movie 7",
                   "itemId": "107",
                   "kind": "movie",
                   "subtitle": "1997",
@@ -609,7 +607,7 @@
                 "props": {
                   "style": "poster",
                   "shape": "poster",
-                  "title": "Film 8",
+                  "title": "Movie 8",
                   "itemId": "108",
                   "kind": "movie",
                   "subtitle": "1998",
@@ -625,7 +623,7 @@
                 "props": {
                   "style": "poster",
                   "shape": "poster",
-                  "title": "Film 9",
+                  "title": "Movie 9",
                   "itemId": "109",
                   "kind": "movie",
                   "subtitle": "1999",
@@ -696,32 +694,32 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-ddec9c2902f7f4fc7d141d2882f12448\"",
+        "etag": "W/\"sha256-7d00cb4fa70dfc4d87d6ed58bf5d122f\"",
         "source": "builtin",
         "ttlSeconds": 300
       }
     },
     "layout": {
-      "page": {"title": "Film 3", "formFactor": "tv", "breakpoint": "large", "density": "comfortable", "contentWidth": 1740, "sectionGap": 60},
+      "page": {"title": "Movie 3", "formFactor": "tv", "breakpoint": "large", "density": "comfortable", "contentWidth": 1740, "sectionGap": 60},
       "visible": [
-        {"id": "page", "type": "Page", "depth": 0, "role": "main", "label": "Film 3"},
+        {"id": "page", "type": "Page", "depth": 0, "role": "main", "label": "Movie 3"},
         {
           "id": "header",
           "type": "DetailHeader",
           "depth": 1,
           "role": "region",
-          "label": "Film 3",
+          "label": "Movie 3",
           "text": {
             "facts": "1993 · 1 hr 45 min · PG · 7.5 · Adventure, Family",
-            "overview": "A small crew sets out to find film number 3 and learns what was at home all along.",
+            "overview": "A small crew sets out to find movie number 3 and learns what was at home all along.",
             "tagline": "Home was the adventure.",
-            "title": "Film 3"
+            "title": "Movie 3"
           },
           "lines": {"overview": 4, "title": 2},
           "textSize": 57,
           "image": "backdrop 1920, poster 320",
           "progress": 42,
-          "buttons": ["*Resume", "Play from the start", "Watch later", "Mark watched", "Download", "Share"]
+          "buttons": ["*Resume", "Play from the start", "Watch later", "Mark watched"]
         },
         {
           "id": "credits",
@@ -911,8 +909,8 @@
           "type": "Card",
           "depth": 2,
           "role": "button",
-          "label": "Film 4, 1994",
-          "text": {"subtitle": "1994", "title": "Film 4"},
+          "label": "Movie 4, 1994",
+          "text": {"subtitle": "1994", "title": "Movie 4"},
           "lines": {"subtitle": 1, "title": 2},
           "image": "poster 320",
           "shows": ["title", "subtitle"],
@@ -923,8 +921,8 @@
           "type": "Card",
           "depth": 2,
           "role": "button",
-          "label": "Film 5, 1995",
-          "text": {"subtitle": "1995", "title": "Film 5"},
+          "label": "Movie 5, 1995",
+          "text": {"subtitle": "1995", "title": "Movie 5"},
           "lines": {"subtitle": 1, "title": 2},
           "image": "poster 320",
           "shows": ["title", "subtitle"],
@@ -935,8 +933,8 @@
           "type": "Card",
           "depth": 2,
           "role": "button",
-          "label": "Film 6, 1996",
-          "text": {"subtitle": "1996", "title": "Film 6"},
+          "label": "Movie 6, 1996",
+          "text": {"subtitle": "1996", "title": "Movie 6"},
           "lines": {"subtitle": 1, "title": 2},
           "image": "poster 320",
           "shows": ["title", "subtitle"],
@@ -947,8 +945,8 @@
           "type": "Card",
           "depth": 2,
           "role": "button",
-          "label": "Film 7, 1997",
-          "text": {"subtitle": "1997", "title": "Film 7"},
+          "label": "Movie 7, 1997",
+          "text": {"subtitle": "1997", "title": "Movie 7"},
           "lines": {"subtitle": 1, "title": 2},
           "image": "poster 320",
           "shows": ["title", "subtitle"],
@@ -959,8 +957,8 @@
           "type": "Card",
           "depth": 2,
           "role": "button",
-          "label": "Film 8, 1998",
-          "text": {"subtitle": "1998", "title": "Film 8"},
+          "label": "Movie 8, 1998",
+          "text": {"subtitle": "1998", "title": "Movie 8"},
           "lines": {"subtitle": 1, "title": 2},
           "image": "poster 320",
           "shows": ["title", "subtitle"],
@@ -971,8 +969,8 @@
           "type": "Card",
           "depth": 2,
           "role": "button",
-          "label": "Film 9, 1999",
-          "text": {"subtitle": "1999", "title": "Film 9"},
+          "label": "Movie 9, 1999",
+          "text": {"subtitle": "1999", "title": "Movie 9"},
           "lines": {"subtitle": 1, "title": 2},
           "image": "poster 320",
           "shows": ["title", "subtitle"],

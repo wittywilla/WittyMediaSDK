@@ -91,7 +91,7 @@ fn a_heading_has_a_level_and_the_page_is_its_main_part() {
     let library = scene("library", "phone", "1", (393.0, 852.0));
     let update = tree(&library, 1.0, None);
     let heading = update.nodes.iter().find(|(_, node)| node.role() == Says::Heading).expect("a library has a title");
-    assert_eq!((heading.1.label(), heading.1.level()), (Some("Films"), Some(1)));
+    assert_eq!((heading.1.label(), heading.1.level()), (Some("Movies"), Some(1)));
     assert!(update.nodes.iter().any(|(_, node)| node.role() == Says::Main));
 }
 
@@ -101,7 +101,7 @@ fn a_title_page_names_its_play_button() {
     let update = tree(&scene, 1.0, None);
     let play = update.nodes.iter().find(|(_, node)| node.role() == Says::Button && node.label() == Some("Play"));
     assert!(play.is_some_and(|(_, node)| node.supports_action(accesskit::Action::Click)));
-    assert!(update.nodes.iter().any(|(_, node)| node.role() == Says::Region && node.label() == Some("Film 4")));
+    assert!(update.nodes.iter().any(|(_, node)| node.role() == Says::Region && node.label() == Some("Movie 4")));
 }
 
 #[test]

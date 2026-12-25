@@ -42,9 +42,9 @@
             {
               "id": "101",
               "kind": "movie",
-              "title": "Film 1",
+              "title": "Movie 1",
               "subtitle": "1991",
-              "overview": "A small crew sets out to find film number 1 and learns what was at home all along.",
+              "overview": "A small crew sets out to find movie number 1 and learns what was at home all along.",
               "year": 1991,
               "rating": 6.5,
               "contentRating": "PG",
@@ -75,8 +75,8 @@
             "props": {
               "style": "promo",
               "itemId": "101",
-              "title": "Tonight: Film 1",
-              "text": "A small crew sets out to find film number 1 and learns what was at home all along.",
+              "title": "Tonight: Movie 1",
+              "text": "A small crew sets out to find movie number 1 and learns what was at home all along.",
               "image": {"url": "/api/items/101/backdrop?w=2560", "width": 2560, "height": 1440, "aspect": "16/9", "kind": "backdrop"},
               "buttonLabel": "Details"
             },
@@ -141,7 +141,7 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-4164c0c4669591ed3195a53ffce134dd\"",
+        "etag": "W/\"sha256-f0e90177184de6bfe4e0b957940d918f\"",
         "source": "builtin",
         "ttlSeconds": 300
       }
@@ -155,11 +155,11 @@
           "type": "Banner",
           "depth": 1,
           "role": "button",
-          "label": "Tonight: Film 1, A small crew sets out to find film number 1 and learns what was at home all along., Details",
+          "label": "Tonight: Movie 1, A small crew sets out to find movie number 1 and learns what was at home all along., Details",
           "text": {
             "button": "Details",
-            "text": "A small crew sets out to find film number 1 and learns what was at home all along.",
-            "title": "Tonight: Film 1"
+            "text": "A small crew sets out to find movie number 1 and learns what was at home all along.",
+            "title": "Tonight: Movie 1"
           },
           "lines": {"text": 2, "title": 2},
           "image": "backdrop 2560",

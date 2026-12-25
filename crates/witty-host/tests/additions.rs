@@ -304,7 +304,7 @@ async fn a_title_says_which_extras_it_has() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_persons_age_limit_holds_for_extras_too() {
-    // Item 3 is for 16 and up, the others here are for everyone; Sam has a limit. Film 4 has no extras of its own.
+    // Item 3 is for 16 and up, the others here are for everyone; Sam has a limit. Movie 4 has no extras of its own.
     let (_d, h) = start(json!({}), |o| {
         o.extra("4", "3", ItemExtraKind::Interview).extra("4", "5", ItemExtraKind::Trailer).extra("3", "5", ItemExtraKind::Trailer)
     });

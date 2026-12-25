@@ -1444,7 +1444,7 @@
     "kind": "library",
     "title": "{library}",
     "icon": "movie",
-    "description": "A library of films or shows: shelves of what is in it, and every title under filters.",
+    "description": "A library of movies or shows: shelves of what is in it, and every title under filters.",
     "match": {
       "libraryKind": "movies"
     },
@@ -1620,7 +1620,7 @@
     "kind": "library",
     "title": "{library}",
     "icon": "show",
-    "description": "A library of films or shows: shelves of what is in it, and every title under filters.",
+    "description": "A library of movies or shows: shelves of what is in it, and every title under filters.",
     "match": {
       "libraryKind": "shows"
     },
@@ -1796,7 +1796,7 @@
     "kind": "library",
     "title": "{library}",
     "icon": "show",
-    "description": "A library of films or shows: shelves of what is in it, and every title under filters.",
+    "description": "A library of movies or shows: shelves of what is in it, and every title under filters.",
     "match": {
       "libraryKind": "anime"
     },
@@ -3056,7 +3056,7 @@
     "kind": "detail",
     "title": "{title}",
     "icon": "info",
-    "description": "A film, a video, a book, a game: its header, its cast and crew, and more like it.",
+    "description": "A movie, a video, a book, a game: its header, its cast and crew, and more like it.",
     "sections": [
       {
         "id": "header",
@@ -3556,7 +3556,7 @@
         "component": "SearchBox",
         "props": {
           "autofocus": true,
-          "placeholder": "Films, shows, music, books, games, people, channels"
+          "placeholder": "Movies, shows, music, books, games, people, channels"
         }
       },
       {
@@ -3696,7 +3696,7 @@
             "component": "Tab",
             "props": {
               "icon": "movie",
-              "label": "Films"
+              "label": "Movies"
             },
             "children": [
               {

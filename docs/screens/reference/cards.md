@@ -4,7 +4,7 @@
 
 | Style | Shape | Picture | Shows | For |
 |---|---|---|---|---|
-| `poster` | poster | 2/3 | title, subtitle, progress, watched, unwatched, badges | Upright film and show art with the title and year under it. |
+| `poster` | poster | 2/3 | title, subtitle, progress, watched, unwatched, badges | Upright movie and show art with the title and year under it. |
 | `landscape` | landscape | 16/9 | title, subtitle, badges | A wide still or backdrop with the title under it. |
 | `progress` | landscape | 16/9 | title, subtitle, progress, remaining | A wide card with a progress bar along its bottom edge and how long is left: Continue watching. |
 | `episode` | landscape | 16/9 | title, subtitle, synopsis, progress, watched | An episode's still with "<n>. <title>", its running time and two lines of synopsis; season and episode carry the numbers on their own. |

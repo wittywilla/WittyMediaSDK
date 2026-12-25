@@ -1799,7 +1799,7 @@
           "id": "films",
           "component": "Tab",
           "props": {
-            "label": "Films",
+            "label": "Movies",
             "icon": "movie"
           },
           "children": [
@@ -2291,7 +2291,7 @@
           },
           {
             "value": "series",
-            "label": "Film series"
+            "label": "Movie series"
           },
           {
             "value": "kind",
@@ -5955,7 +5955,7 @@
       "id": "q",
       "component": "SearchBox",
       "props": {
-        "placeholder": "Films, shows, music…",
+        "placeholder": "Movies, shows, music…",
         "autofocus": true
       }
     },

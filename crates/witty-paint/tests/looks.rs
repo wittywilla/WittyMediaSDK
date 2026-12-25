@@ -44,12 +44,13 @@ const LOOKS: [&str; 14] = [
 ];
 
 /// A page: its name, and the golden case it is made from. `{look}` and `{form}` are filled in.
-const PAGES: [(&str, &str); 11] = [
+const PAGES: [(&str, &str); 12] = [
     ("home", "exp-{look}-{form}"),
     ("library", "library-films-desktop"),
     ("grid", "library-films-filtered"),
     ("list", "library-films-as-a-list"),
     ("movie", "detail-film-credits"),
+    ("facts", "detail-film-facts-{form}"),
     ("show", "detail-show"),
     ("album", "detail-album"),
     ("search", "search-results"),
@@ -217,6 +218,15 @@ fn draw(
         }
         if chrome.wants_clock() {
             chrome.set_clock("19:30");
+        }
+        // With its menu open and the list under More beside it, for whoever wants to see that.
+        if std::env::var_os("WITTY_OPEN").is_some() {
+            chrome.toggle_rail();
+            chrome.paint(&mut scene.clone(), None, text);
+            _ = (0..60).find(|stop| {
+                chrome.pick(*stop);
+                chrome.list_open()
+            });
         }
         chrome.paint(&mut scene, None, text);
     }
@@ -529,6 +539,41 @@ fn pictures_of_the_servers_name() {
             write(&folder, &format!("sheet-{}-{large}", size.0), sheet(&tops, cell, columns, [255, 0, 255, 255]));
         }
     }
+}
+
+/// On a television Home shows its whole first row, its cards' titles too, over the line of keys: also on a low one and
+/// with letters twice as large. The way to something to watch together is still there, and covers no other button.
+#[test]
+fn a_televisions_home_shows_the_titles_of_its_first_row() {
+    let mut text = Text::default();
+    let mut wrong = Vec::new();
+    for look in ["lumen", "rail", "paper", "aero", "marquee"].iter().filter(|look| LOOKS.contains(look)) {
+        for size in SIZES.iter().filter(|size| size.1 == "tv" && size.0 != "tv-small") {
+            for large in [1.0, 2.0] {
+                let what = format!("{look} {} {large}", size.0);
+                let drawn = draw(look, &own_theme(look), "home", *size, (false, large), &mut text, server()).unwrap();
+                let said = |words: &str| {
+                    let is =
+                        |node: &&witty_scene::Node| matches!(&node.paint, Paint::Text { text, .. } if text == words);
+                    drawn.scene.nodes.iter().find(is).map(|node| node.rect)
+                };
+                let (Some(title), Some(keys)) = (said("Movie 3"), said("Select")) else { continue };
+                if title.y + title.h > keys.y {
+                    wrong.push(format!("{what}: a title at {title:?}, the keys at {keys:?}"));
+                }
+                let Some(ask) = said("What shall we watch?") else {
+                    wrong.push(format!("{what}: a button is missing"));
+                    continue;
+                };
+                // Not every look's spotlight has buttons of its own.
+                let Some(info) = said("More info") else { continue };
+                if ask.y < info.y + info.h && info.y < ask.y + ask.h && ask.x < info.x + info.w {
+                    wrong.push(format!("{what}: {ask:?} over {info:?}"));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
 /// The first rows of a picture.

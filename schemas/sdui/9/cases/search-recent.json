@@ -12,7 +12,7 @@
       "kind": "search",
       "title": "Search",
       "sections": [
-        {"id": "q", "component": "SearchBox", "props": {"autofocus": true, "placeholder": "Films, shows, music, books, games, people, channels"}},
+        {"id": "q", "component": "SearchBox", "props": {"autofocus": true, "placeholder": "Movies, shows, music, books, games, people, channels"}},
         {
           "id": "recent",
           "component": "List",
@@ -59,7 +59,7 @@
             {
               "id": "movies",
               "component": "Tab",
-              "props": {"icon": "movie", "label": "Films"},
+              "props": {"icon": "movie", "label": "Movies"},
               "children": [
                 {
                   "id": "found-movies",
@@ -199,7 +199,7 @@
       ],
       "each": {
         "libraries": [
-          {"key": "1", "label": "Films", "kind": "movies"},
+          {"key": "1", "label": "Movies", "kind": "movies"},
           {"key": "2", "label": "Shows", "kind": "shows"},
           {"key": "3", "label": "Music", "kind": "music"},
           {"key": "4", "label": "Photos", "kind": "photos"}
@@ -220,7 +220,7 @@
           {
             "type": "SearchBox",
             "id": "q",
-            "props": {"placeholder": "Films, shows, music, books, games, people, channels", "autofocus": true, "clearLabel": "Clear the search"},
+            "props": {"placeholder": "Movies, shows, music, books, games, people, channels", "autofocus": true, "clearLabel": "Clear the search"},
             "action": {"type": "navigate", "to": "/search"},
             "focus": {"order": 1, "default": true}
           },
@@ -321,7 +321,7 @@
         ],
         "url": "/api/v2/screens/search/personal"
       },
-      "meta": {"generatedAt": "2026-11-11T19:30:00Z", "etag": "W/\"sha256-fb5994633293556aa2bc7273769323ad\"", "source": "builtin"}
+      "meta": {"generatedAt": "2026-11-11T19:30:00Z", "etag": "W/\"sha256-946f72852a2809e7bb78e911dbca5cf5\"", "source": "builtin"}
     },
     "layout": {
       "page": {"title": "Search", "formFactor": "phone", "breakpoint": "compact", "density": "comfortable", "contentWidth": 358, "sectionGap": 16},
@@ -333,7 +333,7 @@
           "depth": 1,
           "role": "searchbox",
           "label": "Search",
-          "text": {"placeholder": "Films, shows, music, books, games, people, channels"},
+          "text": {"placeholder": "Movies, shows, music, books, games, people, channels"},
           "action": "navigate /search"
         },
         {"id": "recent", "type": "List", "depth": 1, "role": "list", "label": "Recent searches", "text": {"title": "Recent searches"}, "cards": 2},

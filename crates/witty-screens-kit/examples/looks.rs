@@ -31,9 +31,9 @@ fn long_name() -> Value {
         {"text": " Family "}, {"text": "Media Library", "accent": true}]})
 }
 
-const USUAL: &[(&str, &str)] = &[("Films", "movies"), ("Shows", "shows"), ("Music", "music"), ("Photos", "photos"), ("Books", "books")];
+const USUAL: &[(&str, &str)] = &[("Movies", "movies"), ("Shows", "shows"), ("Music", "music"), ("Photos", "photos"), ("Books", "books")];
 const MANY: &[(&str, &str)] = &[
-    ("Films", "movies"),
+    ("Movies", "movies"),
     ("Shows", "shows"),
     ("Music", "music"),
     ("Photos", "photos"),
@@ -45,16 +45,16 @@ const MANY: &[(&str, &str)] = &[
     ("Audiobooks", "audiobooks"),
     ("Concerts", "videos"),
     ("Kids", "shows"),
-    ("Home Films", "videos"),
+    ("Home Movies", "videos"),
     ("Radio Plays", "audiobooks"),
 ];
 const LONG: &[(&str, &str)] = &[
-    ("Feature Films and Short Films", "movies"),
+    ("Feature Movies and Short Movies", "movies"),
     ("Television Series and Miniseries", "shows"),
     ("Grandmother's Record Collection", "music"),
     ("Holiday Photographs 1998 to 2026", "photos"),
 ];
-const FEW: &[(&str, &str)] = &[("Films", "movies")];
+const FEW: &[(&str, &str)] = &[("Movies", "movies")];
 const ARABIC: &[(&str, &str)] = &[("أفلام", "movies"), ("مسلسلات", "shows"), ("موسيقى", "music"), ("صور", "photos"), ("كتب", "books")];
 
 struct Variant {

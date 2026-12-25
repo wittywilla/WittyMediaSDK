@@ -36,7 +36,7 @@
       "locale": "en-GB",
       "libraryKinds": ["movies", "shows", "music", "games"],
       "features": ["live-tv", "recommendations", "music"],
-      "vars": {"item": "103", "title": "Film 3"}
+      "vars": {"item": "103", "title": "Movie 3"}
     },
     "data": {
       "sources": [
@@ -88,9 +88,9 @@
       "subject": {
         "id": "103",
         "kind": "movie",
-        "title": "Film 3",
+        "title": "Movie 3",
         "subtitle": "1993",
-        "overview": "A small crew sets out to find film number 3 and learns what was at home all along.",
+        "overview": "A small crew sets out to find movie number 3 and learns what was at home all along.",
         "tagline": "Home was the adventure.",
         "year": 1993,
         "rating": 7.5,
@@ -110,22 +110,22 @@
   "expected": {
     "document": {
       "version": 9,
-      "page": {"id": "detail", "kind": "detail", "title": "Film 3", "icon": "info", "route": "/item/103", "params": {"item": "103"}},
+      "page": {"id": "detail", "kind": "detail", "title": "Movie 3", "icon": "info", "route": "/item/103", "params": {"item": "103"}},
       "root": {
         "type": "Page",
         "id": "page",
-        "props": {"title": "Film 3"},
+        "props": {"title": "Movie 3"},
         "children": [
           {
             "type": "DetailHeader",
             "id": "header",
             "props": {
               "layout": "backdrop",
-              "title": "Film 3",
+              "title": "Movie 3",
               "itemId": "103",
               "kind": "movie",
               "tagline": "Home was the adventure.",
-              "overview": "A small crew sets out to find film number 3 and learns what was at home all along.",
+              "overview": "A small crew sets out to find movie number 3 and learns what was at home all along.",
               "facts": [
                 {"id": "year", "value": "1993"},
                 {"id": "runtime", "value": "1 hr 45 min"},
@@ -298,26 +298,26 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-261a7a5ab01bb54a7433d0d45dd921f5\"",
+        "etag": "W/\"sha256-af4743a3a91ae91a6328bbc694b241ac\"",
         "source": "builtin",
         "ttlSeconds": 300
       }
     },
     "layout": {
-      "page": {"title": "Film 3", "formFactor": "desktop", "breakpoint": "large", "density": "comfortable", "contentWidth": 1392, "sectionGap": 24},
+      "page": {"title": "Movie 3", "formFactor": "desktop", "breakpoint": "large", "density": "comfortable", "contentWidth": 1392, "sectionGap": 24},
       "visible": [
-        {"id": "page", "type": "Page", "depth": 0, "role": "main", "label": "Film 3"},
+        {"id": "page", "type": "Page", "depth": 0, "role": "main", "label": "Movie 3"},
         {
           "id": "header",
           "type": "DetailHeader",
           "depth": 1,
           "role": "region",
-          "label": "Film 3",
+          "label": "Movie 3",
           "text": {
             "facts": "1993 · 1 hr 45 min · PG · 7.5 · Adventure, Family",
-            "overview": "A small crew sets out to find film number 3 and learns what was at home all along.",
+            "overview": "A small crew sets out to find movie number 3 and learns what was at home all along.",
             "tagline": "Home was the adventure.",
-            "title": "Film 3"
+            "title": "Movie 3"
           },
           "lines": {"overview": 4, "title": 2},
           "textSize": 28,

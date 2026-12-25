@@ -226,7 +226,7 @@ fn a_remote_reaches_every_button_modules_add_to_a_title() {
     let scene = stage.scene(&view, &mut RoughMeasure);
     let header = scene.stops.iter().find(|s| s.part == "discs:settings").unwrap().node;
     let buttons = scene.stops.iter().filter(|s| s.node == header).count();
-    assert_eq!(buttons, 18, "six of the page and twelve of modules");
+    assert_eq!(buttons, 16, "four of the page and twelve of modules");
     let lost: Vec<_> = unreachable(&scene, &view).into_iter().map(|i| (scene.stops[i].node, scene.stops[i].part)).collect();
     assert!(lost.is_empty(), "no press leads to {lost:?}");
 }

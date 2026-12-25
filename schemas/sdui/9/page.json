@@ -2356,7 +2356,7 @@
       "additionalProperties": false
     },
     "RecommendedSource": {
-      "description": "Films and shows picked from what this profile has watched on this server. Nothing leaves the server.",
+      "description": "Movies and shows picked from what this profile has watched on this server. Nothing leaves the server.",
       "type": "object",
       "properties": {
         "limit": {
@@ -2428,7 +2428,7 @@
       "additionalProperties": false
     },
     "LikedSource": {
-      "description": "What the profile gave a thumbs up, most recently liked first: songs, films, videos, books, games.",
+      "description": "What the profile gave a thumbs up, most recently liked first: songs, movies, videos, books, games.",
       "type": "object",
       "properties": {
         "library": {
@@ -2648,7 +2648,7 @@
       "additionalProperties": false
     },
     "RecentlyReleasedSource": {
-      "description": "Films and shows by release date, newest first.",
+      "description": "Movies and shows by release date, newest first.",
       "type": "object",
       "properties": {
         "library": {
@@ -2688,7 +2688,7 @@
       "additionalProperties": false
     },
     "TopRatedSource": {
-      "description": "Films and shows by score, best first.",
+      "description": "Movies and shows by score, best first.",
       "type": "object",
       "properties": {
         "library": {
@@ -2729,7 +2729,7 @@
       "additionalProperties": false
     },
     "RandomSource": {
-      "description": "A shuffled handful of films and shows. The shuffle changes when reshuffle says.",
+      "description": "A shuffled handful of movies and shows. The shuffle changes when reshuffle says.",
       "type": "object",
       "properties": {
         "library": {
@@ -2787,7 +2787,7 @@
           "description": "A streaming service, by its key: what it streams in the server's region. Needs streaming listings on.",
           "maxLength": 80
         },
-        "series": {"type": "string", "description": "Film series", "maxLength": 120},
+        "series": {"type": "string", "description": "Movie series", "maxLength": 120},
         "year": {"type": "integer", "description": "Year", "minimum": 0, "maximum": 2200},
         "decade": {"type": "integer", "description": "The decade's first year: 1990.", "minimum": 0, "maximum": 2200},
         "content": {"type": "string", "description": "A content rating, such as PG.", "maxLength": 20},
@@ -2839,7 +2839,7 @@
       "additionalProperties": false
     },
     "GenreSource": {
-      "description": "Films and shows of one genre.",
+      "description": "Movies and shows of one genre.",
       "type": "object",
       "properties": {
         "genre": {"type": "string", "description": "Genre", "maxLength": 100},
@@ -2882,7 +2882,7 @@
       "required": ["genre"]
     },
     "StudioSource": {
-      "description": "Films from one studio, or shows from one network.",
+      "description": "Movies from one studio, or shows from one network.",
       "type": "object",
       "properties": {
         "studio": {"type": "string", "description": "Studio", "maxLength": 120},
@@ -3011,7 +3011,7 @@
       "properties": {
         "library": {
           "type": ["string", "integer"],
-          "description": "Only the collections with something from this library that the person can open, and its film series. Empty: every collection they can open."
+          "description": "Only the collections with something from this library that the person can open, and its movie series. Empty: every collection they can open."
         },
         "limit": {
           "type": "integer",
@@ -3046,7 +3046,7 @@
       "additionalProperties": false
     },
     "FeaturedSource": {
-      "description": "Recent films with a backdrop: what a Spotlight is usually made of.",
+      "description": "Recent movies with a backdrop: what a Spotlight is usually made of.",
       "type": "object",
       "properties": {
         "library": {
@@ -3685,7 +3685,7 @@
       "description": "A title's people: the cast in billing order, the guest stars (an episode's, or a season's with the most episodes first), then the crew by department, from the best source that names each part. Each card's subtitle is the part played or the job; its group is the part (cast, guests or a department).",
       "type": "object",
       "properties": {
-        "item": {"type": ["string", "integer"], "description": "$item on a film's or an episode's page."},
+        "item": {"type": ["string", "integer"], "description": "$item on a movie's or an episode's page."},
         "show": {"type": ["string", "integer"], "description": "$show on a show's page (when there is no item)."},
         "season": {"type": ["string", "integer"], "description": "$season: a season's guest stars on a show's page opened with ?season=."},
         "part": {
@@ -3747,7 +3747,7 @@
       "additionalProperties": false
     },
     "FilmographySource": {
-      "description": "The films and shows in this library a person is in or worked on, newest first, that the profile may see; one part of them (their acting, or one department's work), or all. Each card's subtitle is the year and the part or job; a show's says how many episodes.",
+      "description": "The movies and shows in this library a person is in or worked on, newest first, that the profile may see; one part of them (their acting, or one department's work), or all. Each card's subtitle is the year and the part or job; a show's says how many episodes.",
       "type": "object",
       "properties": {
         "person": {"type": ["string", "integer"], "description": "$person on a person's page."},
@@ -3875,7 +3875,7 @@
       "description": "Titles in the same library sharing the title's first genre, best scored first, without the title itself.",
       "type": "object",
       "properties": {
-        "item": {"type": ["string", "integer"], "description": "$item on a film's page, $show on a show's."},
+        "item": {"type": ["string", "integer"], "description": "$item on a movie's page, $show on a show's."},
         "limit": {
           "type": "integer",
           "description": "How many items it gives in all. 0 has no limit of its own; the device still pages it.",
@@ -3951,7 +3951,7 @@
       "description": "Where a title can be streamed, rented or bought in the server's region: each a row with the service's name and logo, stream, rent or buy, its price when there is one, and a link that opens the service.",
       "type": "object",
       "properties": {
-        "item": {"type": ["string", "integer"], "description": "$item on a film's page, $show on a show's."},
+        "item": {"type": ["string", "integer"], "description": "$item on a movie's page, $show on a show's."},
         "type": {"const": "watchOptions"},
         "map": {
           "description": "Which of an item's fields a card shows as its title and subtitle.",
@@ -4379,7 +4379,7 @@
       "required": ["item"]
     },
     "ScenesSource": {
-      "description": "Stills from along a film, an episode or a video, in order: each with its time as its title, and an action that plays from there for someone who may play it.",
+      "description": "Stills from along a movie, an episode or a video, in order: each with its time as its title, and an action that plays from there for someone who may play it.",
       "type": "object",
       "properties": {
         "item": {"type": ["string", "integer"], "description": "$item on a page opened about a title."},
@@ -4449,7 +4449,7 @@
       "required": ["item"]
     },
     "CanvasSource": {
-      "description": "Whether a title (item) has a looping silent video behind its page, and for an administrator whether one is being cut from the film.",
+      "description": "Whether a title (item) has a looping silent video behind its page, and for an administrator whether one is being cut from the movie.",
       "type": "object",
       "properties": {
         "item": {"type": ["string", "integer"], "description": "$item on a page opened about a title."},
@@ -4957,7 +4957,7 @@
         "in": {"type": "string", "enum": ["library", "channels", "people"], "description": "Look in", "default": "library"},
         "group": {
           "type": "string",
-          "description": "One group of the one search: films, shows, episodes, artists, albums, songs, audiobooks, podcasts, books, comics, games, karaoke, videos, photos, radio, channels or people. $each in a section repeated over searchGroups.",
+          "description": "One group of the one search: movies, shows, episodes, artists, albums, songs, audiobooks, podcasts, books, comics, games, karaoke, videos, photos, radio, channels or people. $each in a section repeated over searchGroups.",
           "maxLength": 20
         },
         "filterable": {

@@ -378,8 +378,7 @@
               },
               "actions": [
                 {"id": "play", "label": "Play", "icon": "play", "action": {"type": "play", "item": "1205", "params": {"resume": true}}, "primary": true},
-                {"id": "watched", "label": "Mark watched", "icon": "check", "action": {"type": "command", "item": "1205", "op": "watched.set"}},
-                {"id": "share", "label": "Share", "icon": "share", "action": {"type": "native", "to": "share", "params": {"item": "1205"}}}
+                {"id": "watched", "label": "Mark watched", "icon": "check", "action": {"type": "command", "item": "1205", "op": "watched.set"}}
               ]
             },
             "focus": {"order": 1, "default": true}
@@ -872,7 +871,7 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-7298f1c5fae97db18e2d3a33b7cdaeb7\"",
+        "etag": "W/\"sha256-6872d7c02433898e07014e5ac58e56db\"",
         "source": "builtin",
         "ttlSeconds": 300
       }
@@ -891,7 +890,7 @@
           "lines": {"overview": 4, "title": 2},
           "textSize": 57,
           "image": "backdrop 1920, poster 320",
-          "buttons": ["*Play", "Mark watched", "Share"]
+          "buttons": ["*Play", "Mark watched"]
         },
         {
           "id": "credits",

@@ -34,9 +34,9 @@
             {
               "id": "101",
               "kind": "movie",
-              "title": "Film 1",
+              "title": "Movie 1",
               "subtitle": "1991",
-              "overview": "A small crew sets out to find film number 1 and learns what was at home all along.",
+              "overview": "A small crew sets out to find movie number 1 and learns what was at home all along.",
               "year": 1991,
               "rating": 6.5,
               "contentRating": "PG",
@@ -50,9 +50,9 @@
             {
               "id": "102",
               "kind": "movie",
-              "title": "Film 2",
+              "title": "Movie 2",
               "subtitle": "1992",
-              "overview": "A small crew sets out to find film number 2 and learns what was at home all along.",
+              "overview": "A small crew sets out to find movie number 2 and learns what was at home all along.",
               "year": 1992,
               "rating": 7,
               "contentRating": "PG",
@@ -66,9 +66,9 @@
             {
               "id": "103",
               "kind": "movie",
-              "title": "Film 3",
+              "title": "Movie 3",
               "subtitle": "1993",
-              "overview": "A small crew sets out to find film number 3 and learns what was at home all along.",
+              "overview": "A small crew sets out to find movie number 3 and learns what was at home all along.",
               "year": 1993,
               "rating": 7.5,
               "contentRating": "PG",
@@ -104,7 +104,7 @@
                 "props": {
                   "style": "hero",
                   "shape": "landscape",
-                  "title": "Film 1",
+                  "title": "Movie 1",
                   "itemId": "101",
                   "kind": "movie",
                   "facts": [
@@ -113,7 +113,7 @@
                     {"id": "contentRating", "value": "PG"},
                     {"id": "genres", "value": "Adventure, Family"}
                   ],
-                  "synopsis": "A small crew sets out to find film number 1 and learns what was at home all along.",
+                  "synopsis": "A small crew sets out to find movie number 1 and learns what was at home all along.",
                   "actions": [
                     {"id": "play", "label": "Play", "icon": "play", "action": {"type": "play", "item": "101", "params": {"resume": true}}, "primary": true},
                     {"id": "details", "label": "More info", "icon": "info", "action": {"type": "navigate", "to": "/item/101"}}
@@ -127,7 +127,7 @@
                 "props": {
                   "style": "hero",
                   "shape": "landscape",
-                  "title": "Film 2",
+                  "title": "Movie 2",
                   "itemId": "102",
                   "kind": "movie",
                   "image": {"url": "/api/items/102/backdrop?w=960", "width": 960, "height": 540, "aspect": "16/9", "kind": "backdrop"},
@@ -137,7 +137,7 @@
                     {"id": "contentRating", "value": "PG"},
                     {"id": "genres", "value": "Adventure, Family"}
                   ],
-                  "synopsis": "A small crew sets out to find film number 2 and learns what was at home all along.",
+                  "synopsis": "A small crew sets out to find movie number 2 and learns what was at home all along.",
                   "actions": [
                     {"id": "play", "label": "Play", "icon": "play", "action": {"type": "play", "item": "102", "params": {"resume": true}}, "primary": true},
                     {"id": "details", "label": "More info", "icon": "info", "action": {"type": "navigate", "to": "/item/102"}}
@@ -151,7 +151,7 @@
                 "props": {
                   "style": "hero",
                   "shape": "landscape",
-                  "title": "Film 3",
+                  "title": "Movie 3",
                   "itemId": "103",
                   "kind": "movie",
                   "image": {"url": "/api/items/103/backdrop?w=960", "width": 960, "height": 540, "aspect": "16/9", "kind": "backdrop"},
@@ -161,7 +161,7 @@
                     {"id": "contentRating", "value": "PG"},
                     {"id": "genres", "value": "Adventure, Family"}
                   ],
-                  "synopsis": "A small crew sets out to find film number 3 and learns what was at home all along.",
+                  "synopsis": "A small crew sets out to find movie number 3 and learns what was at home all along.",
                   "actions": [
                     {"id": "play", "label": "Play", "icon": "play", "action": {"type": "play", "item": "103", "params": {"resume": true}}, "primary": true},
                     {"id": "details", "label": "More info", "icon": "info", "action": {"type": "navigate", "to": "/item/103"}}
@@ -231,7 +231,7 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-f5e6102b8ebd9364e0a45c664ac3a66c\"",
+        "etag": "W/\"sha256-2cc7f36d04001bd1f7800a9ecb818164\"",
         "source": "builtin",
         "ttlSeconds": 300
       }
@@ -256,11 +256,11 @@
           "type": "Card",
           "depth": 2,
           "role": "group",
-          "label": "Film 1, 1991, 1 hr 35 min, PG, Adventure, Family",
+          "label": "Movie 1, 1991, 1 hr 35 min, PG, Adventure, Family",
           "text": {
             "facts": "1991 · 1 hr 35 min · PG · Adventure, Family",
-            "synopsis": "A small crew sets out to find film number 1 and learns what was at home all along.",
-            "title": "Film 1"
+            "synopsis": "A small crew sets out to find movie number 1 and learns what was at home all along.",
+            "title": "Movie 1"
           },
           "lines": {"synopsis": 3, "title": 2},
           "buttons": ["*Play", "More info"]
@@ -270,11 +270,11 @@
           "type": "Card",
           "depth": 2,
           "role": "group",
-          "label": "Film 2, 1992, 1 hr 40 min, PG, Adventure, Family",
+          "label": "Movie 2, 1992, 1 hr 40 min, PG, Adventure, Family",
           "text": {
             "facts": "1992 · 1 hr 40 min · PG · Adventure, Family",
-            "synopsis": "A small crew sets out to find film number 2 and learns what was at home all along.",
-            "title": "Film 2"
+            "synopsis": "A small crew sets out to find movie number 2 and learns what was at home all along.",
+            "title": "Movie 2"
           },
           "lines": {"synopsis": 3, "title": 2},
           "image": "backdrop 960",
@@ -285,11 +285,11 @@
           "type": "Card",
           "depth": 2,
           "role": "group",
-          "label": "Film 3, 1993, 1 hr 45 min, PG, Adventure, Family",
+          "label": "Movie 3, 1993, 1 hr 45 min, PG, Adventure, Family",
           "text": {
             "facts": "1993 · 1 hr 45 min · PG · Adventure, Family",
-            "synopsis": "A small crew sets out to find film number 3 and learns what was at home all along.",
-            "title": "Film 3"
+            "synopsis": "A small crew sets out to find movie number 3 and learns what was at home all along.",
+            "title": "Movie 3"
           },
           "lines": {"synopsis": 3, "title": 2},
           "image": "backdrop 960",

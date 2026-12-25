@@ -1097,7 +1097,7 @@ mod tests {
     #[test]
     fn a_view_that_gives_folders_closes_with_paths() {
         assert_eq!(check_gives_folders(&json!({"folders":[]})), []);
-        assert_eq!(check_gives_folders(&json!({"folders":["/media/a","C:\\Films"]})), []);
+        assert_eq!(check_gives_folders(&json!({"folders":["/media/a","C:\\Movies"]})), []);
         for bad in [
             json!(null),
             json!({}),
