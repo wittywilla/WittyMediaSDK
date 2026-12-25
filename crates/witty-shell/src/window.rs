@@ -36,10 +36,11 @@ const NOTCH: f32 = 60.0;
 const SWIPE: f32 = 48.0;
 /// How near the left edge a swipe has to start to mean Back, in points.
 const EDGE: f64 = 28.0;
-/// The height of a TV, in points.
-const TV: (f64, f64) = (1920.0, 1080.0);
+/// A TV in points, whatever its pixels. More than the 1920 by 1080 it is usually made of, which drew everything too
+/// big: this way type and controls take five sixths of the room, and a fifth more fits.
+const TV: (f64, f64) = (2304.0, 1296.0);
 /// What a TV may cut off at the sides, and at the top and bottom. Apple TV says so itself; the rest don't.
-const OVERSCAN: (f32, f32) = (90.0, 60.0);
+const OVERSCAN: (f32, f32) = (115.0, 65.0);
 /// How much of what the screen shows an arrow moves it by, where there is nothing that way to go to but more to see.
 const NUDGE: f32 = 0.3;
 /// How long to wait for a window that wasn't ready to be drawn in.
