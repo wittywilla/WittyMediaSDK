@@ -348,8 +348,12 @@ impl Chrome {
         let status =
             self.shown.as_ref().and_then(|shown| shown.regions.as_ref()).is_some_and(|r| !r.status_bar.is_empty());
         let screen = matches!(self.parts.menu.form_factor.as_str(), "tv" | "headset");
+        // A games world has the time on a phone and a tablet too.
+        let games = matches!(self.parts.menu.form_factor.as_str(), "phone" | "tablet")
+            && self.world.as_ref().is_some_and(|((shell, _), _)| shell.world.as_ref().is_some_and(|w| w.id == "games"));
         self.shown.is_some()
             && (status
+                || games
                 || (screen && self.world.is_some())
                 || (screen && placed.is_some_and(|place| place.visible == Some(true))))
     }

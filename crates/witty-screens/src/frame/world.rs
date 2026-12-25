@@ -157,6 +157,9 @@ impl<'d> Frame<'d> {
                 gap
             };
         let ends = pad * 1.5;
+        // The time keeps its corner: the way back's name has what that leaves.
+        let timed = if self.clock_w > 0.0 { self.clock_w + 2.0 * ends + gap } else { 0.0 };
+        let beside = (column - timed).max(1.0);
         let back = shell.back.as_ref().map(|b| {
             let name = self.server.name.as_str();
             let (before, after) = match b.label.split_once(name).filter(|_| !name.is_empty()) {
@@ -174,9 +177,9 @@ impl<'d> Frame<'d> {
             let bw = if before.trim().is_empty() { 0.0 } else { wide(before.trim(), &label) + 1.0 } + space(&before, true);
             let aw = if after.trim().is_empty() { 0.0 } else { wide(after.trim(), &label) + 1.0 } + space(&after, false);
             let fixed = ends * 2.0 + arrow + pad + bw + aw;
-            let (nw, nh) = if named { self.name_size((column - fixed).max(0.0), rh) } else { (0.0, rh) };
+            let (nw, nh) = if named { self.name_size((beside - fixed).max(0.0), rh) } else { (0.0, rh) };
             let high = rh.max(nh);
-            let at = Rect::new(x0, y0, (fixed + nw).min(column), high);
+            let at = Rect::new(x0, y0, (fixed + nw).min(beside), high);
             let mut x = x0 + ends;
             let mut next = |w: f32| {
                 let r = Rect::new(x, y0, w, high);

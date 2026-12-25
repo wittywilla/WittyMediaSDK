@@ -960,6 +960,11 @@ impl Page {
                 out
             }
             ("SearchBox", _) => self.search_now(&found.id),
+            // The find box of a long cast and crew: what it holds only picks among the people on the page.
+            ("Credits", "find.clear") => {
+                self.search(&found.id, String::new());
+                vec![Outcome::Focus(part_id("find", &found.id, "")), Outcome::Say("Cleared".into())]
+            }
             ("Form", "submit") => self.submit(&found),
             (_, SLIDE_BACK | SLIDE_ON) => self.turn_slide(&found.id, part == SLIDE_ON),
             (_, dot) if dot.starts_with(SLIDE_TO) => {
@@ -1417,6 +1422,16 @@ impl Page {
             self.search(&node, text);
             self.hand.due = Some((Instant::now() + Duration::from_millis(wait), Waiting::Search(node)));
             return Some(Vec::new());
+        }
+        if row.component == "Credits" && part == "find" {
+            let mut text = row.props.text("query").to_owned();
+            let unasked = text.is_empty();
+            typed(&mut text, words);
+            // Everyone is asked for first, so no one is missed for not having been sent yet.
+            let all = row.props.object("more").map(|more| more.text("url").to_owned());
+            let all = all.filter(|url| unasked && !text.is_empty() && !url.is_empty());
+            self.search(&node, text);
+            return Some(all.into_iter().map(Outcome::Items).collect());
         }
         let field = control(row)?;
         // A list is changed in its card, not typed into as one line.

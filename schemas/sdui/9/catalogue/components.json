@@ -3458,7 +3458,9 @@
     "tokens": {
       "colors": {
         "border": "border",
+        "fieldOutline": "controlLine",
         "focus": "focus",
+        "icon": "fg2",
         "hintText": "fg3",
         "hover": "hover",
         "link": "accentText",
