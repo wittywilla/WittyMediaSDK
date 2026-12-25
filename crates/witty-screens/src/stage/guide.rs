@@ -427,7 +427,8 @@ impl<'d> Pen<'_, 'd> {
         if self.drawing() {
             let longest = n.children.iter().map(|row| row.props.text("number")).max_by_key(|said| said.len()).unwrap_or("");
             let s = Set::new("caption", d.numbers, t.text).weight(d.shape.weight);
-            d.digits = self.set_wide(longest, &s).min(d.column / 3.0);
+            // A phone's narrow column still has room for a whole number.
+            d.digits = self.set_wide(longest, &s).min((d.column / 3.0).max(40.0));
         }
         let second = per_second(grid);
         let (column, seen) = (d.column, (start..end).contains(&now));
