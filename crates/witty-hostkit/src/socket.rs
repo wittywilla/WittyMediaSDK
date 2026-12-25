@@ -611,10 +611,15 @@ impl SocketSender {
     /// Sends a message. It waits while the module is slow to read, and fails when the socket is
     /// closed.
     pub async fn send(&self, m: impl Into<Message>) -> Result<(), Problem> {
-        self.to.send(m.into()).await.map_err(|_| {
+        let closed = || {
             let why = self.why.get().map(|c| c.reason.as_str()).filter(|r| !r.is_empty());
             Problem::new(499, "WM3005", "The socket is closed", why.unwrap_or("the module closed it"))
-        })
+        };
+        // The reason is there a moment before this end goes: a message sent in between would be lost without a word.
+        if self.why.get().is_some() {
+            return Err(closed());
+        }
+        self.to.send(m.into()).await.map_err(|_| closed())
     }
 }
 
