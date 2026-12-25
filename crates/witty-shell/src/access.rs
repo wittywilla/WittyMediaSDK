@@ -36,6 +36,16 @@ pub fn announcer(update: &mut TreeUpdate, voice: &str) {
     update.nodes.push((ANNOUNCER, said));
 }
 
+/// What is said on arriving at a screen: its heading and the first words under it.
+pub fn arrival(scene: &Scene) -> String {
+    let shown = scene.nodes.iter().filter_map(|node| node.access.as_ref()).filter(|access| !access.hidden);
+    let heading = shown.clone().find(|access| access.role == Role::Heading);
+    let lead = shown.filter(|access| access.role == Role::Text && !access.label.is_empty()).take(2);
+    let words: Vec<&str> =
+        heading.into_iter().chain(lead).map(|access| access.label.trim_end_matches(['.', ' '])).collect();
+    words.join(". ")
+}
+
 /// What each of ours is to a screen reader. Nothing is left a group that is more than one.
 pub fn says(role: Role) -> Says {
     match role {
@@ -333,6 +343,7 @@ mod system {
     pub struct Adapter {
         said: String,
         focus: String,
+        news: Vec<String>,
     }
 
     impl Adapter {
@@ -341,14 +352,23 @@ mod system {
             let tree = tree();
             let said = words(&tree, super::ANNOUNCER);
             let focus = words(&tree, tree.focus);
+            // An alert or a state is read when it appears or changes, as the other systems' readers do.
+            let news: Vec<String> = tree
+                .nodes
+                .iter()
+                .filter(|(id, node)| *id != super::ANNOUNCER && matches!(node.role(), Role::Alert | Role::Status))
+                .filter_map(|(_, node)| node.label().filter(|label| !label.is_empty()).map(str::to_owned))
+                .collect();
             let new =
                 [(&said, &self.said), (&focus, &self.focus)].map(|(now, before)| if now == before { "" } else { now });
+            let fresh = news.iter().filter(|one| !self.news.contains(one)).map(String::as_str);
+            let new = new.into_iter().filter(|part| !part.is_empty()).chain(fresh).collect::<Vec<_>>();
             let new = new.join(". ");
             let new = new.trim_matches([' ', '.', '\u{a0}']);
             if !new.is_empty() {
                 host.read(new);
             }
-            *self = Self { said, focus };
+            *self = Self { said, focus, news };
         }
 
         pub fn window_focus(&mut self, _: bool) {}
@@ -558,5 +578,16 @@ mod tests {
         node.access = Some(Access::new(Role::Radio, "Soon").checked(false).disabled(true));
         node.action = Some(Action::Back);
         assert!(!tree(&scene, 1.0, None).nodes[0].1.supports_action(Asked::Click));
+    }
+
+    #[test]
+    fn arriving_says_the_heading_and_the_first_words() {
+        let mut scene = Scene::new("Pair", (100.0, 100.0), &Theme::default());
+        let rect = witty_scene::Rect::new(0.0, 0.0, 10.0, 10.0);
+        let paint = || Paint::Video;
+        for (key, role, words) in [("a", Role::Text, "Scan the code."), ("b", Role::Heading, "Sign in")] {
+            scene.push(key, rect, None, paint()).access = Some(Access::new(role, words));
+        }
+        assert_eq!(super::arrival(&scene), "Sign in. Scan the code");
     }
 }
