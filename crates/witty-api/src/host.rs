@@ -1573,7 +1573,7 @@ pub struct ItemDetail {
     /// The last episode number a double episode covers, when it covers more than episode.
     #[serde(rename = "episodeEnd", default, skip_serializing_if = "Option::is_none")]
     pub episode_end: Option<i64>,
-    /// The trailers of a film, a video or a show, then its other extras in the order the server lists them; none whose file is missing. Left out when there are none. A call that acts for a person gets those they may see. One that acts for nobody gets every one, as with items: whoever shows it to a person holds its minAge against their limit. Playing one, in a playout or a transcode, is refused to a person who may not see its title.
+    /// The trailers of a film, a video or a show, then its other extras in the order the server lists them; none whose file is missing. Left out when there are none. A call that acts for a person gets those they may see. One that acts for nobody gets every one, as with items: whoever shows it to a person makes sure that they may see the title, and holds its minAge against their limit. Playing one, in a playout or a transcode, is refused to a person who may not see its title.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub extras: Vec<ItemExtra>,
     /// What the item is on disk: a file, a disc image or a disc folder.

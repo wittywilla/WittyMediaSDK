@@ -303,6 +303,27 @@ async fn a_title_says_which_extras_it_has() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_persons_age_limit_holds_for_extras_too() {
+    // Item 3 is for 16 and up, the others here are for everyone; Sam has a limit. Film 4 has no extras of its own.
+    let (_d, h) = start(json!({}), |o| {
+        o.extra("4", "3", ItemExtraKind::Interview).extra("4", "5", ItemExtraKind::Trailer).extra("3", "5", ItemExtraKind::Trailer)
+    });
+    let [alex, sam, _] = people();
+    let asked = GetItemParams { detail: Some(true), ..Default::default() };
+    let of = |c: HostClient, id: &'static str| {
+        let asked = asked.clone();
+        async move { c.get_item(id, &asked).await.unwrap().detail.unwrap().extras }
+    };
+    let kinds = |l: &[witty::host::ItemExtra]| l.iter().map(|e| (e.id.clone(), e.min_age)).collect::<Vec<_>>();
+    let all = vec![("5".to_owned(), Some(0)), ("3".to_owned(), Some(16))];
+    assert_eq!(kinds(&of(h.client(None), "4").await), all, "trailers first, each with its age");
+    assert_eq!(kinds(&of(h.client(Some(&alex)), "4").await), all);
+    assert_eq!(kinds(&of(h.client(Some(&sam)), "4").await), all[..1], "not the one over the limit");
+    assert_eq!(kinds(&of(h.client(None), "3").await), [("5".to_owned(), Some(16))], "a title's age is its extras' too");
+    assert_eq!(refused(h.client(Some(&sam)).get_item("3", &asked).await), (404, "WM4001".into()));
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn an_item_over_a_persons_age_limit_or_with_an_unknown_rating_is_not_there_for_them() {
     let (_d, h) = start(json!({}), |o| o);
     let c = h.client(None);

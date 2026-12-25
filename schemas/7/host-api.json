@@ -6959,7 +6959,7 @@
               "$ref": "#/components/schemas/ItemExtra"
             },
             "maxItems": 64,
-            "description": "The trailers of a film, a video or a show, then its other extras in the order the server lists them; none whose file is missing. Left out when there are none. A call that acts for a person gets those they may see. One that acts for nobody gets every one, as with items: whoever shows it to a person holds its minAge against their limit. Playing one, in a playout or a transcode, is refused to a person who may not see its title."
+            "description": "The trailers of a film, a video or a show, then its other extras in the order the server lists them; none whose file is missing. Left out when there are none. A call that acts for a person gets those they may see. One that acts for nobody gets every one, as with items: whoever shows it to a person makes sure that they may see the title, and holds its minAge against their limit. Playing one, in a playout or a transcode, is refused to a person who may not see its title."
           },
           "source": {
             "enum": [
