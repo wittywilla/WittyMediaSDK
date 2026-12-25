@@ -5,6 +5,7 @@ What changed in WittyMediaSDK (WittyModule before), newest first. What changed b
 
 ## 0.10.0-alpha (not released)
 
+- **A PlayStation controller's touchpad is read on Apple's systems** (`Held::touchpad`), for a game's touch screen.
 - **A room with the graphics card has no way to the network on macOS either**, so the server starts it. It draws there with
   OpenGL and Metal. Encoding video stays with the server.
 - **Home and Search are never under More**, in any look, window, text size or language. Where room is short they are icons, and

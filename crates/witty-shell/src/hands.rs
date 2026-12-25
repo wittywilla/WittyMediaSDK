@@ -45,6 +45,9 @@ pub struct Held {
     /// Where the system says so and [`Sense::motion`] was asked for: what it feels in g, one upwards at rest, and how fast
     /// it turns in degrees a second. X is to the right, Y up and Z towards the player.
     pub motion: Option<([f32; 3], [f32; 3])>,
+    /// A PlayStation controller's touchpad, where the system reads it (iPhone, iPad, Apple TV): x and y, -1 to 1,
+    /// down above zero, and whether it is clicked in.
+    pub touchpad: Option<([f32; 2], bool)>,
 }
 
 impl Held {
