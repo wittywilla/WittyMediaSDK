@@ -103,7 +103,7 @@ fn host() -> Option<Host> {
         rooms: BTreeMap::from([
             ("game".into(), room(256, 60, true)),
             ("short".into(), room(64, 2, false)),
-            ("small".into(), Room { cpu: Some(0.1), threads: Some(24), ..room(64, 60, false) }),
+            ("small".into(), Room { cpu: Some(0.05), threads: Some(24), ..room(64, 60, false) }),
         ]),
         package: root.join("package"),
         data: root.join("data"),
@@ -145,7 +145,7 @@ impl Host {
     }
 
     async fn end(&mut self, id: &str) -> RoomEnded {
-        let (m, e) = tokio::time::timeout(Duration::from_secs(20), self.ended.recv()).await.expect("it ends").unwrap();
+        let (m, e) = tokio::time::timeout(Duration::from_secs(60), self.ended.recv()).await.expect("it ends").unwrap();
         assert_eq!((m.as_str(), e.id.as_str()), ("a.module", id));
         e
     }
