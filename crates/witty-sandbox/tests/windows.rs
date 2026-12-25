@@ -106,6 +106,28 @@ fn one_that_uses_too_much_is_ended() {
     }
 }
 
+/// Many modules are given the same file, and one being taken away at that moment changes nothing for the others.
+#[test]
+fn sandboxes_share_a_file_and_come_and_go() {
+    let d = folder();
+    let file = d.path().join("shared");
+    std::fs::write(&file, b"x").unwrap();
+    std::thread::scope(|all| {
+        for n in 0..6 {
+            let file = &file;
+            all.spawn(move || {
+                for _ in 0..8 {
+                    let c = Case::new(&format!("share{n}"), &[file], &[], None);
+                    assert_eq!(c.run(&["read", s(file)]), (GOT_OUT, String::new()));
+                }
+            });
+        }
+    });
+    let left = std::process::Command::new("icacls").arg(&file).output().unwrap();
+    let left = String::from_utf8_lossy(&left.stdout).into_owned();
+    assert!(!left.contains("S-1-15-2-"), "nobody's rights are left on it: {left}");
+}
+
 #[test]
 fn every_layer_is_enforced_here() {
     let l = layers();
@@ -221,6 +243,64 @@ fn no_network_not_even_this_computers() {
     let (code, why) = c.run(&["connect", &at]);
     assert_eq!(code, STOPPED, "it reached this computer's port: {why}");
     assert_eq!(bare(&["connect", &at]), GOT_OUT, "outside, the probe can");
+}
+
+/// Each way there is to the network, also round the system's own library for it. Each works outside.
+#[test]
+fn one_that_is_alone_cannot_make_a_socket() {
+    let l = std::net::TcpListener::bind("0.0.0.0:0").unwrap();
+    let port = l.local_addr().unwrap().port();
+    let u = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+    let (tcp, udp) = (format!("127.0.0.1:{port}"), u.local_addr().unwrap().to_string());
+    let c = Case::new("alone", &[], &[], Some(256 << 20));
+    let room = c.sandbox.clone().alone(true).room(1).unwrap();
+    for way in [
+        &["connect", &tcp][..],
+        &["device", &tcp],
+        &["send", &udp],
+        &["tcp"],
+        &["listen"],
+        &["udp"],
+        &["loop"],
+        &["lookup", "localhost"],
+        &["myname"],
+        &["cards"],
+    ] {
+        assert_eq!(bare(way), GOT_OUT, "outside, the probe can: {way:?}");
+        let (code, why) = c.run_in(&room, way);
+        assert_eq!(code, STOPPED, "{way:?}: {why}");
+    }
+    // What came to the host is the probe outside, and nothing else.
+    l.set_nonblocking(true).unwrap();
+    assert_eq!(l.incoming().take_while(|c| c.is_ok()).count(), 2);
+    u.set_nonblocking(true).unwrap();
+    assert_eq!(std::iter::from_fn(|| u.recv(&mut [0; 8]).ok()).count(), 1);
+    assert_eq!(c.run_in(&room, &["read", s(&probe())]), (GOT_OUT, String::new()), "what it was given it has");
+    assert_eq!(c.run_in(&room, &["draw"]).0, bare(&["draw"]), "drawing isn't what is kept from it");
+}
+
+/// One that may use the graphics card can make a socket, and nothing goes through it.
+#[test]
+fn nothing_leaves_one_that_draws() {
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let u = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+    let (tcp, udp) = (l.local_addr().unwrap().to_string(), u.local_addr().unwrap().to_string());
+    let c = Case::new("draws", &[], &[], Some(1 << 30));
+    let room = c.sandbox.clone().alone(true).draws(true).room(1).unwrap();
+    for way in [&["connect", &tcp][..], &["device", &tcp]] {
+        let (code, why) = c.run_in(&room, way);
+        assert_eq!(code, STOPPED, "{way:?}: {why}");
+    }
+    c.run_in(&room, &["send", &udp]);
+    std::thread::sleep(Duration::from_millis(300));
+    l.set_nonblocking(true).unwrap();
+    assert!(l.accept().is_err(), "somebody came");
+    u.set_nonblocking(true).unwrap();
+    assert!(u.recv(&mut [0; 8]).is_err(), "something came");
+    // A computer without a graphics card draws nowhere.
+    for way in ["draw", "draw-gl"] {
+        assert_eq!(c.run_in(&room, &[way]).0, bare(&[way]), "{way}");
+    }
 }
 
 #[test]

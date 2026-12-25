@@ -6,7 +6,9 @@
 //! An AppContainer process is checked twice for everything it opens: once as the person it runs as,
 //! and once as the AppContainer, which is let in only where its SID (or every AppContainer's) is
 //! named. Its token has no capabilities unless [`Network::Open`] gives it the network's, so it has
-//! no network, not even this computer's own ports. The Job object holds it alone (unless it may
+//! no network, not even this computer's own ports. One that is [`alone`](Sandbox::alone) and doesn't
+//! draw is a less privileged AppContainer besides: what Windows gives every AppContainer isn't given to
+//! it, and the device behind all sockets refuses it, so it can't even make one. The Job object holds it alone (unless it may
 //! start programs, which are then in the same AppContainer and job) and holds its memory.
 //!
 //! Setting a folder's permissions walks everything in it, so it is done once, by
@@ -39,22 +41,24 @@ use windows_sys::Win32::{
         WAIT_OBJECT_0, WAIT_TIMEOUT,
     },
     Security::{
-        ACL,
+        ACL, AccessCheck,
         Authorization::{
             ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW, EXPLICIT_ACCESS_W, GetNamedSecurityInfoW,
             GetSecurityInfo, NO_MULTIPLE_TRUSTEE, REVOKE_ACCESS, SDDL_REVISION_1, SE_FILE_OBJECT, SET_ACCESS, SetEntriesInAclW,
             SetNamedSecurityInfoW, TRUSTEE_IS_SID, TRUSTEE_IS_WELL_KNOWN_GROUP, TRUSTEE_W,
         },
-        CONTAINER_INHERIT_ACE, CreateWellKnownSid, DACL_SECURITY_INFORMATION, FreeSid, InitializeSecurityDescriptor,
+        CONTAINER_INHERIT_ACE, CopySid, CreateWellKnownSid, DACL_SECURITY_INFORMATION, DuplicateToken, FreeSid, GENERIC_MAPPING,
+        GetTokenInformation, InitializeSecurityDescriptor,
         Isolation::{CreateAppContainerProfile, DeleteAppContainerProfile, DeriveAppContainerSidFromAppContainerName},
         OBJECT_INHERIT_ACE, PSECURITY_DESCRIPTOR, PSID, SECURITY_ATTRIBUTES, SECURITY_CAPABILITIES, SECURITY_DESCRIPTOR,
-        SECURITY_MAX_SID_SIZE, SID_AND_ATTRIBUTES, SetKernelObjectSecurity, SetSecurityDescriptorDacl,
-        WinCapabilityInternetClientServerSid, WinCapabilityInternetClientSid, WinCapabilityPrivateNetworkClientServerSid,
+        SECURITY_MAX_SID_SIZE, SID_AND_ATTRIBUTES, SecurityIdentification, SetKernelObjectSecurity, SetSecurityDescriptorDacl,
+        TOKEN_DUPLICATE, TOKEN_QUERY, TokenCapabilities, TokenIsAppContainer, WinCapabilityInternetClientServerSid,
+        WinCapabilityInternetClientSid, WinCapabilityPrivateNetworkClientServerSid,
     },
     Storage::FileSystem::{
         BY_HANDLE_FILE_INFORMATION, DELETE, FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_REPARSE_POINT, FILE_FLAG_BACKUP_SEMANTICS,
-        FILE_FLAG_OPEN_REPARSE_POINT, FILE_GENERIC_EXECUTE, FILE_GENERIC_READ, FILE_GENERIC_WRITE, FILE_SHARE_READ, FILE_SHARE_WRITE,
-        GetFileInformationByHandle, READ_CONTROL, WRITE_DAC,
+        FILE_FLAG_OPEN_REPARSE_POINT, FILE_GENERIC_EXECUTE, FILE_GENERIC_READ, FILE_GENERIC_WRITE, FILE_READ_DATA, FILE_SHARE_READ,
+        FILE_SHARE_WRITE, GetFileInformationByHandle, READ_CONTROL, WRITE_DAC,
     },
     System::{
         Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS},
@@ -68,13 +72,18 @@ use windows_sys::Win32::{
             JobObjectExtendedLimitInformation, QueryInformationJobObject, SetInformationJobObject, TerminateJobObject,
         },
         RemoteDesktop::ProcessIdToSessionId,
+        Services::{
+            CloseServiceHandle, OpenSCManagerW, OpenServiceW, QueryServiceStatus, SC_MANAGER_CONNECT, SERVICE_QUERY_STATUS,
+            SERVICE_RUNNING, SERVICE_STATUS,
+        },
         Threading::{
-            CREATE_NO_WINDOW, CREATE_UNICODE_ENVIRONMENT, CreateProcessW, DETACHED_PROCESS, DeleteProcThreadAttributeList,
-            EXTENDED_STARTUPINFO_PRESENT, GetExitCodeProcess, INFINITE, InitializeProcThreadAttributeList, LPPROC_THREAD_ATTRIBUTE_LIST,
+            CREATE_NO_WINDOW, CREATE_SUSPENDED, CREATE_UNICODE_ENVIRONMENT, CreateProcessW, DETACHED_PROCESS,
+            DeleteProcThreadAttributeList, EXTENDED_STARTUPINFO_PRESENT, GetExitCodeProcess, INFINITE, InitializeProcThreadAttributeList,
+            LPPROC_THREAD_ATTRIBUTE_LIST, OpenProcessToken, PROC_THREAD_ATTRIBUTE_ALL_APPLICATION_PACKAGES_POLICY,
             PROC_THREAD_ATTRIBUTE_CHILD_PROCESS_POLICY, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, PROC_THREAD_ATTRIBUTE_JOB_LIST,
             PROC_THREAD_ATTRIBUTE_MITIGATION_POLICY, PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES, PROCESS_INFORMATION,
-            RegisterWaitForSingleObject, STARTF_USESTDHANDLES, STARTUPINFOEXW, UnregisterWaitEx, UpdateProcThreadAttribute,
-            WT_EXECUTEONLYONCE, WaitForSingleObject,
+            RegisterWaitForSingleObject, ResumeThread, STARTF_USESTDHANDLES, STARTUPINFOEXW, TerminateProcess, UnregisterWaitEx,
+            UpdateProcThreadAttribute, WT_EXECUTEONLYONCE, WaitForSingleObject,
         },
     },
 };
@@ -89,6 +98,14 @@ const CHILD_PROCESS_RESTRICTED: u32 = 0x1;
 
 /// `PROCESS_CREATION_MITIGATION_POLICY_PROHIBIT_DYNAMIC_CODE_ALWAYS_ON`: it runs only code that comes from a file.
 const NO_MADE_CODE: u64 = 1 << 36;
+
+/// `PROCESS_CREATION_ALL_APPLICATION_PACKAGES_OPT_OUT`: what is there for every AppContainer isn't there for this
+/// one, only what names it or `ALL RESTRICTED APPLICATION PACKAGES`. Such a one is a less privileged AppContainer.
+const FEWER_RIGHTS: u32 = 0x1;
+
+/// What such a one may do besides: read what the system's settings say to every program. Without it Windows
+/// loads no library that has a manifest, and nearly every one made with Microsoft's tools has one.
+const READS_SETTINGS: &str = "registryRead";
 
 /// What it may do with a folder it may read: read and run.
 const READ: u32 = FILE_GENERIC_READ | FILE_GENERIC_EXECUTE;
@@ -148,6 +165,12 @@ impl Sandbox {
     /// limit, can reach each other's ports, and end together. None of them can start another,
     /// unless the sandbox may start [`programs`](Self::programs): then there is no such number.
     pub fn room(&self, most: u32) -> io::Result<Room> {
+        let refused = self.refused();
+        if !refused.is_empty() {
+            let why: Vec<_> = refused.iter().map(|l| l.missing()).collect();
+            let e = format!("{} isn't started, as this system can't hold it to its sandbox: {}", self.name, why.join("; "));
+            return Err(io::Error::new(io::ErrorKind::Unsupported, e));
+        }
         let desk = desk::Desk::needed(&Sid::derive(&self.name)?)?.map(Arc::new);
         let sandbox = self.settled();
         let job = Arc::new(sandbox.job(most)?);
@@ -387,7 +410,11 @@ impl Room {
             }
         }
 
+        let less = self.sandbox.has_fewer_rights();
         let mut known = capabilities(self.sandbox.network)?;
+        if less {
+            known.push(named_capability(READS_SETTINGS)?);
+        }
         let mut held: Vec<SID_AND_ATTRIBUTES> =
             known.iter_mut().map(|s| SID_AND_ATTRIBUTES { Sid: s.as_mut_ptr().cast(), Attributes: SE_GROUP_ENABLED }).collect();
         let caps = SECURITY_CAPABILITIES {
@@ -399,11 +426,15 @@ impl Room {
         let jobs = [self.job.as_raw_handle()];
         let policy = CHILD_PROCESS_RESTRICTED;
         let mitigation = NO_MADE_CODE;
-        let mut attrs = Attributes::new(5)?;
+        let fewer = FEWER_RIGHTS;
+        let mut attrs = Attributes::new(6)?;
         attrs.set(PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES, &caps)?;
         attrs.set(PROC_THREAD_ATTRIBUTE_JOB_LIST, &jobs)?;
         if !self.sandbox.programs {
             attrs.set(PROC_THREAD_ATTRIBUTE_CHILD_PROCESS_POLICY, &policy)?;
+        }
+        if less {
+            attrs.set(PROC_THREAD_ATTRIBUTE_ALL_APPLICATION_PACKAGES_POLICY, &fewer)?;
         }
         if !self.sandbox.makes_code {
             attrs.set(PROC_THREAD_ATTRIBUTE_MITIGATION_POLICY, &mitigation)?;
@@ -437,7 +468,7 @@ impl Room {
                 null(),
                 null(),
                 i32::from(!inherit.is_empty()),
-                EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT | console,
+                EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT | CREATE_SUSPENDED | console,
                 env.as_ptr().cast(),
                 dir.as_ref().map_or(null(), |d| d.as_ptr()),
                 &si.StartupInfo,
@@ -448,8 +479,21 @@ impl Room {
             return Err(last("starting the program"));
         }
         // SAFETY: CreateProcessW succeeded, so both handles are new and ours.
-        let (process, _thread) = unsafe { (OwnedHandle::from_raw_handle(pi.hProcess), OwnedHandle::from_raw_handle(pi.hThread)) };
+        let (process, thread) = unsafe { (OwnedHandle::from_raw_handle(pi.hProcess), OwnedHandle::from_raw_handle(pi.hThread)) };
         drop(stdio); // the program has its own copies
+        // The system is asked what the program really has before it does anything.
+        let whole = walls(&process, less, known.len()).and_then(|open| {
+            if !open.is_empty() {
+                return Err(io::Error::other(format!("the program was ended, as its sandbox isn't whole: {}", open.join(", "))));
+            }
+            // SAFETY: the thread's handle is ours and open.
+            if unsafe { ResumeThread(thread.as_raw_handle()) } == u32::MAX { Err(last("letting it begin")) } else { Ok(()) }
+        });
+        if let Err(e) = whole {
+            // SAFETY: the process handle is ours and open.
+            unsafe { TerminateProcess(process.as_raw_handle(), 1) };
+            return Err(e);
+        }
         Ok(Sandboxed {
             told: None,
             process,
@@ -529,6 +573,18 @@ const SE_GROUP_ENABLED: u32 = 0x4;
 /// Room for any SID, aligned as one must be.
 type AnySid = [u32; SECURITY_MAX_SID_SIZE as usize / 4];
 
+#[link(name = "api-ms-win-security-base-l1-2-2", kind = "raw-dylib")]
+unsafe extern "system" {
+    /// Windows' own library for it is loaded by this name alone.
+    fn DeriveCapabilitySidsFromName(
+        name: *const u16,
+        groups: *mut *mut PSID,
+        group_count: *mut u32,
+        sids: *mut *mut PSID,
+        count: *mut u32,
+    ) -> i32;
+}
+
 /// The capabilities of a network, as SIDs.
 fn capabilities(network: Network) -> io::Result<Vec<AnySid>> {
     let all: &[i32] = match network {
@@ -548,6 +604,115 @@ fn capabilities(network: Network) -> io::Result<Vec<AnySid>> {
             Ok(sid)
         })
         .collect()
+}
+
+/// A capability that Windows knows only by its name, as a SID.
+fn named_capability(name: &str) -> io::Result<AnySid> {
+    let n = wide(OsStr::new(name));
+    let (mut groups, mut group_count, mut sids, mut count) = (null_mut(), 0, null_mut(), 0);
+    // SAFETY: n is NUL-terminated; each list is LocalAlloc'd, as is each SID in it, and freed below.
+    if unsafe { DeriveCapabilitySidsFromName(n.as_ptr(), &mut groups, &mut group_count, &mut sids, &mut count) } == 0 {
+        return Err(last("naming a capability"));
+    }
+    let mut sid: AnySid = [0; SECURITY_MAX_SID_SIZE as usize / 4];
+    // SAFETY: the lists hold as many SIDs as they say. sid is aligned, and has the size given.
+    unsafe {
+        let copied = count > 0 && CopySid(size_of_val(&sid) as u32, sid.as_mut_ptr().cast(), *sids) != 0;
+        let e = last("naming a capability");
+        for (list, n) in [(groups, group_count), (sids, count)] {
+            for i in 0..n as usize {
+                LocalFree(*list.add(i));
+            }
+            LocalFree(list.cast());
+        }
+        if copied { Ok(sid) } else { Err(e) }
+    }
+}
+
+/// What a program that was just started lacks of its sandbox, as the system says of the program itself: so this
+/// doesn't rest on what the start was meant to give it.
+fn walls(process: &OwnedHandle, less: bool, capabilities: usize) -> io::Result<Vec<&'static str>> {
+    let mut h = null_mut();
+    // SAFETY: the process handle is ours and open; h receives a handle.
+    if unsafe { OpenProcessToken(process.as_raw_handle(), TOKEN_QUERY | TOKEN_DUPLICATE, &mut h) } == 0 {
+        return Err(last("asking what it may do"));
+    }
+    // SAFETY: h is a new handle, ours.
+    let token = unsafe { OwnedHandle::from_raw_handle(h) };
+    // Room for a list of capabilities with their SIDs, aligned as one must be.
+    let ask = |what: i32| -> io::Result<Vec<u64>> {
+        let (mut buf, mut n) = (vec![0_u64; 1 << 10], 0);
+        // SAFETY: buf has the size said and is aligned for each kind asked for.
+        let ok = unsafe { GetTokenInformation(token.as_raw_handle(), what, buf.as_mut_ptr().cast(), size_of_val(&buf[..]) as u32, &mut n) };
+        if ok == 0 { Err(last("asking what it may do")) } else { Ok(buf) }
+    };
+    let number = |what: i32| ask(what).map(|b| b[0] as u32);
+    let mut open = Vec::new();
+    if number(TokenIsAppContainer)? == 0 {
+        open.push("it is in no AppContainer");
+    }
+    if less && has_what_all_have(&token)? {
+        open.push("it has what every AppContainer has");
+    }
+    if number(TokenCapabilities)? as usize != capabilities {
+        open.push("it has other capabilities than it was given");
+    }
+    Ok(open)
+}
+
+/// Whether a program with this token may open what is there for everybody and for every AppContainer. The system
+/// itself is asked, of a thing that is no more than its permissions.
+fn has_what_all_have(token: &OwnedHandle) -> io::Result<bool> {
+    let w = wide(OsStr::new("O:SYG:SYD:(A;;FA;;;WD)(A;;FA;;;AC)"));
+    let mut sd: PSECURITY_DESCRIPTOR = null_mut();
+    let mut h = null_mut();
+    // SAFETY: the token's handle is ours and open; h receives a handle.
+    if unsafe { DuplicateToken(token.as_raw_handle(), SecurityIdentification, &mut h) } == 0 {
+        return Err(last("asking what it may open"));
+    }
+    // SAFETY: h is a new handle, ours.
+    let asks = unsafe { OwnedHandle::from_raw_handle(h) };
+    // SAFETY: w is a NUL-terminated wide string; sd receives a LocalAlloc'd descriptor, freed below.
+    if unsafe { ConvertStringSecurityDescriptorToSecurityDescriptorW(w.as_ptr(), SDDL_REVISION_1, &mut sd, null_mut()) } == 0 {
+        return Err(last("asking what it may open"));
+    }
+    let means = GENERIC_MAPPING {
+        GenericRead: FILE_GENERIC_READ,
+        GenericWrite: FILE_GENERIC_WRITE,
+        GenericExecute: FILE_GENERIC_EXECUTE,
+        GenericAll: WRITE,
+    };
+    let (mut used, mut size, mut given, mut may) = ([0_u64; 64], 512, 0, 0);
+    // SAFETY: used has the size said; the rest are values above. The descriptor is freed once, after its last use.
+    let e = unsafe {
+        let ok = AccessCheck(sd, asks.as_raw_handle(), FILE_READ_DATA, &means, used.as_mut_ptr().cast(), &mut size, &mut given, &mut may);
+        let e = if ok == 0 { Some(last("asking what it may open")) } else { None };
+        LocalFree(sd);
+        e
+    };
+    e.map_or(Ok(may != 0), Err)
+}
+
+/// Whether the service runs that keeps an AppContainer without the capability from the network: Windows Defender
+/// Firewall, which other firewalls leave running. Where somebody turned it off, nothing says that it still holds.
+pub(crate) fn network_is_kept() -> bool {
+    let name = wide(OsStr::new("mpssvc"));
+    // SAFETY: the name is NUL-terminated, the rest may be null; each handle is closed once, after its last use.
+    unsafe {
+        let all = OpenSCManagerW(null(), null(), SC_MANAGER_CONNECT);
+        if all.is_null() {
+            return false;
+        }
+        let one = OpenServiceW(all, name.as_ptr(), SERVICE_QUERY_STATUS);
+        let mut runs = false;
+        if !one.is_null() {
+            let mut s: SERVICE_STATUS = std::mem::zeroed();
+            runs = QueryServiceStatus(one, &mut s) != 0 && s.dwCurrentState == SERVICE_RUNNING;
+            CloseServiceHandle(one);
+        }
+        CloseServiceHandle(all);
+        runs
+    }
 }
 
 /// Undoes [`Sandbox::prepare`]: takes the AppContainer's permissions off these folders, and
@@ -870,6 +1035,13 @@ fn entry(sid: &Sid, mask: u32, mode: i32, folder: bool) -> EXPLICIT_ACCESS_W {
     }
 }
 
+/// One change of permissions at a time. Each reads the list, changes it and writes it back, so of two at once on
+/// one file, such as the program every module's bridge is, one would be lost: what was given, or taken back.
+fn permissions() -> MutexGuard<'static, ()> {
+    static ONE: Mutex<()> = Mutex::new(());
+    ONE.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 /// As [`grant`], for a file or a folder with all in it that somebody else may write: each is opened
 /// first, can't be moved while its permissions change, and is passed over when it is a link or has
 /// another name elsewhere. What is made in it later has the folder's entry by itself.
@@ -890,6 +1062,7 @@ fn grant_tree(path: &Path, sid: &Sid, mask: u32, mode: i32) -> io::Result<()> {
     if i.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT != 0 || !folder && i.nNumberOfLinks > 1 {
         return Ok(());
     }
+    let turn = permissions();
     let mut old: *mut ACL = null_mut();
     let mut sd: PSECURITY_DESCRIPTOR = null_mut();
     // SAFETY: the handle is open for this; old points into sd, which is LocalAlloc'd and freed below.
@@ -922,6 +1095,7 @@ fn grant_tree(path: &Path, sid: &Sid, mask: u32, mode: i32) -> io::Result<()> {
     };
     // SAFETY: sd was LocalAlloc'd by GetSecurityInfo, and is freed once, after old's last use.
     unsafe { LocalFree(sd) };
+    drop(turn);
     result?;
     if folder {
         // It stays open meanwhile, so it is still the same folder.
@@ -936,6 +1110,7 @@ fn grant_tree(path: &Path, sid: &Sid, mask: u32, mode: i32) -> io::Result<()> {
 /// it inherits, or on a file.
 fn grant(path: &Path, sid: &Sid, mask: u32, mode: i32) -> io::Result<()> {
     let p = wide(path.as_os_str());
+    let _turn = permissions();
     let mut old: *mut ACL = null_mut();
     let mut sd: PSECURITY_DESCRIPTOR = null_mut();
     // SAFETY: p is NUL-terminated; old points into sd, which is LocalAlloc'd and freed below.
@@ -1099,6 +1274,7 @@ fn environment(env: &[(std::ffi::OsString, std::ffi::OsString)]) -> io::Result<V
 #[cfg(test)]
 mod tests {
     use super::*;
+    use windows_sys::Win32::System::Threading::GetCurrentProcess;
 
     fn quoted(args: &[&str]) -> String {
         let mut out = Vec::new();
@@ -1129,6 +1305,36 @@ mod tests {
         let long = container_name(&"x".repeat(100));
         assert_eq!(long.len(), 64);
         assert!(long.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-'));
+    }
+
+    fn asked(process: HANDLE) -> bool {
+        let mut h = null_mut();
+        // SAFETY: the process's handle is open, and h receives a handle.
+        assert_ne!(unsafe { OpenProcessToken(process, TOKEN_QUERY | TOKEN_DUPLICATE, &mut h) }, 0);
+        // SAFETY: h is a new handle, ours.
+        has_what_all_have(&unsafe { OwnedHandle::from_raw_handle(h) }).unwrap()
+    }
+
+    /// The question tells one with fewer rights from any other: this program, and one in an AppContainer.
+    #[test]
+    fn fewer_rights_are_seen() {
+        // SAFETY: this process's own handle, which needs no closing.
+        assert!(asked(unsafe { GetCurrentProcess() }));
+        let name = format!("rights-{}", std::process::id());
+        for alone in [false, true] {
+            let sandbox = Sandbox::new(&name).alone(alone);
+            sandbox.prepare().unwrap();
+            let launch = Launch {
+                program: std::path::PathBuf::from(std::env::var_os("SystemRoot").unwrap()).join(r"System32\hostname.exe"),
+                args: Vec::new(),
+                env: vec![("SystemRoot".into(), std::env::var_os("SystemRoot").unwrap())],
+                dir: None,
+            };
+            let p = sandbox.room(1).unwrap().spawn(&launch, Stdio::default()).unwrap();
+            assert_eq!(asked(p.process.as_raw_handle()), !alone);
+        }
+        remove(&name, &[]).unwrap();
+        assert!(network_is_kept(), "the system's firewall runs");
     }
 
     #[test]

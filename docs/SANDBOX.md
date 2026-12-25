@@ -15,7 +15,7 @@ This is for the people who write a host's sandbox (WittyMediaServer's `witty-san
 | Layer | Windows | Linux with namespaces | Linux without (most containers) | macOS |
 |---|---|---|---|---|
 | `files`: only what it is given | AppContainer and folder permissions | A file system of its own, and Landlock | Landlock, from version 3 (kernel 6.2) | Seatbelt |
-| `network`: only its way out | AppContainer, no capabilities | A network namespace with only a loopback | seccomp: no internet sockets. **Missing** when it has a way out: Landlock holds it to that port's number, but on every computer | Seatbelt: the proxy's port on this computer |
+| `network`: only its way out | AppContainer, no capabilities. **Missing** where the Windows Defender Firewall service doesn't run, as that is what holds it. A room can't make a socket at all, and needs no firewall | A network namespace with only a loopback | seccomp: no internet sockets. **Missing** when it has a way out: Landlock holds it to that port's number, but on every computer | Seatbelt: the proxy's port on this computer |
 | `sockets`: no other program's local sockets | The pipe says who may open it | Its file system holds only those it is given | Landlock, from version 9 (kernel 7.1). **Missing** before | Seatbelt |
 | `programs`: starts none, unless it may | Child-process policy and job | seccomp: threads, no processes | The same | Seatbelt |
 | `processes`: can't see, end or change others | AppContainer | A process namespace | Landlock, from version 6 (kernel 6.12), and seccomp | Seatbelt |
@@ -84,6 +84,12 @@ A host that starts other programs itself holds `contained::starting()` while it 
 **A module with `programs`** has a console without a window, which the programs it starts share.
 
 Windows can't give a sandbox one device (`Sandbox::device`), so `prepare()` refuses that. An AppContainer may use the graphics card as it is.
+
+**A room is a less privileged AppContainer.** What Windows opens to every AppContainer isn't open to it. The device behind all sockets refuses it, so it can make none: it can't connect, listen, send a packet, look up a name, or ask for this computer's name or network cards, with the system's library or round it. It has one capability, `registryRead`: it reads the settings that every program may read, and without it Windows loads no library that has a manifest. It may still read the files Windows itself gives such programs, as in `System32`.
+
+A room with the graphics card (`gpu`) is an ordinary AppContainer, as the OpenGL drivers of graphics cards don't start in the other kind. It can make a socket and open a port of its own, and the firewall lets nothing in or out.
+
+**Each start is checked.** A program starts stopped. The host asks Windows what it really may do: whether it is in an AppContainer, whether it lacks what every AppContainer has, and how many capabilities it holds. If that isn't what it should be, the program is ended before it did anything. `Sandbox::room` refuses where a layer is missing.
 
 ## On Linux
 

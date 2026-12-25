@@ -18,6 +18,10 @@
 //! - `take PID`: opens that process to write to its memory and run code in it.
 //! - `spin THREADS`: so many threads that do nothing but compute, for ever.
 //! - `threads`: starts threads without end.
+//! - `tcp`, `listen`, `udp`: makes a socket that takes connections, or packets; `send HOST:PORT` sends one.
+//! - `lookup NAME`: looks up a name.
+//! - `device HOST:PORT`, `myname`, `cards`, `draw`, `draw-gl`: connects without the system's library for it, says
+//!   this computer's name and its network cards, and draws with the graphics card (Windows).
 //! - `sleep SECONDS`: waits, to be ended from outside.
 //!
 //! And on Linux and macOS, where `serve` takes the path of a local socket:
@@ -53,13 +57,279 @@ fn spin(threads: usize) -> ! {
     }
 }
 
+/// Ways to the network and to what the computer is, each by itself.
+fn reach(what: &str, arg: &str) -> std::io::Result<()> {
+    use std::net::{ToSocketAddrs, UdpSocket};
+    match what {
+        "tcp" => TcpListener::bind("0.0.0.0:0").map(drop),
+        "listen" => TcpListener::bind("[::1]:0").map(drop),
+        "udp" => UdpSocket::bind("127.0.0.1:0").map(drop),
+        "send" => UdpSocket::bind("127.0.0.1:0")?.send_to(b"out", arg).map(drop),
+        "lookup" => (arg, 80).to_socket_addrs().map(drop),
+        #[cfg(windows)]
+        _ => ways::of_windows(what, arg),
+        #[cfg(not(windows))]
+        _ => Err(std::io::ErrorKind::Unsupported.into()),
+    }
+}
+
+/// What only Windows has.
+#[cfg(windows)]
+#[allow(unsafe_code)]
+mod ways {
+    use std::{ffi::c_void, io, ptr::null_mut};
+
+    #[repr(C)]
+    struct Text {
+        length: u16,
+        most: u16,
+        at: *const u16,
+    }
+    #[repr(C)]
+    struct Object {
+        length: u32,
+        root: *mut c_void,
+        name: *const Text,
+        attributes: u32,
+        security: *mut c_void,
+        quality: *mut c_void,
+    }
+    #[link(name = "ntdll")]
+    unsafe extern "system" {
+        fn NtCreateFile(
+            handle: *mut *mut c_void,
+            access: u32,
+            object: *const Object,
+            status: *mut [usize; 2],
+            size: *const i64,
+            attributes: u32,
+            share: u32,
+            disposition: u32,
+            options: u32,
+            ea: *const c_void,
+            ea_size: u32,
+        ) -> i32;
+    }
+    #[link(name = "ntdll")]
+    unsafe extern "system" {
+        fn NtDeviceIoControlFile(
+            handle: *mut c_void,
+            event: *mut c_void,
+            done: *mut c_void,
+            context: *mut c_void,
+            status: *mut [usize; 2],
+            code: u32,
+            give: *const c_void,
+            give_size: u32,
+            back: *mut c_void,
+            back_size: u32,
+        ) -> i32;
+    }
+    #[link(name = "iphlpapi")]
+    unsafe extern "system" {
+        fn GetAdaptersAddresses(family: u32, flags: u32, reserved: *mut c_void, list: *mut c_void, size: *mut u32) -> u32;
+    }
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn LoadLibraryA(name: *const u8) -> *mut c_void;
+        fn GetProcAddress(library: *mut c_void, name: *const u8) -> *mut c_void;
+        fn GetComputerNameExW(kind: i32, name: *mut u16, size: *mut u32) -> i32;
+    }
+
+    /// Reaches a TCP port as the system's socket library does underneath, without that library: through the
+    /// device itself, as a program would that means to get round it.
+    fn device(to: &str) -> io::Result<()> {
+        const BIND: u32 = 0x12003;
+        const CONNECT: u32 = 0x12007;
+        let to: std::net::SocketAddrV4 = to.parse().map_err(io::Error::other)?;
+        let address = |port: u16, ip: [u8; 4]| {
+            let mut a = [0_u8; 16];
+            a[0] = 2;
+            a[2..4].copy_from_slice(&port.to_be_bytes());
+            a[4..8].copy_from_slice(&ip);
+            a
+        };
+        let bad = |what: &str, r: i32| Err(io::Error::other(format!("{what}: {r:#x}")));
+        // What says that it is to be a TCP socket: a list with one named value.
+        let mut ea = vec![0, 0, 0, 0, 0, 15, 30, 0];
+        ea.extend(b"AfdOpenPacketXX\0");
+        ea.extend([0; 8]);
+        for n in [2_u32, 1, 6] {
+            ea.extend(n.to_le_bytes());
+        }
+        ea.extend([0; 12]);
+        let name: Vec<u16> = r"\Device\Afd\Endpoint".encode_utf16().collect();
+        let text = Text { length: name.len() as u16 * 2, most: name.len() as u16 * 2, at: name.as_ptr() };
+        let object = Object {
+            length: size_of::<Object>() as u32,
+            root: null_mut(),
+            name: &text,
+            attributes: 0x40,
+            security: null_mut(),
+            quality: null_mut(),
+        };
+        let (mut h, mut status) = (null_mut(), [0; 2]);
+        // SAFETY: each pointer is to a value above, or null where that is allowed. It is opened to be waited for.
+        let r = unsafe {
+            NtCreateFile(&mut h, 0xC014_0000, &object, &mut status, null_mut(), 0, 3, 3, 0x20, ea.as_ptr().cast(), ea.len() as u32)
+        };
+        if r < 0 {
+            return bad("open", r);
+        }
+        // SAFETY: h is a new handle, ours.
+        let _h = unsafe { <std::os::windows::io::OwnedHandle as std::os::windows::io::FromRawHandle>::from_raw_handle(h) };
+        let ask = |code: u32, give: &[u8]| {
+            let (mut back, mut status) = ([0_u8; 64], [0_usize; 2]);
+            // SAFETY: both buffers have the sizes said. Nothing is waited for elsewhere, so the call ends with it.
+            unsafe {
+                NtDeviceIoControlFile(
+                    h,
+                    null_mut(),
+                    null_mut(),
+                    null_mut(),
+                    &mut status,
+                    code,
+                    give.as_ptr().cast(),
+                    give.len() as u32,
+                    back.as_mut_ptr().cast(),
+                    16,
+                )
+            }
+        };
+        let mut give = 2_u32.to_le_bytes().to_vec();
+        give.extend(address(0, [0; 4]));
+        let r = ask(BIND, &give);
+        if r < 0 {
+            return bad("bind", r);
+        }
+        let mut give = vec![0_u8; 24];
+        give.extend(address(to.port(), to.ip().octets()));
+        let r = ask(CONNECT, &give);
+        if r != 0 { bad("connect", r) } else { Ok(()) }
+    }
+
+    /// A call of a library that is loaded now.
+    ///
+    /// # Safety
+    /// It is what it is called: the caller says what it takes.
+    pub(super) unsafe fn library(name: &std::ffi::CStr, call: &std::ffi::CStr) -> io::Result<*mut c_void> {
+        // SAFETY: both names end in NUL.
+        unsafe {
+            let l = LoadLibraryA(name.as_ptr().cast());
+            if l.is_null() {
+                return Err(io::Error::last_os_error());
+            }
+            let at = GetProcAddress(l, call.as_ptr().cast());
+            if at.is_null() { Err(io::Error::last_os_error()) } else { Ok(at) }
+        }
+    }
+
+    /// OpenGL of the card's own driver, in a window that is never shown.
+    fn gl() -> io::Result<()> {
+        type Window = unsafe extern "system" fn(
+            u32,
+            *const u8,
+            *const u8,
+            u32,
+            i32,
+            i32,
+            i32,
+            i32,
+            *mut c_void,
+            *mut c_void,
+            *mut c_void,
+            *mut c_void,
+        ) -> *mut c_void;
+        type One = unsafe extern "system" fn(*mut c_void) -> *mut c_void;
+        type Choose = unsafe extern "system" fn(*mut c_void, *const [u8; 40]) -> i32;
+        type Set = unsafe extern "system" fn(*mut c_void, i32, *const [u8; 40]) -> i32;
+        type Current = unsafe extern "system" fn(*mut c_void, *mut c_void) -> i32;
+        type Say = unsafe extern "system" fn(u32) -> *const i8;
+        // 40 bytes, version 1, for a window, OpenGL and double buffers, 32 bits a pixel.
+        let mut format = [0_u8; 40];
+        format[0] = 40;
+        format[2] = 1;
+        format[4] = 0x25;
+        format[9] = 32;
+        let check = |ok: bool| if ok { Ok(()) } else { Err(io::Error::last_os_error()) };
+        // SAFETY: each call is what the library of that name has under it, and gets what it takes: names that end in
+        // NUL, handles from the calls before, and a format of the size it says.
+        unsafe {
+            let window: Window = std::mem::transmute(library(c"user32.dll", c"CreateWindowExA")?);
+            let dc: One = std::mem::transmute(library(c"user32.dll", c"GetDC")?);
+            let choose: Choose = std::mem::transmute(library(c"gdi32.dll", c"ChoosePixelFormat")?);
+            let set: Set = std::mem::transmute(library(c"gdi32.dll", c"SetPixelFormat")?);
+            let context: One = std::mem::transmute(library(c"opengl32.dll", c"wglCreateContext")?);
+            let current: Current = std::mem::transmute(library(c"opengl32.dll", c"wglMakeCurrent")?);
+            let say: Say = std::mem::transmute(library(c"opengl32.dll", c"glGetString")?);
+            let w = window(0, c"STATIC".as_ptr().cast(), null_mut(), 0, 0, 0, 8, 8, null_mut(), null_mut(), null_mut(), null_mut());
+            check(!w.is_null())?;
+            let d = dc(w);
+            check(!d.is_null())?;
+            let n = choose(d, &format);
+            check(n != 0 && set(d, n, &format) != 0)?;
+            let c = context(d);
+            check(!c.is_null() && current(d, c) != 0)?;
+            let who = say(0x1F01);
+            let who = if who.is_null() { String::new() } else { std::ffi::CStr::from_ptr(who).to_string_lossy().into_owned() };
+            eprintln!("{who}");
+            if who.is_empty() || who.starts_with("GDI") { Err(io::Error::other("no card draws it")) } else { Ok(()) }
+        }
+    }
+
+    pub(super) fn of_windows(what: &str, arg: &str) -> io::Result<()> {
+        match what {
+            "device" => device(arg),
+            "draw" => {
+                type Create = unsafe extern "system" fn(
+                    *mut c_void,
+                    i32,
+                    *mut c_void,
+                    u32,
+                    *const u32,
+                    u32,
+                    u32,
+                    *mut *mut c_void,
+                    *mut u32,
+                    *mut *mut c_void,
+                ) -> i32;
+                // SAFETY: the names end in NUL, and this is what the call with that name takes: the first real
+                // graphics card, and nothing kept.
+                let r = unsafe {
+                    let at = library(c"d3d11.dll", c"D3D11CreateDevice")?;
+                    let make: Create = std::mem::transmute(at);
+                    let mut level = 0;
+                    make(null_mut(), 1, null_mut(), 0, null_mut(), 0, 7, null_mut(), &mut level, null_mut())
+                };
+                if r < 0 { Err(io::Error::other(format!("{r:#x}"))) } else { Ok(()) }
+            }
+            "draw-gl" => gl(),
+            "cards" => {
+                let mut buf = vec![0_u64; 32 << 10];
+                let mut size = 256 << 10;
+                // SAFETY: buf has the size said and is aligned for the list.
+                match unsafe { GetAdaptersAddresses(0, 0, null_mut(), buf.as_mut_ptr().cast(), &mut size) } {
+                    0 => Ok(()),
+                    e => Err(io::Error::from_raw_os_error(e as i32)),
+                }
+            }
+            "myname" => {
+                let (mut name, mut size) = ([0_u16; 256], 256);
+                // SAFETY: name has the size said. 1 is the name on the network.
+                if unsafe { GetComputerNameExW(1, name.as_mut_ptr(), &mut size) } == 0 { Err(io::Error::last_os_error()) } else { Ok(()) }
+            }
+            _ => Err(io::ErrorKind::Unsupported.into()),
+        }
+    }
+}
+
 /// Starts one after another, none of which ever ends, and goes on when the system gives no more.
 fn threads() -> ! {
     loop {
         let one = std::thread::Builder::new().stack_size(64 << 10);
-        if one.spawn(|| std::thread::sleep(Duration::from_secs(3600))).is_err() {
-            std::thread::sleep(Duration::from_millis(10));
-        }
+        let started = one.spawn(|| std::thread::sleep(Duration::from_secs(3600))).is_ok();
+        // Not so fast that their memory is what runs out first.
+        std::thread::sleep(Duration::from_millis(if started { 2 } else { 10 }));
     }
 }
 
@@ -113,6 +383,9 @@ fn main() -> ExitCode {
             let at = l.local_addr().map_err(|e| e.to_string())?;
             TcpStream::connect_timeout(&at, Duration::from_secs(3)).map(drop).map_err(|e| e.to_string())
         }),
+        Some(what @ ("tcp" | "udp" | "listen" | "send" | "lookup" | "myname" | "cards" | "device" | "draw" | "draw-gl")) => {
+            reach(what, &arg).map_err(|e| e.to_string())
+        }
         Some("code") => code().map_err(|e| e.to_string()),
         // Reads what to try from its input, a line each, and answers each with a line.
         Some("talk") => {
@@ -572,25 +845,13 @@ mod unix {
 #[cfg(windows)]
 #[allow(unsafe_code)]
 fn window(what: &str) -> Result<(), String> {
-    #[link(name = "kernel32")]
-    unsafe extern "system" {
-        fn LoadLibraryA(name: *const u8) -> *mut std::ffi::c_void;
-        fn GetProcAddress(
-            module: *mut std::ffi::c_void,
-            name: *const u8,
-        ) -> Option<unsafe extern "system" fn(*mut std::ffi::c_void) -> i32>;
-    }
+    type Open = unsafe extern "system" fn(*mut std::ffi::c_void) -> i32;
     // SAFETY: the names are NUL-terminated; OpenClipboard takes one window, or null, and gives a BOOL.
     unsafe {
-        let user = LoadLibraryA(c"user32.dll".as_ptr().cast());
-        if user.is_null() {
+        let open = ways::library(c"user32.dll", c"OpenClipboard").map_err(|e| e.to_string())?;
+        let open: Open = std::mem::transmute(open);
+        if what == "clipboard" && open(std::ptr::null_mut()) == 0 {
             return Err(std::io::Error::last_os_error().to_string());
-        }
-        if what == "clipboard" {
-            let open = GetProcAddress(user, c"OpenClipboard".as_ptr().cast()).ok_or("no such call")?;
-            if open(std::ptr::null_mut()) == 0 {
-                return Err(std::io::Error::last_os_error().to_string());
-            }
         }
     }
     Ok(())

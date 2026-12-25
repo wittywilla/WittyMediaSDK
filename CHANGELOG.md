@@ -5,6 +5,11 @@ What changed in WittyMediaSDK (WittyModule before), newest first. What changed b
 
 ## 0.10.0-alpha (not released)
 
+- **A room on Windows can't make a socket.** It is a less privileged AppContainer now: no connection, no port of its own, no
+  packet and no name looked up, not even on this computer. Each program is checked before its first step, and ended if its
+  sandbox isn't whole. A room with the graphics card is as it was. A module with a sandbox isn't started where the Windows
+  Defender Firewall service is off.
+- **A room on Windows isn't told the host's folder for temporary files.**
 - **A room is held to its processor time and its threads on every system.** `cpu` and `threads` of a room in `witty.json` say
   the most, and a start may ask for less. The host looks several times a second and ends a room that is over: `room.ended` says
   `processor` or `threads`. Without a word a room has 512 threads and 8 cores, and never all of the computer's.

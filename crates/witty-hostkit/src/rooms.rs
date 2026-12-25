@@ -767,8 +767,12 @@ fn environment(m: &Made) -> Vec<(String, OsString)> {
     }
     #[cfg(windows)]
     {
-        for k in ["SystemRoot", "SystemDrive", "TEMP", "TMP"] {
+        for k in ["SystemRoot", "SystemDrive"] {
             env.extend(std::env::var_os(k).map(|v| (k.into(), v)));
+        }
+        // Never the host's own, which says whose account it is. Windows puts the AppContainer's in place of it.
+        for k in ["TEMP", "TMP"] {
+            env.extend(m.write.as_ref().map(|w| (k.into(), w.into())));
         }
         if let Some(l) = &m.libraries {
             env.push(("PATH".into(), l.into()));
