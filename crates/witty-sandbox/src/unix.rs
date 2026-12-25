@@ -337,9 +337,13 @@ impl Room {
     /// Which limit it was ended for, as far as that can be seen.
     pub fn over(&self) -> Option<Over> {
         self.0.over.get().copied().or_else(|| self.over_memory().then_some(Over::Memory)).or_else(|| {
-            // The system ended a program for all the time it had.
-            let spent = |p: &Arc<Program>| lock(&p.end).status == Some(128 + libc::SIGXCPU as u32);
-            (self.0.sandbox.processor_time.is_some() && lock(&self.0.programs).iter().any(spent)).then_some(Over::Processor)
+            // The system ended a program for all the time it had. Which signal it is ended with depends.
+            let most = self.0.sandbox.processor_time?;
+            let spent = |p: &Arc<Program>| {
+                let end = lock(&p.end);
+                end.status.is_some_and(|s| s > 128) && end.time >= most
+            };
+            lock(&self.0.programs).iter().any(spent).then_some(Over::Processor)
         })
     }
 
@@ -425,6 +429,8 @@ struct Program {
 struct End {
     status: Option<u32>,
     peak: u64,
+    /// The processor time it had.
+    time: Duration,
     hears: Option<Hears>,
 }
 
@@ -494,6 +500,8 @@ impl Program {
         });
         let unit = if cfg!(target_os = "macos") { 1 } else { 1024 };
         end.peak = used.ru_maxrss.max(0) as u64 * unit;
+        let time = |t: libc::timeval| Duration::from_micros(t.tv_sec.max(0) as u64 * 1_000_000 + t.tv_usec.max(0) as u64);
+        end.time = time(used.ru_utime) + time(used.ru_stime);
         let hears = end.hears.take();
         drop(end);
         self.over.notify_all();

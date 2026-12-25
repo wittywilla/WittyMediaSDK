@@ -252,7 +252,7 @@ pub struct Room {
 
 /// Kept by a room and its programs: with the last of them the watch is over.
 #[derive(Debug)]
-struct Watching(std::sync::mpsc::Sender<()>);
+struct Watching(#[expect(dead_code, reason = "it only has to go with this")] std::sync::mpsc::Sender<()>);
 
 /// How often a job is looked at. To count its threads the system lists every process there is, so
 /// this is less often than elsewhere.
@@ -271,7 +271,11 @@ fn watch(job: &Arc<OwnedHandle>, over: &Arc<OnceLock<Over>>, most: Most) -> io::
             let end = match used(&job) {
                 Ok(u) => {
                     unseen = 0;
-                    watch.look(Instant::now(), &[(0, u)]).inspect(|o| drop(over.set(*o))).is_some()
+                    let found = watch.look(Instant::now(), &[(0, u)]);
+                    if let Some(o) = found {
+                        let _ = over.set(o);
+                    }
+                    found.is_some()
                 }
                 // One that can't be measured can't be held to anything either.
                 Err(_) => {

@@ -24,6 +24,7 @@ pub enum Over {
 }
 
 /// How often a room is looked at.
+#[cfg(unix)]
 pub(crate) const LOOK: Duration = Duration::from_millis(250);
 
 /// What a process uses now.
@@ -95,6 +96,7 @@ impl Watch {
 mod tests {
     use super::*;
 
+    const LOOK: Duration = Duration::from_millis(250);
     const MINUTE: Duration = Duration::from_secs(60);
 
     fn used(ms: u64, threads: u32) -> Used {
