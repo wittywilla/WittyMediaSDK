@@ -269,7 +269,8 @@ impl Sandbox {
     /// become another file it may [read](Self::read) either. This holds over
     /// [`programs`](Self::programs), [`network`](Self::network), [`socket`](Self::socket) and
     /// [`port`](Self::port), whatever they say. On Windows it can still open a port of its own, which
-    /// no other program reaches.
+    /// no other program reaches. On Linux it can also be the system's program loader, which only loads
+    /// what it could load itself.
     pub fn alone(mut self, only: bool) -> Self {
         self.alone = only;
         self
