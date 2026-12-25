@@ -5,6 +5,8 @@ What changed in WittyMediaSDK (WittyModule before), newest first. What changed b
 
 ## 0.10.0-alpha (not released)
 
+- **A single small controller plays on an iPhone, an iPad and a Vision Pro**, as it did on an Apple TV, with all its
+  buttons.
 - **A program a room runs can open shared libraries on Linux** (`"loadsLibraries": true` in its build entry). `witty pack` built
   a game runner that could load no core there.
 - **A page says when a profile's time for playing is over**, in a notice at its top (`screenTime`).

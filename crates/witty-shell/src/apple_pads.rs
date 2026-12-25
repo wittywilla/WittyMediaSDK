@@ -17,13 +17,16 @@ use objc2_core_haptics::{
     CHHapticEventParameterIDHapticSharpness, CHHapticEventTypeHapticContinuous, CHHapticPattern, CHHapticPatternPlayer,
 };
 #[cfg(not(target_os = "macos"))]
-use objc2_foundation::{NSArray, NSError};
+use objc2_foundation::{NSArray, NSError, NSString};
 use objc2_game_controller::{
     GCColor, GCController, GCControllerButtonInput, GCControllerDirectionPad, GCDevice, GCDeviceBatteryState,
     GCInputDualShockTouchpadButton, GCInputDualShockTouchpadOne,
 };
 #[cfg(not(target_os = "macos"))]
-use objc2_game_controller::{GCControllerPlayerIndex, GCHapticsLocalityDefault, GCSystemGestureState};
+use objc2_game_controller::{
+    GCControllerPlayerIndex, GCHapticsLocalityDefault, GCInputButtonB, GCInputButtonY, GCInputLeftShoulder,
+    GCInputRightShoulder, GCSystemGestureState,
+};
 
 #[cfg(not(target_os = "macos"))]
 use crate::{GamePads, Rumble};
@@ -316,7 +319,14 @@ fn touchpad(controller: &GCController) -> Option<([f32; 2], bool)> {
     }
 }
 
-/// Every controller with two sticks. The TV's own remote isn't one.
+/// A button by the name the framework has for it, when this controller has one.
+#[cfg(not(target_os = "macos"))]
+fn named(controller: &GCController, name: Option<&NSString>) -> Option<f32> {
+    // SAFETY: plain readings of the framework's own objects, on the main thread.
+    unsafe { controller.physicalInputProfile().buttons().objectForKey(name?).map(|button| pressed(&button)) }
+}
+
+/// Every controller: those with two sticks first, then the small ones.
 fn read(motion: bool) -> Vec<Held> {
     // SAFETY: as above.
     unsafe {
@@ -359,9 +369,10 @@ fn read(motion: bool) -> Vec<Held> {
                 touchpad: touchpad(&controller),
             });
         }
-        // An Apple TV's own remote, after the controllers so that it takes no player's place from one. Its surface is a
-        // D-pad by where the finger is, its click is A and Play/Pause is B.
-        #[cfg(target_os = "tvos")]
+        // An Apple TV's own remote and a single Joy-Con, after the other controllers so that a remote takes no player's
+        // place from one. A remote's surface is a D-pad by where the finger is, its click is A and Play/Pause is B. What
+        // else a small controller has goes by its name.
+        #[cfg(not(target_os = "macos"))]
         for controller in GCController::controllers().iter() {
             if controller.extendedGamepad().is_some() {
                 continue;
@@ -372,7 +383,13 @@ fn read(motion: bool) -> Vec<Held> {
             let at = stick(&dpad);
             let mut buttons = [0.0; 17];
             buttons[0] = pressed(&pad.buttonA());
-            buttons[1] = pressed(&pad.buttonX());
+            match named(&controller, GCInputButtonB) {
+                Some(b) => (buttons[1], buttons[2]) = (b, pressed(&pad.buttonX())),
+                None => buttons[1] = pressed(&pad.buttonX()),
+            }
+            for (place, name) in [(3, GCInputButtonY), (4, GCInputLeftShoulder), (5, GCInputRightShoulder)] {
+                buttons[place] = named(&controller, name).unwrap_or_default();
+            }
             buttons[9] = pressed(&pad.buttonMenu());
             for (place, value) in [(12, -at[1]), (13, at[1]), (14, -at[0]), (15, at[0])] {
                 buttons[place] = if value > 0.5 { 1.0 } else { 0.0 };

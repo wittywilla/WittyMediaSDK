@@ -18,7 +18,7 @@ wgpu.workspace = true
 parley.workspace = true
 log.workspace = true
 qrcodegen = "1.8"
-witty-screens.workspace = true
+witty-screens = { workspace = true, features = ["scene"] }
 
 [lints.rust]
 unsafe_code = "forbid"
