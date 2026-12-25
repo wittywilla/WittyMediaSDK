@@ -184,6 +184,21 @@ pub enum Pixels<'a> {
     /// The system shows the film itself, on a layer of its own under the window, as a television's player does. The
     /// painter leaves the window clear there and says where it is.
     Under(&'a dyn Under),
+    /// NV12 or P010 that is in the graphics card's memory already, where the system's decoder put it.
+    Held(&'a dyn Held),
+}
+
+/// A picture the graphics card can draw from without a copy.
+pub trait Held: std::fmt::Debug + std::any::Any {
+    /// P010 rather than NV12.
+    fn ten_bit(&self) -> bool;
+    /// Its two planes as textures of `device`, of the picture's own size: Y in `R8Unorm` and the pairs in `Rg8Unorm`,
+    /// or for ten bits, a sample's two bytes in two channels, `Rg8Unorm` and `Rgba8Unorm`. They are only read, and
+    /// their memory has to last until the last of them is dropped. `None` when it can't be done: the planes are copied
+    /// then.
+    fn textures(&self, device: &wgpu::Device) -> Option<[wgpu::Texture; 2]>;
+    /// Its planes in ordinary memory, for that and for drawing without a GPU.
+    fn planes(&self) -> Planes<'_>;
 }
 
 /// A film that is shown under the window by the system.
@@ -224,7 +239,25 @@ pub enum Primaries {
     Bt2020,
 }
 
-impl Video<'_> {
+impl<'a> Video<'a> {
+    /// The same frame from ordinary memory, where it was only held by the graphics card.
+    #[must_use]
+    pub fn in_memory(mut self) -> Video<'a> {
+        if let Pixels::Held(held) = self.pixels {
+            self.pixels = if held.ten_bit() { Pixels::P010(held.planes()) } else { Pixels::Nv12(held.planes()) };
+        }
+        self
+    }
+
+    /// Whether its samples have ten bits.
+    pub fn ten_bit(&self) -> bool {
+        match self.pixels {
+            Pixels::P010(_) => true,
+            Pixels::Held(held) => held.ten_bit(),
+            _ => false,
+        }
+    }
+
     /// Whether the bytes are as long as the size says. A frame that isn't is left undrawn.
     pub fn is_whole(&self) -> bool {
         let (w, h) = (self.width as usize, self.height as usize);
@@ -241,18 +274,23 @@ impl Video<'_> {
             Pixels::P010(p) => plane(p.y, p.y_stride, w * 2, h) && plane(p.uv, p.uv_stride, cw * 4, ch),
             // There is nothing to draw it from.
             Pixels::Under(_) => false,
+            // Looking would read it back from the graphics card. What is read is looked at then.
+            Pixels::Held(_) => true,
         }
     }
 
     /// Y'CbCr to RGB, row by row.
     pub(crate) fn coefficients(&self) -> [[f32; 4]; 4] {
-        let bits = if matches!(self.pixels, Pixels::P010(_)) { 10 } else { 8 };
+        let bits = if self.ten_bit() { 10 } else { 8 };
         yuv_matrix(self.matrix, bits, self.full_range)
     }
 
     /// The frame as the screen shows it: 8-bit opaque RGBA, converted and tone-mapped like the shader does. For drawing
     /// without a GPU, where the copy is a small part of what it costs; the GPU never goes through here.
     pub fn to_rgba(&self) -> Option<Vec<u8>> {
+        if let Pixels::Held(_) = self.pixels {
+            return self.in_memory().to_rgba();
+        }
         if !self.is_whole() {
             return None;
         }
@@ -277,7 +315,7 @@ impl Video<'_> {
                     out.extend([r, g, b, 255]);
                 }
             }
-            Pixels::Under(_) => return None,
+            Pixels::Under(_) | Pixels::Held(_) => return None,
             Pixels::Nv12(p) | Pixels::P010(p) => {
                 let ten = matches!(self.pixels, Pixels::P010(_));
                 let matrix = self.coefficients();

@@ -13,7 +13,7 @@ use wgpu::{
 use witty_scene::{Paint, Scene};
 
 use crate::convert::{Converter, FILM, Layout, Source};
-use crate::{Marks, Pictures, Text, Video, View, Views, canvas, paint, pixels};
+use crate::{Marks, Pictures, Pixels, Text, Video, View, Views, canvas, paint, pixels};
 
 /// Pictures uploaded in one frame. More would make a frame late; the rest follow in the next ones.
 const UPLOADS_A_FRAME: usize = 4;
@@ -51,7 +51,9 @@ struct Film {
     /// The size of the frames it is made from.
     frame: (u32, u32),
     serial: u64,
-    /// What the frames are turned into colour from, when they aren't plain RGBA.
+    /// How the frames are laid out, when they are turned into colour on the way.
+    layout: Option<Layout>,
+    /// What those are copied into. A frame the graphics card has already needs none.
     source: Option<Source>,
     /// The two eyes it mixes, if any: a change converts the frame again, even when it is paused.
     anaglyph: Option<crate::Eyes>,
@@ -191,7 +193,7 @@ impl Gpu {
         let same = |film: &Film| {
             (film.width, film.height) == (width, height)
                 && film.frame == (video.width, video.height)
-                && film.source.as_ref().map(Source::layout) == convert.then_some(layout)
+                && film.layout == convert.then_some(layout)
                 && film.anaglyph == video.placement.anaglyph
         };
         if self.video.as_ref().is_none_or(|film| !same(film)) {
@@ -202,10 +204,6 @@ impl Gpu {
             let id = TextureId(self.next);
             let texture = create(device, width, height, convert);
             self.bindings.insert(id, texture.create_view(&TextureViewDescriptor::default()));
-            let source = convert.then(|| {
-                let converter = self.converter.get_or_insert_with(|| Converter::new(device));
-                converter.source(device, layout, video.width, video.height)
-            });
             self.video = Some(Film {
                 id,
                 texture,
@@ -213,7 +211,8 @@ impl Gpu {
                 height,
                 frame: (video.width, video.height),
                 serial: 0,
-                source,
+                layout: convert.then_some(layout),
+                source: None,
                 anaglyph: video.placement.anaglyph,
                 effects,
             });
@@ -225,15 +224,28 @@ impl Gpu {
         // The same serial but another colour description (HDR on or off) is a different picture, so the app changes it
         // with the serial. A frame is only written when the serial moves.
         if let Some(film) = self.video.as_mut().filter(|film| film.serial != video.serial) {
-            match (&film.source, &self.converter, video.pixels) {
-                (Some(source), Some(converter), _) => {
-                    let view = film.texture.create_view(&TextureViewDescriptor::default());
+            if convert {
+                let converter = self.converter.get_or_insert_with(|| Converter::new(device));
+                let lent = match video.pixels {
+                    Pixels::Held(held) => held.textures(device).map(|planes| converter.lent(device, layout, planes)),
+                    _ => None,
+                };
+                let view = film.texture.create_view(&TextureViewDescriptor::default());
+                if let Some(lent) = lent {
+                    // Let go of here, the decoder gets it back once the graphics card has drawn from it.
+                    film.source = None;
+                    converter.convert(&lent, &video, queue, encoder, &view);
+                } else {
+                    let video = video.in_memory();
+                    if !video.is_whole() {
+                        return;
+                    }
+                    let source =
+                        film.source.get_or_insert_with(|| converter.source(device, layout, video.width, video.height));
                     converter.convert(source, &video, queue, encoder, &view);
                 }
-                (None, _, crate::Pixels::Rgba(pixels)) => {
-                    write(queue, &film.texture, video.width, video.height, pixels)
-                }
-                _ => {}
+            } else if let Pixels::Rgba(pixels) = video.pixels {
+                write(queue, &film.texture, video.width, video.height, pixels);
             }
             film.serial = video.serial;
         }

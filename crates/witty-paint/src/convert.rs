@@ -30,6 +30,13 @@ impl Layout {
             Pixels::Rgba(_) | Pixels::Under(_) => Self::Rgba,
             Pixels::Nv12(_) => Self::Nv12,
             Pixels::P010(_) => Self::P010,
+            Pixels::Held(held) => {
+                if held.ten_bit() {
+                    Self::P010
+                } else {
+                    Self::Nv12
+                }
+            }
         }
     }
 
@@ -69,6 +76,8 @@ pub struct Source {
     a: Texture,
     b: Option<Texture>,
     group: BindGroup,
+    /// The textures are the decoder's own picture: nothing is written in them, and the next picture has others.
+    lent: bool,
 }
 
 impl Converter {
@@ -153,6 +162,15 @@ impl Converter {
                 view_formats: &[],
             })
         });
+        self.bound(device, layout, a, b, false)
+    }
+
+    /// The decoder's own picture, as [`crate::Held::textures`] gives it.
+    pub fn lent(&self, device: &Device, layout: Layout, [a, b]: [Texture; 2]) -> Source {
+        self.bound(device, layout, a, b, true)
+    }
+
+    fn bound(&self, device: &Device, layout: Layout, a: Texture, b: Texture, lent: bool) -> Source {
         let view = |texture: &Texture| texture.create_view(&TextureViewDescriptor::default());
         let (a_view, b_view) = (view(&a), view(&b));
         let group = device.create_bind_group(&BindGroupDescriptor {
@@ -165,7 +183,7 @@ impl Converter {
                 BindGroupEntry { binding: 2, resource: BindingResource::TextureView(&b_view) },
             ],
         });
-        Source { layout, a, b: (layout != Layout::Rgba).then_some(b), group }
+        Source { layout, a, b: (layout != Layout::Rgba).then_some(b), group, lent }
     }
 
     /// Writes the frame's bytes into `source`, and draws the converted frame into `film`.
@@ -199,12 +217,14 @@ impl Converter {
                 write(&source.a, p.y, p.y_stride, w * 2, h);
                 write(b, p.uv, p.uv_stride, cw, ch);
             }
-            // It is shown under the window.
-            (Pixels::Under(_), _) | (_, None) => return,
+            (Pixels::Held(_), Some(_)) if source.lent => {}
+            // It is shown under the window, or its textures are missing.
+            (Pixels::Under(_) | Pixels::Held(_), _) | (_, None) => return,
         }
         let layout = match source.layout {
             Layout::Rgba => 0.0,
             Layout::Nv12 => 1.0,
+            Layout::P010 if source.lent => 3.0,
             Layout::P010 => 2.0,
         };
         let matrix = video.coefficients();
@@ -257,11 +277,5 @@ impl Converter {
         pass.set_pipeline(&self.pipeline);
         pass.set_bind_group(0, &source.group, &[]);
         pass.draw(0..3, 0..1);
-    }
-}
-
-impl Source {
-    pub fn layout(&self) -> Layout {
-        self.layout
     }
 }
