@@ -506,7 +506,12 @@ impl<'d> Pen<'_, 'd> {
 
     /// A greeting is as large as the names of the rows under it.
     fn greeting_style(&self) -> TextStyle {
-        self.style_at("heading", self.style("title").size)
+        let mut style = self.style_at("heading", self.style("title").size);
+        // With large letters a phone's greeting stops short of a hero's title.
+        if self.compact() && style.size > 32.0 {
+            (style.size, style.line) = (32.0, 40.0);
+        }
+        style
     }
 
     /// How wide a greeting's words are on one line.
@@ -1112,7 +1117,8 @@ impl<'d> Pen<'_, 'd> {
             "Banner" => self.banner(n, r),
             "Text" if self.greets(n) => {
                 let style = self.greeting_style();
-                self.styled(text_of(p, "text"), style, "secondaryText", r, 1, Align::Start)
+                let lines = if self.compact() { 2 } else { 1 };
+                self.styled(text_of(p, "text"), style, "secondaryText", r, lines, Align::Start)
             }
             "Text" => self.prose(p, r),
             "Notice" => self.notice(n, r),
@@ -2229,9 +2235,14 @@ impl<'d> Pen<'_, 'd> {
             self.picture(p, "logo", Rect { y, h, w: r.w * 0.8, ..r }, 0.0, false);
             y += h + gap;
         } else {
-            y += self.title(text_of(p, "title"), "display", "text", Rect { y, ..r }, 2, Align::Start) + gap;
+            let (title, mut style) = self.unbroken(text_of(p, "title"), "display", r.w, 2);
+            // With large letters a phone's slide still has room for the picture.
+            if self.compact() && style.size > 40.0 {
+                (style.size, style.line) = (40.0, 46.0);
+            }
+            y += self.styled(title, style, "text", Rect { y, ..r }, 2, Align::Start) + gap;
         }
-        y += self.text(joined_facts(p), "caption", "text", Rect { y, ..r }, 1, Align::Start);
+        y += self.text(joined_facts(p), "caption", "text", Rect { y, ..r }, 2, Align::Start);
         if lines > 0 {
             y += self.text(text_of(p, "synopsis"), "body", "text", Rect { y: y + gap, ..r }, lines, Align::Start) + gap;
         }

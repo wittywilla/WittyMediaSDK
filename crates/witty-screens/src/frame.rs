@@ -2196,6 +2196,12 @@ impl<'d> Frame<'d> {
             }
             (Kind::Tabs | Kind::Ornament, _) => {
                 let corner = nav.h / 2.0;
+                // The page's ground reaches the screen's edge under a phone's tabs, so nothing shows beside them.
+                if self.kind == Kind::Tabs && self.edge == Edge::Bottom {
+                    let top = nav.y - self.gap;
+                    let under = Rect::new(0.0, top, self.window.width, self.window.height - top);
+                    b.fill("frame.nav", under, self.ink.background, 0.0);
+                }
                 b.fill("frame.nav", nav, mix(self.ink.surface, self.ink.background, 0.5), corner);
                 b.outline("frame.nav", nav, self.ink.border, 1.0, corner);
             }
