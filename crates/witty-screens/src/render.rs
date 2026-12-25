@@ -1568,6 +1568,14 @@ impl<'a> Renderer<'a> {
         if !look.is_empty() && wide { look.into() } else { spec.card_style.clone() }
     }
 
+    /// Whether these cards are wide only because the look draws films and shows so.
+    fn widened(&self, style: &str, source: &Props) -> bool {
+        let look = self.look().map_or("", |l| &l.pages.card_style);
+        look == style
+            && self.source_spec(source.text("type")).is_some_and(|spec| spec.card_style == "poster")
+            && card_style(style).is_some_and(|c| c.image.first().is_some_and(|kind| kind == "backdrop"))
+    }
+
     /// The size of a section's cards: the profile's choice, or the section's.
     fn card_size(&self, at: &Instance<'_>) -> String {
         let own = self.personal("cardSize").and_then(|p| p.card_size.get(&at.id));
@@ -1706,6 +1714,20 @@ impl<'a> Renderer<'a> {
         if style == "poster" && auto && !rows && !res.items.is_empty() && res.items.iter().all(|i| i.kind == "track") {
             style = "album".into();
             self.card_props(n, &style, &size);
+        }
+        // A look's wide cards are for titles with wide art: a row or grid where one has none is of posters. What it is
+        // drawn in is settled by its first cards, so that the ones asked for later are the same.
+        if auto && !rows && self.widened(&style, &s.source) {
+            let bare = |items: &[Item]| items.iter().any(|it| first_image(it, &["backdrop"]).is_none());
+            let posters = if offset == 0 {
+                bare(&res.items)
+            } else {
+                self.ask(&s.source, each, 0, limit).is_ok_and(|(first, _)| bare(&first.items))
+            };
+            if posters {
+                style = "poster".into();
+                self.card_props(n, &style, &size);
+            }
         }
         self.eager += 1;
         let count = if res.total > 0 { res.total } else { res.items.len() };
