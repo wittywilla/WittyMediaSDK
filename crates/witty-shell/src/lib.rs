@@ -105,7 +105,7 @@ pub struct Viewport {
     pub scale: f32,
     /// What the system covers at each edge.
     pub insets: Insets,
-    /// A television, watched from across the room. Every TV is 1080 points high, so all of them look the same.
+    /// A television, watched from across the room. Every TV is 1296 points high, so all of them look the same.
     pub tv: bool,
     /// What the person asked of the system to make the screen easier on them.
     pub comfort: Comfort,
