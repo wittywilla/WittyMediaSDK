@@ -888,7 +888,8 @@ mod unix {
     }
 }
 
-/// Loads the system's window library, as many programs do; with "clipboard", looks in what others copied.
+/// Loads the system's window library, as many programs do; with "clipboard", looks in what others copied; with
+/// "default", opens the desktop other programs are on; with "own", says whether it is on one the host made for it.
 #[cfg(windows)]
 #[allow(unsafe_code)]
 fn window(what: &str) -> Result<(), String> {
@@ -899,6 +900,28 @@ fn window(what: &str) -> Result<(), String> {
         let open: Open = std::mem::transmute(open);
         if what == "clipboard" && open(std::ptr::null_mut()) == 0 {
             return Err(std::io::Error::last_os_error().to_string());
+        }
+        if what == "default" {
+            type OpenDesktop = unsafe extern "system" fn(*const u8, u32, i32, u32) -> *mut std::ffi::c_void;
+            let open: OpenDesktop = std::mem::transmute(ways::library(c"user32.dll", c"OpenDesktopA").map_err(|e| e.to_string())?);
+            // To list what is on it, the least there is to ask for.
+            if open(c"Default".as_ptr().cast(), 0, 0, 1).is_null() {
+                return Err(std::io::Error::last_os_error().to_string());
+            }
+        }
+        if what == "own" {
+            type Mine = unsafe extern "system" fn(u32) -> *mut std::ffi::c_void;
+            type Name = unsafe extern "system" fn(*mut std::ffi::c_void, i32, *mut u8, u32, *mut u32) -> i32;
+            let mine: Mine = std::mem::transmute(ways::library(c"user32.dll", c"GetThreadDesktop").map_err(|e| e.to_string())?);
+            let name: Name = std::mem::transmute(ways::library(c"user32.dll", c"GetUserObjectInformationA").map_err(|e| e.to_string())?);
+            let thread = windows_sys::Win32::System::Threading::GetCurrentThreadId();
+            let mut b = [0_u8; 256];
+            if name(mine(thread), 2, b.as_mut_ptr(), 255, std::ptr::null_mut()) == 0 {
+                return Err(std::io::Error::last_os_error().to_string());
+            }
+            if !b.starts_with(b"witty-") {
+                return Err("it is on a desktop of others".into());
+            }
         }
     }
     Ok(())

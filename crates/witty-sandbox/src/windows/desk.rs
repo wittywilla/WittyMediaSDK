@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! A desktop for a room, where the host has none that shows: a service, or a session without a screen.
+//! A desktop for a room that can't use the host's.
 //!
 //! The system's window library, which many programs load without ever making a window, needs one, and a
 //! program without one ends before it begins. Where somebody is signed in, the system lets every
-//! AppContainer use the one that shows. A service's is closed to them, so the host makes one for each
-//! room, which only that room's sandbox may open and which nothing else is on.
+//! AppContainer use the one that shows. A service's is closed to them, and the one that shows is closed
+//! to a room that has less than any AppContainer. So the host makes one for each such room, which only
+//! that room's sandbox may open and which nothing else is on.
 
 use super::{Sid, code, last, wide};
 use std::{
@@ -51,8 +52,8 @@ unsafe impl Send for Desk {}
 unsafe impl Sync for Desk {}
 
 impl Desk {
-    /// One for this sandbox, or `None` where the host has a desktop that shows.
-    pub(super) fn needed(sid: Sid) -> io::Result<Option<Self>> {
+    /// One for this sandbox, or `None` where the host has a desktop that shows and it isn't to be `apart` from that.
+    pub(super) fn needed(sid: Sid, apart: bool) -> io::Result<Option<Self>> {
         // SAFETY: it takes nothing; the handle is the process's own and isn't closed.
         let station = unsafe { GetProcessWindowStation() };
         if station.is_null() {
@@ -66,7 +67,7 @@ impl Desk {
         if ok == 0 {
             return Err(last("reading its window station"));
         }
-        if flags.dwFlags & WSF_VISIBLE as u32 != 0 {
+        if !apart && flags.dwFlags & WSF_VISIBLE as u32 != 0 {
             return Ok(None);
         }
         let mut called = [0_u16; 256];

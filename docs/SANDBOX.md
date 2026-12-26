@@ -79,7 +79,7 @@ A host that starts other programs itself holds `contained::starting()` while it 
 
 `Network::Open` gives the AppContainer the internet and the home network without the proxy, which holds no names. It is for a module with `network` for any host, or `network.listen.lan`. It never opens this computer's own ports.
 
-**Where nobody is signed in**, as for a service, the host has no desktop that shows, and the system's window library, which many programs load without making a window, doesn't start without one. So the host makes a desktop for each room, which only that room's AppContainer may open. Where somebody is signed in nothing changes.
+**Where nobody is signed in**, as for a service, the host has no desktop that shows, and the system's window library, which many programs load without making a window, doesn't start without one. So the host makes a desktop for each room, which only that room's AppContainer may open. Where somebody is signed in, a room that is alone and doesn't draw gets one too, as the desktop that shows is closed to it. Other rooms use that one there.
 
 **A module with `programs`** has a console without a window, which the programs it starts share.
 

@@ -460,6 +460,23 @@ fn a_program_that_could_make_windows_starts() {
     }
 }
 
+/// One that is alone and doesn't draw is on a desktop the host made for it, also where somebody is signed in, and
+/// can't open the one other programs are on.
+#[test]
+fn one_that_is_alone_has_a_desktop_of_its_own() {
+    let mut c = Case::new("desk", &[], &[], None);
+    c.sandbox = c.sandbox.clone().alone(true);
+    for what in ["", "own"] {
+        let (code, why) = c.run(&["window", what]);
+        assert_eq!(code, GOT_OUT, "{what}: {why}");
+    }
+    for what in ["default", "clipboard"] {
+        assert_eq!(bare(&["window", what]), GOT_OUT, "outside, the probe can: {what}");
+        let (code, why) = c.run(&["window", what]);
+        assert!(code == STOPPED && why.contains("os error 5)"), "{what}: {code} {why}");
+    }
+}
+
 /// What a program of the room starts is of the room: it is listed, and ends with it.
 #[test]
 fn what_its_programs_start_ends_with_it() {

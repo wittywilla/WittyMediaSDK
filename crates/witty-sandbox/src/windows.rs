@@ -172,8 +172,8 @@ impl Sandbox {
             let e = format!("{} isn't started, as this system can't hold it to its sandbox: {}", self.name, why.join("; "));
             return Err(io::Error::new(io::ErrorKind::Unsupported, e));
         }
-        let desk = desk::Desk::needed(Sid::derive(&self.name)?)?.map(Arc::new);
         let sandbox = self.settled();
+        let desk = desk::Desk::needed(Sid::derive(&self.name)?, sandbox.has_fewer_rights())?.map(Arc::new);
         let job = Arc::new(sandbox.job(most)?);
         let over = Arc::new(OnceLock::new());
         let watching = match Most::of(&sandbox) {
@@ -266,7 +266,7 @@ pub struct Pipe {
 pub struct Room {
     job: Arc<OwnedHandle>,
     sandbox: Sandbox,
-    /// Its desktop, where the host has none that shows.
+    /// Its desktop, where it has one of its own.
     desk: Option<Arc<desk::Desk>>,
     /// What it was ended for by the one who watches it.
     over: Arc<OnceLock<Over>>,

@@ -18,6 +18,7 @@ What changed in WittyMediaSDK (WittyModule before), newest first. What changed b
   them, a person's user name included. They are neutral names now, in C and C++ parts too, also of a
   process that a build command makes (`CARGO_ENCODED_RUSTFLAGS`, `CFLAGS` and `CXXFLAGS` are set for it), and a
   package with a file that still names the home folder is not made (WM6031).
+- **A room on Windows that doesn't draw has a desktop of its own**, also where somebody is signed in.
 - **The settings menu's Modules group is the one place for modules** (`settingsMenu.json`): "All modules" is its one row, and an
   app adds under it one row for each installed module that has settings or pages. The rows for Live TV and tuners, consoles and
   cores, game PCs, game settings, controllers, WittyRigs, module settings and module channels are gone.
