@@ -37,6 +37,8 @@ struct Drawn {
     corner: f32,
     column: f32,
     row: f32,
+    /// A cell is its title and nothing under it.
+    one_line: bool,
     /// How high its buttons are.
     hand: f32,
     /// A ring's thickness on this screen.
@@ -260,7 +262,7 @@ impl<'d> Pen<'_, 'd> {
 
     fn drawn(&self, n: &'d Node, r: Rect) -> Drawn {
         let look = n.props.object("look").unwrap_or(&NO_LOOK);
-        let TvTheme { shape, mut tones, parts, panel, .. } = tv_theme(look, &self.theme);
+        let TvTheme { shape, mut tones, parts, panel, density, .. } = tv_theme(look, &self.theme);
         let low = !self.compact() && self.window.height < 500.0;
         let device = if self.tv() {
             2
@@ -302,6 +304,7 @@ impl<'d> Pen<'_, 'd> {
             } else {
                 (shape.column[device] * self.window.text_scale.clamp(1.0, 1.5)).min(r.w * 0.4)
             },
+            one_line: density == "compact",
             row: shape.rows[device].max(least).max(self.window.min_target),
             hand: hand.max(small + 12.0).max(self.window.min_target),
             ring: shape.focus_width * if self.tv() { 1.5 } else { 1.0 } + if self.window.high_contrast { 1.0 } else { 0.0 },
@@ -380,8 +383,8 @@ impl<'d> Pen<'_, 'd> {
         // On a television no channel is cut at the foot: the rows share the room there is, and the times have what is over.
         if d.leads && self.tv() {
             let room = self.window.height - self.foot() - grid.y - header;
-            // One more where they are only a little lower for it.
-            let whole = (room / (d.row * 0.9)).floor();
+            // Never lower than the size that was chosen: its lines are made for that.
+            let whole = (room / d.row).floor();
             if whole >= 1.0 && whole < rows as f32 {
                 d.row = (room / whole).floor();
                 header += room - whole * d.row;
@@ -1378,12 +1381,21 @@ impl<'d> Pen<'_, 'd> {
         let room = if wordless { 0.0 } else { r.w - 2.0 * pad } - marks.len() as f32 * (small + 2.0);
         let role = if self.compact() || (d.row < 48.0 && !self.tv()) { "caption" } else { "body" };
         let line = self.style(role).line;
-        // Every look says the same: the episode, and what it is about where that is asked for and there is a line for it.
+        // Every look says the same: the episode, or the time where it has no name, and what it is about where that is
+        // asked for and there is a line for it. A compact row is its title.
         let mut under: Vec<Cow<'d, str>> = Vec::new();
-        for (wanted, key) in [(d.parts.episodes, "subtitle"), (d.parts.descriptions, "description")] {
-            if wanted && !p.text(key).is_empty() {
-                under.push(text_of(p, key));
-            }
+        if d.parts.episodes && !d.one_line {
+            let said = if !p.text("subtitle").is_empty() {
+                text_of(p, "subtitle")
+            } else if !gap && room >= 13.0 * small {
+                text_of(p, "time")
+            } else {
+                Cow::Borrowed("")
+            };
+            under.extend(Some(said).filter(|s| !s.is_empty()));
+        }
+        if d.parts.descriptions && !d.one_line && !p.text("description").is_empty() {
+            under.push(text_of(p, "description"));
         }
         // A television's letters are large, and its two lines stand closer; closer still in a lower row.
         let (lap, clear) = match self.tv() {

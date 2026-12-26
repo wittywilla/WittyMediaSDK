@@ -105,11 +105,10 @@ fn named(look: &str) -> Value {
 #[test]
 fn the_channels_start_high_and_there_are_enough_of_them() {
     for look in LOOKS {
-        for (screen, top, least) in [(DESK, 300.0, 8), (TV, f32::MAX, 7), (PHONE, f32::MAX, 6)] {
+        for (screen, top, least) in [(DESK, 300.0, 8), (TV, f32::MAX, 6), (PHONE, f32::MAX, 6)] {
             drawn(named(look), &screen, |scene, w, _| {
                 let (first, n) = (rows(scene)[0].y, whole(scene, w));
                 assert!(first <= top, "{look} {}: the first channel is at {first}", screen.form);
-                let least = if look == "compact" && screen.form == "web" { 11 } else { least };
                 assert!(n >= least, "{look} {}: {n} channels", screen.form);
             });
         }
@@ -429,5 +428,27 @@ fn every_look_has_the_same_words_and_descriptions_are_asked_for() {
             count(json!({"descriptions": true, "episodeNames": false}), "what it is about.") > 3,
             "{look}: no descriptions in the cells"
         );
+    }
+}
+
+/// How high a row is and how wide the channels' column is come from the size that was chosen, never from the look.
+#[test]
+fn rows_and_the_channel_column_are_the_same_in_every_look() {
+    for (density, high) in [("compact", 48.0), ("normal", 60.0), ("large", 72.0)] {
+        for look in LOOKS {
+            let theme = tv_theme(json!({"name": look, "density": density}).as_object().unwrap(), &Theme::default());
+            assert_eq!((theme.shape.rows[1], theme.shape.column[1]), (high, 232.0), "{look} {density}");
+            for screen in [DESK, TV] {
+                drawn(json!({"look": look, "density": density}), &screen, |scene, _, _| {
+                    let (all, high) = (rows(scene), theme.shape.rows[usize::from(screen.form == "tv") + 1]);
+                    // On a television whole rows share the room there is, and are never lower for it.
+                    let (is, most) = (all[1].y - all[0].y, if screen.form == "tv" { high * 1.25 } else { high + 2.0 });
+                    assert!((high - 2.0..=most).contains(&is), "{look} {density} {}: a row of {is}, not {high}", screen.form);
+                    let is = |p: &&Piece<'_>| matches!(&p.paint, Paint::Text { text, .. } if text.eq_ignore_ascii_case("part two"));
+                    let two = scene.pieces.iter().filter(is).count() > 2;
+                    assert_eq!(two, density != "compact", "{look} {density} {}: only a compact row is one line", screen.form);
+                });
+            }
+        }
     }
 }

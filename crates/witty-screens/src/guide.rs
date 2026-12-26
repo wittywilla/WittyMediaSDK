@@ -201,10 +201,14 @@ pub struct GuideShape {
     pub panel_opacity: f32,
 }
 
+/// How high a row is on a phone, a desktop and a television: compact, normal and large. The size chosen says it, and no
+/// look does, so as many channels are in view in each.
+const ROWS: [[f32; 3]; 3] = [[48.0, 48.0, 60.0], [60.0, 60.0, 76.0], [72.0, 72.0, 88.0]];
+
 const MODERN: GuideShape = GuideShape {
     name: "modern",
-    rows: [64.0, 72.0, 80.0],
-    column: [64.0, 200.0, 340.0],
+    rows: ROWS[1],
+    column: [64.0, 232.0, 340.0],
     preview: 0.38,
     high: 0.186,
     tall: 0.46,
@@ -250,7 +254,6 @@ pub const GUIDE_SHAPES: [GuideShape; 10] = [
     GuideShape {
         name: "box",
         badges: true,
-        rows: [56.0, 62.0, 72.0],
         preview: 0.34,
         tall: 0.38,
         art: false,
@@ -269,7 +272,6 @@ pub const GUIDE_SHAPES: [GuideShape; 10] = [
         key_colours: true,
         banner: BannerShape::Box,
         panel_opacity: 0.94,
-        column: [64.0, 224.0, 350.0],
         title_scale: 1.12,
         title_family: Family::Narrow,
         ..MODERN
@@ -277,7 +279,6 @@ pub const GUIDE_SHAPES: [GuideShape; 10] = [
     GuideShape {
         name: "receiver",
         badges: true,
-        rows: [56.0, 58.0, 70.0],
         preview: 0.34,
         art: false,
         plate: true,
@@ -296,14 +297,12 @@ pub const GUIDE_SHAPES: [GuideShape; 10] = [
         progress: ProgressStyle::Blocks,
         banner: BannerShape::Strip,
         panel_opacity: 0.92,
-        column: [64.0, 236.0, 340.0],
         title_weight: 600,
         ..MODERN
     },
     GuideShape {
         name: "teletext",
         badges: true,
-        rows: [52.0, 52.0, 64.0],
         preview: 0.34,
         art: false,
         row_highlight: false,
@@ -327,7 +326,6 @@ pub const GUIDE_SHAPES: [GuideShape; 10] = [
         key_colours: true,
         banner: BannerShape::Strip,
         panel_opacity: 1.0,
-        column: [64.0, 216.0, 340.0],
         title_weight: 600,
         title_family: Family::Mono,
         ..MODERN
@@ -335,7 +333,6 @@ pub const GUIDE_SHAPES: [GuideShape; 10] = [
     GuideShape {
         name: "newspaper",
         badges: true,
-        rows: [60.0, 62.0, 72.0],
         preview: 0.34,
         art: false,
         row_highlight: false,
@@ -353,7 +350,6 @@ pub const GUIDE_SHAPES: [GuideShape; 10] = [
         progress: ProgressStyle::Line,
         banner: BannerShape::Box,
         panel_opacity: 0.97,
-        column: [64.0, 232.0, 340.0],
         title_weight: 800,
         title_scale: 1.15,
         title_family: Family::Serif,
@@ -362,8 +358,6 @@ pub const GUIDE_SHAPES: [GuideShape; 10] = [
     GuideShape {
         name: "cinema",
         badges: true,
-        rows: [56.0, 68.0, 76.0],
-        column: [64.0, 212.0, 340.0],
         preview: 0.42,
         high: 0.52,
         tall: 0.5,
@@ -378,7 +372,6 @@ pub const GUIDE_SHAPES: [GuideShape; 10] = [
     },
     GuideShape {
         name: "outline",
-        rows: [60.0, 66.0, 76.0],
         preview: 0.36,
         row_highlight: false,
         weight: 500,
@@ -388,7 +381,6 @@ pub const GUIDE_SHAPES: [GuideShape; 10] = [
         focus_width: 3.0,
         progress: ProgressStyle::Line,
         banner: BannerShape::Box,
-        column: [64.0, 232.0, 330.0],
         panel_opacity: 0.9,
         art: false,
         flat: true,
@@ -398,8 +390,6 @@ pub const GUIDE_SHAPES: [GuideShape; 10] = [
     GuideShape {
         name: "compact",
         badges: true,
-        rows: [44.0, 40.0, 56.0],
-        column: [64.0, 176.0, 310.0],
         preview: 0.22,
         high: 0.15,
         art: false,
@@ -419,8 +409,6 @@ pub const GUIDE_SHAPES: [GuideShape; 10] = [
     GuideShape {
         name: "daytime",
         badges: true,
-        rows: [62.0, 68.0, 78.0],
-        column: [64.0, 236.0, 340.0],
         preview: 0.36,
         art: false,
         plate: true,
@@ -436,8 +424,6 @@ pub const GUIDE_SHAPES: [GuideShape; 10] = [
     },
     GuideShape {
         name: "latenight",
-        rows: [62.0, 68.0, 78.0],
-        column: [64.0, 236.0, 340.0],
         row_highlight: false,
         numbers: Family::Serif,
         weight: 500,
@@ -650,12 +636,12 @@ pub fn tv_theme(look: &Props, theme: &Theme) -> TvTheme {
     if let Some(family) = family {
         (shape.family, shape.numbers, shape.title_family) = (family, family, family);
     }
-    let (density, by) = match look.text("density") {
-        "compact" => ("compact", 0.72),
-        "large" => ("large", 1.25),
-        _ => ("normal", 1.0),
+    let (density, rows) = match look.text("density") {
+        "compact" => ("compact", ROWS[0]),
+        "large" => ("large", ROWS[2]),
+        _ => ("normal", ROWS[1]),
     };
-    shape.rows = shape.rows.map(|h| (h * by).round());
+    shape.rows = rows;
     let tones = tones_of(look, of, shape.focus, theme);
     TvTheme {
         name: of.name,

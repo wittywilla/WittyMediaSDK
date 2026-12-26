@@ -6,7 +6,9 @@ What changed in WittyMediaSDK (WittyModule before), newest first. What changed b
 ## 0.10.0-alpha (not released)
 
 - **A guide can say what each program is about in its cells** (`descriptions`), and keep the words beside its preview to the main
-  facts (`previewDetails`: `short`). Every look has the same words now: none puts the time before the episode any more.
+  facts (`previewDetails`: `short`). Every look has the same words now: the episode, or the time where it has no name.
+- **A guide's rows are as high in every look**, and its channels' column as wide: the size chosen says it (at a desk 48, 60 or 72
+  points, and 232). A compact row is one line. On a television rows are never made lower to fit one more.
 - **Many sandboxed programs can start at once under a Windows service.** One start could undo what another had just been given,
   so a program now and then ended as it began. A service that has made many rooms doesn't run out of place for them either.
 - **A host can look at a module's files before each start** (`witty-hostkit`, `Config::before`), and keep it from starting.
