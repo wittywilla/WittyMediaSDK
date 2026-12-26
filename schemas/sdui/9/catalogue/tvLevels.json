@@ -35,13 +35,6 @@
       "title": "Playback"
     },
     {
-      "id": "settings.channels",
-      "path": "/settings/channels/*",
-      "level": "desktopOnly",
-      "title": "Channels and tuners",
-      "summary": "channels"
-    },
-    {
       "id": "settings.transcoding",
       "path": "/settings/transcoding",
       "level": "desktopOnly",

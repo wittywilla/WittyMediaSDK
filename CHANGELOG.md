@@ -5,6 +5,9 @@ What changed in WittyMediaSDK (WittyModule before), newest first. What changed b
 
 ## 0.10.0-alpha (not released)
 
+- **The settings menu's Modules group is the one place for modules** (`settingsMenu.json`): "All modules" is its one row, and an
+  app adds under it one row for each installed module that has settings or pages. The rows for Live TV and tuners, consoles and
+  cores, game PCs, game settings, controllers, WittyRigs, module settings and module channels are gone.
 - **A guide can say what each program is about in its cells** (`descriptions`), and keep the words beside its preview to the main
   facts (`previewDetails`: `short`). Every look has the same words now: the episode, or the time where it has no name.
 - **A guide's rows are as high in every look**, and its channels' column as wide: the size chosen says it (at a desk 48, 60 or 72
