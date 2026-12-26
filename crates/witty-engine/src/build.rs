@@ -125,7 +125,7 @@ pub fn built(p: &Project, to: Platform, release: bool, say: &mut dyn FnMut(&str)
 fn own(p: &Project, name: &str, to: Platform, release: bool, say: &mut dyn FnMut(&str)) -> Result<Built, Diagnostic> {
     let there = p.dir.join(witty_manifest::BUNDLED).join(to.to_string()).join(to.file(name));
     match p.manifest.build.get(name) {
-        Some(b) if b.kind == "command" => command(p, name, &b.command, to, say).map(|program| Built { program, cargo: None }),
+        Some(b) if b.kind == "command" => command(p, name, &b.command, to, release, say).map(|program| Built { program, cargo: None }),
         Some(b) => cargo(p, name, if b.main.is_empty() { name } else { &b.main }, to, release, say),
         None if there.is_file() => Ok(Built { program: there, cargo: None }),
         None if p.dir.join("Cargo.toml").is_file() => cargo(p, name, name, to, release, say),
@@ -139,7 +139,7 @@ fn one(p: &Project, name: &str, to: Platform, release: bool, say: &mut dyn FnMut
     let process = &p.manifest.processes[name];
     let plain = |program| Built { program, cargo: None };
     match p.manifest.build.get(name) {
-        Some(b) if b.kind == "command" => command(p, name, &b.command, to, say).map(plain),
+        Some(b) if b.kind == "command" => command(p, name, &b.command, to, release, say).map(plain),
         Some(b) => cargo(p, name, if b.main.is_empty() { name } else { &b.main }, to, release, say),
         None if p.dir.join("Cargo.toml").is_file() => cargo(p, name, name, to, release, say),
         None if process.helper => {
@@ -233,18 +233,7 @@ fn cargo(p: &Project, name: &str, bin: &str, to: Platform, release: bool, say: &
             None => c.args(["--config", &format!("target.{}.rustflags={}", chosen.unwrap_or(here_target()), Value::from(flags))]),
         };
     }
-    let trim = crate::private::c_flags(&private, msvc);
-    if !trim.is_empty() {
-        for kind in ["CFLAGS", "CXXFLAGS"] {
-            // Those for one target stand in place of the general ones in some versions of the cc crate, so each that is
-            // set gets them.
-            let own = [format!("{kind}_{target}"), format!("{kind}_{}", target.replace('-', "_")), format!("TARGET_{kind}")];
-            for name in own.into_iter().filter(|n| std::env::var_os(n).is_some()).chain([kind.to_owned()]) {
-                let had = std::env::var(&name).unwrap_or_default();
-                c.env(&name, format!("{had} {trim}").trim_start());
-            }
-        }
-    }
+    trim_c(&mut c, &private, target, msvc);
     say(&format!("Building {name} for {to}"));
     let mut made = None;
     let ok = run(c, say, |l| {
@@ -277,6 +266,23 @@ fn here_target() -> &'static str {
     Platform::here().helper_target()
 }
 
+/// Tells the C and C++ compilers of a build to leave this computer's folders out.
+fn trim_c(c: &mut Command, private: &[(String, &str)], target: &str, msvc: bool) {
+    let trim = crate::private::c_flags(private, msvc);
+    if trim.is_empty() {
+        return;
+    }
+    for kind in ["CFLAGS", "CXXFLAGS"] {
+        // Those for one target stand in place of the general ones in some versions of the cc crate, so each that is
+        // set gets them.
+        let own = [format!("{kind}_{target}"), format!("{kind}_{}", target.replace('-', "_")), format!("TARGET_{kind}")];
+        for name in own.into_iter().filter(|n| std::env::var_os(n).is_some()).chain([kind.to_owned()]) {
+            let had = std::env::var(&name).unwrap_or_default();
+            c.env(&name, format!("{had} {trim}").trim_start());
+        }
+    }
+}
+
 /// The caller's flags with these after them, as `CARGO_ENCODED_RUSTFLAGS` has them; nothing when the caller set none.
 /// Cargo takes `CARGO_ENCODED_RUSTFLAGS` before `RUSTFLAGS`, and either before every other setting.
 fn with_flags((encoded, plain): (Option<String>, Option<String>), more: &[String]) -> Option<String> {
@@ -306,7 +312,14 @@ fn a_program_keeps_the_callers_flags() {
     );
 }
 
-fn command(p: &Project, name: &str, command: &[String], to: Platform, say: &mut dyn FnMut(&str)) -> Result<PathBuf, Diagnostic> {
+fn command(
+    p: &Project,
+    name: &str,
+    command: &[String],
+    to: Platform,
+    release: bool,
+    say: &mut dyn FnMut(&str),
+) -> Result<PathBuf, Diagnostic> {
     let out = p.own().join("build").join(to.to_string()).join(to.file(name));
     let folder = out.parent().unwrap_or(Path::new("."));
     std::fs::create_dir_all(folder).map_err(|e| failed(name, e))?;
@@ -319,6 +332,18 @@ fn command(p: &Project, name: &str, command: &[String], to: Platform, say: &mut 
     }
     if loads(p, name) {
         c.env("WITTY_TARGET", to.helper_target());
+    }
+    // A command that runs cargo or a C compiler itself is told the same as cargo is above.
+    if release {
+        let private = crate::private::folders(&p.dir);
+        let mut flags: Vec<String> = private.iter().map(|(is, says)| format!("--remap-path-prefix={is}={says}")).collect();
+        if to.os == "macos" {
+            flags.extend(["-C", "link-arg=-Wl,-S"].map(String::from));
+        }
+        let had = (std::env::var("CARGO_ENCODED_RUSTFLAGS").ok(), std::env::var("RUSTFLAGS").ok());
+        let all = with_flags(had, &flags).unwrap_or_else(|| flags.join("\u{1f}"));
+        c.env("CARGO_ENCODED_RUSTFLAGS", all);
+        trim_c(&mut c, &private, to.target, to.target.ends_with("-pc-windows-msvc"));
     }
     say(&format!("Building {name} for {to}"));
     let mut printed = Vec::new();
