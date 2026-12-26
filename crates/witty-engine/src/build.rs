@@ -206,9 +206,6 @@ fn cargo(p: &Project, name: &str, bin: &str, to: Platform, release: bool, say: &
     // C++ Redistributable. Always with --target, so the flag reaches only the program, not
     // build scripts and procedural macros.
     let msvc = target.ends_with("-pc-windows-msvc");
-    if msvc {
-        static_crt(&mut c);
-    }
     if !here || msvc || (release && to.os == "linux") {
         let installed = Command::new("rustup").args(["target", "list", "--installed"]).output().map(|o| o.stdout).unwrap_or_default();
         if !installed.is_empty() && !String::from_utf8_lossy(&installed).lines().any(|l| l == target) {
@@ -217,6 +214,24 @@ fn cargo(p: &Project, name: &str, bin: &str, to: Platform, release: bool, say: &
         }
         c.args(["--target", target]);
         chosen = Some(target);
+    }
+    let mut flags: Vec<String> = Vec::new();
+    if msvc {
+        flags.extend(STATIC_CRT.map(String::from));
+    }
+    let private = if release { folders(&p.dir) } else { Vec::new() };
+    flags.extend(private.iter().map(|(is, says)| format!("--remap-path-prefix={is}={says}")));
+    if release && target.ends_with("-apple-darwin") {
+        // Apple's linker notes the folder of every object file, for a debugger on this computer.
+        flags.extend(["-C", "link-arg=-Wl,-S"].map(String::from));
+    }
+    if !flags.is_empty() {
+        let had = (std::env::var("CARGO_ENCODED_RUSTFLAGS").ok(), std::env::var("RUSTFLAGS").ok());
+        match with_flags(had, &flags) {
+            Some(all) => c.env("CARGO_ENCODED_RUSTFLAGS", all),
+            // Nothing in the environment: they join those the module's own cargo settings have for the target.
+            None => c.args(["--config", &format!("target.{}.rustflags={}", chosen.unwrap_or(here_target()), Value::from(flags))]),
+        };
     }
     say(&format!("Building {name} for {to}"));
     let mut made = None;
@@ -230,7 +245,17 @@ fn cargo(p: &Project, name: &str, bin: &str, to: Platform, release: bool, say: &
         }
     });
     match ok.map_err(|e| failed(name, e))? {
-        true => made.ok_or_else(|| failed(name, format!("cargo made no program called {bin}"))),
+        true => {
+            let made: Built = made.ok_or_else(|| failed(name, format!("cargo made no program called {bin}")))?;
+            // What a C compiler or a build script wrote isn't the Rust compiler's to change.
+            if let Some((home, _)) = private.iter().find(|(_, says)| *says == "/home") {
+                let bytes = std::fs::read(&made.program).map_err(|e| failed(name, e))?;
+                if bytes.windows(home.len()).any(|w| w == home.as_bytes()) {
+                    say(&format!("{name} still has the folder {home} in it, which names who built it"));
+                }
+            }
+            Ok(made)
+        }
         false => {
             let d = failed(name, "cargo stopped with an error");
             Err(if cross && !zig {
@@ -242,35 +267,54 @@ fn cargo(p: &Project, name: &str, bin: &str, to: Platform, release: bool, say: &
     }
 }
 
-/// The flag that links the C runtime into a Windows program, added to what the caller set:
-/// `CARGO_ENCODED_RUSTFLAGS` when it is set (cargo then ignores `RUSTFLAGS`), else `RUSTFLAGS`.
-pub const STATIC_CRT: &str = "-C target-feature=+crt-static";
+/// The flags that link the C runtime into a Windows program.
+const STATIC_CRT: [&str; 2] = ["-C", "target-feature=+crt-static"];
 
-fn static_crt(c: &mut Command) {
-    let (name, value) = static_crt_flags(std::env::var("CARGO_ENCODED_RUSTFLAGS").ok(), std::env::var("RUSTFLAGS").ok());
-    c.env(name, value);
+/// This computer's own target, as cargo names it when it is given none.
+fn here_target() -> &'static str {
+    Platform::here().helper_target()
 }
 
-/// Which variable to set, and to what, from what the caller set.
-fn static_crt_flags(encoded: Option<String>, plain: Option<String>) -> (&'static str, String) {
-    match encoded.filter(|e| !e.is_empty()) {
-        Some(had) => ("CARGO_ENCODED_RUSTFLAGS", format!("{had}\u{1f}-C\u{1f}target-feature=+crt-static")),
-        None => match plain.filter(|p| !p.trim().is_empty()) {
-            Some(had) => ("RUSTFLAGS", format!("{had} {STATIC_CRT}")),
-            None => ("RUSTFLAGS", STATIC_CRT.to_owned()),
-        },
+/// The folders of this computer that a compiler writes into a program, and what stands there instead: they name the
+/// person who built it. The compiler takes the last that fits, so the home folder comes first.
+fn folders(dir: &Path) -> Vec<(String, &'static str)> {
+    let var = |n: &str| std::env::var(n).ok().filter(|v| !v.is_empty()).map(PathBuf::from);
+    let home = var(if cfg!(windows) { "USERPROFILE" } else { "HOME" });
+    let cargo = var("CARGO_HOME").or_else(|| home.as_ref().map(|h| h.join(".cargo")));
+    let whole = std::path::absolute(dir).ok();
+    [(home, "/home"), (whole, "/module"), (var("CARGO_TARGET_DIR"), "/target"), (cargo, "/cargo")]
+        .into_iter()
+        // The root or a relative folder would fit far too much.
+        .filter_map(|(p, says)| Some((p.filter(|p| p.is_absolute() && p.parent().is_some())?.to_str()?.to_owned(), says)))
+        .collect()
+}
+
+/// The caller's flags with these after them, as `CARGO_ENCODED_RUSTFLAGS` has them; nothing when the caller set none.
+/// Cargo takes `CARGO_ENCODED_RUSTFLAGS` before `RUSTFLAGS`, and either before every other setting.
+fn with_flags((encoded, plain): (Option<String>, Option<String>), more: &[String]) -> Option<String> {
+    let mut all: Vec<String> = match encoded.filter(|e| !e.is_empty()) {
+        Some(had) => had.split('\u{1f}').map(String::from).collect(),
+        None => plain?.split_whitespace().map(String::from).collect(),
+    };
+    if all.is_empty() {
+        return None;
     }
+    all.extend(more.iter().cloned());
+    Some(all.join("\u{1f}"))
 }
 
 #[cfg(test)]
 #[test]
-fn windows_programs_carry_their_c_runtime_and_keep_the_callers_flags() {
-    assert_eq!(static_crt_flags(None, None), ("RUSTFLAGS", STATIC_CRT.to_owned()));
-    assert_eq!(static_crt_flags(None, Some("-D warnings".into())), ("RUSTFLAGS", format!("-D warnings {STATIC_CRT}")));
-    assert_eq!(
-        static_crt_flags(Some("-D\u{1f}warnings".into()), Some("ignored".into())),
-        ("CARGO_ENCODED_RUSTFLAGS", "-D\u{1f}warnings\u{1f}-C\u{1f}target-feature=+crt-static".to_owned())
-    );
+fn a_program_keeps_the_callers_flags_and_says_nothing_of_who_built_it() {
+    let more = STATIC_CRT.map(String::from);
+    assert_eq!(with_flags((None, None), &more), None);
+    assert_eq!(with_flags((None, Some("  ".into())), &more), None);
+    let all = Some("-D\u{1f}warnings\u{1f}-C\u{1f}target-feature=+crt-static".to_owned());
+    assert_eq!(with_flags((None, Some("-D warnings".into())), &more), all);
+    assert_eq!(with_flags((Some("-D\u{1f}warnings".into()), Some("ignored".into())), &more), all);
+    let named = folders(Path::new("some/module"));
+    assert!(named.iter().all(|(p, _)| Path::new(p).is_absolute()), "{named:?}");
+    assert!(named.iter().any(|(_, says)| *says == "/module") && named.iter().any(|(_, says)| *says == "/home"), "{named:?}");
     assert_eq!(
         Platform::here().helper_target(),
         if cfg!(target_os = "linux") { Platform::here().target.replace("musl", "gnu") } else { Platform::here().target.to_owned() }

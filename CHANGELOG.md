@@ -5,6 +5,8 @@ What changed in WittyMediaSDK (WittyModule before), newest first. What changed b
 
 ## 0.10.0-alpha (not released)
 
+- **Packages no longer say who built them.** Release programs made with `witty pack` held the folders of the computer that built
+  them, a person's user name included. They are neutral names now, and `witty pack` warns when one is left.
 - **The settings menu's Modules group is the one place for modules** (`settingsMenu.json`): "All modules" is its one row, and an
   app adds under it one row for each installed module that has settings or pages. The rows for Live TV and tuners, consoles and
   cores, game PCs, game settings, controllers, WittyRigs, module settings and module channels are gone.
