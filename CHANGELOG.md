@@ -5,6 +5,8 @@ What changed in WittyMediaSDK (WittyModule before), newest first. What changed b
 
 ## 0.10.0-alpha (not released)
 
+- **Many sandboxed programs can start at once under a Windows service.** One start could undo what another had just been given,
+  so a program now and then ended as it began. A service that has made many rooms doesn't run out of place for them either.
 - **A host can look at a module's files before each start** (`witty-hostkit`, `Config::before`), and keep it from starting.
 - **A room on Windows can't make a socket.** It is a less privileged AppContainer now: no connection, no port of its own, no
   packet and no name looked up, not even on this computer. Each program is checked before its first step, and ended if its

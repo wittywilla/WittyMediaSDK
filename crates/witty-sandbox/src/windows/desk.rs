@@ -9,14 +9,21 @@
 //! room, which only that room's sandbox may open and which nothing else is on.
 
 use super::{Sid, code, last, wide};
-use std::{ffi::OsStr, io, ptr::null_mut};
+use std::{
+    collections::BTreeMap,
+    ffi::OsStr,
+    io,
+    ptr::null_mut,
+    sync::{Mutex, PoisonError},
+};
 use windows_sys::Win32::{
     Foundation::{HANDLE, LocalFree},
     Security::{
         ACL,
         Authorization::{
-            ConvertStringSecurityDescriptorToSecurityDescriptorW, EXPLICIT_ACCESS_W, GetSecurityInfo, NO_MULTIPLE_TRUSTEE, SDDL_REVISION_1,
-            SE_WINDOW_OBJECT, SET_ACCESS, SetEntriesInAclW, SetSecurityInfo, TRUSTEE_IS_SID, TRUSTEE_IS_WELL_KNOWN_GROUP, TRUSTEE_W,
+            ConvertStringSecurityDescriptorToSecurityDescriptorW, EXPLICIT_ACCESS_W, GetSecurityInfo, NO_MULTIPLE_TRUSTEE, REVOKE_ACCESS,
+            SDDL_REVISION_1, SE_WINDOW_OBJECT, SET_ACCESS, SetEntriesInAclW, SetSecurityInfo, TRUSTEE_IS_SID, TRUSTEE_IS_WELL_KNOWN_GROUP,
+            TRUSTEE_W,
         },
         DACL_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES,
     },
@@ -35,6 +42,7 @@ pub(super) struct Desk {
     desktop: HDESK,
     /// `station\desktop`, as a program is told of it.
     pub(super) name: Vec<u16>,
+    _station: OnStation,
 }
 
 // SAFETY: a desktop's handle belongs to the process, not to a thread.
@@ -44,7 +52,7 @@ unsafe impl Sync for Desk {}
 
 impl Desk {
     /// One for this sandbox, or `None` where the host has a desktop that shows.
-    pub(super) fn needed(sid: &Sid) -> io::Result<Option<Self>> {
+    pub(super) fn needed(sid: Sid) -> io::Result<Option<Self>> {
         // SAFETY: it takes nothing; the handle is the process's own and isn't closed.
         let station = unsafe { GetProcessWindowStation() };
         if station.is_null() {
@@ -69,7 +77,7 @@ impl Desk {
         }
         let called = String::from_utf16_lossy(&called[..called.iter().position(|c| *c == 0).unwrap_or(0)]);
         let who = sid.string()?;
-        open_to(station, sid)?;
+        let on_station = OnStation::new(sid, &who)?;
 
         static MADE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
         let n = MADE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -89,7 +97,7 @@ impl Desk {
         // SAFETY: sd was LocalAlloc'd, and is freed once, after its last use.
         unsafe { LocalFree(sd) };
         made?;
-        Ok(Some(Self { desktop, name: wide(OsStr::new(&format!(r"{called}\{own}"))) }))
+        Ok(Some(Self { desktop, name: wide(OsStr::new(&format!(r"{called}\{own}"))), _station: on_station }))
     }
 }
 
@@ -100,9 +108,51 @@ impl Drop for Desk {
     }
 }
 
+/// How many desktops of each sandbox there are. Held while the station's permissions change: they are read and
+/// written back, so two changes at once would undo one of them.
+static ON_STATION: Mutex<BTreeMap<String, usize>> = Mutex::new(BTreeMap::new());
+
+/// A sandbox may use the host's window station. The last of its own takes that back, so that a host that has
+/// made many rooms doesn't end with a list too long to add to.
+#[derive(Debug)]
+struct OnStation {
+    sid: Sid,
+    who: String,
+}
+
+impl OnStation {
+    fn new(sid: Sid, who: &str) -> io::Result<Self> {
+        let mut all = ON_STATION.lock().unwrap_or_else(PoisonError::into_inner);
+        if !all.contains_key(who) {
+            open_to(&sid, SET_ACCESS)?;
+        }
+        *all.entry(who.to_owned()).or_default() += 1;
+        Ok(Self { sid, who: who.to_owned() })
+    }
+}
+
+impl Drop for OnStation {
+    fn drop(&mut self) {
+        let mut all = ON_STATION.lock().unwrap_or_else(PoisonError::into_inner);
+        let left = all.get(&self.who).map_or(0, |n| n - 1);
+        if left > 0 {
+            all.insert(self.who.clone(), left);
+        } else {
+            all.remove(&self.who);
+            // It opens nothing any more: the desktop has gone, and no program of the sandbox runs.
+            let _ = open_to(&self.sid, REVOKE_ACCESS);
+        }
+    }
+}
+
 /// Lets a sandbox find its desktop on the host's window station, and use its own names of messages there.
-/// Not the clipboard, the other desktops or anything else on it.
-fn open_to(station: HANDLE, sid: &Sid) -> io::Result<()> {
+/// Not the clipboard, the other desktops or anything else on it. With `REVOKE_ACCESS` it takes that back.
+fn open_to(sid: &Sid, mode: i32) -> io::Result<()> {
+    // SAFETY: it takes nothing; the handle is the process's own and isn't closed.
+    let station: HANDLE = unsafe { GetProcessWindowStation() };
+    if station.is_null() {
+        return Err(last("finding its window station"));
+    }
     let mut old: *mut ACL = null_mut();
     let mut sd: PSECURITY_DESCRIPTOR = null_mut();
     // SAFETY: the station is open; old points into sd, which is LocalAlloc'd and freed below.
@@ -114,7 +164,7 @@ fn open_to(station: HANDLE, sid: &Sid) -> io::Result<()> {
     }
     let entry = EXPLICIT_ACCESS_W {
         grfAccessPermissions: (WINSTA_READATTRIBUTES | WINSTA_ACCESSGLOBALATOMS) as u32 | READ_CONTROL,
-        grfAccessMode: SET_ACCESS,
+        grfAccessMode: mode,
         grfInheritance: 0,
         Trustee: TRUSTEE_W {
             pMultipleTrustee: null_mut(),
@@ -137,4 +187,53 @@ fn open_to(station: HANDLE, sid: &Sid) -> io::Result<()> {
     // SAFETY: sd was LocalAlloc'd, and is freed once, after old's last use.
     unsafe { LocalFree(sd) };
     if e != 0 { Err(code("opening its window station to it", e as i32)) } else { Ok(()) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The names of those the station's list lets in.
+    fn let_in() -> usize {
+        let mut list: *mut ACL = null_mut();
+        let mut sd: PSECURITY_DESCRIPTOR = null_mut();
+        // SAFETY: the station is the process's own; list points into sd, which is freed once, after its last use.
+        unsafe {
+            let station = GetProcessWindowStation();
+            let e = GetSecurityInfo(
+                station,
+                SE_WINDOW_OBJECT,
+                DACL_SECURITY_INFORMATION,
+                null_mut(),
+                null_mut(),
+                &mut list,
+                null_mut(),
+                &mut sd,
+            );
+            assert_eq!(e, 0);
+            let n = if list.is_null() { 0 } else { usize::from((*list).AceCount) };
+            LocalFree(sd);
+            n
+        }
+    }
+
+    #[test]
+    fn many_at_once_are_all_let_in_and_none_stays() {
+        let before = let_in();
+        let one = |n: usize| {
+            let sid = Sid::derive(&format!("witty-test-desk-{n}")).unwrap();
+            let who = sid.string().unwrap();
+            OnStation::new(sid, &who).unwrap()
+        };
+        let all: Vec<_> = std::thread::scope(|s| {
+            let started: Vec<_> = (0..32).map(|n| s.spawn(move || one(n))).collect();
+            started.into_iter().map(|t| t.join().unwrap()).collect()
+        });
+        assert_eq!(let_in(), before + 32);
+        let again = one(0);
+        drop(all);
+        assert_eq!(let_in(), before + 1, "one is still used");
+        drop(again);
+        assert_eq!(let_in(), before);
+    }
 }

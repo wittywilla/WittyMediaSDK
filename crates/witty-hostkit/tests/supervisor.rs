@@ -457,6 +457,7 @@ async fn it_is_looked_at_before_each_start() {
     assert_eq!(looks.load(std::sync::atomic::Ordering::SeqCst), 1);
     fine.store(false, std::sync::atomic::Ordering::SeqCst);
     job(&r.p, "crash").await.unwrap_err();
+    until("the crash is noticed", || r.p.state() != State::Running).await;
     job(&r.p, "slow").await.unwrap_err();
     until("it isn't started again", || r.p.why().contains("its files changed")).await;
     assert_eq!(r.p.pid(), None);
