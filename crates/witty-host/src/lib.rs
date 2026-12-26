@@ -1149,6 +1149,7 @@ impl WittyHost {
                 policy,
                 helper,
                 sandbox: None,
+                before: None,
                 token: Arc::new(move || s.mint(claims.clone(), token::PROCESS)),
                 log_topics: {
                     let record = record.clone();
