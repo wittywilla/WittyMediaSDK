@@ -103,8 +103,9 @@ const NO_MADE_CODE: u64 = 1 << 36;
 /// one, only what names it or `ALL RESTRICTED APPLICATION PACKAGES`. Such a one is a less privileged AppContainer.
 const FEWER_RIGHTS: u32 = 0x1;
 
-/// What such a one may do besides: read what the system's settings say to every program. Without it Windows
-/// loads no library that has a manifest, and nearly every one made with Microsoft's tools has one.
+/// What such a one may do besides, unless [`Sandbox::reads_settings`] says no: read what the system's settings say to
+/// every program. Without it Windows loads no library that has a manifest, and nearly every one made with Microsoft's
+/// tools has one.
 const READS_SETTINGS: &str = "registryRead";
 
 /// What it may do with a folder it may read: read and run.
@@ -412,7 +413,7 @@ impl Room {
 
         let less = self.sandbox.has_fewer_rights();
         let mut known = capabilities(self.sandbox.network)?;
-        if less {
+        if less && self.sandbox.reads_settings {
             known.push(named_capability(READS_SETTINGS)?);
         }
         let mut held: Vec<SID_AND_ATTRIBUTES> =

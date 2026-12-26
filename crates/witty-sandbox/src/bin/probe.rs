@@ -20,6 +20,7 @@
 //! - `threads`: starts threads without end.
 //! - `tcp`, `listen`, `udp`: makes a socket that takes connections, or packets; `send HOST:PORT` sends one.
 //! - `lookup NAME`: looks up a name.
+//! - `device-udp`: opens what is under a UDP socket; `setting KEY|VALUE`: reads one of the computer's settings (Windows).
 //! - `device HOST:PORT`, `myname`, `cards`, `draw`, `draw-gl`: connects without the system's library for it, says
 //!   this computer's name and its network cards, and draws with the graphics card (Windows).
 //! - `sleep SECONDS`: waits, to be ended from outside.
@@ -60,6 +61,10 @@ fn spin(threads: usize) -> ! {
 /// Ways to the network and to what the computer is, each by itself.
 fn reach(what: &str, arg: &str) -> std::io::Result<()> {
     use std::net::{ToSocketAddrs, UdpSocket};
+    #[cfg(windows)]
+    if ["tcp", "listen", "udp", "send", "lookup"].contains(&what) {
+        ways::sockets_start()?;
+    }
     match what {
         "tcp" => TcpListener::bind("0.0.0.0:0").map(drop),
         "listen" => TcpListener::bind("[::1]:0").map(drop),
@@ -138,7 +143,7 @@ mod ways {
 
     /// Reaches a TCP port as the system's socket library does underneath, without that library: through the
     /// device itself, as a program would that means to get round it.
-    fn device(to: &str) -> io::Result<()> {
+    fn device(to: &str, udp: bool) -> io::Result<()> {
         const BIND: u32 = 0x12003;
         const CONNECT: u32 = 0x12007;
         let to: std::net::SocketAddrV4 = to.parse().map_err(io::Error::other)?;
@@ -153,8 +158,8 @@ mod ways {
         // What says that it is to be a TCP socket: a list with one named value.
         let mut ea = vec![0, 0, 0, 0, 0, 15, 30, 0];
         ea.extend(b"AfdOpenPacketXX\0");
-        ea.extend([0; 8]);
-        for n in [2_u32, 1, 6] {
+        ea.extend(if udp { 0x11_u64 } else { 0 }.to_le_bytes());
+        for n in if udp { [2_u32, 2, 17] } else { [2, 1, 6] } {
             ea.extend(n.to_le_bytes());
         }
         ea.extend([0; 12]);
@@ -178,6 +183,9 @@ mod ways {
         }
         // SAFETY: h is a new handle, ours.
         let _h = unsafe { <std::os::windows::io::OwnedHandle as std::os::windows::io::FromRawHandle>::from_raw_handle(h) };
+        if udp {
+            return Ok(());
+        }
         let ask = |code: u32, give: &[u8]| {
             let (mut back, mut status) = ([0_u8; 64], [0_usize; 2]);
             // SAFETY: both buffers have the sizes said. Nothing is waited for elsewhere, so the call ends with it.
@@ -277,9 +285,35 @@ mod ways {
         }
     }
 
+    /// Rust ends the program where Windows' sockets don't start, so that is asked first.
+    pub(super) fn sockets_start() -> io::Result<()> {
+        type Start = unsafe extern "system" fn(u16, *mut u64) -> i32;
+        let mut data = [0_u64; 64];
+        // SAFETY: the names end in NUL, and data is larger than what is written there.
+        let e = unsafe {
+            let start: Start = std::mem::transmute(library(c"ws2_32.dll", c"WSAStartup")?);
+            start(0x202, data.as_mut_ptr())
+        };
+        if e == 0 { Ok(()) } else { Err(io::Error::other(format!("sockets don't start: {e}"))) }
+    }
+
     pub(super) fn of_windows(what: &str, arg: &str) -> io::Result<()> {
         match what {
-            "device" => device(arg),
+            "device" => device(arg, false),
+            "device-udp" => device("127.0.0.1:9", true),
+            "setting" => {
+                type Get = unsafe extern "system" fn(isize, *const u16, *const u16, u32, *mut u32, *mut c_void, *mut u32) -> u32;
+                let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
+                let (key, value) = arg.split_once('|').unwrap_or((arg, ""));
+                let (key, value, mut size) = (wide(key), wide(value), 0);
+                // SAFETY: the names end in NUL, and this is what the call takes: HKEY_LOCAL_MACHINE, any type, and only
+                // the size asked for.
+                let e = unsafe {
+                    let get: Get = std::mem::transmute(library(c"advapi32.dll", c"RegGetValueW")?);
+                    get(-0x7FFF_FFFE, key.as_ptr(), value.as_ptr(), 0xFFFF, null_mut(), null_mut(), &mut size)
+                };
+                if e == 0 { Ok(()) } else { Err(io::Error::from_raw_os_error(e as i32)) }
+            }
             "draw" => {
                 type Create = unsafe extern "system" fn(
                     *mut c_void,
@@ -336,6 +370,13 @@ fn threads() -> ! {
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let arg = args.get(1).cloned().unwrap_or_default();
+    #[cfg(windows)]
+    if matches!(args.first().map(String::as_str), Some("connect" | "loop"))
+        && let Err(e) = ways::sockets_start()
+    {
+        let _ = writeln!(std::io::stderr(), "{e}");
+        return ExitCode::from(3);
+    }
     let tried: Result<(), String> = match args.first().map(String::as_str) {
         Some("read") => std::fs::read(&arg).map(drop).map_err(|e| e.to_string()),
         Some("write") => std::fs::write(&arg, b"out").map_err(|e| e.to_string()),
@@ -383,9 +424,10 @@ fn main() -> ExitCode {
             let at = l.local_addr().map_err(|e| e.to_string())?;
             TcpStream::connect_timeout(&at, Duration::from_secs(3)).map(drop).map_err(|e| e.to_string())
         }),
-        Some(what @ ("tcp" | "udp" | "listen" | "send" | "lookup" | "myname" | "cards" | "device" | "draw" | "draw-gl")) => {
-            reach(what, &arg).map_err(|e| e.to_string())
-        }
+        Some(
+            what @ ("tcp" | "udp" | "listen" | "send" | "lookup" | "myname" | "cards" | "device" | "device-udp" | "setting" | "draw"
+            | "draw-gl"),
+        ) => reach(what, &arg).map_err(|e| e.to_string()),
         Some("code") => code().map_err(|e| e.to_string()),
         // Reads what to try from its input, a line each, and answers each with a line.
         Some("talk") => {
@@ -407,6 +449,11 @@ fn main() -> ExitCode {
                             "connect" => arg
                                 .parse()
                                 .map_err(std::io::Error::other)
+                                .and_then(|a| {
+                                    #[cfg(windows)]
+                                    ways::sockets_start()?;
+                                    Ok(a)
+                                })
                                 .and_then(|a| TcpStream::connect_timeout(&a, Duration::from_secs(3)))
                                 .map(drop),
                             "alloc" => alloc(arg.parse::<usize>().unwrap_or(1) << 20).map_err(std::io::Error::other),

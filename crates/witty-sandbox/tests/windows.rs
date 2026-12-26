@@ -257,6 +257,7 @@ fn one_that_is_alone_cannot_make_a_socket() {
     for way in [
         &["connect", &tcp][..],
         &["device", &tcp],
+        &["device-udp"],
         &["send", &udp],
         &["tcp"],
         &["listen"],
@@ -277,6 +278,36 @@ fn one_that_is_alone_cannot_make_a_socket() {
     assert_eq!(std::iter::from_fn(|| u.recv(&mut [0; 8]).ok()).count(), 1);
     assert_eq!(c.run_in(&room, &["read", s(&probe())]), (GOT_OUT, String::new()), "what it was given it has");
     assert_eq!(c.run_in(&room, &["draw"]).0, bare(&["draw"]), "drawing isn't what is kept from it");
+}
+
+/// The computer's settings say whose it is: its name and its number, who signed in last, who has an account and what is
+/// installed. Outside, each can be read.
+#[test]
+fn one_that_is_alone_is_not_told_whose_computer_it_is() {
+    let c = Case::new("settings", &[], &[], Some(256 << 20));
+    let room = c.sandbox.clone().alone(true).reads_settings(false).room(1).unwrap();
+    for setting in [
+        r"SYSTEM\CurrentControlSet\Control\ComputerName\ComputerName|ComputerName",
+        r"SYSTEM\CurrentControlSet\Control\ComputerName\ActiveComputerName|ComputerName",
+        r"SOFTWARE\Microsoft\Cryptography|MachineGuid",
+        r"SOFTWARE\Microsoft\Windows NT\CurrentVersion|ProductName",
+        r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList|ProfilesDirectory",
+        r"SOFTWARE\Microsoft\Windows\CurrentVersion|ProgramFilesDir",
+    ] {
+        assert_eq!(bare(&["setting", setting]), GOT_OUT, "outside, the probe can: {setting}");
+        let (code, why) = c.run_in(&room, &["setting", setting]);
+        assert_eq!(code, STOPPED, "{setting}: {why}");
+        assert!(why.contains("os error 5)"), "{setting}: {why}");
+    }
+    // Nor is there a way to the network there, above the system's library for it or below.
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let to = l.local_addr().unwrap().to_string();
+    for way in [&["device", &to][..], &["device-udp"], &["connect", &to], &["udp"], &["listen"], &["lookup", "localhost"], &["myname"]] {
+        assert_eq!(bare(way), GOT_OUT, "outside, the probe can: {way:?}");
+        let (code, why) = c.run_in(&room, way);
+        assert_eq!(code, STOPPED, "{way:?}: {why}");
+        assert!(!way[0].starts_with("device") || why.contains("open: 0xc0000022"), "the device itself says no: {way:?}: {why}");
+    }
 }
 
 /// One that may use the graphics card can make a socket, and nothing goes through it.

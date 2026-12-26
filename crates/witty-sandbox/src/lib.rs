@@ -203,6 +203,7 @@ pub struct Sandbox {
     exact: Vec<(PathBuf, Arc<File>)>,
     home: Option<PathBuf>,
     makes_code: bool,
+    reads_settings: bool,
     alone: bool,
 }
 
@@ -230,6 +231,7 @@ impl Sandbox {
             exact: Vec::new(),
             home: None,
             makes_code: true,
+            reads_settings: true,
             alone: false,
         }
     }
@@ -266,6 +268,15 @@ impl Sandbox {
     /// Windows has no home of a room's own: there the launch's variables say it.
     pub fn home(mut self, path: impl AsRef<Path>) -> Self {
         self.home = Some(path.as_ref().to_owned());
+        self
+    }
+
+    /// Whether one that is [`alone`](Self::alone) may read the settings Windows keeps for every program. It may, unless
+    /// this says no: they say whose computer it is, by its name, its number and who signs in. Without them Windows' own
+    /// sockets and graphics don't start, and no library with a manifest of its own is loaded. One that
+    /// [draws](Self::draws) needs them. Linux and macOS have no such settings, and this changes nothing there.
+    pub fn reads_settings(mut self, may: bool) -> Self {
+        self.reads_settings = may;
         self
     }
 
