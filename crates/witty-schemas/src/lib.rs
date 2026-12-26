@@ -388,14 +388,14 @@ pub fn split_settings(schema: &Value) -> (Value, Value) {
     for k in names(schema) {
         let from = if mine.contains(&k) { &mut server } else { &mut person };
         if let Some(o) = from.get_mut("properties").and_then(Value::as_object_mut) {
-            o.remove(&k);
+            o.shift_remove(&k);
         }
     }
     if let Some(o) = server.get_mut("required").and_then(Value::as_array_mut) {
         o.retain(|k| !k.as_str().is_some_and(|k| mine.iter().any(|m| m == k)));
     }
     if let Some(o) = person.as_object_mut() {
-        o.remove("required");
+        o.shift_remove("required");
     }
     (server, person)
 }
@@ -1287,6 +1287,12 @@ mod tests {
         assert_ne!(mismatches(&v, &json!({"a": "x"})), [], "a server property isn't allowed");
         assert_ne!(mismatches(&v, &json!({"b": "x"})), []);
         assert_eq!(split_settings(&json!({})).0, json!({}));
+        // Each half keeps the order that the schema has them in, which is the order they are shown in.
+        let mixed = json!({"properties":{"z":{"x-witty-scope":"person"},"s":{},"y":{"x-witty-scope":"person"},"t":{},
+            "a":{"x-witty-scope":"person"},"b":{"x-witty-scope":"person"},"c":{}}});
+        let names = |v: &Value| v["properties"].as_object().unwrap().keys().cloned().collect::<String>();
+        let (server, person) = split_settings(&mixed);
+        assert_eq!((names(&server), names(&person)), ("stc".into(), "zyab".into()));
     }
 
     #[test]

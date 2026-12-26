@@ -446,7 +446,7 @@ mod tests {
               const port = e.ports[0]
               port.onmessage = ({ data }) => {
                 if (data.id !== 1) return
-                if (data.result.person.id !== 'admin') throw new Error('who?')
+                if (data.result.person.id !== '1001') throw new Error('who?')
                 port.postMessage({ jsonrpc: '2.0', method: 'controls', params: { actions: ['play'] } })
                 port.postMessage({ jsonrpc: '2.0', id: 2, method: 'call', params: { operation: 'none' } })
               }
@@ -462,7 +462,7 @@ mod tests {
             ("reaches", r#"<img src="https://elsewhere.example.org/1.png" alt="">"#, ""),
         ]);
         let start = Instant::now();
-        let found = match load(&h, "admin").await {
+        let found = match load(&h, "1001").await {
             Loaded::NoBrowser(why) => return eprintln!("not tried: {why}"),
             Loaded::Views(found) => found,
         };

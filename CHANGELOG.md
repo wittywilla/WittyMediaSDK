@@ -6,6 +6,12 @@ What changed in WittyMediaSDK (WittyModule before), newest first. What changed b
 ## 0.10.0-alpha (not released)
 
 - **The settings menu says "Licenses"**, in American spelling (`settingsMenu.json`).
+- **`witty test` no longer fails a module for what isn't there.** A route that asked the host for another module's feature, and
+  then answers with an error its document lists, is named and not failed. The three people it tries a module as have account
+  numbers for ids, as on a server, and every sample event is as the Host API describes it.
+- **A module's settings keep their order.** Split into the server's and each person's, they were shuffled.
+- **Controllers and number pads on Apple systems.** Apple TV and Vision Pro hear Y, the bumpers and the triggers in menus, and
+  a keyboard's number pad and Menu key work on all of them.
 - **Packages no longer say who built them.** Release programs made with `witty pack` held the folders of the computer that built
   them, a person's user name included. They are neutral names now, in C and C++ parts too, also of a
   process that a build command makes (`CARGO_ENCODED_RUSTFLAGS`, `CFLAGS` and `CXXFLAGS` are set for it), and a

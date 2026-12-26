@@ -8,7 +8,6 @@ use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Bool, NSObjectProtocol, ProtocolObject};
 use objc2::{MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_foundation::{NSArray, NSNumber, NSObject, NSPoint, NSRect, NSSet, NSSize, NSString};
-#[cfg(target_os = "ios")]
 use objc2_foundation::{NSNotification, NSNotificationCenter};
 use objc2_ui_kit::{
     UIColor, UIControlEvents, UIGestureRecognizer, UIGestureRecognizerDelegate, UIGestureRecognizerState,
@@ -62,7 +61,6 @@ pub(crate) enum Heard {
     #[cfg(target_os = "ios")]
     Keyboard(f32),
     /// A controller's button or direction, in a menu.
-    #[cfg(target_os = "ios")]
     Pad {
         button: PadButton,
         down: bool,
@@ -80,7 +78,6 @@ pub(crate) enum Swipe {
     Ended(f64, f64),
 }
 
-#[cfg(target_os = "ios")]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum PadButton {
     Up,
@@ -140,6 +137,8 @@ fn usage(code: isize) -> (&'static str, Option<NamedKey>) {
     ];
     const DIGITS: [&str; 10] =
         ["Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6", "Digit7", "Digit8", "Digit9", "Digit0"];
+    const NUMPAD: [&str; 10] =
+        ["Numpad1", "Numpad2", "Numpad3", "Numpad4", "Numpad5", "Numpad6", "Numpad7", "Numpad8", "Numpad9", "Numpad0"];
     const FS: [(&str, NamedKey); 12] = [
         ("F1", NamedKey::F1),
         ("F2", NamedKey::F2),
@@ -188,7 +187,16 @@ fn usage(code: isize) -> (&'static str, Option<NamedKey>) {
         0x50 => named("ArrowLeft", NamedKey::ArrowLeft),
         0x51 => named("ArrowDown", NamedKey::ArrowDown),
         0x52 => named("ArrowUp", NamedKey::ArrowUp),
+        0x53 => named("NumLock", NamedKey::NumLock),
+        0x54 => ("NumpadDivide", None),
+        0x55 => ("NumpadMultiply", None),
+        0x56 => ("NumpadSubtract", None),
+        0x57 => ("NumpadAdd", None),
         0x58 => named("NumpadEnter", NamedKey::Enter),
+        0x59..=0x62 => (NUMPAD[(code - 0x59) as usize], None),
+        0x63 => ("NumpadDecimal", None),
+        0x65 => named("ContextMenu", NamedKey::ContextMenu),
+        0x67 => ("NumpadEqual", None),
         0xe0 => named("ControlLeft", NamedKey::Control),
         0xe1 => named("ShiftLeft", NamedKey::Shift),
         0xe2 => named("AltLeft", NamedKey::Alt),
@@ -580,7 +588,6 @@ define_class!(
             }
         }
 
-        #[cfg(target_os = "ios")]
         #[unsafe(method(connected:))]
         fn connected(&self, _: &NSNotification) {
             pads::watch();
@@ -682,31 +689,29 @@ pub(crate) fn listen(window: RawWindowHandle, waker: Waker) {
         click.setButtonMaskRequired(UIEventButtonMask::Secondary);
         add(&click, &[3]);
     }
-    #[cfg(target_os = "ios")]
-    {
-        let center = NSNotificationCenter::defaultCenter();
-        // SAFETY: the selectors are the methods above, and the listener is kept for as long as the app runs.
-        unsafe {
-            center.addObserver_selector_name_object(
-                target,
-                sel!(keyboard:),
-                Some(objc2_ui_kit::UIKeyboardWillChangeFrameNotification),
-                None,
-            );
-            center.addObserver_selector_name_object(
-                target,
-                sel!(connected:),
-                Some(objc2_game_controller::GCControllerDidConnectNotification),
-                None,
-            );
-        }
-        pads::watch();
+    let center = NSNotificationCenter::defaultCenter();
+    // SAFETY: the selectors are the methods above, and the listener is kept for as long as the app runs.
+    unsafe {
+        #[cfg(target_os = "ios")]
+        center.addObserver_selector_name_object(
+            target,
+            sel!(keyboard:),
+            Some(objc2_ui_kit::UIKeyboardWillChangeFrameNotification),
+            None,
+        );
+        center.addObserver_selector_name_object(
+            target,
+            sel!(connected:),
+            Some(objc2_game_controller::GCControllerDidConnectNotification),
+            None,
+        );
     }
+    pads::watch();
     LISTENER.set(Some(listener));
 }
 
-/// Game controllers in menus. The system says when one changes, so nothing is polled.
-#[cfg(target_os = "ios")]
+/// Game controllers in menus. The system says when one changes, so nothing is polled. Apple TV and Vision Pro turn a
+/// controller's directions, A, B, X and Menu into presses themselves, so only its other buttons are heard there.
 mod pads {
     use std::cell::Cell;
     use std::ptr::NonNull;
@@ -732,6 +737,9 @@ mod pads {
         PadButton::Menu,
     ];
 
+    /// Y, the bumpers and the triggers: what the system makes no press of, as bits of [`ALL`].
+    const OTHERS: u16 = 0b1_1111 << 7;
+
     /// What is held, one bit for each of [`ALL`]. A stick has to come most of the way back before it counts as let go.
     fn held(pad: &GCExtendedGamepad, before: u16) -> u16 {
         // SAFETY: plain readings of the framework's own objects, on the main thread.
@@ -754,7 +762,8 @@ mod pads {
                 pad.rightTrigger().isPressed(),
                 pad.buttonMenu().isPressed(),
             ];
-            now.iter().enumerate().fold(0, |all, (at, on)| all | (u16::from(*on) << at))
+            let held = now.iter().enumerate().fold(0, |all, (at, on)| all | (u16::from(*on) << at));
+            if cfg!(target_os = "ios") { held } else { held & OTHERS }
         }
     }
 

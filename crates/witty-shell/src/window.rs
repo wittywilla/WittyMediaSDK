@@ -1127,7 +1127,6 @@ impl Shell {
                     self.redraw();
                 }
             }
-            #[cfg(target_os = "ios")]
             Heard::Pad { button, down, kind, right_confirms } => {
                 self.pad(button, down, kind, right_confirms, event_loop);
             }
@@ -1141,7 +1140,7 @@ impl Shell {
         PhysicalPosition::new(x * scale, y * scale)
     }
 
-    #[cfg(target_os = "ios")]
+    #[cfg(any(target_os = "ios", target_os = "tvos", target_os = "visionos"))]
     fn pad(
         &mut self,
         button: crate::uikit_input::PadButton,
@@ -1176,19 +1175,22 @@ impl Shell {
             self.used(Hand::Pad(kind));
         }
         // The system's own name for the same button, by where it is and not by what it is made to do here.
-        let same = match button {
-            PadButton::Up => Some(NamedKey::ArrowUp),
-            PadButton::Down => Some(NamedKey::ArrowDown),
-            PadButton::Left => Some(NamedKey::ArrowLeft),
-            PadButton::Right => Some(NamedKey::ArrowRight),
-            PadButton::South => Some(NamedKey::Select),
-            PadButton::East | PadButton::Menu => Some(NamedKey::GoBack),
-            PadButton::West => Some(NamedKey::MediaPlayPause),
-            _ => None,
-        };
-        if let Some(same) = same {
-            self.apple.pad_keys.retain(|(each, _)| *each != same);
-            self.apple.pad_keys.push((same, (!down).then(Instant::now)));
+        #[cfg(target_os = "ios")]
+        {
+            let same = match button {
+                PadButton::Up => Some(NamedKey::ArrowUp),
+                PadButton::Down => Some(NamedKey::ArrowDown),
+                PadButton::Left => Some(NamedKey::ArrowLeft),
+                PadButton::Right => Some(NamedKey::ArrowRight),
+                PadButton::South => Some(NamedKey::Select),
+                PadButton::East | PadButton::Menu => Some(NamedKey::GoBack),
+                PadButton::West => Some(NamedKey::MediaPlayPause),
+                _ => None,
+            };
+            if let Some(same) = same {
+                self.apple.pad_keys.retain(|(each, _)| *each != same);
+                self.apple.pad_keys.push((same, (!down).then(Instant::now)));
+            }
         }
         match (key, other) {
             (Some(key), _) if down => {
