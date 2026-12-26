@@ -69,8 +69,8 @@ pub use experience::{Experience, Placement, Region, RegionPlacements, Shell, mer
 pub use focus::focusable;
 #[cfg(feature = "scene")]
 pub use frame::{
-    CornerAt, Frame, FrameCorner, FrameState, NameColour, NameHue, NamePart, NameRun, NormalisedEntry, NormalisedFrame, NormalisedPart,
-    ServerName,
+    CornerAt, Frame, FrameCorner, FrameState, LOGO, NameColour, NameHue, NamePart, NameRun, NormalisedEntry, NormalisedFrame,
+    NormalisedPart, ServerName,
 };
 pub use keys::{GuideGo, GuideMove, Held, PAGE_KEYS, key_cap, letter_key};
 pub use layout::*;

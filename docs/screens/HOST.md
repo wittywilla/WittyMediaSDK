@@ -117,7 +117,8 @@ from the server:
    that don't fit.
 2. The server's name in styled parts (`ServerName`): its plain `name`, the `parts` the administrator
    coloured (`accent`, `bold`, or a `color` that is a theme token, a hex colour or a gradient), and the
-   `mark` for the badge. An app draws the parts exactly; one without parts draws the name in the frame's
+   badge: `mark` where the owner chose letters, else `picture`, else WittyMediaServer's logo (`LOGO`), never a
+   letter nobody asked for. An app draws the parts exactly; one without parts draws the name in the frame's
    name colour.
 3. A page's `regions`: the status bar's items and the system dock's entries, which the frame draws when a
    page has them.

@@ -4,8 +4,10 @@
 use std::sync::Arc;
 
 use self_cell::self_cell;
-use witty_scene::{Action, Axis, Direction, EVERYTHING, NodeId, Paint, Rect, Rgba, Scene, Scroller};
-use witty_screens::{Document, Frame, FrameCorner, FrameState, Menu, ServerName, Shell, ThemeScope, scene as screens};
+use witty_scene::{Action, Axis, Direction, EVERYTHING, NodeId, Paint, Rect, Scene, Scroller};
+use witty_screens::{
+    Document, Frame, FrameCorner, FrameState, LOGO, Menu, ServerName, Shell, ThemeScope, scene as screens,
+};
 
 use crate::{How, Measure, Space, action, append, dress, part_id, rect, window};
 
@@ -410,16 +412,15 @@ impl Chrome {
         };
         let own = scene.nodes.len();
         append(scene, &from, &how);
-        // The badge is laid out as a square with the name's first letter: the picture takes the letter's place.
-        let letter = self.parts.server.name.chars().next().map(|first| first.to_uppercase().collect::<String>());
-        if let (Some(url), Some(letter)) = (&self.logo, letter)
-            && let Some(node) = scene.nodes[own..].iter_mut().find(|node| {
-                (node.rect.w - node.rect.h).abs() < 0.5
-                    && matches!(&node.paint, Paint::Text { text, .. } if *text == letter)
-            })
-        {
-            let radius = node.rect.w / 4.0;
-            node.paint = Paint::Image { url: url.clone(), fill: false, radius, placeholder: Rgba([0; 4]) };
+        // The server's own picture takes the logo's place.
+        if let Some(own_picture) = &self.logo {
+            for node in &mut scene.nodes[own..] {
+                if let Paint::Image { url, .. } = &mut node.paint
+                    && url.as_str() == LOGO
+                {
+                    url.clone_from(own_picture);
+                }
+            }
         }
     }
 
