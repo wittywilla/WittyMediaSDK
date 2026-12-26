@@ -420,8 +420,7 @@ fn a_long_name_is_whole_in_the_narrowest_window() {
     let texts = scene.pieces.iter().filter(|p| p.node == "frame.brand");
     let texts: Vec<_> = texts.filter_map(|p| if let Paint::Text { text, .. } = &p.paint { Some((text, p.rect)) } else { None }).collect();
     let letters = |text: &str| text.chars().filter(|c| *c != ' ').collect::<String>();
-    // The first is the badge's.
-    assert_eq!(texts[1..].iter().map(|t| letters(t.0)).collect::<String>(), letters(&case.server.name));
+    assert_eq!(texts.iter().map(|t| letters(t.0)).collect::<String>(), letters(&case.server.name));
     let brand = scene.stops.iter().find(|s| s.node == "frame.brand").map(|s| s.rect).expect("the name is a stop");
     assert!(texts.iter().all(|t| t.1.x + t.1.w <= brand.x + brand.w + 0.5), "nothing runs past the name's room");
 }
@@ -578,4 +577,37 @@ fn everything_pressed_in_a_frame_has_the_least_size_an_app_asks_for() {
     }
     let told: Vec<_> = wrong.iter().take(60).cloned().collect();
     assert!(wrong.is_empty(), "{} are wrong:\n{}", wrong.len(), told.join("\n"));
+}
+
+/// A badge nobody chose anything for is the server's logo, whatever the server is called; a picture or letters the
+/// owner chose are drawn in its place.
+#[test]
+fn a_badge_nobody_chose_is_the_logo() {
+    use witty_screens::scene::Paint;
+    use witty_screens::{LOGO, ServerName};
+    let (mut logos, mut pictures, mut letters) = (0, 0, 0);
+    for (case, document) in cases() {
+        let (menu, shell, window) = (case.menu(), case.shell(), case.window());
+        let theme = Theme::sample();
+        let badge = |mark: &str, picture: &str| {
+            let server = ServerName { mark: mark.into(), picture: picture.into(), ..ServerName::plain("Zebra") };
+            let frame = Frame::new(&menu, &shell, &window, &theme, &server, &mut RoughMeasure);
+            let scene = frame.scene(&case.state, document.as_ref(), &mut RoughMeasure);
+            scene
+                .pieces
+                .iter()
+                .filter(|p| p.node == "frame.brand")
+                .filter_map(|p| match &p.paint {
+                    Paint::Picture { url, .. } => Some((*url).to_owned()),
+                    Paint::Text { text, .. } if text == "Z" || text == "Q" => Some(text.to_string()),
+                    _ => None,
+                })
+                .collect::<Vec<String>>()
+        };
+        logos += usize::from(badge("", "") == [LOGO]);
+        pictures += usize::from(badge("", "/mine.png") == ["/mine.png"]);
+        letters += usize::from(badge("Q", "") == ["Q"]);
+    }
+    assert!(logos > 0, "no frame has a badge");
+    assert_eq!((pictures, letters), (logos, logos));
 }

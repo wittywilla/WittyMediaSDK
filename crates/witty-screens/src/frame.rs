@@ -23,6 +23,10 @@ use unicode_bidi::{BidiInfo, Level};
 mod world;
 pub(crate) use world::band_of;
 
+/// WittyMediaServer's logo, as every server gives it: what a badge shows that nobody chose anything for.
+/// An app that has the logo itself draws that for this address, so it is there with no server too.
+pub const LOGO: &str = "/icon.svg";
+
 wire! {
     /// The server's name as the server sends it: its parts ready to draw, each in its own colour,
     /// so an owner's colouring survives every look and theme.
@@ -32,8 +36,10 @@ wire! {
         ;
         /// Its parts, in order. None: the whole name in the text colour.
         parts: Vec<NamePart>,
-        /// What its badge shows; its first letter when empty.
+        /// The letters its badge shows, where the owner chose letters. None: its picture.
         mark: String,
+        /// The address of the picture its badge shows; WittyMediaServer's own logo when empty.
+        picture: String,
     }
 }
 
@@ -802,11 +808,6 @@ impl<'d> Frame<'d> {
             from += r.text.len();
         }
         let name_w = name.last().map_or(0.0, |last| at.max(last.at + last.ink));
-        let mark = if server.mark.is_empty() {
-            server.name.chars().next().map(|c| c.to_uppercase().collect()).unwrap_or_default()
-        } else {
-            server.mark.clone()
-        };
         let action = |e: &MenuEntry| {
             if e.kind == "native" && !e.screen.is_empty() { Action::native(e.screen.clone()) } else { Action::navigate(e.route.clone()) }
         };
@@ -884,7 +885,7 @@ impl<'d> Frame<'d> {
             name,
             name_w,
             theme: theme.clone(),
-            mark,
+            mark: server.mark.clone(),
             focus,
             geoms: [Geom::default(), Geom::default()],
             world: None,
@@ -2708,14 +2709,20 @@ impl<'d> Frame<'d> {
         let bx = if centred { r.x + (r.w - d) / 2.0 } else { inner.x };
         let badge = Rect::new(bx, r.y + (r.h - d) / 2.0, d, d);
         b.say("frame.brand", "brand", "link", &self.server.name, r, false, None);
-        if b.lit {
-            b.fill("frame.brand", badge, faint(self.ink.on_image, 0.2), corner);
+        if self.mark.is_empty() {
+            let url = if self.server.picture.is_empty() { LOGO } else { &self.server.picture };
+            let before = Colour::default();
+            b.put("frame.brand", "", badge, When::Always, Paint::Picture { url, fill: false, corner, before, tint: None, whole: false });
         } else {
-            b.fill("frame.brand", badge, self.ink.surface, corner);
-            b.outline("frame.brand", badge, self.ink.border, 1.0, corner);
+            if b.lit {
+                b.fill("frame.brand", badge, faint(self.ink.on_image, 0.2), corner);
+            } else {
+                b.fill("frame.brand", badge, self.ink.surface, corner);
+                b.outline("frame.brand", badge, self.ink.border, 1.0, corner);
+            }
+            let mark = TextStyle { size: (d * 0.5).round(), line: d, ..self.ty.name };
+            b.text("frame.brand", Cow::Borrowed(&self.mark), mark, self.hue(NameHue::Accent, b.lit), badge, Align::Centre);
         }
-        let mark = TextStyle { size: (d * 0.5).round(), line: d, ..self.ty.name };
-        b.text("frame.brand", Cow::Borrowed(&self.mark), mark, self.hue(NameHue::Accent, b.lit), badge, Align::Centre);
         if !centred {
             let x = badge.x + d + self.pad;
             self.name_in(b, "frame.brand", Rect::new(x, r.y, (inner.x + inner.w - x).max(0.0), r.h), self.ty.name);

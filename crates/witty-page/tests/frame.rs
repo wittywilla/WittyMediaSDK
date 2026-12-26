@@ -90,7 +90,7 @@ fn the_names_parts_are_drawn_in_their_colours() {
     let mut text = Text::default();
     let menu = parse_menu(&menu("desktop", "lumen").unwrap()).unwrap();
     let name = |parts: &str| -> ServerName {
-        serde_json::from_str(&format!(r#"{{"name": "Ab", "parts": {parts}}}"#)).unwrap()
+        serde_json::from_str(&format!(r#"{{"name": "Ab", "mark": "A", "parts": {parts}}}"#)).unwrap()
     };
     let server = name(
         r##"[{"text": "A", "color": {"kind": "static", "hex": "#3b82f6"}}, {"text": "b", "color": {"kind": "accent"}}]"##,
