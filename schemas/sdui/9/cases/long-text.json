@@ -98,7 +98,7 @@
             "id": "header",
             "props": {
               "layout": "backdrop",
-              "title": "The Extraordinarily Long and Winding Title of a Film That Never Seems to Reach…",
+              "title": "The Extraordinarily Long and Winding Title of a Film That Never Seems to Reach the End of Its Own Name, Part One: The Beginning",
               "itemId": "101",
               "kind": "movie",
               "tagline": "Longer than a tagline should be. Longer than a tagline should be. Longer than a…",
@@ -211,7 +211,7 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-62f7536c01349a1e2f8bdb03f14bcefa\"",
+        "etag": "W/\"sha256-78d8c7f3eadb42ab5190fe59cd57ecf8\"",
         "source": "builtin",
         "ttlSeconds": 300
       }
@@ -225,12 +225,12 @@
           "type": "DetailHeader",
           "depth": 1,
           "role": "region",
-          "label": "The Extraordinarily Long and Winding Title of a Film That Never Seems to Reach…",
+          "label": "The Extraordinarily Long and Winding Title of a Film That Never Seems to Reach the End of Its Own Name, Part One: The Beginning",
           "text": {
             "facts": "1991 · 1 hr 35 min · PG · 6.5 · Adventure, Family",
             "overview": "A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little.",
             "tagline": "Longer than a tagline should be. Longer than a tagline should be. Longer than a…",
-            "title": "The Extraordinarily Long and Winding Title of a Film That Never Seems to Reach…"
+            "title": "The Extraordinarily Long and Winding Title of a Film That Never Seems to Reach the End of Its Own Name, Part One: The Beginning"
           },
           "lines": {"overview": 4, "title": 2},
           "textSize": 28,

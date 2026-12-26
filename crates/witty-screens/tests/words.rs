@@ -156,3 +156,35 @@ fn a_long_overview_opens_and_closes() {
     assert_eq!(height(&doc, "Mehr lesen").1, closed);
     assert!(!doc.toggle_overview("nobody"));
 }
+
+/// Changes every item a case's sources answer with.
+fn each_item(v: &mut serde_json::Value, f: &dyn Fn(&mut serde_json::Map<String, serde_json::Value>)) {
+    match v {
+        serde_json::Value::Object(m) => {
+            if m.get("kind").is_some_and(|k| k == "episode") {
+                f(m);
+            }
+            m.values_mut().for_each(|v| each_item(v, f));
+        }
+        serde_json::Value::Array(l) => l.iter_mut().for_each(|v| each_item(v, f)),
+        _ => {}
+    }
+}
+
+#[test]
+fn a_special_episode_is_named_in_words_and_a_long_name_is_whole() {
+    let name = "A name with many words in it ".repeat(6).trim().to_owned();
+    let mut case: serde_json::Value = serde_json::from_str(&case_text("detail-episode-tv")).unwrap();
+    each_item(&mut case["input"], &|m| {
+        m.insert("season".into(), 0.into());
+        m.insert("episode".into(), 1.into());
+        m.insert("title".into(), name.clone().into());
+    });
+    let case = case.to_string();
+    for (locale, says) in [("en", "Specials, episode 1"), ("de", "Specials, Folge 1"), ("fr", "Épisodes spéciaux, épisode 1")] {
+        let doc = serde_json::to_string(&rendered_text(&case, locale)).unwrap();
+        assert!(doc.contains(says), "{locale}");
+        assert!(!doc.contains("S0 E1"), "{locale}");
+        assert!(doc.contains(&format!("\"title\":\"{name}\"")), "the page's own title is whole");
+    }
+}

@@ -5,6 +5,8 @@ What changed in WittyMediaSDK (WittyModule before), newest first. What changed b
 
 ## 0.10.0-alpha (not released)
 
+- **A title's page shows its whole name.** It was cut at 80 characters on phones and televisions; it wraps now.
+- **A special episode says so**: "Specials, episode 1" where pages and cards said "S0 E1" (the new word `special`).
 - **The settings menu says "Licenses"**, in American spelling (`settingsMenu.json`).
 - **`witty test` no longer fails a module for what isn't there.** A route that asked the host for another module's feature, and
   then answers with an error its document lists, is named and not failed. The three people it tries a module as have account

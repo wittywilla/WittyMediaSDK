@@ -263,6 +263,8 @@ const MAX_REFRESH_SEC: i64 = 300;
 /// The most of a synopsis a title's page is sent, in characters: all of one, so More has the rest to
 /// show. An app shows a few lines of it until then.
 const WHOLE_OVERVIEW: usize = 4000;
+/// The most of a name a title's own page is sent, in characters. The page wraps it.
+const WHOLE_TITLE: usize = 400;
 
 /// The page parameters a source that follows filters takes.
 const FILTERS: [&str; 26] = [
@@ -2369,7 +2371,7 @@ impl<'a> Renderer<'a> {
         let Some(resolver) = self.ctx.resolver else { return Ok(false) };
         let it = resolver.subject().map_err(|_| RenderError::NotFound)?;
         n.props = object(
-            json!({"layout": p.text_or("layout", "backdrop"), "title": truncate(&it.title, l.text_limits.title), "itemId": it.id, "kind": it.kind}),
+            json!({"layout": p.text_or("layout", "backdrop"), "title": truncate(&it.title, WHOLE_TITLE), "itemId": it.id, "kind": it.kind}),
         );
         if !it.tagline.is_empty() && p.flag("showTagline", true) {
             n.props.insert("tagline".into(), truncate(&it.tagline, l.text_limits.subtitle).into());
@@ -2971,6 +2973,14 @@ fn header_buttons(loc: &str, it: &Item, want: &[String], queues: bool) -> Vec<Va
     want.iter().filter_map(one).collect()
 }
 
+/// Which episode it is: "S1 E3", and in words for one of the specials, which are season 0.
+pub(crate) fn numbered(loc: &str, it: &Item) -> String {
+    if it.season > 0 {
+        return format!("S{} E{}", it.season, it.episode);
+    }
+    words::fill(loc, "special", &[("num", &it.episode.to_string())])
+}
+
 /// The line of facts about an item, leaving out what it doesn't have.
 pub(crate) fn facts(loc: &str, it: &Item, want: &[&str]) -> Vec<Value> {
     let prefixed = |id: &str, v: &str| if v.is_empty() { String::new() } else { words::fill(loc, id, &[("value", v)]) };
@@ -2983,7 +2993,7 @@ pub(crate) fn facts(loc: &str, it: &Item, want: &[&str]) -> Vec<Value> {
         "studio" => it.studio.clone(),
         "artist" => it.artist.clone(),
         "count" => count_text(it),
-        "season" if it.season > 0 || it.episode > 0 => format!("S{} E{}", it.season, it.episode),
+        "season" if it.season > 0 || it.episode > 0 => numbered(loc, it),
         "knownFor" => it.known_for.clone(),
         "born" => prefixed("born", &it.born),
         "died" => prefixed("died", &it.died),

@@ -5,7 +5,7 @@
 //! same words.
 
 use crate::catalogue::{card_style, icon};
-use crate::render::{Renderer, safe_id};
+use crate::render::{Renderer, numbered, safe_id};
 use crate::rules::limits;
 use crate::wire::number;
 use crate::{Action, Control, Item, ItemAction, Node, Programme, Props, PropsExt, aspect_height, truncate};
@@ -99,12 +99,15 @@ fn field(it: &Item, name: &str) -> String {
 
 /// The title and subtitle of a card before its source's "map": an episode is "3. Title" with its
 /// length; one in progress is its show with "S1 E3 · Title"; the rest say their own.
-fn words(style: &str, it: &Item) -> (String, String) {
+fn words(loc: &str, style: &str, it: &Item) -> (String, String) {
     match style {
         "episode" if it.episode > 0 => (format!("{}. {}", it.episode, it.title), format_runtime(it.runtime_sec)),
         "episode" => (it.title.clone(), format_runtime(it.runtime_sec)),
+        "progress" if it.kind == "episode" && !it.show_title.is_empty() && it.season <= 0 && it.episode <= 0 => {
+            (it.show_title.clone(), it.title.clone())
+        }
         "progress" if it.kind == "episode" && !it.show_title.is_empty() => {
-            (it.show_title.clone(), format!("S{} E{} · {}", it.season, it.episode, it.title))
+            (it.show_title.clone(), format!("{} · {}", numbered(loc, it), it.title))
         }
         "circle" | "chip" | "photo" | "tile" => (it.title.clone(), String::new()),
         _ => (it.title.clone(), it.subtitle.clone()),
@@ -264,7 +267,7 @@ impl Renderer<'_> {
         let spec = card_style(style).or_else(|| card_style("poster")).expect("the catalogue has posters");
         let lim = self.l.text_limits.clone();
         let shows = |f: &str| spec.shows.iter().any(|s| s == f);
-        let (mut title, mut subtitle) = words(&spec.style, it);
+        let (mut title, mut subtitle) = words(&self.ctx.locale, &spec.style, it);
         let mut synopsis = if shows("synopsis") { it.overview.clone() } else { String::new() };
         let map = source.object("map");
         for (prop, name) in map.into_iter().flatten() {
