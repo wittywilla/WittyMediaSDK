@@ -136,8 +136,6 @@ impl GuideMove {
 
 /// What moving through a guide comes to.
 #[derive(Debug, Clone, PartialEq)]
-// One is made for a press of a key and matched at once, never kept: a box would cost every app a change for nothing.
-#[allow(clippy::large_enum_variant)]
 pub enum GuideGo {
     /// Focus goes to this node.
     Focus(String),
