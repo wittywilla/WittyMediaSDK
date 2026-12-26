@@ -169,6 +169,9 @@ pub struct Config {
     /// The sandbox it is started in, on Windows, Linux and macOS. `None` starts it as `command` says,
     /// with nothing round it. A process that has one is never started without it.
     pub sandbox: Option<Contained>,
+    /// Looked at before each start, such as whether the program's files are the ones that were
+    /// installed. What it says instead of `Ok` is why the process isn't started.
+    pub before: Option<Before>,
     /// Makes its first token.
     pub token: Arc<dyn Fn() -> (String, Timestamp) + Send + Sync>,
     /// Says which of the module's log topics are on, as it starts.
@@ -178,6 +181,9 @@ pub struct Config {
     /// Hears each change, and why.
     pub changed: Told<(State, String)>,
 }
+
+/// See [`Config::before`]. It may read a lot, so it is called where that holds nothing up.
+pub type Before = Arc<dyn Fn() -> Result<(), String> + Send + Sync>;
 
 impl fmt::Debug for Config {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -593,6 +599,9 @@ impl Process {
                 Some(Err(why)) => (c.log)(format!("The library an administrator supplied isn't given to {}: {why}", c.name)),
                 None => {}
             }
+        }
+        if let Some(before) = c.before.clone() {
+            tokio::task::spawn_blocking(move || before()).await.map_err(|e| e.to_string())??;
         }
         let begun = match &c.sandbox {
             Some(b) => self.contain(b, env).await?,

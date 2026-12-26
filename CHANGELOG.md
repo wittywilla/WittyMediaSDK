@@ -5,6 +5,7 @@ What changed in WittyMediaSDK (WittyModule before), newest first. What changed b
 
 ## 0.10.0-alpha (not released)
 
+- **A host can look at a module's files before each start** (`witty-hostkit`, `Config::before`), and keep it from starting.
 - **A room on Windows can't make a socket.** It is a less privileged AppContainer now: no connection, no port of its own, no
   packet and no name looked up, not even on this computer. Each program is checked before its first step, and ended if its
   sandbox isn't whole. A room with the graphics card is as it was. A module with a sandbox isn't started where the Windows

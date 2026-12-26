@@ -172,6 +172,7 @@ fn run_as(how: &str, always: bool, change: impl FnOnce(&mut Policy), helper: Opt
         policy,
         helper,
         sandbox: None,
+        before: None,
         token: Arc::new(|| ("t".into(), Timestamp::now() + Duration::from_secs(900))),
         log_topics: Arc::new(Vec::new),
         log: Arc::new(move |line| l.lock().unwrap().push(line)),
@@ -433,6 +434,32 @@ async fn one_over_its_memory_budget_is_ended() {
     job(&r.p, "grow").await.unwrap_err();
     until("it is noticed", || r.p.state() != State::Running).await;
     assert!(r.p.why().contains("WM5005"), "{}", r.p.why());
+    r.p.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn it_is_looked_at_before_each_start() {
+    let (fine, looks) = (Arc::new(std::sync::atomic::AtomicBool::new(true)), Arc::new(std::sync::atomic::AtomicUsize::new(0)));
+    let (f, l) = (fine.clone(), looks.clone());
+    let r = run_as(
+        "module",
+        false,
+        |_| {},
+        None,
+        |c| {
+            c.before = Some(Arc::new(move || {
+                l.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                if f.load(std::sync::atomic::Ordering::SeqCst) { Ok(()) } else { Err("its files changed".into()) }
+            }));
+        },
+    );
+    drop(r.p.acquire().await.unwrap());
+    assert_eq!(looks.load(std::sync::atomic::Ordering::SeqCst), 1);
+    fine.store(false, std::sync::atomic::Ordering::SeqCst);
+    job(&r.p, "crash").await.unwrap_err();
+    job(&r.p, "slow").await.unwrap_err();
+    until("it isn't started again", || r.p.why().contains("its files changed")).await;
+    assert_eq!(r.p.pid(), None);
     r.p.stop().await;
 }
 
