@@ -139,8 +139,6 @@ pub struct GuideShape {
     pub art: bool,
     /// The top has a ground of its own.
     pub plate: bool,
-    /// Cells say when and what kind, not the episode.
-    pub details: bool,
     /// The highlighted row's channel takes the highlight's colour.
     pub row_highlight: bool,
     /// Its type.
@@ -214,7 +212,6 @@ const MODERN: GuideShape = GuideShape {
     left: false,
     art: true,
     plate: false,
-    details: true,
     row_highlight: true,
     family: Family::Body,
     numbers: Family::Body,
@@ -258,7 +255,6 @@ pub const GUIDE_SHAPES: [GuideShape; 10] = [
         tall: 0.38,
         art: false,
         plate: true,
-        details: false,
         row_highlight: false,
         family: Family::Narrow,
         numbers: Family::Narrow,
@@ -285,7 +281,6 @@ pub const GUIDE_SHAPES: [GuideShape; 10] = [
         preview: 0.34,
         art: false,
         plate: true,
-        details: false,
         row_highlight: false,
         numbers: Family::Mono,
         weight: 500,
@@ -311,7 +306,6 @@ pub const GUIDE_SHAPES: [GuideShape; 10] = [
         rows: [52.0, 52.0, 64.0],
         preview: 0.34,
         art: false,
-        details: false,
         row_highlight: false,
         family: Family::Mono,
         numbers: Family::Mono,
@@ -344,7 +338,6 @@ pub const GUIDE_SHAPES: [GuideShape; 10] = [
         rows: [60.0, 62.0, 72.0],
         preview: 0.34,
         art: false,
-        details: false,
         row_highlight: false,
         family: Family::Serif,
         numbers: Family::Serif,
@@ -377,7 +370,6 @@ pub const GUIDE_SHAPES: [GuideShape; 10] = [
         split: true,
         left: true,
         art: false,
-        details: false,
         motion_ms: 240,
         panel_opacity: 0.8,
         corner: "card",
@@ -554,6 +546,10 @@ pub struct GuideParts {
     pub progress: bool,
     /// Episode names.
     pub episodes: bool,
+    /// What a programme is about, under its name in its cell.
+    pub descriptions: bool,
+    /// Beside the preview only the main facts: no description, and not what comes later.
+    pub short: bool,
     /// Channel logos.
     pub logos: bool,
     /// How they are drawn: auto, colour, mono or plate.
@@ -671,6 +667,8 @@ pub fn tv_theme(look: &Props, theme: &Theme) -> TvTheme {
             now_line: yes("nowLine").unwrap_or(true),
             progress: yes("progress").unwrap_or(true),
             episodes: yes("episodes").unwrap_or(true),
+            descriptions: yes("descriptions").unwrap_or(false),
+            short: look.text("previewDetails") == "short",
             logos: yes("logos").unwrap_or(true),
             logo_look: ["colour", "mono", "plate"].into_iter().find(|l| *l == look.text("logoLook")).unwrap_or("auto"),
             names: yes("names"),

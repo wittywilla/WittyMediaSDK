@@ -2317,6 +2317,8 @@
         "nowLine": {"type": "boolean", "description": "Line at now", "default": true},
         "showProgress": {"type": "boolean", "description": "Progress on what is on", "default": true},
         "episodeNames": {"type": "boolean", "description": "Episode names", "default": true},
+        "descriptions": {"type": "boolean", "description": "What each program is about, in its cell", "default": false},
+        "previewDetails": {"type": "string", "enum": ["full", "short"], "description": "Details beside the preview", "default": "full"},
         "logos": {"type": "boolean", "description": "Channel logos", "default": true},
         "logoLook": {
           "type": "string",
@@ -6191,6 +6193,8 @@
         "nowLine": {"type": "boolean", "description": "The line at now"},
         "progress": {"type": "boolean", "description": "Progress on what is on"},
         "episodes": {"type": "boolean", "description": "Episode names"},
+        "descriptions": {"type": "boolean", "description": "What a programme is about, in its cell"},
+        "previewDetails": {"type": "string", "description": "short: only the main facts beside the preview"},
         "logos": {"type": "boolean", "description": "Channel logos"},
         "logoLook": {"type": "string", "description": "How logos are drawn, when it isn't the look's own: colour, mono or plate"},
         "names": {"type": "boolean", "description": "Names under the logos (true) or none (false); left out, beside them"},

@@ -405,3 +405,29 @@ fn the_day_under_the_clock_is_on_one_line_where_there_is_room() {
     }
     assert!(seen >= 5, "{seen}");
 }
+
+/// Every look says the same in its cells: the episode, what it is about only where that was asked for, never the time.
+#[test]
+fn every_look_has_the_same_words_and_descriptions_are_asked_for() {
+    for look in LOOKS {
+        let count = |more: Value, said: &str| {
+            let mut props = json!({"look": look, "density": "large"});
+            props.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+            let mut n = 0;
+            drawn(props, &DESK, |s, _, _| {
+                let is = |p: &&Piece<'_>| matches!(&p.paint, Paint::Text { text, .. } if text.to_lowercase().contains(said));
+                n = s.pieces.iter().filter(is).count();
+            });
+            n
+        };
+        // The preview says each once.
+        assert!(count(json!({}), "part two") > 3, "{look}: no episode names in the cells");
+        assert_eq!(count(json!({}), "part two ·") + count(json!({}), "· part two"), 0, "{look}: more than the episode");
+        assert_eq!(count(json!({}), "what it is about."), 1, "{look}: a description nobody asked for, or none in the preview");
+        assert_eq!(count(json!({"previewDetails": "short"}), "what it is about."), 0, "{look}: short still says what it is about");
+        assert!(
+            count(json!({"descriptions": true, "episodeNames": false}), "what it is about.") > 3,
+            "{look}: no descriptions in the cells"
+        );
+    }
+}

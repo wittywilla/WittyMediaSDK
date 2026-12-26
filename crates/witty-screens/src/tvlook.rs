@@ -20,7 +20,7 @@ pub fn tv_look(mine: &str, theme: &str, owner: &str, experience: &str) -> &'stat
 }
 
 /// What a page and a person call a look's settings, and what the rendered look calls them.
-pub(crate) const LOOK_PROPS: [(&str, &str); 23] = [
+pub(crate) const LOOK_PROPS: [(&str, &str); 25] = [
     ("shape", "shape"),
     ("typeface", "typeface"),
     ("density", "density"),
@@ -39,6 +39,8 @@ pub(crate) const LOOK_PROPS: [(&str, &str); 23] = [
     ("nowLine", "nowLine"),
     ("showProgress", "progress"),
     ("episodeNames", "episodes"),
+    ("descriptions", "descriptions"),
+    ("previewDetails", "previewDetails"),
     ("logos", "logos"),
     ("art", "art"),
     ("previewSide", "side"),

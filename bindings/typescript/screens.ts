@@ -1034,6 +1034,10 @@ export interface TimeGridProps {
   showProgress?: boolean;
   /** Episode names */
   episodeNames?: boolean;
+  /** What each program is about, in its cell */
+  descriptions?: boolean;
+  /** Details beside the preview */
+  previewDetails?: 'full' | 'short';
   /** Channel logos */
   logos?: boolean;
   /** Mono draws each logo in one colour that reads on its row, whatever the theme; plate draws it in its own colours on a light plate. A row with no logo gets one drawn from its name. */
@@ -1882,6 +1886,10 @@ export interface GuideLook {
   progress?: boolean;
   /** Episode names */
   episodes?: boolean;
+  /** What a programme is about, in its cell */
+  descriptions?: boolean;
+  /** short: only the main facts beside the preview */
+  previewDetails?: string;
   /** Channel logos */
   logos?: boolean;
   /** How logos are drawn, when it isn't the look's own: colour, mono or plate */

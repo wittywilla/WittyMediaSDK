@@ -1032,6 +1032,16 @@
         "label": "Episode names"
       },
       {
+        "name": "descriptions",
+        "type": "bool",
+        "label": "What a programme is about, in its cell"
+      },
+      {
+        "name": "previewDetails",
+        "type": "string",
+        "label": "short: only the main facts beside the preview"
+      },
+      {
         "name": "logos",
         "type": "bool",
         "label": "Channel logos"

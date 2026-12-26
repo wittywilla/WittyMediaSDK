@@ -1120,7 +1120,8 @@ impl<'d> Pen<'_, 'd> {
         y += self.set(heading, title, Rect { y, ..words }, if roomy { 2 } else { 1 });
         let current = slot.is_none_or(|s| s.contains_key("progress"));
         let next = if current { text_of(p, "next") } else { Cow::Borrowed("") };
-        let told = about.contains_key("description");
+        let about_it = if d.parts.short { Cow::Borrowed("") } else { text_of(about, "description") };
+        let told = !about_it.is_empty();
         let small = self.style("caption").line;
         let kept = if next.is_empty() { 0.0 } else { small };
         for (said, role, most, kept) in [
@@ -1128,13 +1129,16 @@ impl<'d> Pen<'_, 'd> {
             (said_day, "caption", 1, 0.0),
             (text_of(about, text), "body", if beside && !told { 3 } else { 1 }, 0.0),
             // What it is about leaves a line for what follows.
-            (text_of(about, "description"), "body", if beside { 12 } else { 1 }, kept),
+            (about_it, "body", if beside { 12 } else { 1 }, kept),
             (next, "caption", 1, 0.0),
         ] {
             let room = ((foot - kept - y) / self.style(role).line).floor() as u32;
             if room > 0 {
                 y += self.set(self.cased(d, said), Set::new(role, d.family, t.soft), Rect { y, ..words }, most.min(room));
             }
+        }
+        if d.parts.short {
+            return;
         }
         // Then what comes after that, while there is room.
         let tick = objects(&n.props, "ticks").next();
@@ -1374,32 +1378,32 @@ impl<'d> Pen<'_, 'd> {
         let room = if wordless { 0.0 } else { r.w - 2.0 * pad } - marks.len() as f32 * (small + 2.0);
         let role = if self.compact() || (d.row < 48.0 && !self.tv()) { "caption" } else { "body" };
         let line = self.style(role).line;
-        let second = if d.shape.details {
-            // The ruler says the times, and the words above the grid in full: a slot repeats them only
-            // with room to spare.
-            let roomy = room >= 13.0 * small || p.text("details").is_empty();
-            let mut said = vec![if roomy { p.text("time") } else { "" }, p.text("details")];
-            said.retain(|s| !s.is_empty());
-            Cow::Owned(said.join(" · "))
-        } else if d.parts.episodes {
-            text_of(p, "subtitle")
-        } else {
-            Cow::Borrowed("")
-        };
+        // Every look says the same: the episode, and what it is about where that is asked for and there is a line for it.
+        let mut under: Vec<Cow<'d, str>> = Vec::new();
+        for (wanted, key) in [(d.parts.episodes, "subtitle"), (d.parts.descriptions, "description")] {
+            if wanted && !p.text(key).is_empty() {
+                under.push(text_of(p, key));
+            }
+        }
         // A television's letters are large, and its two lines stand closer; closer still in a lower row.
         let (lap, clear) = match self.tv() {
             true if line + small + 2.0 <= r.h => (6.0, 8.0),
             true => (8.0, 2.0),
             false => (0.0, d.gone + 2.0),
         };
-        let two = !second.is_empty() && d.row > 44.0 && line + small - lap + clear <= r.h;
+        let fits = |lines: usize| lines == 0 || (d.row > 44.0 && line + lines as f32 * small - lap + clear <= r.h);
+        while !fits(under.len()) {
+            under.pop();
+        }
+        let below = if under.is_empty() { 0.0 } else { under.len() as f32 * small - lap };
         let mut texts: Vec<(Cow<'d, str>, Set, Rect)> = Vec::new();
         if room > 12.0 {
-            let y = r.y + ((r.h - line - if two { small - lap } else { 0.0 }) / 2.0).max(0.0);
+            let y = r.y + ((r.h - line - below) / 2.0).max(0.0);
             let title = Set::new(role, d.family, text).weight(if gap { 400 } else { shape.weight });
             texts.push((self.cased(d, text_of(p, "title")), title, Rect::new(r.x + pad, y, room, line)));
-            if two {
-                texts.push((self.cased(d, second), Set::new("caption", d.family, soft), Rect::new(r.x + pad, y + line - lap, room, small)));
+            for (n, words) in under.into_iter().enumerate() {
+                let at = Rect::new(r.x + pad, y + line - lap + n as f32 * small, room, small);
+                texts.push((self.cased(d, words), Set::new("caption", d.family, soft), at));
             }
         }
         for (words, set, at) in texts {

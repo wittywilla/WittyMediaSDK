@@ -673,8 +673,19 @@ fn guide_sets(p: &Props, own: &Props) -> Vec<Value> {
 pub(crate) const GUIDE_COLOURS: [&str; 7] = ["background", "programmes", "onNow", "highlight", "accent", "text", "panel"];
 
 /// A page's choices for its guide that hold in any look.
-const SHARED_LOOK: [&str; 9] =
-    ["density", "nowLine", "showProgress", "episodeNames", "logos", "art", "previewSide", "logoLook", "showNames"];
+const SHARED_LOOK: [&str; 11] = [
+    "density",
+    "nowLine",
+    "showProgress",
+    "episodeNames",
+    "descriptions",
+    "previewDetails",
+    "logos",
+    "art",
+    "previewSide",
+    "logoLook",
+    "showNames",
+];
 
 /// `#rrggbb`.
 pub(crate) fn is_hex(s: &str) -> bool {

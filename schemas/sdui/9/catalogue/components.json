@@ -4049,6 +4049,28 @@
         "default": true
       },
       {
+        "name": "descriptions",
+        "type": "bool",
+        "label": "What each program is about, in its cell",
+        "default": false
+      },
+      {
+        "name": "previewDetails",
+        "type": "enum",
+        "label": "Details beside the preview",
+        "default": "full",
+        "options": [
+          {
+            "value": "full",
+            "label": "Everything"
+          },
+          {
+            "value": "short",
+            "label": "Only the main facts"
+          }
+        ]
+      },
+      {
         "name": "logos",
         "type": "bool",
         "label": "Channel logos",

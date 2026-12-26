@@ -829,6 +829,8 @@ Needs a data source.
 | `nowLine` | bool | Line at now Default: `true`. |
 | `showProgress` | bool | Progress on what is on Default: `true`. |
 | `episodeNames` | bool | Episode names Default: `true`. |
+| `descriptions` | bool | What each program is about, in its cell Default: `false`. |
+| `previewDetails` | `full`, `short` | Details beside the preview Default: `"full"`. |
 | `logos` | bool | Channel logos Default: `true`. |
 | `logoLook` | `auto`, `colour`, `mono`, `plate` | Mono draws each logo in one colour that reads on its row, whatever the theme; plate draws it in its own colours on a light plate. A row with no logo gets one drawn from its name. Default: `"auto"`. |
 | `showNames` | bool | On: under the logo. Off: the logo alone. Left out: beside the logo, where there is room. |

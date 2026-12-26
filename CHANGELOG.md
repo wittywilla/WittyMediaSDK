@@ -5,6 +5,8 @@ What changed in WittyMediaSDK (WittyModule before), newest first. What changed b
 
 ## 0.10.0-alpha (not released)
 
+- **A guide can say what each program is about in its cells** (`descriptions`), and keep the words beside its preview to the main
+  facts (`previewDetails`: `short`). Every look has the same words now: none puts the time before the episode any more.
 - **Many sandboxed programs can start at once under a Windows service.** One start could undo what another had just been given,
   so a program now and then ended as it began. A service that has made many rooms doesn't run out of place for them either.
 - **A host can look at a module's files before each start** (`witty-hostkit`, `Config::before`), and keep it from starting.
