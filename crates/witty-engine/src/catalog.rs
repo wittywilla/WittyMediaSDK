@@ -150,10 +150,13 @@ fn adds_of(path: &Path, m: &witty_manifest::Manifest) -> Result<(Option<Value>, 
 /// The folder beside a catalogue its pictures are put in, one below it for each module.
 const PICTURES: &str = "images";
 
+/// The bytes of pictures, by their addresses.
+type Bytes = BTreeMap<String, Vec<u8>>;
+
 /// The icon and the screenshots of a package, as a catalogue lists them, with the bytes of each by
 /// its address. Its name is its digest, so a picture that changes gets a new address and an old
 /// catalogue keeps its own.
-fn pictures_of(path: &Path, m: &witty_manifest::Manifest) -> Result<(Option<Picture>, Vec<Picture>, BTreeMap<String, Vec<u8>>)> {
+fn pictures_of(path: &Path, m: &witty_manifest::Manifest) -> Result<(Option<Picture>, Vec<Picture>, Bytes)> {
     let bad = |e: zip::result::ZipError| cannot(format!("{}: {e}", path.display()));
     let mut z = zip::ZipArchive::new(std::io::BufReader::new(std::fs::File::open(path).map_err(io(path))?)).map_err(bad)?;
     let mut files = BTreeMap::new();

@@ -1342,6 +1342,12 @@ What to do: Give the module a numbered version such as 0.5.0-alpha, and pack wit
 
 What to do: Take opt-level out of [profile.release], or set it to 3. Keep lto = true and codegen-units = 1.
 
+## WM6031
+
+**It says who built it.** A file of the package holds the path of your home folder, which has the name of your account in it. Everyone who gets the package could read it.
+
+What to do: Programs that witty builds with cargo have such folders taken out. For a program of a build command, a bundled file or a page's source map, tell its own tool to leave them out: --remap-path-prefix for Rust, -ffile-prefix-map for C and C++, no source maps for pages.
+
 ## WM7001
 
 **View reaches outside its package.** The view's page loads a script, style or frame from another address, or by a path that starts with /. Views run with a policy that blocks other addresses, and the app opens a view at a signed address of its own files, where a path from / leads nowhere, so that part would be missing.

@@ -931,7 +931,7 @@ impl Frame<'_> {
         if longest(&self.ty.tab, false) <= room {
             return;
         }
-        let small = TextStyle { size: self.ty.tab.size * 0.86, ..self.ty.tab.clone() };
+        let small = TextStyle { size: self.ty.tab.size * 0.86, ..self.ty.tab };
         let alerts = longest(&small, false) > room;
         self.ty.tab = small;
         self.alerts = alerts;

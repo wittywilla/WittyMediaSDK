@@ -219,7 +219,7 @@ fn cargo(p: &Project, name: &str, bin: &str, to: Platform, release: bool, say: &
     if msvc {
         flags.extend(STATIC_CRT.map(String::from));
     }
-    let private = if release { folders(&p.dir) } else { Vec::new() };
+    let private = if release { crate::private::folders(&p.dir) } else { Vec::new() };
     flags.extend(private.iter().map(|(is, says)| format!("--remap-path-prefix={is}={says}")));
     if release && target.ends_with("-apple-darwin") {
         // Apple's linker notes the folder of every object file, for a debugger on this computer.
@@ -233,6 +233,18 @@ fn cargo(p: &Project, name: &str, bin: &str, to: Platform, release: bool, say: &
             None => c.args(["--config", &format!("target.{}.rustflags={}", chosen.unwrap_or(here_target()), Value::from(flags))]),
         };
     }
+    let trim = crate::private::c_flags(&private, msvc);
+    if !trim.is_empty() {
+        for kind in ["CFLAGS", "CXXFLAGS"] {
+            // Those for one target stand in place of the general ones in some versions of the cc crate, so each that is
+            // set gets them.
+            let own = [format!("{kind}_{target}"), format!("{kind}_{}", target.replace('-', "_")), format!("TARGET_{kind}")];
+            for name in own.into_iter().filter(|n| std::env::var_os(n).is_some()).chain([kind.to_owned()]) {
+                let had = std::env::var(&name).unwrap_or_default();
+                c.env(&name, format!("{had} {trim}").trim_start());
+            }
+        }
+    }
     say(&format!("Building {name} for {to}"));
     let mut made = None;
     let ok = run(c, say, |l| {
@@ -245,17 +257,7 @@ fn cargo(p: &Project, name: &str, bin: &str, to: Platform, release: bool, say: &
         }
     });
     match ok.map_err(|e| failed(name, e))? {
-        true => {
-            let made: Built = made.ok_or_else(|| failed(name, format!("cargo made no program called {bin}")))?;
-            // What a C compiler or a build script wrote isn't the Rust compiler's to change.
-            if let Some((home, _)) = private.iter().find(|(_, says)| *says == "/home") {
-                let bytes = std::fs::read(&made.program).map_err(|e| failed(name, e))?;
-                if bytes.windows(home.len()).any(|w| w == home.as_bytes()) {
-                    say(&format!("{name} still has the folder {home} in it, which names who built it"));
-                }
-            }
-            Ok(made)
-        }
+        true => made.ok_or_else(|| failed(name, format!("cargo made no program called {bin}"))),
         false => {
             let d = failed(name, "cargo stopped with an error");
             Err(if cross && !zig {
@@ -275,20 +277,6 @@ fn here_target() -> &'static str {
     Platform::here().helper_target()
 }
 
-/// The folders of this computer that a compiler writes into a program, and what stands there instead: they name the
-/// person who built it. The compiler takes the last that fits, so the home folder comes first.
-fn folders(dir: &Path) -> Vec<(String, &'static str)> {
-    let var = |n: &str| std::env::var(n).ok().filter(|v| !v.is_empty()).map(PathBuf::from);
-    let home = var(if cfg!(windows) { "USERPROFILE" } else { "HOME" });
-    let cargo = var("CARGO_HOME").or_else(|| home.as_ref().map(|h| h.join(".cargo")));
-    let whole = std::path::absolute(dir).ok();
-    [(home, "/home"), (whole, "/module"), (var("CARGO_TARGET_DIR"), "/target"), (cargo, "/cargo")]
-        .into_iter()
-        // The root or a relative folder would fit far too much.
-        .filter_map(|(p, says)| Some((p.filter(|p| p.is_absolute() && p.parent().is_some())?.to_str()?.to_owned(), says)))
-        .collect()
-}
-
 /// The caller's flags with these after them, as `CARGO_ENCODED_RUSTFLAGS` has them; nothing when the caller set none.
 /// Cargo takes `CARGO_ENCODED_RUSTFLAGS` before `RUSTFLAGS`, and either before every other setting.
 fn with_flags((encoded, plain): (Option<String>, Option<String>), more: &[String]) -> Option<String> {
@@ -305,16 +293,13 @@ fn with_flags((encoded, plain): (Option<String>, Option<String>), more: &[String
 
 #[cfg(test)]
 #[test]
-fn a_program_keeps_the_callers_flags_and_says_nothing_of_who_built_it() {
+fn a_program_keeps_the_callers_flags() {
     let more = STATIC_CRT.map(String::from);
     assert_eq!(with_flags((None, None), &more), None);
     assert_eq!(with_flags((None, Some("  ".into())), &more), None);
     let all = Some("-D\u{1f}warnings\u{1f}-C\u{1f}target-feature=+crt-static".to_owned());
     assert_eq!(with_flags((None, Some("-D warnings".into())), &more), all);
     assert_eq!(with_flags((Some("-D\u{1f}warnings".into()), Some("ignored".into())), &more), all);
-    let named = folders(Path::new("some/module"));
-    assert!(named.iter().all(|(p, _)| Path::new(p).is_absolute()), "{named:?}");
-    assert!(named.iter().any(|(_, says)| *says == "/module") && named.iter().any(|(_, says)| *says == "/home"), "{named:?}");
     assert_eq!(
         Platform::here().helper_target(),
         if cfg!(target_os = "linux") { Platform::here().target.replace("musl", "gnu") } else { Platform::here().target.to_owned() }

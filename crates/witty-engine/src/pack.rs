@@ -3,7 +3,7 @@
 
 //! Packages: making, signing and checking them.
 
-use crate::{WM6007, WM6008, WM6022, WM6025, build, build::Platform, project::Project};
+use crate::{WM6007, WM6008, WM6022, WM6025, WM6031, build, build::Platform, project::Project};
 use base64::prelude::{BASE64_STANDARD, Engine};
 use ed25519_dalek::{Signer, SigningKey};
 use sha2::{Digest, Sha256};
@@ -77,7 +77,8 @@ pub fn dated(version: &str, d: &Dated) -> Result<(Release, Line)> {
 /// names, that platform's own `bundled/<platform>/` and nothing of another's, and the credits:
 /// `credits.json` and `CREDITS.md`, of the manifest's `bundled` entries and of the crates each
 /// program built with cargo links for its target. A file no package may hold (WM1041), a crate
-/// without a licence text (WM1039) or a bundled part without its credit stops it.
+/// without a licence text (WM1039) or a bundled part without its credit stops it, and so does a
+/// file that names the home folder of whoever packs it (WM6031).
 pub fn pack(p: &Project, to: Platform, build: Option<&Dated>, say: &mut dyn FnMut(&str)) -> Result<PathBuf> {
     let mut files = Files::new();
     let mut version = p.manifest.version.clone();
@@ -118,7 +119,12 @@ pub fn pack(p: &Project, to: Platform, build: Option<&Dated>, say: &mut dyn FnMu
     // Nothing no package may hold, and no Windows program or library that needs a Visual C++
     // runtime the package doesn't bring: a computer without the redistributable doesn't have it.
     let lacks = |f: &str, b: &[u8]| witty_manifest::lacks_vc_runtime(f, b, files.keys().map(String::as_str));
-    let refused: Vec<Diagnostic> = files.iter().flat_map(|(f, b)| [witty_manifest::refuse(f), lacks(f, b)]).flatten().collect();
+    let home = crate::private::home();
+    let told = |f: &str, b: &[u8]| {
+        let named = home.as_deref().is_some_and(|h| crate::private::names(b, h));
+        named.then(|| Diagnostic::new(&WM6031, format!("{f} names the home folder of this computer")))
+    };
+    let refused: Vec<Diagnostic> = files.iter().flat_map(|(f, b)| [witty_manifest::refuse(f), lacks(f, b), told(f, b)]).flatten().collect();
     if !refused.is_empty() {
         return Err(refused);
     }
@@ -399,6 +405,22 @@ mod tests {
         let first = std::fs::read(&p).unwrap();
         assert_eq!(first, std::fs::read(package(d.path())).unwrap());
         assert_eq!(read(&p).keys().collect::<Vec<_>>(), ["CREDITS.md", DIGESTS, "credits.json", "i.svg", "witty.json"]);
+    }
+
+    #[test]
+    fn never_packs_who_built_it() {
+        let d = tempfile::tempdir().unwrap();
+        package(d.path());
+        // The account of a build machine is nobody's, and is let through.
+        let own = crate::private::home().unwrap();
+        let svg = format!("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 8 8\"><!-- {}/x --></svg>", own.display());
+        std::fs::write(d.path().join("i.svg"), &svg).unwrap();
+        let made = pack(&crate::project::open(d.path()).unwrap(), Platform::here(), None, &mut |_| {});
+        if crate::private::names(svg.as_bytes(), &own) {
+            assert_eq!(code(made), "WM6031");
+        } else {
+            made.unwrap();
+        }
     }
 
     #[cfg(unix)]

@@ -7,7 +7,8 @@ What changed in WittyMediaSDK (WittyModule before), newest first. What changed b
 
 - **The settings menu says "Licenses"**, in American spelling (`settingsMenu.json`).
 - **Packages no longer say who built them.** Release programs made with `witty pack` held the folders of the computer that built
-  them, a person's user name included. They are neutral names now, and `witty pack` warns when one is left.
+  them, a person's user name included. They are neutral names now, in C and C++ parts too, and a
+  package with a file that still names the home folder is not made (WM6031).
 - **The settings menu's Modules group is the one place for modules** (`settingsMenu.json`): "All modules" is its one row, and an
   app adds under it one row for each installed module that has settings or pages. The rows for Live TV and tuners, consoles and
   cores, game PCs, game settings, controllers, WittyRigs, module settings and module channels are gone.
