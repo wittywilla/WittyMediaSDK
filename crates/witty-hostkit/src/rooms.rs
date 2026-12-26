@@ -167,7 +167,7 @@ fn broke(why: impl fmt::Display) -> Problem {
 
 /// The sandbox of every room, before it is given anything.
 fn closed(name: &str) -> Sandbox {
-    Sandbox::new(name).alone(true).makes_code(false)
+    Sandbox::new(name).alone(true).makes_code(false).reads_settings(false)
 }
 
 impl Rooms {
