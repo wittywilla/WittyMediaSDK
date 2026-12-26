@@ -410,18 +410,6 @@ fn person_found(name: &str, part: &str, query: &str) -> bool {
     query.to_lowercase().split_whitespace().all(|word| hay.contains(word))
 }
 
-#[cfg(test)]
-mod find_tests {
-    use super::person_found;
-
-    #[test]
-    fn a_person_is_found_by_their_name_or_part_in_any_order() {
-        assert!(person_found("Sam Rivers", "The Keeper", ""));
-        assert!(person_found("Sam Rivers", "The Keeper", "keeper sam"));
-        assert!(!person_found("Sam Rivers", "The Keeper", "sam director"));
-    }
-}
-
 fn last_of(n: &Node, some: &[Node]) -> bool {
     some.is_empty() || n.children.last().zip(some.last()).is_some_and(|(a, b)| std::ptr::eq(a, b))
 }
@@ -3308,5 +3296,17 @@ fn kind_icon(kind: &str) -> &'static str {
         "recording" => "record",
         "channel" => "live",
         _ => "library",
+    }
+}
+
+#[cfg(test)]
+mod find_tests {
+    use super::person_found;
+
+    #[test]
+    fn a_person_is_found_by_their_name_or_part_in_any_order() {
+        assert!(person_found("Sam Rivers", "The Keeper", ""));
+        assert!(person_found("Sam Rivers", "The Keeper", "keeper sam"));
+        assert!(!person_found("Sam Rivers", "The Keeper", "sam director"));
     }
 }
