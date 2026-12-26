@@ -140,7 +140,7 @@ pub enum GuideGo {
     /// Focus goes to this node.
     Focus(String),
     /// This is carried out: the page is asked for at another time.
-    Run(Action),
+    Run(Box<Action>),
 }
 
 /// An action with a value of the app's own put in: in its address for a place in the app, else
@@ -236,7 +236,7 @@ impl Document {
         let at = path.iter().position(|n| n.component == "TimeGrid")?;
         let grid = path[at];
         let (start, end) = (grid.props.int("start", 0), grid.props.int("end", 0));
-        let shift = |to: Value| action(&grid.props, "shift").map(|a| GuideGo::Run(given(a, "at", to)));
+        let shift = |to: Value| action(&grid.props, "shift").map(|a| GuideGo::Run(Box::new(given(a, "at", to))));
         const DAY: i64 = 86_400;
         match to {
             GuideMove::Earlier => return shift((start - (end - start)).into()),

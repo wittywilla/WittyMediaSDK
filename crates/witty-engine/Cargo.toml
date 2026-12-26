@@ -40,3 +40,6 @@ witty-screens-kit.workspace = true
 witty-viewhost.workspace = true
 zip.workspace = true
 flate2.workspace = true
+
+[dev-dependencies]
+witty.workspace = true

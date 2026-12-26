@@ -971,6 +971,13 @@ A route may have nothing to give until another was called: a person's picture, b
 
 `witty test` calls `getPicture` and expects the 404 with a problem as its body, then calls `putPicture` with its example, then expects the 200. WM1075 is for a setup that isn't an operation, is a GET, or is for a route that lists no 4xx.
 
+A route may need a feature that another module provides. `witty test` runs the module alone, so such a route may answer with an error, and that isn't a failure when all of this is so:
+
+- While it answered, the module asked the host for a feature that its manifest `uses` and nothing provides here. The host saw the call: what the error says doesn't count.
+- The error has a status the route's document lists, 4xx or 5xx but never 500, and a problem as its body.
+
+The test names each such route and the feature, since what the route does with the feature there wasn't tried.
+
 ### How `witty test` opens views and starts programs
 
 `views.load` opens each view once in a browser the computer has (Chrome, Chromium or Edge, or the one `CHROME` names), as an administrator, and a reader view for a book of one of its formats. The browser has no window, makes no sound and reaches nothing but the host. A view fails when it doesn't load within 10 seconds, throws an error, writes one to the console, or asks for a file that isn't there. A call the host or the module refuses with a 4xx is the view's to show: the library is a small made-up one. A picture from an outside host isn't loaded and doesn't count. Without a browser the test is skipped, and says so; one that is there and won't start is a failure. `CHROME_FLAGS` adds flags. All views together have 40 seconds.
@@ -1227,7 +1234,7 @@ copy it; a small one for tests is [`schemas/7/features/example.echo.json`](../sc
   `"as": "admin"`, `"as": "adult"` or `"as": "kid"`, and then runs as that one of the three people
   `witty test` has: `admin` (an administrator), `adult` (nothing limited) and `kid` (`maxAge` 12,
   games and music in `kindsOff`, the module's parental features off), each with settings and
-  storage of their own. An example with `as` whose expected answer is a success is also run with
+  storage of their own. Their ids are account numbers, as a server's are: `1001`, `1002` and `1003`. An example with `as` whose expected answer is a success is also run with
   no person, and the module has to refuse that with 401 or 403, so the allowed and the refused way
   are both tried. An example that expects a `problem` runs only as the person it names.
 - **WittyHost** checks `callFeature` against it: a call the contract doesn't have is 404, a request

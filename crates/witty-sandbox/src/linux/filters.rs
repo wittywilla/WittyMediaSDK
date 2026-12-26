@@ -12,6 +12,8 @@
 //! userfaultfd and io_uring, which are big ways into the system and that no module needs; and
 //! clone3, whose flags a filter can't see.
 
+#![allow(clippy::useless_conversion, reason = "a C long is an i64 here, and an i32 on 32-bit Linux")]
+
 use crate::{Network, Sandbox};
 use seccompiler::{
     BpfProgram, SeccompAction, SeccompCmpArgLen::Dword, SeccompCmpArgLen::Qword, SeccompCmpOp, SeccompCmpOp::Eq, SeccompCmpOp::MaskedEq,

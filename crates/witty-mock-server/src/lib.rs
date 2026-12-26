@@ -1347,10 +1347,10 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
                         let Some(row) = rows.iter().find(|row| &row.key == key && row.scope == scope) else {
                             return refuse(request, 422, "That isn't a setting.");
                         };
-                        if !value.is_null() {
-                            if let Err(problem) = witty_screens::check_setting(row, value) {
-                                return refuse(request, 422, &problem);
-                            }
+                        if !value.is_null()
+                            && let Err(problem) = witty_screens::check_setting(row, value)
+                        {
+                            return refuse(request, 422, &problem);
                         }
                     }
                     let who = if server { String::new() } else { me.to_owned() };

@@ -1055,7 +1055,7 @@ impl Page {
                 self.hand.seek = Some(node.clone());
                 vec![Outcome::Focus(part_id("", &node, ""))]
             }
-            GuideGo::Run(action) => self.asked_by(&focused, action),
+            GuideGo::Run(action) => self.asked_by(&focused, *action),
         })
     }
 

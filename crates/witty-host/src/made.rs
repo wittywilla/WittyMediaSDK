@@ -231,11 +231,11 @@ pub fn limited(person: &Person) -> bool {
 }
 
 /// Whether a module's parental feature is off for a person: Sam has the first one the module
-/// declares off, Robin and the test kid have all of them off, and the administrator none.
+/// declares off, Robin and the kid of `witty test` (1003) have all of them off, and the administrator none.
 pub fn parental_off(person: &str, position: usize) -> bool {
     match person {
         "2" => position == 0,
-        "3" | "kid" => true,
+        "3" | "1003" => true,
         _ => false,
     }
 }

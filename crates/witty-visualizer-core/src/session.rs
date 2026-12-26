@@ -539,6 +539,7 @@ impl Session {
     }
 
     /// The next effect in the running, in order or at random as set. False if there is no other.
+    #[allow(clippy::should_implement_trait)] // The next effect, not an iterator's.
     pub fn next(&mut self) -> bool {
         let ids = self.running();
         let id = self.cycle.next(&ids, self.settings.random);

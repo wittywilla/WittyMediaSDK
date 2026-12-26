@@ -763,7 +763,7 @@ impl Stage {
                 s.favourites.push(id);
             }
         });
-        let words = if had { "{name} is no longer a favourite" } else { "{name} is a favourite" };
+        let words = if had { "{name} is no longer a favorite" } else { "{name} is a favorite" };
         self.say(Words::new(words).with("name", name));
     }
 

@@ -179,8 +179,7 @@ canvas!(
     |this, video, path, place| {
         // Only drawing without a GPU gets here, where the copy is a small part of what it costs.
         // YUV and HDR frames are converted here, on the CPU: correct, and slower than the GPU's shader.
-        let Some(rgba) = video.to_rgba() else { return };
-        let mut pixels = Vec::from(rgba);
+        let Some(mut pixels) = video.to_rgba() else { return };
         for pixel in pixels.as_chunks_mut::<4>().0 {
             pixel[3] = 255;
         }
@@ -197,7 +196,7 @@ canvas!(
         if !overlay.is_whole() {
             return;
         }
-        let pixels = Vec::from(overlay.premultiplied());
+        let pixels = overlay.premultiplied();
         let picture = Arc::new(Pixmap::from_parts(pixels, width, height, PixelMetadata::default()));
         this.context.set_paint_transform(place);
         let sampler = ImageSampler::new().with_quality(ImageQuality::Medium);

@@ -397,7 +397,7 @@ impl<'a> Drawing<'a> {
         let (top, bottom) = (view.page + l.window.insets[0], view.page + l.window.height - l.window.insets[2]);
         let whole = held.iter().filter(|(_, r)| r.y >= top && r.bottom() <= bottom).count();
         let id = match doc.guide_move(node, to, whole)? {
-            GuideGo::Run(a) => return Some(Guided::Act(Box::new(a))),
+            GuideGo::Run(a) => return Some(Guided::Act(a)),
             GuideGo::Focus(id) => id,
         };
         let moved = |part: &str, page: f32| Guided::To(Moved { area: "page", node: id.clone(), part: part.into(), page, scroll: false });

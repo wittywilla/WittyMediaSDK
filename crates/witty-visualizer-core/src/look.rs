@@ -918,8 +918,8 @@ impl Builder<'_, '_> {
         let count = self.stage.session().settings().favourites.len();
         let note = match count {
             0 => "Mark favorites with the heart first.".into(),
-            1 => "1 favourite".into(),
-            n => Words::new("{count} favourites").with("count", n.min(MAX_FAVOURITES)),
+            1 => "1 favorite".into(),
+            n => Words::new("{count} favorites").with("count", n.min(MAX_FAVOURITES)),
         };
         let n = self.switch("favouritesOnly", y, w, "Only my favorites".into(), Some(note), Setting::FavouritesOnly);
         let y = y + n.rect.h;

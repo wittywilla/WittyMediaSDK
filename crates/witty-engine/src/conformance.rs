@@ -163,10 +163,23 @@ impl Results {
     }
 }
 
-/// What a test found wrong, or that it doesn't apply.
+/// What a test found wrong, or that it doesn't apply, or that it passed with something to know.
 enum Found {
     Wrong(Vec<String>),
     Skip(String),
+    Noted(Vec<String>),
+}
+
+/// How a route did, tried with its example.
+enum Tried {
+    /// It answered as its document says.
+    Right,
+    /// It didn't.
+    Wrong(String),
+    /// It can't be tried, and why.
+    Not(String),
+    /// It said that it can't answer, after asking for a feature of another module that isn't here.
+    Without(String),
 }
 
 type Checked = Result<(), Found>;
@@ -193,10 +206,17 @@ struct Run<'a> {
     used: BTreeMap<String, Used>,
 }
 
+/// The names of the [`test_people`], in their order: what a feature's example calls them.
+const NAMES: [&str; 3] = ["admin", "adult", "kid"];
+
+/// The id of the adult of the [`test_people`].
+const ADULT: &str = "1002";
+
 /// The people `witty test` tries a module as, each with settings and storage of their own: `admin`
 /// (an administrator), `adult` (a grown-up with nothing limited) and `kid` (under 13, with games
 /// and music turned off, and every parental feature of the module off). A feature's example says
-/// `"as": "adult"` to run as one; routes run as `admin` and `adult`.
+/// `"as": "adult"` to run as one; routes run as `admin` and `adult`. Their ids are account numbers,
+/// as a server's are: `1001`, `1002` and `1003`.
 pub fn test_people() -> [witty_api::module::Person; 3] {
     use witty_api::module::PersonKindsOff;
     let one = |id: &str, name: &str, admin: bool, max_age: Option<i64>, kinds_off: Vec<PersonKindsOff>| {
@@ -204,9 +224,9 @@ pub fn test_people() -> [witty_api::module::Person; 3] {
         Person { id: id.into(), name: name.into(), admin, max_age, kinds_off, limited, ..Default::default() }
     };
     [
-        one("admin", "Admin", true, None, vec![]),
-        one("adult", "Adult", false, None, vec![]),
-        one("kid", "Kid", false, Some(12), vec![PersonKindsOff::Game, PersonKindsOff::Music]),
+        one("1001", "Admin", true, None, vec![]),
+        one(ADULT, "Adult", false, None, vec![]),
+        one("1003", "Kid", false, Some(12), vec![PersonKindsOff::Game, PersonKindsOff::Music]),
     ]
 }
 
@@ -233,6 +253,7 @@ pub async fn test(p: &Project, programs: &BTreeMap<String, PathBuf>, told: &mut 
                 Err(Found::Wrong(w)) if BUSY.contains(&$id) => (Outcome::Warned, w),
                 Err(Found::Wrong(w)) => (Outcome::Failed, w),
                 Err(Found::Skip(w)) => (Outcome::Skipped, vec![w]),
+                Err(Found::Noted(w)) => (Outcome::Passed, w),
             };
             let t = Test { id: $id, title: $title, outcome, found, ms: start.elapsed().as_millis() as u64 };
             told(&t);
@@ -421,18 +442,37 @@ impl Run<'_> {
     }
 
     /// Tries a route with its example, which should answer as its document says.
-    async fn try_route(&self, op: &Op) -> Result<Result<(), String>, String> {
-        let (who, r) = self.attempt(op)?;
-        Ok(match self.h.request(Some(&who), r).await {
-            Err(p) => Err(format!("{}: {p}", op.id)),
-            Ok(a) => self.answer(op, a).await.map_err(|e| format!("{}: {e}", op.id)),
-        })
+    async fn try_route(&self, op: &Op) -> Tried {
+        let (who, r) = match self.attempt(op) {
+            Ok(a) => a,
+            Err(why) => return Tried::Not(why),
+        };
+        let before = self.h.record().since(0).last().map_or(0, |e| e.id);
+        let a = match self.h.request(Some(&who), r).await {
+            Err(p) => return Tried::Wrong(format!("{}: {p}", op.id)),
+            Ok(a) => a,
+        };
+        let status = a.status().as_u16();
+        let body = match to_bytes(a.into_body(), 64 << 20).await {
+            Ok(b) => b,
+            Err(e) => return Tried::Wrong(format!("{}: {e}", op.id)),
+        };
+        let Err(why) = self.answer(op, status, &body) else { return Tried::Right };
+        // Another module's feature that isn't here: the host saw the route ask for it, so it isn't
+        // the module's word alone. The error still has to be one the document lists.
+        match absent(&self.p.manifest, &self.h.record().since(before)) {
+            Some(f) if status != 500 && listed_problem(op, status, &body, &['4', '5']).is_ok() => {
+                Tried::Without(format!("{} answered {status}: it asked for {f}, which another module provides", op.id))
+            }
+            _ => Tried::Wrong(format!("{}: {why}", op.id)),
+        }
     }
 
     /// The routes that have nothing to give until another was called (`x-witty-test-setup`): each
     /// says so first, with an error its document lists, and then the calls that set them up are made.
-    async fn set_up(&self, routes: &Routes) -> Vec<String> {
-        let (mut bad, mut first) = (vec![], BTreeSet::new());
+    /// Gives what was wrong, and the setups that can't work without another module's feature.
+    async fn set_up(&self, routes: &Routes) -> (Vec<String>, BTreeSet<String>) {
+        let (mut bad, mut first, mut without) = (vec![], BTreeSet::new(), BTreeSet::new());
         for op in routes.all() {
             let Some(setup) = op.ext.get("x-witty-test-setup").and_then(Value::as_str) else { continue };
             let Ok((who, r)) = self.attempt(op) else { continue };
@@ -448,42 +488,49 @@ impl Run<'_> {
                 continue;
             };
             match self.try_route(op).await {
-                Err(why) => bad.push(format!("a route is tried only after {name}, but {why}")),
-                Ok(r) => bad.extend(r.err()),
+                Tried::Right => {}
+                Tried::Wrong(why) => bad.push(why),
+                Tried::Not(why) => bad.push(format!("a route is tried only after {name}, but {why}")),
+                Tried::Without(_) => drop(without.insert(name)),
             }
         }
-        bad
+        (bad, without)
     }
 
     async fn routes_answer(&mut self) -> Checked {
         let Some(routes) = self.h.routes().cloned() else { return skip("the module has no routes") };
-        let (mut not, mut tried) = (vec![], 0);
-        let mut bad = self.set_up(&routes).await;
+        let (mut not, mut without, mut tried) = (vec![], vec![], 0);
+        let (mut bad, waiting) = self.set_up(&routes).await;
         for op in routes.all() {
+            if let Some(s) = op.ext.get("x-witty-test-setup").and_then(Value::as_str).filter(|s| waiting.contains(*s)) {
+                without.push(format!("{} is tried only after {s}, which needs another module", op.id));
+                continue;
+            }
             match self.try_route(op).await {
-                Err(why) => not.push(why),
-                Ok(r) => {
+                Tried::Not(why) => not.push(why),
+                Tried::Without(why) => without.push(why),
+                Tried::Right => tried += 1,
+                Tried::Wrong(why) => {
                     tried += 1;
-                    bad.extend(r.err());
+                    bad.push(why);
                 }
             }
             self.measure();
         }
         match (tried, bad.is_empty()) {
-            (0, true) => Err(Found::Skip(not.join("; "))),
+            (0, true) => Err(Found::Skip(without.into_iter().chain(not).collect::<Vec<_>>().join("; "))),
+            (_, true) if !without.is_empty() => Err(Found::Noted(without)),
             _ => wrong(bad),
         }
     }
 
-    async fn answer(&self, op: &Op, a: axum::http::Response<Body>) -> Result<(), String> {
-        let status = a.status().as_u16();
-        let body = to_bytes(a.into_body(), 64 << 20).await.map_err(|e| e.to_string())?;
+    fn answer(&self, op: &Op, status: u16, body: &[u8]) -> Result<(), String> {
         if !op.statuses.contains(&status) {
             let want = op.statuses.iter().map(u16::to_string).collect::<Vec<_>>().join(" or ");
-            return Err(format!("it answered {status}, not {want}: {}", start_of(&body)));
+            return Err(format!("it answered {status}, not {want}: {}", start_of(body)));
         }
         let Some(name) = &op.answer else { return Ok(()) };
-        let v: Value = serde_json::from_slice(&body).map_err(|e| format!("the answer isn't JSON: {e}"))?;
+        let v: Value = serde_json::from_slice(body).map_err(|e| format!("the answer isn't JSON: {e}"))?;
         let schema = answer_schema(&self.doc, name);
         let m = witty_schemas::mismatches(&witty_schemas::compile(&schema)?, &v);
         m.first().map_or(Ok(()), |m| Err(format!("the answer isn't a {name}: {} {}", m.pointer, m.message)))
@@ -719,8 +766,8 @@ impl Run<'_> {
                     // With no "as" an example runs for nobody; with one, as that person.
                     let person = match e["as"].as_str() {
                         None => None,
-                        Some(who) => match test_people().into_iter().find(|p| p.id == who) {
-                            Some(p) => Some(p),
+                        Some(who) => match NAMES.into_iter().zip(test_people()).find(|(name, _)| *name == who) {
+                            Some((_, p)) => Some(p),
                             None => {
                                 bad.push(format!("{at}: as {who:?} isn't one of admin, adult and kid"));
                                 continue;
@@ -820,7 +867,8 @@ impl Run<'_> {
         wrong(bad)
     }
 
-    /// Made-up data for one of the host's events.
+    /// Made-up data for one of the host's events, as the Host API's document describes it. A person
+    /// in it is one of [`test_people`], but for the account that was deleted.
     fn data(kind: &str) -> Value {
         match kind {
             "library.scan.finished" => json!({"library": "101", "scan": "scan-1", "added": 1}),
@@ -830,10 +878,15 @@ impl Run<'_> {
             "library.items.changed" => json!({"library": "101", "kind": "movie", "added": ["1"], "changed": [], "removed": []}),
             "library.removed" => json!({"library": "101", "kind": "movies"}),
             "user.deleted" => json!({"user": "999"}),
-            "user.limits.changed" => json!({"user": "adult"}),
-            "item.reaction.changed" => json!({"item": "1", "person": "adult", "value": 1}),
+            "user.limits.changed" => json!({"user": ADULT}),
+            "item.reaction.changed" => json!({"item": "1", "person": ADULT, "value": 1}),
             "settings.changed" => json!({"keys": []}),
-            k if k.starts_with("playback.") => json!({"item": "1", "user": "2", "position": 1.0}),
+            k if k.starts_with("playback.") => json!({"item": "1", "user": ADULT, "position": 1.0}),
+            "session.stopped" => json!({"session": "session-1", "reason": "server"}),
+            "transcode.ended" => json!({"session": "session-1", "reason": "done"}),
+            "wake.due" => json!({"key": "test", "at": 1_760_000_000}),
+            "room.ended" => json!({"id": "room-1", "why": "ended", "code": 0, "log": ""}),
+            "activity.changed" => json!({"playing": 1}),
             _ => json!({"item": "1", "library": "101", "kind": "movie"}),
         }
     }
@@ -871,7 +924,7 @@ impl Run<'_> {
         if self.p.manifest.views.is_empty() {
             return skip("the module has no views");
         }
-        match crate::views::load(&self.h, "admin").await {
+        match crate::views::load(&self.h, &test_people()[0].id).await {
             crate::views::Loaded::NoBrowser(why) => skip(&why),
             crate::views::Loaded::Views(found) => wrong(found),
         }
@@ -928,11 +981,11 @@ impl Run<'_> {
     }
 
     async fn forget(&mut self) -> Checked {
-        let about = |k: &String| k.split(|c: char| !c.is_ascii_alphanumeric()).any(|s| s == "adult");
+        let about = |k: &String| k.split(|c: char| !c.is_ascii_alphanumeric()).any(|s| s == ADULT);
         if !self.h.stored().iter().any(about) {
             return skip("the store has no entry with an account's id in its key");
         }
-        self.h.delete_person("adult");
+        self.h.delete_person(ADULT);
         for _ in 0..100 {
             if !self.h.stored().iter().any(about) {
                 return Ok(());
@@ -1043,14 +1096,29 @@ fn example_bytes(e: &str) -> Option<Vec<u8>> {
 async fn refusal(op: &Op, a: axum::http::Response<Body>) -> Result<(), String> {
     let status = a.status().as_u16();
     let body = to_bytes(a.into_body(), 1 << 20).await.map_err(|e| e.to_string())?;
-    let listed: Vec<&str> = op.codes.iter().map(String::as_str).filter(|c| c.starts_with('4')).collect();
+    listed_problem(op, status, &body, &['4'])
+}
+
+/// Whether an answer is a problem with a status the operation's document lists, of these classes.
+fn listed_problem(op: &Op, status: u16, body: &[u8], classes: &[char]) -> Result<(), String> {
+    let listed: Vec<&str> = op.codes.iter().map(String::as_str).filter(|c| c.starts_with(classes)).collect();
     if !listed.contains(&status.to_string().as_str()) {
-        return Err(format!("it answered {status}, not an error its document lists ({}): {}", listed.join(", "), start_of(&body)));
+        return Err(format!("it answered {status}, not an error its document lists ({}): {}", listed.join(", "), start_of(body)));
     }
-    match serde_json::from_slice::<Problem>(&body) {
+    match serde_json::from_slice::<Problem>(body) {
         Ok(p) if p.status == status && !p.code.is_empty() => Ok(()),
-        _ => Err(format!("its {status} has no problem as its body: {}", start_of(&body))),
+        _ => Err(format!("its {status} has no problem as its body: {}", start_of(body))),
     }
+}
+
+/// The feature of another module that the module asked the host for and couldn't have, if it did:
+/// one the manifest `uses`, that nothing provides here. The host wrote the call down itself. A call
+/// it refused, for a permission that is missing, is the module's own fault and doesn't count.
+fn absent(m: &witty_manifest::Manifest, record: &[witty_host::Entry]) -> Option<String> {
+    let calls = record.iter().filter(|e| e.kind == witty_host::Kind::HostCall && e.data["refused"].is_null());
+    let mut asked = calls.filter_map(|e| e.data["path"].as_str()?.strip_prefix("/v1/features/")?.split('/').next());
+    let elsewhere = |f: &&str| m.uses.iter().any(|u| u.name == *f) && !m.provides.iter().any(|p| p.name == *f);
+    asked.find(elsewhere).map(str::to_owned)
 }
 
 /// Why a route isn't tried by `routes.answer`, if it isn't.
@@ -1169,6 +1237,27 @@ mod budget_tests {
         assert!(example_bytes("data:image/png;base64,***").is_none());
     }
 
+    #[test]
+    fn the_sample_of_each_event_is_as_the_host_api_describes_it() {
+        let mut doc: Value = serde_json::from_str(witty_schemas::HOST_API).unwrap();
+        // One that stands in the Module API's document isn't an event's.
+        for s in doc["components"]["schemas"].as_object_mut().unwrap().values_mut() {
+            if s["$ref"].as_str().is_some_and(|r| r.starts_with("https:")) {
+                *s = json!({});
+            }
+        }
+        for kind in witty_api::host::events::ALL {
+            let hook = &doc["webhooks"][kind]["post"]["requestBody"]["content"]["application/json"]["schema"]["allOf"][1];
+            let name = hook["properties"]["data"]["$ref"].as_str().unwrap().rsplit('/').next().unwrap();
+            let schema = witty_schemas::compile(&answer_schema(&doc, name)).unwrap_or_else(|e| panic!("{kind}, {name}: {e}"));
+            let data = Run::data(kind);
+            assert!(witty_schemas::mismatches(&schema, &data).is_empty(), "{kind}: {data}");
+            if let Some(who) = data["user"].as_str().or_else(|| data["person"].as_str()).filter(|_| *kind != "user.deleted") {
+                assert!(test_people().iter().any(|p| p.id == who), "{kind} is about {who}, who isn't there");
+            }
+        }
+    }
+
     #[cfg(target_os = "linux")]
     #[tokio::test]
     async fn a_program_starts_and_stops_or_says_why_not() {
@@ -1254,5 +1343,100 @@ mod budget_tests {
             .as_deref(),
             Some("a is for the host only, so it isn't tried here")
         );
+    }
+}
+
+#[cfg(test)]
+mod route_tests {
+    use super::*;
+
+    /// The module `cargo test` built from examples/test_module.rs.
+    fn module_program() -> PathBuf {
+        let name = format!("examples/test_module{}", std::env::consts::EXE_SUFFIX);
+        let test = std::env::current_exe().unwrap();
+        let exe = test.ancestors().skip(1).map(|d| d.join(&name)).find(|p| p.is_file());
+        exe.expect("cargo test -p witty-engine builds it, or cargo build -p witty-engine --example test_module")
+    }
+
+    /// What was found, in words.
+    fn said(c: &Checked) -> String {
+        match c {
+            Ok(()) => "right".into(),
+            Err(Found::Wrong(w)) => format!("wrong: {w:?}"),
+            Err(Found::Skip(w)) => format!("skipped: {w}"),
+            Err(Found::Noted(w)) => format!("noted: {w:?}"),
+        }
+    }
+
+    /// What `routes.answer` says of a module with these routes, each with more of its document.
+    async fn tried(routes: &[(&str, Value)]) -> Checked {
+        module(routes, &[]).await.0
+    }
+
+    /// What `routes.answer` and `events.once` say of a module with these routes, that subscribes to these events.
+    async fn module(routes: &[(&str, Value)], events: &[&str]) -> (Checked, Checked) {
+        let d = tempfile::tempdir().unwrap();
+        let problem =
+            json!({"description": "No.", "content": {"application/problem+json": {"schema": {"$ref": "#/components/schemas/P"}}}});
+        let mut paths = serde_json::Map::new();
+        for (how, more) in routes {
+            let mut op = json!({"operationId": how, "x-witty-auth": "user", "responses": {
+                "200": {"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/A"}}}},
+                "400": problem, "500": problem}});
+            op.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+            paths.insert(format!("/{how}"), json!({"get": op}));
+        }
+        let doc = json!({"openapi": "3.1.0", "info": {"title": "T", "version": "1.0.0"}, "paths": paths,
+            "components": {"schemas": {"A": {"type": "object"}, "P": {"type": "object", "properties": {"code": {"type": "string"}}}}}});
+        let manifest = json!({"id": "test", "name": "Test", "version": "1.0.0-alpha", "publisher": "someone", "license": "MIT",
+            "status": "stable", "api": "7", "server": ">=0.10.0-alpha", "routes": "api.json",
+            "processes": {"main": {"limits": {"memory": "100MB", "cpu": 1}}},
+            "permissions": [{"capability": "features.use", "features": ["weather.forecast", "weather.radar"], "why": "Shows the weather."}],
+            "events": {"subscribe": events},
+            "uses": [{"name": "weather.forecast", "range": "^1.0.0", "optional": true}]});
+        std::fs::write(d.path().join("api.json"), doc.to_string()).unwrap();
+        std::fs::write(d.path().join("witty.json"), manifest.to_string()).unwrap();
+        let c = witty_manifest::check(d.path(), None);
+        assert!(c.routes.is_some(), "routes that are fine");
+        let p = Project { dir: d.path().into(), manifest: c.manifest.expect("a manifest that is fine"), routes: c.routes };
+        let programs = BTreeMap::from([("main".to_owned(), module_program())]);
+        let h = p.run(&programs, |o| o.people = test_people().into()).unwrap();
+        let mut r = Run { p: &p, h, doc, programs: &programs, used: BTreeMap::new() };
+        let found = (r.routes_answer().await, r.events().await);
+        r.h.stop().await;
+        found
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_route_that_needs_a_module_that_is_not_here_is_no_failure() {
+        let after = json!({"x-witty-test-setup": "needs"});
+        let found = tried(&[("needs", json!({})), ("without", json!({}))]).await;
+        let Err(Found::Noted(why)) = found else { panic!("it is {}", said(&found)) };
+        assert!(why.len() == 1 && why[0].contains("needs answered 400") && why[0].contains("weather.forecast"), "{why:?}");
+        let Err(Found::Skip(why)) = tried(&[("needs", json!({}))]).await else { panic!("no route could be tried") };
+        assert!(why.contains("weather.forecast"), "{why}");
+        // Nor is one that is tried only after such a route.
+        let Err(Found::Skip(why)) = tried(&[("needs", json!({})), ("blames", after)]).await else { panic!("no route could be tried") };
+        assert!(why.contains("blames is tried only after needs"), "{why}");
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_route_that_fails_still_fails() {
+        for (how, says) in [("blames", "400"), ("undeclared", "400"), ("unlisted", "409"), ("breaks", "500")] {
+            let Err(Found::Wrong(why)) = tried(&[("needs", json!({})), (how, json!({}))]).await else { panic!("{how} is wrong") };
+            assert!(why.len() == 1 && why[0].starts_with(&format!("{how}: it answered {says}")), "{why:?}");
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn the_people_and_events_are_such_as_a_server_has() {
+        let route = |auth: &str| [("accounts", json!({"x-witty-auth": auth}))];
+        let (routes, events) = module(&route("admin"), &["user.deleted", "playback.stopped"]).await;
+        assert!(routes.is_ok() && events.is_ok());
+        // One that asks for more than its document says is still wrong, and so is one that fails at an event.
+        let (routes, events) = module(&route("user"), &["user.deleted", "activity.changed"]).await;
+        let (Err(Found::Wrong(routes)), Err(Found::Wrong(events))) = (routes, events) else { panic!("both are wrong") };
+        assert!(routes[0].starts_with("accounts: it answered 403"), "{routes:?}");
+        assert!(events.len() == 2 && events[0].starts_with("activity.changed"), "{events:?}");
     }
 }

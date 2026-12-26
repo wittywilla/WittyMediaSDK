@@ -103,7 +103,7 @@ pub fn within(b: &TranscodeRequest, length: u64) -> Result<(), Problem> {
             let past = |&[_, offset, size]: &[i64; 3]| {
                 offset >= 0 && offset.checked_add(size).and_then(|end| u64::try_from(end).ok()).is_none_or(|end| end > length)
             };
-            if <&[i64; 3]>::try_from(e.as_slice()).is_ok_and(|e| past(e)) {
+            if <&[i64; 3]>::try_from(e.as_slice()).is_ok_and(past) {
                 return Err(mismatch(format!("{what}.extents[{n}] reaches past the end of the route ({length} bytes)")));
             }
         }

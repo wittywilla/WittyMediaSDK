@@ -361,9 +361,9 @@ pub(crate) fn buttons<'d>(
                 && piece.rect.y + piece.rect.h <= at.y + at.h + 0.5
                 && style.weight < LABEL
             {
-                let before = measure.measure(&**text, &*style, 10_000.0, 1).width.ceil();
+                let before = measure.measure(text, &*style, 10_000.0, 1).width.ceil();
                 style.weight = LABEL;
-                wider = (measure.measure(&**text, &*style, 10_000.0, 1).width.ceil() - before).max(0.0);
+                wider = (measure.measure(text, &*style, 10_000.0, 1).width.ceil() - before).max(0.0);
                 piece.rect.x -= wider / 2.0;
                 piece.rect.w += wider;
             }

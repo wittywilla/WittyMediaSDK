@@ -979,7 +979,7 @@ impl Page {
         let dots_y = dots[0].y + dots[0].h / 2.0;
         let end = dots.iter().map(|dot| mirrored(dot.x, dot.w)).fold(f32::MIN, f32::max) + 14.0;
         let by_itself = hero.props.num("autoAdvanceSec").is_some_and(|sec| sec > 0.0) && !self.space.reduce_motion;
-        let held = self.hand.held.iter().any(|id| *id == hero.id);
+        let held = self.hand.held.contains(&hero.id);
         let now = self.view.slides.get(&hero.id).copied().unwrap_or(0) % count;
         let usual: f32 = if tv { 48.0 } else { 24.0 };
         let (side, gap) = (usual.max(self.space.min_target), 2.0);

@@ -177,6 +177,7 @@ impl Rooms {
     ///
     /// # Errors
     /// The folder can't be made, or what an earlier run left there can't be cleared away.
+    #[allow(clippy::type_complexity)] // Said in full: the short name is private.
     pub fn new(dir: PathBuf, ended: Arc<dyn Fn(&str, RoomEnded) + Send + Sync>) -> io::Result<Self> {
         make_private(&dir)?;
         let dir = plain(dir.canonicalize()?);
@@ -757,6 +758,7 @@ fn random() -> Result<String, String> {
 }
 
 /// Its whole environment: the same for every room, but for its folders.
+#[allow(clippy::vec_init_then_push)] // What comes first depends on the system.
 fn environment(m: &Made) -> Vec<(String, OsString)> {
     let mut env: Vec<(String, OsString)> = Vec::new();
     #[cfg(unix)]
