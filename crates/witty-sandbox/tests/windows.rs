@@ -445,35 +445,23 @@ fn programs_it_may_start_are_held_too() {
     assert!(code != GOT_OUT && why.contains("os error 5)"), "it left the job: {code} {why}");
 }
 
-/// Many programs load the system's window library without making a window. They start, also where nobody
-/// is signed in, and get nothing of what others have on the screen.
+/// Many programs load the system's window library without making a window. They start, also where nobody is
+/// signed in, on a desktop the host made for them. They get nothing of what others have on the screen or copied,
+/// also where somebody is signed in: only a run there shows that.
 #[test]
-fn a_program_that_could_make_windows_starts() {
+fn a_room_has_a_desktop_of_its_own() {
     let mut c = Case::new("window", &[], &[], None);
-    for programs in [false, true] {
-        c.sandbox = c.sandbox.clone().programs(programs);
-        let (code, why) = c.run(&["window", ""]);
-        assert_eq!(code, GOT_OUT, "{why}");
-        assert_eq!(bare(&["window", "clipboard"]), GOT_OUT, "outside, the probe can");
-        let (code, why) = c.run(&["window", "clipboard"]);
-        assert!(code == STOPPED && why.contains("os error 5)"), "it opened the clipboard: {code} {why}");
-    }
-}
-
-/// One that is alone and doesn't draw is on a desktop the host made for it, also where somebody is signed in, and
-/// can't open the one other programs are on.
-#[test]
-fn one_that_is_alone_has_a_desktop_of_its_own() {
-    let mut c = Case::new("desk", &[], &[], None);
-    c.sandbox = c.sandbox.clone().alone(true);
-    for what in ["", "own"] {
-        let (code, why) = c.run(&["window", what]);
-        assert_eq!(code, GOT_OUT, "{what}: {why}");
-    }
-    for what in ["default", "clipboard"] {
-        assert_eq!(bare(&["window", what]), GOT_OUT, "outside, the probe can: {what}");
-        let (code, why) = c.run(&["window", what]);
-        assert!(code == STOPPED && why.contains("os error 5)"), "{what}: {code} {why}");
+    for (alone, programs) in [(false, false), (false, true), (true, false)] {
+        c.sandbox = c.sandbox.clone().alone(alone).programs(programs);
+        for what in ["", "own"] {
+            let (code, why) = c.run(&["window", what]);
+            assert_eq!(code, GOT_OUT, "{what}: {why}");
+        }
+        assert_eq!(bare(&["window", "default"]), GOT_OUT, "outside, the probe can");
+        for what in ["default", "station", "screen", "clipboard"] {
+            let (code, why) = c.run(&["window", what]);
+            assert_eq!(code, STOPPED, "{what}, alone {alone}, programs {programs}: {why}");
+        }
     }
 }
 

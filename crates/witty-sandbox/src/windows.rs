@@ -173,7 +173,7 @@ impl Sandbox {
             return Err(io::Error::new(io::ErrorKind::Unsupported, e));
         }
         let sandbox = self.settled();
-        let desk = desk::Desk::needed(Sid::derive(&self.name)?, sandbox.has_fewer_rights())?.map(Arc::new);
+        let desk = Arc::new(desk::Desk::new(Sid::derive(&self.name)?)?);
         let job = Arc::new(sandbox.job(most)?);
         let over = Arc::new(OnceLock::new());
         let watching = match Most::of(&sandbox) {
@@ -266,8 +266,8 @@ pub struct Pipe {
 pub struct Room {
     job: Arc<OwnedHandle>,
     sandbox: Sandbox,
-    /// Its desktop, where it has one of its own.
-    desk: Option<Arc<desk::Desk>>,
+    /// Its desktop.
+    desk: Arc<desk::Desk>,
     /// What it was ended for by the one who watches it.
     over: Arc<OnceLock<Over>>,
     /// The thread that watches it, which goes with the job.
@@ -448,8 +448,8 @@ impl Room {
         let mut si: STARTUPINFOEXW = unsafe { std::mem::zeroed() };
         si.StartupInfo.cb = size_of::<STARTUPINFOEXW>() as u32;
         si.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
-        let mut desk = self.desk.as_ref().map(|d| d.name.clone()); // CreateProcessW asks for one it may write
-        si.StartupInfo.lpDesktop = desk.as_mut().map_or(null_mut(), |d| d.as_mut_ptr());
+        let mut desk = self.desk.name.clone(); // CreateProcessW asks for one it may write
+        si.StartupInfo.lpDesktop = desk.as_mut_ptr();
         let raw = |h: &Option<OwnedHandle>| h.as_ref().map_or(null_mut(), |h| h.as_raw_handle());
         si.StartupInfo.hStdInput = raw(&stdio.stdin);
         si.StartupInfo.hStdOutput = raw(&stdio.stdout);
@@ -761,7 +761,7 @@ pub struct Sandboxed {
     told: Option<Told>,
     process: OwnedHandle,
     job: Arc<OwnedHandle>,
-    _desk: Option<Arc<desk::Desk>>,
+    _desk: Arc<desk::Desk>,
     _watching: Option<Arc<Watching>>,
     pid: u32,
 }

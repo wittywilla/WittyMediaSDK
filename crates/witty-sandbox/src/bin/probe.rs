@@ -888,8 +888,9 @@ mod unix {
     }
 }
 
-/// Loads the system's window library, as many programs do; with "clipboard", looks in what others copied; with
-/// "default", opens the desktop other programs are on; with "own", says whether it is on one the host made for it.
+/// Loads the system's window library, as many programs do; with "clipboard", looks whether others copied anything;
+/// with "default", opens the desktop other programs are on; with "station", the window station that shows; with
+/// "screen", looks whether anything is to be seen; with "own", says whether it is on a desktop the host made for it.
 #[cfg(windows)]
 #[allow(unsafe_code)]
 fn window(what: &str) -> Result<(), String> {
@@ -898,8 +899,34 @@ fn window(what: &str) -> Result<(), String> {
     unsafe {
         let open = ways::library(c"user32.dll", c"OpenClipboard").map_err(|e| e.to_string())?;
         let open: Open = std::mem::transmute(open);
-        if what == "clipboard" && open(std::ptr::null_mut()) == 0 {
-            return Err(std::io::Error::last_os_error().to_string());
+        if what == "clipboard" {
+            if open(std::ptr::null_mut()) == 0 {
+                return Err(std::io::Error::last_os_error().to_string());
+            }
+            type Count = unsafe extern "system" fn() -> i32;
+            let count: Count = std::mem::transmute(ways::library(c"user32.dll", c"CountClipboardFormats").map_err(|e| e.to_string())?);
+            if count() == 0 {
+                return Err("nothing is on it".into());
+            }
+        }
+        if what == "station" {
+            type OpenStation = unsafe extern "system" fn(*const u8, i32, u32) -> *mut std::ffi::c_void;
+            let open: OpenStation = std::mem::transmute(ways::library(c"user32.dll", c"OpenWindowStationA").map_err(|e| e.to_string())?);
+            // To list the desktops on it, the least there is to ask for.
+            if open(c"WinSta0".as_ptr().cast(), 0, 1).is_null() {
+                return Err(std::io::Error::last_os_error().to_string());
+            }
+        }
+        if what == "screen" {
+            type Canvas = unsafe extern "system" fn(*mut std::ffi::c_void) -> *mut std::ffi::c_void;
+            type Pixel = unsafe extern "system" fn(*mut std::ffi::c_void, i32, i32) -> u32;
+            let canvas: Canvas = std::mem::transmute(ways::library(c"user32.dll", c"GetDC").map_err(|e| e.to_string())?);
+            let pixel: Pixel = std::mem::transmute(ways::library(c"gdi32.dll", c"GetPixel").map_err(|e| e.to_string())?);
+            let c = canvas(std::ptr::null_mut());
+            // Neither black, which is what an empty one gives, nor what is given where there is nothing to read.
+            if c.is_null() || !(0..40).any(|n| !matches!(pixel(c, 40 + n * 25, 40 + n * 15), 0 | 0xffff_ffff)) {
+                return Err("nothing is to be seen".into());
+            }
         }
         if what == "default" {
             type OpenDesktop = unsafe extern "system" fn(*const u8, u32, i32, u32) -> *mut std::ffi::c_void;

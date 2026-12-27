@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! A desktop for a room that can't use the host's.
+//! A desktop for each room, apart from the one that shows.
 //!
 //! The system's window library, which many programs load without ever making a window, needs one, and a
 //! program without one ends before it begins. Where somebody is signed in, the system lets every
-//! AppContainer use the one that shows. A service's is closed to them, and the one that shows is closed
-//! to a room that has less than any AppContainer. So the host makes one for each such room, which only
-//! that room's sandbox may open and which nothing else is on.
+//! AppContainer use the one that shows, and see what is on it. So no room is ever there: the host makes
+//! a desktop for each, which only that room's sandbox may open and which nothing else is on. It is on a
+//! window station that doesn't show. A service is on such a one already; a host that somebody signed in
+//! started makes one, once. The screen and the clipboard belong to the station that shows, which a
+//! sandbox can't open.
 
 use super::{Sid, code, last, wide};
 use std::{
@@ -29,13 +31,96 @@ use windows_sys::Win32::{
         DACL_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES,
     },
     System::StationsAndDesktops::{
-        CloseDesktop, CreateDesktopW, GetProcessWindowStation, GetUserObjectInformationW, HDESK, UOI_FLAGS, UOI_NAME, USEROBJECTFLAGS,
+        CloseDesktop, CreateDesktopW, CreateWindowStationW, GetProcessWindowStation, GetUserObjectInformationW, HDESK, HWINSTA,
+        SetProcessWindowStation, UOI_FLAGS, UOI_NAME, USEROBJECTFLAGS,
     },
     UI::WindowsAndMessaging::{WINSTA_ACCESSGLOBALATOMS, WINSTA_READATTRIBUTES, WSF_VISIBLE},
 };
 
 const GENERIC_ALL: u32 = 0x1000_0000;
 const READ_CONTROL: u32 = 0x2_0000;
+
+/// The window station rooms are on, and whether the host itself is on another.
+#[derive(Debug, Clone, Copy)]
+struct Station {
+    handle: HWINSTA,
+    apart: bool,
+}
+
+// SAFETY: a window station's handle belongs to the process, not to a thread, and this one is never closed.
+unsafe impl Send for Station {}
+
+/// The host's own where that doesn't show, else one made for rooms. Held while the host is on the other one.
+static STATION: Mutex<Option<Station>> = Mutex::new(None);
+
+/// Makes a window station or a desktop's security: all for the system and the host, and for `who` besides.
+fn guarded<T>(who: Option<&str>, make: impl FnOnce(&SECURITY_ATTRIBUTES) -> T) -> io::Result<T> {
+    let who = who.map(|w| format!("(A;;GA;;;{w})")).unwrap_or_default();
+    // A sandbox runs at low integrity, so what it may use is labelled low.
+    let sddl = wide(OsStr::new(&format!("D:P(A;;GA;;;SY)(A;;GA;;;OW){who}S:(ML;;NW;;;LW)")));
+    let mut sd: PSECURITY_DESCRIPTOR = null_mut();
+    // SAFETY: sddl is NUL-terminated; sd receives a LocalAlloc'd descriptor, freed below.
+    if unsafe { ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl.as_ptr(), SDDL_REVISION_1, &mut sd, null_mut()) } == 0 {
+        return Err(last("making its desktop's security"));
+    }
+    let made = make(&SECURITY_ATTRIBUTES { nLength: size_of::<SECURITY_ATTRIBUTES>() as u32, lpSecurityDescriptor: sd, bInheritHandle: 0 });
+    // SAFETY: sd was LocalAlloc'd, and is freed once, after its last use.
+    unsafe { LocalFree(sd) };
+    Ok(made)
+}
+
+impl Station {
+    /// The one for rooms, found or made once.
+    fn get(kept: &mut Option<Self>) -> io::Result<Self> {
+        if let Some(s) = *kept {
+            return Ok(s);
+        }
+        // SAFETY: it takes nothing; the handle is the process's own and isn't closed.
+        let own = unsafe { GetProcessWindowStation() };
+        if own.is_null() {
+            return Err(last("finding its window station"));
+        }
+        let mut flags = USEROBJECTFLAGS { fInherit: 0, fReserved: 0, dwFlags: 0 };
+        // SAFETY: flags has the size given.
+        let ok =
+            unsafe { GetUserObjectInformationW(own, UOI_FLAGS, (&raw mut flags).cast(), size_of::<USEROBJECTFLAGS>() as u32, null_mut()) };
+        if ok == 0 {
+            return Err(last("reading its window station"));
+        }
+        let shows = flags.dwFlags & WSF_VISIBLE as u32 != 0;
+        let handle = if shows {
+            // SAFETY: no name, as only an administrator may give one; attrs is valid for the call.
+            let made = guarded(None, |attrs| unsafe { CreateWindowStationW(null_mut(), 0, GENERIC_ALL, attrs) })?;
+            if made.is_null() {
+                return Err(last("making a window station"));
+            }
+            made
+        } else {
+            own
+        };
+        Ok(*kept.insert(Self { handle, apart: shows }))
+    }
+
+    /// Runs `make` with the host on this station, as a desktop is only ever made on the station of the one who
+    /// makes it, and takes the host back.
+    fn on<T>(self, make: impl FnOnce() -> T) -> io::Result<T> {
+        if !self.apart {
+            return Ok(make());
+        }
+        // SAFETY: both handles stay open for the life of the process.
+        unsafe {
+            let home = GetProcessWindowStation();
+            if home.is_null() || SetProcessWindowStation(self.handle) == 0 {
+                return Err(last("going to its window station"));
+            }
+            let made = make();
+            if SetProcessWindowStation(home) == 0 {
+                return Err(last("coming back from its window station"));
+            }
+            Ok(made)
+        }
+    }
+}
 
 /// A desktop only one sandbox may open. It goes when this is dropped and the last program on it ended.
 #[derive(Debug)]
@@ -52,53 +137,34 @@ unsafe impl Send for Desk {}
 unsafe impl Sync for Desk {}
 
 impl Desk {
-    /// One for this sandbox, or `None` where the host has a desktop that shows and it isn't to be `apart` from that.
-    pub(super) fn needed(sid: Sid, apart: bool) -> io::Result<Option<Self>> {
-        // SAFETY: it takes nothing; the handle is the process's own and isn't closed.
-        let station = unsafe { GetProcessWindowStation() };
-        if station.is_null() {
-            return Err(last("finding its window station"));
-        }
-        let mut flags = USEROBJECTFLAGS { fInherit: 0, fReserved: 0, dwFlags: 0 };
-        // SAFETY: flags has the size given.
-        let ok = unsafe {
-            GetUserObjectInformationW(station, UOI_FLAGS, (&raw mut flags).cast(), size_of::<USEROBJECTFLAGS>() as u32, null_mut())
-        };
-        if ok == 0 {
-            return Err(last("reading its window station"));
-        }
-        if !apart && flags.dwFlags & WSF_VISIBLE as u32 != 0 {
-            return Ok(None);
-        }
+    /// One for this sandbox.
+    pub(super) fn new(sid: Sid) -> io::Result<Self> {
+        let who = sid.string()?;
+        let mut kept = STATION.lock().unwrap_or_else(PoisonError::into_inner);
+        let station = Station::get(&mut kept)?;
         let mut called = [0_u16; 256];
         // SAFETY: called has the size given, and stays NUL-terminated.
-        let ok = unsafe { GetUserObjectInformationW(station, UOI_NAME, called.as_mut_ptr().cast(), 510, null_mut()) };
+        let ok = unsafe { GetUserObjectInformationW(station.handle, UOI_NAME, called.as_mut_ptr().cast(), 510, null_mut()) };
         if ok == 0 {
             return Err(last("reading its window station's name"));
         }
         let called = String::from_utf16_lossy(&called[..called.iter().position(|c| *c == 0).unwrap_or(0)]);
-        let who = sid.string()?;
-        let on_station = OnStation::new(sid, &who)?;
+        let on_station = OnStation::new(station, sid, &who)?;
 
         static MADE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
         let n = MADE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let own = format!("witty-{}-{n}", std::process::id());
-        // The host and the system have all of it, and so has this sandbox, which runs at low integrity.
-        let sddl = wide(OsStr::new(&format!("D:P(A;;GA;;;SY)(A;;GA;;;OW)(A;;GA;;;{who})S:(ML;;NW;;;LW)")));
-        let mut sd: PSECURITY_DESCRIPTOR = null_mut();
-        // SAFETY: sddl is NUL-terminated; sd receives a LocalAlloc'd descriptor, freed below.
-        if unsafe { ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl.as_ptr(), SDDL_REVISION_1, &mut sd, null_mut()) } == 0 {
-            return Err(last("making its desktop's security"));
-        }
-        let attrs = SECURITY_ATTRIBUTES { nLength: size_of::<SECURITY_ATTRIBUTES>() as u32, lpSecurityDescriptor: sd, bInheritHandle: 0 };
         let w = wide(OsStr::new(&own));
-        // SAFETY: w is NUL-terminated and attrs valid, for the call; the unused pointers are null as asked.
-        let desktop = unsafe { CreateDesktopW(w.as_ptr(), null_mut(), null_mut(), 0, GENERIC_ALL, &attrs) };
-        let made = if desktop.is_null() { Err(last("making its desktop")) } else { Ok(()) };
-        // SAFETY: sd was LocalAlloc'd, and is freed once, after its last use.
-        unsafe { LocalFree(sd) };
-        made?;
-        Ok(Some(Self { desktop, name: wide(OsStr::new(&format!(r"{called}\{own}"))), _station: on_station }))
+        // The error is read before anything else is asked of the system.
+        let desktop = guarded(Some(&who), |attrs| {
+            station.on(|| {
+                // SAFETY: w is NUL-terminated and attrs valid, for the call; the unused pointers are null as asked.
+                let d = unsafe { CreateDesktopW(w.as_ptr(), null_mut(), null_mut(), 0, GENERIC_ALL, attrs) };
+                if d.is_null() { Err(last("making its desktop")) } else { Ok(d) }
+            })
+        })???;
+        drop(kept);
+        Ok(Self { desktop, name: wide(OsStr::new(&format!(r"{called}\{own}"))), _station: on_station })
     }
 }
 
@@ -117,18 +183,19 @@ static ON_STATION: Mutex<BTreeMap<String, usize>> = Mutex::new(BTreeMap::new());
 /// made many rooms doesn't end with a list too long to add to.
 #[derive(Debug)]
 struct OnStation {
+    station: Station,
     sid: Sid,
     who: String,
 }
 
 impl OnStation {
-    fn new(sid: Sid, who: &str) -> io::Result<Self> {
+    fn new(station: Station, sid: Sid, who: &str) -> io::Result<Self> {
         let mut all = ON_STATION.lock().unwrap_or_else(PoisonError::into_inner);
         if !all.contains_key(who) {
-            open_to(&sid, SET_ACCESS)?;
+            open_to(station, &sid, SET_ACCESS)?;
         }
         *all.entry(who.to_owned()).or_default() += 1;
-        Ok(Self { sid, who: who.to_owned() })
+        Ok(Self { station, sid, who: who.to_owned() })
     }
 }
 
@@ -141,19 +208,15 @@ impl Drop for OnStation {
         } else {
             all.remove(&self.who);
             // It opens nothing any more: the desktop has gone, and no program of the sandbox runs.
-            let _ = open_to(&self.sid, REVOKE_ACCESS);
+            let _ = open_to(self.station, &self.sid, REVOKE_ACCESS);
         }
     }
 }
 
-/// Lets a sandbox find its desktop on the host's window station, and use its own names of messages there.
+/// Lets a sandbox find its desktop on the rooms' window station, and use its own names of messages there.
 /// Not the clipboard, the other desktops or anything else on it. With `REVOKE_ACCESS` it takes that back.
-fn open_to(sid: &Sid, mode: i32) -> io::Result<()> {
-    // SAFETY: it takes nothing; the handle is the process's own and isn't closed.
-    let station: HANDLE = unsafe { GetProcessWindowStation() };
-    if station.is_null() {
-        return Err(last("finding its window station"));
-    }
+fn open_to(station: Station, sid: &Sid, mode: i32) -> io::Result<()> {
+    let station: HANDLE = station.handle;
     let mut old: *mut ACL = null_mut();
     let mut sd: PSECURITY_DESCRIPTOR = null_mut();
     // SAFETY: the station is open; old points into sd, which is LocalAlloc'd and freed below.
@@ -194,15 +257,18 @@ fn open_to(sid: &Sid, mode: i32) -> io::Result<()> {
 mod tests {
     use super::*;
 
+    fn station() -> Station {
+        Station::get(&mut STATION.lock().unwrap()).unwrap()
+    }
+
     /// The names of those the station's list lets in.
     fn let_in() -> usize {
         let mut list: *mut ACL = null_mut();
         let mut sd: PSECURITY_DESCRIPTOR = null_mut();
         // SAFETY: the station is the process's own; list points into sd, which is freed once, after its last use.
         unsafe {
-            let station = GetProcessWindowStation();
             let e = GetSecurityInfo(
-                station,
+                station().handle,
                 SE_WINDOW_OBJECT,
                 DACL_SECURITY_INFORMATION,
                 null_mut(),
@@ -224,7 +290,7 @@ mod tests {
         let one = |n: usize| {
             let sid = Sid::derive(&format!("witty-test-desk-{n}")).unwrap();
             let who = sid.string().unwrap();
-            OnStation::new(sid, &who).unwrap()
+            OnStation::new(station(), sid, &who).unwrap()
         };
         let all: Vec<_> = std::thread::scope(|s| {
             let started: Vec<_> = (0..32).map(|n| s.spawn(move || one(n))).collect();
