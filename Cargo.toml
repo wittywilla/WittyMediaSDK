@@ -54,7 +54,7 @@ witty-mock-server = { path = "crates/witty-mock-server", version = "0.10.0-alpha
 vello_gpu = { version = "0.5", default-features = false, features = ["wgpu", "text", "full_image_support"] }
 vello_common = { version = "0.5", default-features = false }
 vello_cpu = { version = "0.5", default-features = false, features = ["std", "text", "png", "u8_pipeline"] }
-wgpu = { version = "30", default-features = false, features = ["std", "wgsl", "metal", "vulkan", "gles", "dx12"] }
+wgpu = { version = "31", default-features = false, features = ["std", "wgsl", "metal", "vulkan", "gles", "dx12"] }
 parley = "0.14"
 winit = "=0.31.0-beta.5"
 accesskit = "0.25"
