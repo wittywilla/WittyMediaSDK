@@ -59,7 +59,7 @@ objc2-avf-audio = { version = "0.3", features = ["block2", "AVAudioEngine", "AVA
 [target.'cfg(windows)'.dependencies]
 accesskit_windows = "0.35.3"
 windows = { version = "0.62", features = ["Foundation", "Media_SpeechRecognition"] }
-windows-future = "0.3"
+windows-future = "0.101"
 
 [target.'cfg(any(all(target_os = "linux", not(vega)), target_os = "freebsd"))'.dependencies]
 accesskit_unix = "0.24.2"
